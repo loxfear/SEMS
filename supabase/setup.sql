@@ -10,6 +10,10 @@ create table if not exists public.lots (
 
 alter table public.lots enable row level security;
 
+-- Newer projects don't grant table access to the API roles automatically.
+-- (No DELETE: houses can't be wiped from the game.)
+grant select, insert, update on public.lots to anon, authenticated;
+
 -- Anyone playing can read and build houses (no accounts yet). Nobody can delete rows.
 drop policy if exists "lots are readable" on public.lots;
 create policy "lots are readable" on public.lots

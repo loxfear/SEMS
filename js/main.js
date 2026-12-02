@@ -105,9 +105,15 @@ const me = {
   work: null,       // { start, end } while at a job shift
   ...sanitizeCareerState(saved), // money, skills, job
 };
+// Secret character code: lets you load this character on another device
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function newCode() { const a = new Uint8Array(12); crypto.getRandomValues(a); return [...a].map(b => CODE_CHARS[b % CODE_CHARS.length]).join(''); }
+const cleanCode = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const fmtCode = (c) => c.match(/.{4}/g).join('-');
+me.code = /^[A-Z0-9]{12}$/.test(saved?.code || '') ? saved.code : newCode();
 function clampNeed(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
 function profileData() {
-  return { name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job };
+  return { code: me.code, name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job };
 }
 function saveProfile() {
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profileData())); } catch { /* private mode */ }
@@ -624,10 +630,63 @@ function openMe() {
     const lv = document.createElement('span'); lv.className = 'lvl'; lv.textContent = Math.floor(v);
     row.append(ic, nm, bar, lv); sk.appendChild(row);
   }
-  renderDevicePanel?.();
+  renderDevicePanel();
   $('mePanel').hidden = false;
 }
-let renderDevicePanel = null;
+let cloud = 'unknown'; // 'ok' once a cloud save worked, 'missing' if the server isn't set up
+async function cloudSave() {
+  if (!me.name) return;
+  const { error } = await net.savePlayer(me.code, profileData());
+  if (!error) cloud = 'ok';
+  else if (cloud !== 'ok') { cloud = 'missing'; console.warn('Character not saved to the cloud:', error); }
+}
+async function loadCharacter(code) {
+  code = cleanCode(code);
+  if (code.length !== 12) { toast('A character code has 12 letters/numbers'); return false; }
+  const { data, error } = await net.getPlayer(code);
+  if (error) { toast("Couldn't load characters — the server isn't set up for it yet", 4000); console.warn(error); return false; }
+  if (!data) { toast('No character found for that code'); return false; }
+  me.code = code;
+  me.name = String(data.name || '').slice(0, 16);
+  me.look = sanitizeLook(data.look);
+  for (const n of NEEDS) me.needs[n.key] = clampNeed(data.needs?.[n.key] ?? 80);
+  Object.assign(me, sanitizeCareerState(data));
+  me.avatar.setName(me.name || 'You');
+  applyLook(); renderMoney(); saveProfile();
+  $('nameInput').value = me.name;
+  if (creatorMode === 'join') $('goBtn').textContent = me.name ? `Move in as ${me.name}` : 'Move in';
+  net.retrack();
+  toast(`Welcome back, ${me.name}! 👋`, 3000);
+  return true;
+}
+function renderDevicePanel() {
+  const el = $('meDevice'); el.replaceChildren();
+  const lab = document.createElement('div'); lab.className = 'me-label'; lab.textContent = 'Play on another device';
+  el.appendChild(lab);
+  const hint = (t) => { const h = document.createElement('div'); h.className = 'hint'; h.textContent = t; el.appendChild(h); };
+  if (cloud === 'missing') { hint('Needs a one-time server setup (supabase/players.sql). Your character is saved on this device.'); return; }
+  const code = document.createElement('div'); code.className = 'code'; code.textContent = fmtCode(me.code);
+  el.appendChild(code);
+  const row = document.createElement('div'); row.className = 'row2';
+  const copy = document.createElement('button'); copy.type = 'button'; copy.className = 'secondary'; copy.textContent = '📋 Copy link';
+  copy.addEventListener('click', async () => {
+    await cloudSave();
+    const url = `${location.origin}${location.pathname}?lot=${encodeURIComponent(room)}&player=${me.code}`;
+    try { await navigator.clipboard.writeText(url); toast('Link copied — open it on your other device'); }
+    catch { prompt('Copy this link:', url); }
+  });
+  row.appendChild(copy); el.appendChild(row);
+  hint('Open the link (or enter the code) on another device to continue as this character. Keep it secret!');
+  const row2 = document.createElement('div'); row2.className = 'row2';
+  const inp = document.createElement('input'); inp.placeholder = 'Enter a code'; inp.autocapitalize = 'characters'; inp.maxLength = 16;
+  const go = document.createElement('button'); go.type = 'button'; go.className = 'secondary'; go.textContent = 'Load';
+  go.addEventListener('click', async () => {
+    if (!inp.value.trim()) return;
+    if (!confirm('Switch to that character? This device will forget the current one unless you saved its code.')) return;
+    if (await loadCharacter(inp.value)) { $('mePanel').hidden = true; }
+  });
+  row2.append(inp, go); el.appendChild(row2);
+}
 $('meBtn').addEventListener('click', openMe);
 $('meClose').addEventListener('click', () => { $('mePanel').hidden = true; });
 $('mePanel').addEventListener('click', (e) => { if (e.target.id === 'mePanel') $('mePanel').hidden = true; });
@@ -671,6 +730,10 @@ buildSwatches('hairRow', 'hair', PALETTE.hair);
 buildSwatches('shirtRow', 'shirt', PALETTE.shirt);
 buildSwatches('pantsRow', 'pants', PALETTE.pants);
 buildStyles();
+$('codeBtn').addEventListener('click', async () => {
+  const c = prompt('Enter your character code (e.g. ABCD-EFGH-JKLM):');
+  if (c) await loadCharacter(c);
+});
 $('randomBtn').addEventListener('click', () => {
   const r = (n) => Math.floor(Math.random() * n);
   me.look = { skin: r(PALETTE.skin.length), hair: r(PALETTE.hair.length), shirt: r(PALETTE.shirt.length), pants: r(PALETTE.pants.length), style: r(HAIR_STYLES.length) };
@@ -712,6 +775,7 @@ $('creatorForm').addEventListener('submit', (e) => {
     history.replaceState(null, '', `?lot=${encodeURIComponent(room)}`);
     startNetwork();
     loadHouse();
+    cloudSave();
     toast(`Welcome to the neighborhood, ${name}!`, 3000);
   } else {
     net.retrack();
@@ -855,7 +919,8 @@ function startNetwork() {
 }
 setInterval(() => { if (netState === 'online') net.send('state', myState()); }, 4000);
 setInterval(saveProfile, 5000);
-document.addEventListener('visibilitychange', () => { if (document.hidden) saveProfile(); });
+setInterval(() => { if (netState !== 'solo' || cloud === 'ok') cloudSave(); }, 20000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { saveProfile(); cloudSave(); } });
 
 // ---------------------------------------------------------------------------
 // Camera follow & zoom
@@ -960,6 +1025,11 @@ me.avatar.targetYaw = me.avatar.root.rotation.y = 0; // face the camera while cu
 openCreator('join');
 $('loading')?.remove();
 renderMoney();
+net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
+{
+  const pc = new URLSearchParams(location.search).get('player');
+  if (pc) loadCharacter(pc);
+}
 $('workHome').addEventListener('click', () => finishWork(true));
 window.__game = { me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction }; // handy for debugging in the console
 frame();

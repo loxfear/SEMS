@@ -10,15 +10,23 @@ const EVENTS = ['move', 'pose', 'state', 'chat', 'social', 'build', 'layout'];
 export class Net {
   constructor() { this.online = false; this.channel = null; }
 
+  /** The Supabase client, created on first use (also before joining a room). */
+  ensureClient(url, key) {
+    if (!this.client && url && key) {
+      this.client = createClient(url, key, {
+        auth: { persistSession: false, autoRefreshToken: false },
+        realtime: { params: { eventsPerSecond: 20 } },
+      });
+    }
+    return this.client;
+  }
+
   connect({ url, key, room, id, profile, on }) {
     this.id = id; this.on = on; this.profile = profile;
     if (!url || !key) { on.status('solo'); return; }
     on.status('connecting');
     try {
-      this.client = createClient(url, key, {
-        auth: { persistSession: false, autoRefreshToken: false },
-        realtime: { params: { eventsPerSecond: 20 } },
-      });
+      this.ensureClient(url, key);
       const ch = this.client.channel('lot-' + room, {
         config: { broadcast: { self: false }, presence: { key: id } },
       });
@@ -69,6 +77,18 @@ export class Net {
       return { data: data?.layout ?? null, error };
     } catch (error) { return { error }; }
   }
+  // ----- characters (see supabase/players.sql) -----
+  async getPlayer(code) {
+    if (!this.client) return { error: 'offline' };
+    try { const { data, error } = await this.client.rpc('get_player', { p_code: code }); return { data, error }; }
+    catch (error) { return { error }; }
+  }
+  async savePlayer(code, data) {
+    if (!this.client) return { error: 'offline' };
+    try { const { error } = await this.client.rpc('save_player', { p_code: code, p_data: data }); return { error }; }
+    catch (error) { return { error }; }
+  }
+
   async saveLot(code, layout) {
     if (!this.client) return { error: 'offline' };
     try {

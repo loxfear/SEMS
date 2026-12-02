@@ -1,0 +1,63 @@
+// Skills, careers and money — pure data + helpers (no DOM).
+
+export const START_MONEY = 1000;
+export const SHIFT_MS = 120 * 1000;      // a work shift lasts 2 real minutes (2 game hours)
+export const SHIFT_HOURS = [6, 20];      // jobs are open 6 AM – 8 PM game time
+
+export const SKILLS = [
+  { key: 'cooking', label: 'Cooking', icon: '🍳' },
+  { key: 'logic', label: 'Logic', icon: '🧠' },
+  { key: 'creativity', label: 'Creativity', icon: '🎨' },
+  { key: 'fitness', label: 'Fitness', icon: '💪' },
+  { key: 'charisma', label: 'Charisma', icon: '😎' },
+];
+export const MAX_SKILL = 10;
+
+export const CAREERS = {
+  chef: { name: 'Culinary', icon: '👩‍🍳', skill: 'cooking',
+    titles: ['Dishwasher', 'Line Cook', 'Sous Chef', 'Head Chef', 'Celebrity Chef'] },
+  tech: { name: 'Tech', icon: '👩‍💻', skill: 'logic',
+    titles: ['Intern', 'Junior Developer', 'Developer', 'Senior Developer', 'Tech Lead'] },
+  art: { name: 'Art', icon: '🧑‍🎨', skill: 'creativity',
+    titles: ['Doodler', 'Illustrator', 'Painter', 'Gallery Artist', 'Master Artist'] },
+  sport: { name: 'Athletics', icon: '🏃', skill: 'fitness',
+    titles: ['Benchwarmer', 'Rookie', 'Starter', 'All-Star', 'Champion'] },
+  media: { name: 'Media', icon: '🎤', skill: 'charisma',
+    titles: ['Lurker', 'Poster', 'Creator', 'Star', 'Icon'] },
+};
+export const PAY = [120, 200, 320, 500, 800];
+/** Skill level needed to be promoted *out of* career level i. */
+export const PROMO_SKILL = [1, 3, 5, 7];
+
+export function skillLevel(skills, key) { return Math.floor(skills[key] || 0); }
+
+/** Skill gain slows down as you get better. */
+export function addSkill(skills, key, amount) {
+  const before = skillLevel(skills, key);
+  const v = Math.min(MAX_SKILL, (skills[key] || 0) + amount / (1 + before * 0.45));
+  skills[key] = v;
+  const after = Math.floor(v);
+  return after > before ? after : 0;
+}
+
+export function sanitizeCareerState(s) {
+  const out = { money: START_MONEY, skills: {}, job: null };
+  if (!s || typeof s !== 'object') return out;
+  if (Number.isFinite(+s.money)) out.money = Math.max(0, Math.min(1e7, Math.round(+s.money)));
+  for (const { key } of SKILLS) {
+    const v = +s.skills?.[key];
+    out.skills[key] = Number.isFinite(v) ? Math.max(0, Math.min(MAX_SKILL, v)) : 0;
+  }
+  const j = s.job;
+  if (j && CAREERS[j.career]) {
+    out.job = {
+      career: j.career,
+      level: Math.max(0, Math.min(4, j.level | 0)),
+      perf: Math.max(0, Math.min(100, +j.perf || 0)),
+      lastShiftDay: j.lastShiftDay | 0,
+    };
+  }
+  return out;
+}
+
+export function jobTitle(job) { return job ? CAREERS[job.career].titles[job.level] : 'Unemployed'; }

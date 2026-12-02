@@ -157,6 +157,9 @@ export class Avatar {
       }
     }
     this.root.rotation.y += wrap(this.targetYaw - this.root.rotation.y) * Math.min(1, dt * 12);
+    // 'away' = at work, off the lot
+    const away = this.anim === 'away';
+    if (this.root.visible === away) { this.root.visible = !away; this.label.visible = this.bubble.visible = !away; }
 
     // Bubble: timed message first, otherwise the current activity icon
     const now = performance.now();
@@ -168,6 +171,7 @@ export class Avatar {
     let lL = 0, lR = 0, aL = 0, aR = 0, aLz = -0.08, aRz = 0.08, bob = 0, lie = 0, headX = 0, spin = 0;
     const s = Math.sin(t * 10);
     switch (this.anim) {
+      case 'run': { const r = Math.sin(t * 16); lL = r * 0.8; lR = -r * 0.8; aL = -r * 0.7 - 0.3; aR = r * 0.7 - 0.3; bob = Math.abs(Math.cos(t * 16)) * 0.06; break; }
       case 'walk': lL = s * 0.6; lR = -s * 0.6; aL = -s * 0.5; aR = s * 0.5; bob = Math.abs(Math.cos(t * 10)) * 0.035; break;
       case 'idle': bob = Math.sin(t * 2) * 0.006; break;
       case 'sit': lL = lR = -1.5; aL = aR = -0.35; break;

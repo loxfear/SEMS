@@ -6,6 +6,9 @@ import { World, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, ACTION_
 import { findPath } from './path.js';
 import { Avatar, PALETTE, HAIR_STYLES, DEFAULT_LOOK, sanitizeLook } from './avatar.js';
 import { BuildMode } from './build.js';
+import { Sky, gameTime, formatClock } from './sky.js';
+import { SKILLS, CAREERS, PAY, PROMO_SKILL, SHIFT_MS, SHIFT_HOURS, addSkill, skillLevel,
+  sanitizeCareerState, jobTitle } from './career.js';
 import { Net } from './net.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
@@ -23,10 +26,10 @@ const NEEDS = [
   { key: 'social', icon: '💬', label: 'Social', decay: 0.1, low: "You're lonely. Chat with someone!" },
 ];
 const SOCIAL = {
-  chat:  { id: 's_chat', label: 'Chat', icon: '💬', anim: 'chat', dur: 6, gain: { social: 5 }, recv: { social: 20 }, verb: 'is chatting with' },
+  chat:  { id: 's_chat', label: 'Chat', icon: '💬', anim: 'chat', dur: 6, gain: { social: 5 }, skill: { charisma: 0.05 }, recv: { social: 20 }, verb: 'is chatting with' },
   wave:  { id: 's_wave', label: 'Wave', icon: '👋', anim: 'wave', dur: 2.5, gain: { social: 3 }, recv: { social: 6 }, verb: 'waved at' },
-  hug:   { id: 's_hug', label: 'Hug', icon: '🤗', anim: 'hug', dur: 3, gain: { social: 7 }, recv: { social: 18 }, verb: 'hugged' },
-  dance: { id: 's_dance', label: 'Dance together', icon: '💃', anim: 'dance', dur: 8, gain: { fun: 4, social: 3 }, recv: { fun: 12, social: 15 }, verb: 'is dancing with' },
+  hug:   { id: 's_hug', label: 'Hug', icon: '🤗', anim: 'hug', dur: 3, gain: { social: 7 }, skill: { charisma: 0.03 }, recv: { social: 18 }, verb: 'hugged' },
+  dance: { id: 's_dance', label: 'Dance together', icon: '💃', anim: 'dance', dur: 8, gain: { fun: 4, social: 3 }, skill: { charisma: 0.03, fitness: 0.02 }, recv: { fun: 12, social: 15 }, verb: 'is dancing with' },
 };
 const SELF_ACTIONS = [
   { id: 'solo_dance', label: 'Dance', icon: '💃', anim: 'dance', dur: 8, gain: { fun: 3, energy: -0.5 } },
@@ -55,8 +58,10 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color('#9fd3ee');
 scene.fog = new THREE.Fog('#9fd3ee', 30, 60);
 
-scene.add(new THREE.HemisphereLight('#dff1ff', '#8a6a4a', 1.4));
+const hemi = new THREE.HemisphereLight('#dff1ff', '#8a6a4a', 1.4);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff4e0', 2.2);
+scene.add(sun.target);
 sun.position.set(8, 16, 10);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
@@ -74,6 +79,7 @@ controls.minPolarAngle = 0.3;
 controls.maxPolarAngle = 1.2;
 controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
 
+const sky = new Sky(scene, sun, hemi);
 const world = new World(scene);
 world.setLayout(defaultLayout());
 let tvScreens = world.tvScreens;
@@ -96,10 +102,15 @@ const me = {
   needs: Object.fromEntries(NEEDS.map(n => [n.key, clampNeed(saved?.needs?.[n.key] ?? 80)])),
   action: null,     // { def, loc, t, standPos }
   warned: {},
+  work: null,       // { start, end } while at a job shift
+  ...sanitizeCareerState(saved), // money, skills, job
 };
 function clampNeed(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
+function profileData() {
+  return { name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job };
+}
 function saveProfile() {
-  try { localStorage.setItem(PROFILE_KEY, JSON.stringify({ name: me.name, look: me.look, needs: me.needs })); } catch { /* private mode */ }
+  try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profileData())); } catch { /* private mode */ }
 }
 
 const spawnTiles = [[6, 17], [7, 17], [6, 18], [7, 18], [8, 17], [5, 18]];
@@ -167,13 +178,15 @@ function startAction(def, loc, faceTarget) {
   sendPose();
   showActionChip(def);
   if (def.outfit) openCreator('edit');
+  if (def.jobs) openJobPicker();
 }
 
 function stopAction(send = true) {
   if (!me.action) return;
   const a = me.avatar;
-  const { standPos } = me.action;
+  const { standPos, earned } = me.action;
   me.action = null;
+  if (earned >= 1) addMoney(Math.floor(earned), `Earned 🪙${Math.floor(earned)} freelancing`);
   a.setPose(standPos, a.targetYaw, 'idle');
   hideActionChip();
   if (send) sendPose();
@@ -185,13 +198,111 @@ function updateAction(dt) {
   act.t += dt;
   const d = act.def;
   for (const [k, v] of Object.entries(d.gain || {})) me.needs[k] = clampNeed(me.needs[k] + v * dt);
-  if (d.outfit) return; // ends when the creator closes
+  for (const [k, v] of Object.entries(d.skill || {})) {
+    const up = addSkill(me.skills, k, v * dt);
+    if (up) { const sk = SKILLS.find(x => x.key === k); toast(`📈 ${sk.icon} ${sk.label} is now level ${up}!`, 3000); }
+  }
+  if (d.earn) act.earned = (act.earned || 0) + (d.earn.base + d.earn.per * skillLevel(me.skills, d.earn.skill)) * dt;
+  if (d.outfit || d.jobs) return; // these end when their panel closes
   const full = d.untilFull && me.needs[d.untilFull] >= 100;
-  if ((d.dur && act.t >= d.dur) || full) stopAction();
+  if ((d.dur && act.t >= d.dur) || full) {
+    if (d.sell) {
+      const price = 8 + 12 * skillLevel(me.skills, 'creativity') + Math.round(Math.random() * 10);
+      addMoney(price, `Sold your painting for 🪙${price}`);
+    }
+    stopAction();
+  }
 }
+
+// ----- money -----
+function addMoney(n, msg) {
+  me.money = Math.max(0, Math.round(me.money + n));
+  renderMoney(n);
+  if (msg) toast(msg, 2800);
+}
+function renderMoney(delta = 0) {
+  const el = $('money');
+  el.textContent = `🪙 ${me.money.toLocaleString()}`;
+  if (delta) { el.classList.remove('flash-up', 'flash-down'); void el.offsetWidth; el.classList.add(delta > 0 ? 'flash-up' : 'flash-down'); }
+}
+/** Build mode pays through this. Returns false if you can't afford it. */
+function pay(cost, what) {
+  if (cost > me.money) { toast(`Not enough money — ${what} costs 🪙${cost}`); return false; }
+  addMoney(-cost);
+  return true;
+}
+
+// ----- jobs -----
+function openJobPicker() {
+  const items = Object.entries(CAREERS).map(([id, c]) => ({
+    icon: c.icon,
+    label: `${c.name} — 🪙${PAY[0]}/shift (${SKILLS.find(s => s.key === c.skill).label})`,
+    run: () => {
+      me.job = { career: id, level: 0, perf: 0, lastShiftDay: 0 };
+      closeMenu(); stopAction(); saveProfile();
+      toast(`💼 You're hired as a ${c.titles[0]}! Take the 🚌 from the mailbox between 6 AM and 8 PM.`, 5000);
+    },
+  }));
+  if (me.job) items.push({ icon: '🚪', label: `Quit (${jobTitle(me.job)})`, run: () => { me.job = null; closeMenu(); stopAction(); saveProfile(); toast('You quit your job'); } });
+  openMenu('Job listings', items, innerWidth / 2, innerHeight * 0.55);
+}
+
+function canWork() {
+  if (!me.job) return "You need a job first — look for one on the computer 💻";
+  const h = clock.hour;
+  if (h < SHIFT_HOURS[0] || h >= SHIFT_HOURS[1]) return 'Work is closed — shifts run 6 AM to 8 PM 🌙';
+  if (me.job.lastShiftDay === clock.day) return "You've already worked today. Come back tomorrow!";
+  if (me.needs.energy < 15) return "You're too tired to work. Get some sleep first 😴";
+  if (me.needs.hunger < 15) return "You're too hungry to work. Eat something first 🍔";
+  return null;
+}
+function goToWork() {
+  closeMenu();
+  const why = canWork();
+  if (why) { toast(why, 3500); return; }
+  walkTo(6, H - 1, () => {
+    const now = Date.now();
+    me.work = { start: now, end: now + SHIFT_MS };
+    me.avatar.setPose(me.avatar.root.position.clone(), Math.PI, 'away', 'work', '💼');
+    sendPose();
+    $('workOverlay').hidden = false;
+    $('workTitle').textContent = `${CAREERS[me.job.career].icon} At work: ${jobTitle(me.job)}`;
+  });
+}
+function finishWork(early = false) {
+  if (!me.work) return;
+  const frac = Math.min(1, (Date.now() - me.work.start) / SHIFT_MS);
+  me.work = null;
+  $('workOverlay').hidden = true;
+  const job = me.job;
+  me.avatar.setPose(tileCenter(6, H - 1), Math.PI, 'idle');
+  sendPose();
+  if (!job) return;
+  job.lastShiftDay = clock.day;
+  const mood = moodScore();
+  const pay = Math.round(PAY[job.level] * frac * (early ? 0.8 : 1));
+  addMoney(pay);
+  job.perf = Math.min(100, job.perf + (early ? 5 : 20 + mood * 0.4) * frac);
+  const c = CAREERS[job.career];
+  let msg = `${early ? 'Left early' : 'Shift done'}! Earned 🪙${pay}.`;
+  if (job.perf >= 100 && job.level < 4) {
+    const need = PROMO_SKILL[job.level];
+    if (skillLevel(me.skills, c.skill) >= need) {
+      job.level++; job.perf = 0;
+      msg = `🎉 Promoted to ${c.titles[job.level]}! New pay 🪙${PAY[job.level]}/shift. (Earned 🪙${pay})`;
+    } else {
+      const sk = SKILLS.find(s => s.key === c.skill);
+      msg += ` Ready for promotion once ${sk.icon} ${sk.label} reaches level ${need}.`;
+    }
+  }
+  toast(msg, 5000);
+  saveProfile();
+}
+function moodScore() { return NEEDS.reduce((a, n) => a + me.needs[n.key], 0) / NEEDS.length; }
 
 function doObjectAction(item, def) {
   closeMenu();
+  if (def.work) { goToWork(); return; }
   let loc = item;
   if (def.via) {
     const seat = world.nearestOfType(def.via, item.center);
@@ -333,7 +444,7 @@ function pick(x, y) {
 
 function handleTap(x, y) {
   if (!$('menu').hidden) { closeMenu(); return; }
-  if (creatorOpen) return;
+  if (creatorOpen || me.work) return;
   if (build.active) { build.onTap(x, y); return; }
   castFrom(x, y);
   const targets = [...world.groups, me.avatar.root, ...[...remotes.values()].map(r => r.avatar.root)];
@@ -469,7 +580,7 @@ $('chatBar').addEventListener('submit', (e) => {
 function setStatus(s) {
   const el = $('status');
   const count = remotes.size + 1;
-  const txt = { solo: '● Solo', connecting: '● Connecting…', online: `● ${count} here`, offline: '● Offline (solo)' }[s];
+  const txt = { solo: '👤 Solo', connecting: '👥 …', online: `👥 ${count}`, offline: '👤 Offline' }[s];
   el.textContent = txt; el.dataset.state = s;
 }
 let netState = 'solo';
@@ -481,9 +592,49 @@ $('shareBtn').addEventListener('click', async () => {
   } catch { /* cancelled */ }
 });
 
+// Me panel: job, skills, invite, devices
+function openMe() {
+  closeMenu();
+  $('meName').textContent = `${me.name || 'Me'} · Day ${clock.day}`;
+  const job = $('meJob'); job.replaceChildren();
+  const lab = document.createElement('div'); lab.className = 'me-label'; lab.textContent = 'Career';
+  const t = document.createElement('div'); t.className = 'me-job';
+  const info = document.createElement('div'); info.className = 'hint';
+  if (me.job) {
+    const c = CAREERS[me.job.career];
+    t.textContent = `${c.icon} ${jobTitle(me.job)} · ${c.name} (level ${me.job.level + 1}/5)`;
+    const sk = SKILLS.find(s => s.key === c.skill);
+    const next = me.job.level < 4 ? ` Promotion needs ${sk.icon} ${sk.label} ${PROMO_SKILL[me.job.level]}.` : ' Top of your career!';
+    const worked = me.job.lastShiftDay === clock.day;
+    info.textContent = `Pay 🪙${PAY[me.job.level]}/shift · performance ${Math.round(me.job.perf)}%.${next} ${worked ? 'Done for today ✅' : 'Shift available today: take the 🚌 at the mailbox (6 AM–8 PM).'}`;
+  } else {
+    t.textContent = '🛋️ Unemployed';
+    info.textContent = 'Find a job on the computer 💻. Meanwhile: freelance on the computer or sell paintings 🎨.';
+  }
+  job.append(lab, t, info);
+  const sk = $('meSkills'); sk.replaceChildren();
+  for (const s of SKILLS) {
+    const v = me.skills[s.key] || 0;
+    const row = document.createElement('div'); row.className = 'skill';
+    const ic = document.createElement('span'); ic.textContent = s.icon;
+    const nm = document.createElement('span'); nm.textContent = s.label;
+    const bar = document.createElement('div'); bar.className = 'bar';
+    const fill = document.createElement('div'); fill.className = 'fill'; fill.style.width = (v * 10) + '%'; fill.style.background = 'var(--accent)';
+    bar.appendChild(fill);
+    const lv = document.createElement('span'); lv.className = 'lvl'; lv.textContent = Math.floor(v);
+    row.append(ic, nm, bar, lv); sk.appendChild(row);
+  }
+  renderDevicePanel?.();
+  $('mePanel').hidden = false;
+}
+let renderDevicePanel = null;
+$('meBtn').addEventListener('click', openMe);
+$('meClose').addEventListener('click', () => { $('mePanel').hidden = true; });
+$('mePanel').addEventListener('click', (e) => { if (e.target.id === 'mePanel') $('mePanel').hidden = true; });
+
 // Build mode
 const build = new BuildMode({
-  world, scene, controls, pick, commit: commitBuild, toast,
+  world, scene, controls, pick, commit: commitBuild, toast, pay,
   centerTile: () => { castFrom(innerWidth / 2, innerHeight * 0.45); return groundTile() || myTile(); },
 });
 $('buildBtn').addEventListener('click', () => { closeMenu(); build.enter(); zoomTo(innerWidth < innerHeight ? 22 : 15); });
@@ -592,8 +743,9 @@ const pending = new Map();
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
 const vec = (a) => new THREE.Vector3(num(a?.[0]), num(a?.[1]), num(a?.[2]));
 const path2 = (arr) => (Array.isArray(arr) ? arr.slice(0, 200).map(p => new THREE.Vector3(num(p?.[0]), 0, num(p?.[1]))) : []);
-const ANIMS = new Set(['idle', 'walk', 'sit', 'sitwork', 'sleep', 'use', 'read', 'dance', 'shower', 'wave', 'chat', 'hug']);
+const ANIMS = new Set(['idle', 'walk', 'run', 'away', 'sit', 'sitwork', 'sleep', 'use', 'read', 'dance', 'shower', 'wave', 'chat', 'hug']);
 const safeAnim = (a) => (ANIMS.has(a) ? a : 'idle');
+ACTION_ICONS.work = '💼';
 const safeAct = (a) => (typeof a === 'string' && ACTION_ICONS[a] ? a : null);
 
 function applyState(r, s) {
@@ -742,11 +894,20 @@ function updateCamera(dt) {
 // ---------------------------------------------------------------------------
 // Main loop
 // ---------------------------------------------------------------------------
-const clock = new THREE.Clock();
+const frameClock = new THREE.Clock();
 let uiTimer = 0;
+let clock = gameTime();
+let tick = () => {
+  if (!me.work) return;
+  const f = Math.min(1, (Date.now() - me.work.start) / SHIFT_MS);
+  $('workBar').style.width = (f * 100).toFixed(1) + '%';
+  const left = Math.max(0, Math.ceil((me.work.end - Date.now()) / 1000));
+  $('workLeft').textContent = `Home in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  if (f >= 1) finishWork(false);
+};
 function frame() {
-  const dt = Math.min(clock.getDelta(), 0.1);
-  const t = clock.elapsedTime;
+  const dt = Math.min(frameClock.getDelta(), 0.1);
+  const t = frameClock.elapsedTime;
 
   if (!creatorOpen || creatorMode === 'edit') {
     if (!$('hud').hidden || build.active) {
@@ -768,7 +929,16 @@ function frame() {
 
   updateCamera(dt);
   uiTimer -= dt;
-  if (uiTimer <= 0) { uiTimer = 0.25; renderNeeds(); }
+  if (uiTimer <= 0) {
+    uiTimer = 0.25;
+    renderNeeds();
+    clock = gameTime();
+    const night = sky.update(clock.hour, controls.target);
+    world.setNight(night);
+    $('clock').textContent = `${night > 0.5 ? '🌙' : '☀️'} ${formatClock(clock.hour)}`;
+    $('clock').title = `Day ${clock.day}`;
+    tick?.();
+  }
 
   renderer.render(scene, camera);
   labels.render(scene, camera);
@@ -789,5 +959,7 @@ camera.position.copy(me.avatar.root.position).add(new THREE.Vector3(2, 7, 9));
 me.avatar.targetYaw = me.avatar.root.rotation.y = 0; // face the camera while customizing
 openCreator('join');
 $('loading')?.remove();
-window.__game = { me, remotes, handleTap, camera, world, build }; // handy for debugging in the console
+renderMoney();
+$('workHome').addEventListener('click', () => finishWork(true));
+window.__game = { me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction }; // handy for debugging in the console
 frame();

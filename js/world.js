@@ -58,6 +58,7 @@ export const CATEGORIES = [
   { id: 'bath', label: 'Bathroom', icon: '🛁' },
   { id: 'living', label: 'Living', icon: '🛋️' },
   { id: 'bedroom', label: 'Bedroom', icon: '🛏️' },
+  { id: 'hobby', label: 'Hobbies', icon: '🎨' },
   { id: 'decor', label: 'Decor', icon: '🪴' },
   { id: 'outdoor', label: 'Outdoor', icon: '🌳' },
 ];
@@ -70,7 +71,7 @@ export const CATALOG = {
     { id: 'juice', label: 'Drink juice', icon: '🧃', anim: 'use', dur: 3, gain: { hunger: 2, fun: 2, bladder: -3 } },
   ] },
   stove: { name: 'Stove', icon: '🔥', cat: 'kitchen', actions: [
-    { id: 'cook', label: 'Cook a meal', icon: '🍳', anim: 'use', dur: 12, gain: { hunger: 7, fun: 1 } },
+    { id: 'cook', label: 'Cook a meal', icon: '🍳', anim: 'use', dur: 12, gain: { hunger: 7, fun: 1 }, skill: { cooking: 0.08 } },
   ] },
   counter: { name: 'Counter', icon: '🟫', cat: 'kitchen' },
   ksink: { name: 'Kitchen sink', icon: '🚰', cat: 'kitchen' },
@@ -86,6 +87,7 @@ export const CATALOG = {
   ] },
   bsink: { name: 'Sink', icon: '🧼', cat: 'bath', actions: [
     { id: 'wash', label: 'Wash up', icon: '🧼', anim: 'use', dur: 4, gain: { hygiene: 5 } },
+    { id: 'mirror', label: 'Practice a speech', icon: '🗣️', anim: 'chat', dur: 12, gain: { fun: 0.5 }, skill: { charisma: 0.08 } },
   ] },
   sofa: { name: 'Sofa', icon: '🛋️', cat: 'living', w: 3, use: [[1, 1], [0, 1], [2, 1]], seat: { p: [0, -0.05], y: 0, face: 'front' }, actions: [
     { id: 'tv_watch', label: 'Watch TV', icon: '📺', anim: 'sit', seat: true, dur: 20, gain: { fun: 5 } },
@@ -98,20 +100,23 @@ export const CATALOG = {
   ] },
   coffeetable: { name: 'Coffee table', icon: '☕', cat: 'living' },
   bookshelf: { name: 'Bookshelf', icon: '📚', cat: 'living', actions: [
-    { id: 'read', label: 'Read a book', icon: '📖', anim: 'read', dur: 15, gain: { fun: 3 } },
+    { id: 'read', label: 'Read a book', icon: '📖', anim: 'read', dur: 15, gain: { fun: 3 }, skill: { logic: 0.05 } },
+    { id: 'cookbook', label: 'Study recipes', icon: '📕', anim: 'read', dur: 15, gain: { fun: 1 }, skill: { cooking: 0.06 } },
   ] },
   stereo: { name: 'Stereo', icon: '🎵', cat: 'living', actions: [
-    { id: 'dance', label: 'Dance', icon: '💃', anim: 'dance', dur: 12, gain: { fun: 6, energy: -1, hygiene: -0.5 } },
+    { id: 'dance', label: 'Dance', icon: '💃', anim: 'dance', dur: 12, gain: { fun: 6, energy: -1, hygiene: -0.5 }, skill: { fitness: 0.03, charisma: 0.02 } },
   ] },
-  floorlamp: { name: 'Floor lamp', icon: '💡', cat: 'living' },
+  floorlamp: { name: 'Floor lamp', icon: '💡', cat: 'living', light: 1.45 },
   bed: { name: 'Bed', icon: '🛏️', cat: 'bedroom', w: 2, d: 2,
     use: [[0, 2], [1, 2], [-1, 1], [2, 1], [-1, 0], [2, 0]], seat: { p: [0, 0.8], y: 0.72, face: 'front' }, actions: [
     { id: 'sleep', label: 'Sleep', icon: '😴', anim: 'sleep', seat: true, dur: 45, untilFull: 'energy', gain: { energy: 6 } },
     { id: 'nap', label: 'Quick nap', icon: '💤', anim: 'sleep', seat: true, dur: 10, gain: { energy: 5 } },
   ] },
-  nightstand: { name: 'Nightstand', icon: '🕯️', cat: 'bedroom' },
+  nightstand: { name: 'Nightstand', icon: '🕯️', cat: 'bedroom', light: 0.85 },
   desk: { name: 'Computer desk', icon: '💻', cat: 'bedroom', seat: { p: [0, 1], y: 0, face: 'back' }, actions: [
     { id: 'games', label: 'Play video games', icon: '🎮', anim: 'sitwork', seat: true, dur: 15, gain: { fun: 6, energy: -0.5 } },
+    { id: 'freelance', label: 'Freelance coding', icon: '⌨️', anim: 'sitwork', seat: true, dur: 20, gain: { energy: -1.2, fun: -0.5 }, skill: { logic: 0.06 }, earn: { base: 0.8, per: 0.4, skill: 'logic' } },
+    { id: 'findjob', label: 'Look for a job', icon: '💼', anim: 'sitwork', seat: true, dur: 0, jobs: true },
     { id: 'browse', label: 'Chat online', icon: '💻', anim: 'sitwork', seat: true, dur: 10, gain: { social: 4 } },
   ] },
   wardrobe: { name: 'Wardrobe', icon: '👕', cat: 'bedroom', actions: [
@@ -126,9 +131,21 @@ export const CATALOG = {
   bench: { name: 'Bench', icon: '🪵', cat: 'outdoor', w: 2, use: [[0, 1], [1, 1]], seat: { p: [0, -0.05], y: 0, face: 'front' }, actions: [
     { id: 'sun', label: 'Sit in the sun', icon: '☀️', anim: 'sit', seat: true, dur: 12, gain: { fun: 2, energy: 1 } },
   ] },
-  mailbox: { name: 'Mailbox', icon: '📫', cat: 'outdoor' },
+  mailbox: { name: 'Mailbox', icon: '📫', cat: 'outdoor', actions: [
+    { id: 'work', label: 'Go to work', icon: '🚌', work: true },
+  ] },
+  easel: { name: 'Easel', icon: '🖼️', cat: 'hobby', actions: [
+    { id: 'paint', label: 'Paint a picture', icon: '🎨', anim: 'use', dur: 20, gain: { fun: 3 }, skill: { creativity: 0.08 }, sell: true },
+  ] },
+  treadmill: { name: 'Treadmill', icon: '🏃', cat: 'hobby', d: 2, use: [[1, 0], [1, 1], [-1, 0], [-1, 1], [0, 2]],
+    seat: { p: [0, 0], y: 0.14, face: 'front' }, actions: [
+    { id: 'workout', label: 'Work out', icon: '🏃', anim: 'run', seat: true, dur: 15, gain: { energy: -1.5, hygiene: -1, fun: 1 }, skill: { fitness: 0.08 } },
+  ] },
 };
-for (const def of Object.values(CATALOG)) {
+const PRICES = {fridge: 300, stove: 250, counter: 80, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350};
+for (const [type, def] of Object.entries(CATALOG)) {
+  def.price = PRICES[type];
+  def.price ??= 50;
   def.w ??= 1; def.d ??= 1; def.use ??= [[0, 1]]; def.block ??= true; def.actions ??= [];
 }
 
@@ -144,7 +161,7 @@ const DEFAULT_ITEMS = [
   ['tv', 3, 11, 'E'], ['sofa', 7, 10, 'W'], ['rug', 4, 10, 'S'], ['coffeetable', 5, 11, 'S'],
   ['bookshelf', 3, 8, 'S'], ['stereo', 10, 14, 'N'], ['plant', 3, 14, 'S'], ['floorlamp', 8, 8, 'S'],
   ['bed', 17, 12, 'W'], ['nightstand', 18, 11, 'W'], ['desk', 18, 9, 'W'], ['wardrobe', 13, 14, 'N'],
-  ['rug_lilac', 14, 10, 'S'], ['plant', 13, 8, 'S'],
+  ['rug_lilac', 14, 10, 'S'], ['plant', 13, 8, 'S'], ['easel', 14, 8, 'S'], ['treadmill', 18, 17, 'S'],
   ['bench', 14, 17, 'S'], ['mailbox', 5, 17, 'E'],
   ['tree', 1, 1, 'S'], ['tree', 20, 0, 'S'], ['tree', 0, 9, 'S'], ['tree', 21, 6, 'S'],
   ['tree', 1, 18, 'S'], ['tree', 20, 18, 'S'], ['tree', 10, 18, 'S'], ['tree', 20, 12, 'S'],
@@ -371,6 +388,21 @@ const BUILDERS = {
     box(g, 1.8, 0.35, 0.06, '#b07a4a', 0, 0.72, -0.22);
     for (const x of [-0.75, 0.75]) { box(g, 0.06, 0.43, 0.45, '#444', x, 0.215, 0); box(g, 0.06, 0.4, 0.06, '#444', x, 0.6, -0.22); }
   },
+  easel(g) {
+    for (const [x, rz] of [[-0.22, 0.12], [0.22, 0.12]]) { const l = box(g, 0.04, 1.5, 0.04, WOOD, x, 0.72, -0.05); l.rotation.x = -rz; }
+    box(g, 0.04, 1.4, 0.04, WOOD, 0, 0.68, -0.3).rotation.x = 0.25;
+    box(g, 0.62, 0.48, 0.03, '#fbf7ee', 0, 1.05, 0.0).rotation.x = -0.12;
+    box(g, 0.2, 0.14, 0.005, '#e4572e', -0.1, 1.1, 0.02).rotation.x = -0.12;
+    box(g, 0.16, 0.12, 0.005, '#2e86ab', 0.12, 0.98, 0.03).rotation.x = -0.12;
+    box(g, 0.66, 0.03, 0.08, WOOD, 0, 0.8, 0.04);
+  },
+  treadmill(g) {
+    box(g, 0.75, 0.12, 1.8, '#2b2d42', 0, 0.06, 0);
+    box(g, 0.6, 0.02, 1.6, '#444', 0, 0.13, 0.05);
+    for (const x of [-0.33, 0.33]) box(g, 0.05, 1.0, 0.05, '#7d8491', x, 0.6, -0.8);
+    box(g, 0.72, 0.05, 0.05, '#7d8491', 0, 1.08, -0.78);
+    box(g, 0.4, 0.22, 0.06, '#1d1d1f', 0, 1.15, -0.82).rotation.x = -0.4;
+  },
   mailbox(g) {
     cyl(g, 0.04, 0.04, 0.9, '#6b4f3a', 0, 0.45, 0, 6);
     box(g, 0.25, 0.22, 0.4, '#2e86ab', 0, 0.98, 0);
@@ -506,6 +538,15 @@ export class World {
     return best;
   }
   get groups() { return [...this.items.values()].map(it => it.group); }
+  /** Lamps glow at night. Max 6 real lights so phones stay smooth. */
+  setNight(n) {
+    let i = 0;
+    for (const it of this.items.values()) {
+      const l = it.group.userData.lamp;
+      if (!l) continue;
+      l.intensity = i++ < 6 ? n * 2.2 : 0;
+    }
+  }
   get tvScreens() { return [...this.items.values()].filter(it => it.type === 'tv').map(it => it.group.userData.screen); }
 
   // ----- internals -----
@@ -529,6 +570,12 @@ export class World {
     hit.position.y = def.block ? 0.65 : 0.05;
     g.add(hit);
     g.userData.objId = p.uid;
+    if (def.light) {
+      // Warm lamp light, only switched on at night (see setNight)
+      const l = new THREE.PointLight('#ffc977', 0, 7, 1.6);
+      l.position.set(0, def.light, p.type === 'nightstand' ? -0.1 : 0);
+      g.add(l); g.userData.lamp = l;
+    }
     this.scene.add(g);
 
     this.items.set(p.uid, {

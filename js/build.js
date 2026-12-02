@@ -8,14 +8,15 @@ const TOOL_TABS = [
   { id: 'floors', label: 'Floors', icon: '🎨' },
 ];
 const GOOD = '#5cc46a', BAD = '#e5533d', SEL = '#f3b33d';
+export const WALL_COST = 20, FLOOR_COST = 5, REFUND = 0.5;
 
 /**
  * Build mode: place / move / rotate / delete furniture, paint floors, add or remove walls.
  * Every change goes through `commit(op)`, which applies it, syncs it and saves it.
  */
 export class BuildMode {
-  constructor({ world, scene, controls, pick, commit, toast, centerTile }) {
-    Object.assign(this, { world, scene, controls, pick, commit, toast, centerTile });
+  constructor({ world, scene, controls, pick, commit, toast, centerTile, pay }) {
+    Object.assign(this, { world, scene, controls, pick, commit, toast, centerTile, pay });
     this.active = false;
     this.tab = 'living';
     this.floorType = 'f';
@@ -72,7 +73,7 @@ export class BuildMode {
     const el = $('buildItems'); el.replaceChildren();
     if (this.tab === 'walls') {
       const p = document.createElement('div'); p.className = 'hint';
-      p.textContent = 'Tap a tile to add a wall. Tap a wall to remove it.';
+      p.textContent = `Tap a tile to add a wall (🪙${WALL_COST}). Tap a wall to remove it.`;
       el.appendChild(p); return;
     }
     if (this.tab === 'floors') {
@@ -80,7 +81,7 @@ export class BuildMode {
         const b = document.createElement('button'); b.type = 'button';
         b.className = 'item' + (this.floorType === c ? ' sel' : '');
         const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = f.color;
-        const lb = document.createElement('span'); lb.textContent = f.name;
+        const lb = document.createElement('span'); lb.textContent = `${f.name} 🪙${FLOOR_COST}`;
         b.append(sw, lb);
         b.addEventListener('click', () => { this.floorType = c; this.renderItems(); });
         el.appendChild(b);
@@ -92,7 +93,8 @@ export class BuildMode {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'item';
       const ic = document.createElement('span'); ic.className = 'big'; ic.textContent = def.icon;
       const lb = document.createElement('span'); lb.textContent = def.name;
-      b.append(ic, lb);
+      const pr = document.createElement('span'); pr.className = 'price'; pr.textContent = `🪙${def.price}`;
+      b.append(ic, lb, pr);
       b.addEventListener('click', () => this.startPlacing(type));
       el.appendChild(b);
     }
@@ -105,7 +107,7 @@ export class BuildMode {
     };
     const hint = (t) => { const s = document.createElement('span'); s.className = 'hint'; s.textContent = t; el.appendChild(s); };
     if (this.placing) {
-      hint('Tap the floor to move it');
+      hint(this.placing.moving ? 'Tap the floor to move it' : `Tap the floor to move it · 🪙${CATALOG[this.placing.type].price}`);
       btn('⟳ Rotate', () => this.rotatePlacing());
       btn('✓ Place', () => this.confirmPlacing(), 'go');
       btn('✕', () => this.cancelPlacing());
@@ -114,7 +116,7 @@ export class BuildMode {
       hint(it ? `${it.def.icon} ${it.name}` : '');
       btn('✥ Move', () => this.startMoving());
       btn('⟳ Rotate', () => this.rotateSelected());
-      btn('🗑 Delete', () => this.deleteSelected(), 'bad');
+      btn(`🗑 Sell 🪙${it ? Math.round(it.def.price * REFUND) : 0}`, () => this.deleteSelected(), 'bad');
       btn('✕', () => this.deselect());
     } else if (this.tab === 'walls' || this.tab === 'floors') {
       hint(this.tab === 'walls' ? '🧱 Wall tool' : '🎨 Paint tool');
@@ -182,6 +184,7 @@ export class BuildMode {
     const p = this.placing; if (!p) return;
     if (!p.ok) { this.toast("There's something in the way"); return; }
     const item = { uid: p.uid, type: p.type, x: p.x, z: p.z, face: p.face };
+    if (!p.moving && !this.pay(CATALOG[p.type].price, CATALOG[p.type].name)) return;
     const keepType = p.moving ? null : p.type;
     this.clearGhost();
     this.commit({ op: 'put', item });
@@ -222,7 +225,9 @@ export class BuildMode {
   }
   deleteSelected() {
     const uid = this.selected; if (!uid) return;
+    const it = this.world.items.get(uid);
     this.deselect();
+    if (it) this.pay(-Math.round(it.def.price * REFUND));
     this.commit({ op: 'del', uid });
   }
   /** Called after any layout change (including from other players). */
@@ -240,6 +245,7 @@ export class BuildMode {
       this.commit({ op: 'tile', x, z, c: this.neighbourFloor(x, z) });
     } else {
       if (!this.world.canSetWall(x, z)) { this.toast('Furniture is in the way'); return; }
+      if (!this.pay(WALL_COST, 'A wall')) return;
       this.commit({ op: 'tile', x, z, c: '#' });
     }
   }
@@ -247,7 +253,7 @@ export class BuildMode {
     const c = this.world.tileAt(x, z);
     if (c === undefined) return;
     if (c === '#') { this.toast('That\'s a wall — use the wall tool to remove it'); return; }
-    if (c !== this.floorType) this.commit({ op: 'tile', x, z, c: this.floorType });
+    if (c !== this.floorType && this.pay(FLOOR_COST, 'Flooring')) this.commit({ op: 'tile', x, z, c: this.floorType });
   }
   neighbourFloor(x, z) {
     const count = {};

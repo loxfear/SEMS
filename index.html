@@ -30,9 +30,11 @@
   <div id="hud" hidden>
     <div id="topbar">
       <button id="mood" class="pill" type="button" title="Show/hide needs">🙂</button>
-      <div id="status" class="pill">● Solo</div>
-      <button id="buildBtn" class="pill" type="button">🔨 Build</button>
-      <button id="shareBtn" class="pill" type="button">🔗 Invite</button>
+      <div id="money" class="pill">🪙 0</div>
+      <div id="clock" class="pill">☀️ 8:00 AM</div>
+      <div id="status" class="pill">👤 Solo</div>
+      <button id="buildBtn" class="pill" type="button" title="Build mode">🔨</button>
+      <button id="meBtn" class="pill" type="button" title="Me: job, skills, invite">☰</button>
     </div>
     <div id="actionChip" hidden><span id="actionLabel"></span><button id="actionCancel" type="button" aria-label="Stop">✕</button></div>
     <div id="bottom">
@@ -55,6 +57,27 @@
       <div id="buildCtx"></div>
       <div id="buildTabs" class="scroller"></div>
       <div id="buildItems" class="scroller"></div>
+    </div>
+  </div>
+
+  <div id="workOverlay" hidden>
+    <div class="card">
+      <div id="workTitle">💼 At work</div>
+      <div class="bar big"><div id="workBar" class="fill"></div></div>
+      <div id="workLeft" class="hint">Home in 2:00</div>
+      <button id="workHome" type="button" class="secondary">🏠 Come home early</button>
+    </div>
+  </div>
+
+  <div id="mePanel" hidden>
+    <div class="sheet">
+      <div class="sheet-head"><h1 id="meName">Me</h1><button id="meClose" type="button" class="secondary" aria-label="Close">✕</button></div>
+      <div id="meJob" class="me-block"></div>
+      <div class="me-block"><div class="me-label">Skills</div><div id="meSkills"></div></div>
+      <div class="me-block" id="meDevice"></div>
+      <div class="actions">
+        <button id="shareBtn" type="button" class="primary">🔗 Invite friends</button>
+      </div>
     </div>
   </div>
 

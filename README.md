@@ -9,6 +9,14 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **Drag** to rotate the camera, **pinch / scroll** to zoom.
 - Keep your six needs up: hunger, energy, bladder, hygiene, fun, social.
 - Friends who enter the same **neighborhood code** (or open your 🔗 Invite link) share the house.
+- **🔨 Build**: place, move, rotate and delete furniture, paint floors, add or remove walls.
+  In build mode one-finger drag pans the camera; two fingers rotate and zoom (desktop: left-drag pans,
+  right-drag rotates, `R` rotates, `Delete` removes). Changes show up live for everyone in the neighborhood.
+
+## Saving houses (one-time Supabase setup)
+Run [`supabase/setup.sql`](supabase/setup.sql) once in Supabase → **SQL Editor**. It creates the `lots`
+table that stores each neighborhood's house. Without it, builds still sync live between players who are
+online, but are only remembered on each player's own device.
 
 ## Run locally
 ```bash
@@ -24,7 +32,8 @@ Then open http://localhost:5173.
 ## Files
 | File | What it does |
 |---|---|
-| `js/world.js` | House layout (text map), furniture, and the actions each object offers |
+| `js/world.js` | Tile map, furniture catalog (models + actions), and the live `World` (walls, floors, placed items) |
+| `js/build.js` | Build mode: catalog UI, placement ghost, select/move/rotate/delete, wall and floor tools |
 | `js/avatar.js` | Low-poly characters, looks, and animations |
 | `js/main.js` | Game loop, needs, tapping, menus, chat, character creator |
 | `js/net.js` | Supabase Realtime (presence + broadcast) |

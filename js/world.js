@@ -4,7 +4,7 @@ import * as THREE from 'three';
 // Lot layout. g=grass p=path f=wood t=tile w=carpet #=wall
 // Each character is one 1x1 tile. x = column, z = row.
 // ---------------------------------------------------------------------------
-export const MAP = [
+export const DEFAULT_TILES = [
   'gggggggggggggggggggggg', // 0
   'gggggggggggggggggggggg', // 1
   'gg##################gg', // 2
@@ -26,134 +26,159 @@ export const MAP = [
   'ggggggppgggggggggggggg', // 18
   'ggggggppgggggggggggggg', // 19
 ];
-export const W = MAP[0].length;
-export const H = MAP.length;
-MAP.forEach((r, i) => { if (r.length !== W) console.warn('Map row', i, 'has length', r.length); });
+export const W = DEFAULT_TILES[0].length;
+export const H = DEFAULT_TILES.length;
 
+export const FACES = ['S', 'W', 'N', 'E']; // rotation order (clockwise seen from above)
 export const FACE_YAW = { S: 0, E: Math.PI / 2, N: Math.PI, W: -Math.PI / 2 };
+
+export const FLOOR_TYPES = {
+  f: { name: 'Wood', color: '#c89464' },
+  t: { name: 'Tile', color: '#e3e8ec' },
+  w: { name: 'Carpet', color: '#a99ccf' },
+  p: { name: 'Stone', color: '#d8c9a8' },
+  g: { name: 'Grass', color: '#7fbf5c' },
+};
+const TILE_CHARS = new Set(['g', 'p', 'f', 't', 'w', '#']);
 
 /** Tile-space floats -> world. Tile (x,z) spans [x, x+1). */
 export function tileToWorld(tx, tz, y = 0) { return new THREE.Vector3(tx - W / 2, y, tz - H / 2); }
 export function tileCenter(x, z) { return tileToWorld(x + 0.5, z + 0.5); }
 export function worldToTile(v) { return [Math.floor(v.x + W / 2), Math.floor(v.z + H / 2)]; }
 
-const blocked = new Uint8Array(W * H);
-export function isFree(x, z) {
-  return x >= 0 && z >= 0 && x < W && z < H && !blocked[z * W + x];
-}
-export function nearestFree(x, z, fromX, fromZ) {
-  let best = null, bd = Infinity;
-  for (let r = 1; r <= 2 && !best; r++) {
-    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
-      const nx = x + dx, nz = z + dz;
-      if (!isFree(nx, nz)) continue;
-      const d = Math.hypot(nx - fromX, nz - fromZ) + Math.hypot(dx, dz) * 0.5;
-      if (d < bd) { bd = d; best = [nx, nz]; }
-    }
-  }
-  return best;
-}
-
 // ---------------------------------------------------------------------------
-// Objects. x,z,w,d are the world tile rectangle; face is where the front points;
-// use = tile the avatar stands on; seat = where the avatar snaps for seated actions.
+// Furniture catalog. w/d = footprint in the item's own frame (front faces +z).
+// use = tiles (own frame, may be outside the footprint) the avatar stands on to
+// interact, in order of preference. seat = where the avatar sits/lies, as an
+// offset from the footprint centre; face 'back' means the sitter faces the item.
 // Action gains are need points per second.
 // ---------------------------------------------------------------------------
-export const OBJECTS = [
-  // Kitchen
-  { id: 'fridge', name: 'Fridge', type: 'fridge', x: 3, z: 3, face: 'S', use: [3, 4], actions: [
+export const CATEGORIES = [
+  { id: 'kitchen', label: 'Kitchen', icon: '🍳' },
+  { id: 'bath', label: 'Bathroom', icon: '🛁' },
+  { id: 'living', label: 'Living', icon: '🛋️' },
+  { id: 'bedroom', label: 'Bedroom', icon: '🛏️' },
+  { id: 'decor', label: 'Decor', icon: '🪴' },
+  { id: 'outdoor', label: 'Outdoor', icon: '🌳' },
+];
+
+const SIT_AROUND = [[0, 1], [-1, 0], [1, 0], [0, -1]];
+
+export const CATALOG = {
+  fridge: { name: 'Fridge', icon: '🧊', cat: 'kitchen', actions: [
     { id: 'snack', label: 'Grab a snack', icon: '🥪', anim: 'use', dur: 5, gain: { hunger: 6 } },
     { id: 'juice', label: 'Drink juice', icon: '🧃', anim: 'use', dur: 3, gain: { hunger: 2, fun: 2, bladder: -3 } },
   ] },
-  { id: 'counter1', type: 'counter', x: 4, z: 3, face: 'S' },
-  { id: 'stove', name: 'Stove', type: 'stove', x: 5, z: 3, face: 'S', use: [5, 4], actions: [
+  stove: { name: 'Stove', icon: '🔥', cat: 'kitchen', actions: [
     { id: 'cook', label: 'Cook a meal', icon: '🍳', anim: 'use', dur: 12, gain: { hunger: 7, fun: 1 } },
   ] },
-  { id: 'counter2', type: 'counter', x: 6, z: 3, face: 'S' },
-  { id: 'ksink', type: 'ksink', x: 7, z: 3, face: 'S' },
-  { id: 'counter3', type: 'counter', x: 8, z: 3, face: 'S' },
-  { id: 'kplant', type: 'plant', x: 8, z: 6, face: 'S' },
-
-  // Dining
-  { id: 'dtable', type: 'table', x: 11, z: 4, w: 2, d: 1, face: 'S' },
-  { id: 'dchair1', type: 'chair', x: 11, z: 3, face: 'S' },
-  { id: 'dchair2', type: 'chair', x: 12, z: 3, face: 'S' },
-  { id: 'dchair3', type: 'chair', x: 11, z: 5, face: 'N' },
-  { id: 'dchair4', type: 'chair', x: 12, z: 5, face: 'N' },
-
-  // Bathroom
-  { id: 'shower', name: 'Shower', type: 'shower', x: 15, z: 3, face: 'S', use: [15, 4],
-    seat: { p: [15.5, 3.5], y: 0.08, face: 'S' }, actions: [
+  counter: { name: 'Counter', icon: '🟫', cat: 'kitchen' },
+  ksink: { name: 'Kitchen sink', icon: '🚰', cat: 'kitchen' },
+  table: { name: 'Dining table', icon: '🍽️', cat: 'kitchen', w: 2 },
+  chair: { name: 'Chair', icon: '🪑', cat: 'kitchen', use: SIT_AROUND, seat: { p: [0, 0], y: 0, face: 'front' }, actions: [
+    { id: 'chair_sit', label: 'Sit down', icon: '🪑', anim: 'sit', seat: true, dur: 10, gain: { energy: 1 } },
+  ] },
+  shower: { name: 'Shower', icon: '🚿', cat: 'bath', seat: { p: [0, 0], y: 0.08, face: 'front' }, actions: [
     { id: 'shower', label: 'Take a shower', icon: '🚿', anim: 'shower', seat: true, dur: 12, untilFull: 'hygiene', gain: { hygiene: 10 } },
   ] },
-  { id: 'toilet', name: 'Toilet', type: 'toilet', x: 17, z: 3, face: 'S', use: [17, 4],
-    seat: { p: [17.5, 3.6], y: 0, face: 'S' }, actions: [
+  toilet: { name: 'Toilet', icon: '🚽', cat: 'bath', seat: { p: [0, 0.1], y: 0, face: 'front' }, actions: [
     { id: 'toilet', label: 'Use the toilet', icon: '🚽', anim: 'sit', seat: true, dur: 8, untilFull: 'bladder', gain: { bladder: 20 } },
   ] },
-  { id: 'bsink', name: 'Sink', type: 'bsink', x: 18, z: 5, face: 'W', use: [17, 5], actions: [
+  bsink: { name: 'Sink', icon: '🧼', cat: 'bath', actions: [
     { id: 'wash', label: 'Wash up', icon: '🧼', anim: 'use', dur: 4, gain: { hygiene: 5 } },
   ] },
-  { id: 'brug', type: 'rug', x: 15, z: 5, w: 2, d: 1, face: 'S', color: '#8fc1d4', block: false },
-
-  // Living room
-  { id: 'tv', name: 'TV', type: 'tv', x: 3, z: 11, face: 'E', actions: [
-    { id: 'tv_watch', label: 'Watch TV', icon: '📺', anim: 'sit', via: 'sofa', seat: true, dur: 20, gain: { fun: 5 } },
-  ] },
-  { id: 'sofa', name: 'Sofa', type: 'sofa', x: 7, z: 10, w: 1, d: 3, face: 'W', use: [6, 11],
-    seat: { p: [7.55, 11.5], y: 0, face: 'W' }, actions: [
+  sofa: { name: 'Sofa', icon: '🛋️', cat: 'living', w: 3, use: [[1, 1], [0, 1], [2, 1]], seat: { p: [0, -0.05], y: 0, face: 'front' }, actions: [
     { id: 'tv_watch', label: 'Watch TV', icon: '📺', anim: 'sit', seat: true, dur: 20, gain: { fun: 5 } },
     { id: 'relax', label: 'Sit & relax', icon: '🛋️', anim: 'sit', seat: true, dur: 15, gain: { energy: 2, fun: 2 } },
     { id: 'doze', label: 'Doze off', icon: '💤', anim: 'sit', seat: true, dur: 20, gain: { energy: 4 } },
   ] },
-  { id: 'lrug', type: 'rug', x: 4, z: 10, w: 2, d: 3, face: 'S', color: '#d98c5f', block: false },
-  { id: 'ctable', type: 'coffeetable', x: 5, z: 11, face: 'S' },
-  { id: 'books', name: 'Bookshelf', type: 'bookshelf', x: 3, z: 8, face: 'S', use: [3, 9], actions: [
+  tv: { name: 'TV', icon: '📺', cat: 'living', actions: [
+    // via: sit on the nearest sofa if there is one, otherwise stand in front
+    { id: 'tv_watch', label: 'Watch TV', icon: '📺', anim: 'sit', via: 'sofa', seat: true, dur: 20, gain: { fun: 5 } },
+  ] },
+  coffeetable: { name: 'Coffee table', icon: '☕', cat: 'living' },
+  bookshelf: { name: 'Bookshelf', icon: '📚', cat: 'living', actions: [
     { id: 'read', label: 'Read a book', icon: '📖', anim: 'read', dur: 15, gain: { fun: 3 } },
   ] },
-  { id: 'stereo', name: 'Stereo', type: 'stereo', x: 10, z: 14, face: 'N', use: [10, 13], actions: [
+  stereo: { name: 'Stereo', icon: '🎵', cat: 'living', actions: [
     { id: 'dance', label: 'Dance', icon: '💃', anim: 'dance', dur: 12, gain: { fun: 6, energy: -1, hygiene: -0.5 } },
   ] },
-  { id: 'lplant', type: 'plant', x: 3, z: 14, face: 'S' },
-  { id: 'lamp1', type: 'floorlamp', x: 8, z: 8, face: 'S' },
-
-  // Bedroom
-  { id: 'bed', name: 'Bed', type: 'bed', x: 17, z: 12, w: 2, d: 2, face: 'W', use: [16, 12],
-    seat: { p: [17.2, 13], y: 0.72, face: 'W' }, actions: [
+  floorlamp: { name: 'Floor lamp', icon: '💡', cat: 'living' },
+  bed: { name: 'Bed', icon: '🛏️', cat: 'bedroom', w: 2, d: 2,
+    use: [[0, 2], [1, 2], [-1, 1], [2, 1], [-1, 0], [2, 0]], seat: { p: [0, 0.8], y: 0.72, face: 'front' }, actions: [
     { id: 'sleep', label: 'Sleep', icon: '😴', anim: 'sleep', seat: true, dur: 45, untilFull: 'energy', gain: { energy: 6 } },
     { id: 'nap', label: 'Quick nap', icon: '💤', anim: 'sleep', seat: true, dur: 10, gain: { energy: 5 } },
   ] },
-  { id: 'nstand', type: 'nightstand', x: 18, z: 11, face: 'W' },
-  { id: 'desk', name: 'Computer', type: 'desk', x: 18, z: 9, face: 'W', use: [17, 9],
-    seat: { p: [17.5, 9.5], y: 0, face: 'E' }, actions: [
+  nightstand: { name: 'Nightstand', icon: '🕯️', cat: 'bedroom' },
+  desk: { name: 'Computer desk', icon: '💻', cat: 'bedroom', seat: { p: [0, 1], y: 0, face: 'back' }, actions: [
     { id: 'games', label: 'Play video games', icon: '🎮', anim: 'sitwork', seat: true, dur: 15, gain: { fun: 6, energy: -0.5 } },
     { id: 'browse', label: 'Chat online', icon: '💻', anim: 'sitwork', seat: true, dur: 10, gain: { social: 4 } },
   ] },
-  { id: 'dchair', type: 'chair', x: 17, z: 9, face: 'E', block: false },
-  { id: 'wardrobe', name: 'Wardrobe', type: 'wardrobe', x: 13, z: 14, face: 'N', use: [13, 13], actions: [
+  wardrobe: { name: 'Wardrobe', icon: '👕', cat: 'bedroom', actions: [
     { id: 'outfit', label: 'Change outfit', icon: '👕', anim: 'idle', outfit: true, dur: 0 },
   ] },
-  { id: 'wrug', type: 'rug', x: 14, z: 10, w: 2, d: 2, face: 'S', color: '#b9a3d9', block: false },
-  { id: 'bplant', type: 'plant', x: 13, z: 8, face: 'S' },
-
-  // Yard
-  { id: 'bench', name: 'Bench', type: 'bench', x: 14, z: 17, w: 2, d: 1, face: 'S', use: [14, 18],
-    seat: { p: [15, 17.45], y: 0, face: 'S' }, actions: [
+  plant: { name: 'Plant', icon: '🪴', cat: 'decor' },
+  rug: { name: 'Big rug', icon: '🟧', cat: 'decor', w: 2, d: 3, block: false, color: '#d98c5f' },
+  rug_blue: { name: 'Bath mat', icon: '🟦', cat: 'decor', w: 2, d: 1, block: false, color: '#8fc1d4' },
+  rug_lilac: { name: 'Square rug', icon: '🟪', cat: 'decor', w: 2, d: 2, block: false, color: '#b9a3d9' },
+  tree: { name: 'Tree', icon: '🌳', cat: 'outdoor' },
+  bush: { name: 'Bush', icon: '🌿', cat: 'outdoor' },
+  bench: { name: 'Bench', icon: '🪵', cat: 'outdoor', w: 2, use: [[0, 1], [1, 1]], seat: { p: [0, -0.05], y: 0, face: 'front' }, actions: [
     { id: 'sun', label: 'Sit in the sun', icon: '☀️', anim: 'sit', seat: true, dur: 12, gain: { fun: 2, energy: 1 } },
   ] },
-  { id: 'mailbox', type: 'mailbox', x: 5, z: 17, face: 'E' },
-  { id: 't1', type: 'tree', x: 1, z: 1 }, { id: 't2', type: 'tree', x: 20, z: 0 },
-  { id: 't3', type: 'tree', x: 0, z: 9 }, { id: 't4', type: 'tree', x: 21, z: 6 },
-  { id: 't5', type: 'tree', x: 1, z: 18 }, { id: 't6', type: 'tree', x: 20, z: 18 },
-  { id: 't7', type: 'tree', x: 10, z: 18 }, { id: 't8', type: 'tree', x: 20, z: 12 },
-  { id: 'b1', type: 'bush', x: 3, z: 16 }, { id: 'b2', type: 'bush', x: 9, z: 16 },
-  { id: 'b3', type: 'bush', x: 17, z: 16 }, { id: 'b4', type: 'bush', x: 0, z: 4 },
-];
-export const OBJ_BY_ID = Object.fromEntries(OBJECTS.map(o => [o.id, o]));
-for (const o of OBJECTS) { o.w ??= 1; o.d ??= 1; o.face ??= 'S'; }
+  mailbox: { name: 'Mailbox', icon: '📫', cat: 'outdoor' },
+};
+for (const def of Object.values(CATALOG)) {
+  def.w ??= 1; def.d ??= 1; def.use ??= [[0, 1]]; def.block ??= true; def.actions ??= [];
+}
 
 /** Every action id -> its icon (used to show what remote players are doing). */
 export const ACTION_ICONS = {};
-for (const o of OBJECTS) for (const a of o.actions || []) ACTION_ICONS[a.id] = a.icon;
+for (const def of Object.values(CATALOG)) for (const a of def.actions) ACTION_ICONS[a.id] = a.icon;
+
+const DEFAULT_ITEMS = [
+  ['fridge', 3, 3, 'S'], ['counter', 4, 3, 'S'], ['stove', 5, 3, 'S'], ['counter', 6, 3, 'S'],
+  ['ksink', 7, 3, 'S'], ['counter', 8, 3, 'S'], ['plant', 8, 6, 'S'],
+  ['table', 11, 4, 'S'], ['chair', 11, 3, 'S'], ['chair', 12, 3, 'S'], ['chair', 11, 5, 'N'], ['chair', 12, 5, 'N'],
+  ['shower', 15, 3, 'S'], ['toilet', 17, 3, 'S'], ['bsink', 18, 5, 'W'], ['rug_blue', 15, 5, 'S'],
+  ['tv', 3, 11, 'E'], ['sofa', 7, 10, 'W'], ['rug', 4, 10, 'S'], ['coffeetable', 5, 11, 'S'],
+  ['bookshelf', 3, 8, 'S'], ['stereo', 10, 14, 'N'], ['plant', 3, 14, 'S'], ['floorlamp', 8, 8, 'S'],
+  ['bed', 17, 12, 'W'], ['nightstand', 18, 11, 'W'], ['desk', 18, 9, 'W'], ['wardrobe', 13, 14, 'N'],
+  ['rug_lilac', 14, 10, 'S'], ['plant', 13, 8, 'S'],
+  ['bench', 14, 17, 'S'], ['mailbox', 5, 17, 'E'],
+  ['tree', 1, 1, 'S'], ['tree', 20, 0, 'S'], ['tree', 0, 9, 'S'], ['tree', 21, 6, 'S'],
+  ['tree', 1, 18, 'S'], ['tree', 20, 18, 'S'], ['tree', 10, 18, 'S'], ['tree', 20, 12, 'S'],
+  ['bush', 3, 16, 'S'], ['bush', 9, 16, 'S'], ['bush', 17, 16, 'S'], ['bush', 0, 4, 'S'],
+];
+
+export function defaultLayout() {
+  return {
+    v: 1, rev: 0,
+    tiles: DEFAULT_TILES.slice(),
+    items: DEFAULT_ITEMS.map(([type, x, z, face], i) => ({ uid: 'd' + i, type, x, z, face })),
+  };
+}
+
+export function sanitizeItem(p) {
+  if (!p || typeof p !== 'object' || !CATALOG[p.type] || !FACE_YAW.hasOwnProperty(p.face)) return null;
+  const x = p.x | 0, z = p.z | 0;
+  if (x < 0 || z < 0 || x >= W || z >= H) return null;
+  const uid = String(p.uid || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
+  if (!uid) return null;
+  return { uid, type: p.type, x, z, face: p.face };
+}
+
+/** Validate a layout from the network / database. Returns null if unusable. */
+export function sanitizeLayout(l) {
+  if (!l || typeof l !== 'object' || !Array.isArray(l.tiles) || !Array.isArray(l.items)) return null;
+  if (l.tiles.length !== H) return null;
+  const tiles = l.tiles.map(r => String(r));
+  if (tiles.some(r => r.length !== W || [...r].some(c => !TILE_CHARS.has(c)))) return null;
+  const items = l.items.slice(0, 400).map(sanitizeItem).filter(Boolean);
+  return { v: 1, rev: Number(l.rev) || 0, tiles, items };
+}
+
+export const isTileChar = (c) => TILE_CHARS.has(c);
 
 // ---------------------------------------------------------------------------
 // Model building helpers
@@ -190,7 +215,7 @@ function counterBase(g, top = '#e9e4da') {
   box(g, 0.3, 0.03, 0.02, DARKWOOD, 0, 0.66, 0.28);
 }
 
-// Each builder makes a model whose front faces +z, centered on its footprint.
+// Each builder makes a model whose front faces +z, centred on its footprint.
 const BUILDERS = {
   fridge(g) {
     box(g, 0.82, 1.6, 0.72, WHITE, 0, 0.8, -0.08);
@@ -316,6 +341,9 @@ const BUILDERS = {
     box(g, 0.56, 0.34, 0.04, '#1d1d1f', 0, 1.08, -0.28);
     box(g, 0.5, 0.28, 0.01, '#3aa0ff', 0, 1.08, -0.255, { unique: true, mat: { emissive: '#1d6fd6', emissiveIntensity: 0.7 } });
     box(g, 0.42, 0.02, 0.13, '#ddd', 0, 0.775, 0.05);
+    // desk chair sits on the (walkable) tile in front
+    const chair = new THREE.Group(); chair.position.z = 0.95; chair.rotation.y = Math.PI;
+    BUILDERS.chair(chair); g.add(chair);
   },
   wardrobe(g) {
     box(g, 0.96, 1.85, 0.56, '#9b6b43', 0, 0.925, -0.2);
@@ -323,8 +351,8 @@ const BUILDERS = {
     box(g, 0.03, 0.12, 0.03, '#e0c070', -0.06, 1.0, 0.09);
     box(g, 0.03, 0.12, 0.03, '#e0c070', 0.06, 1.0, 0.09);
   },
-  rug(g, o, lw, ld) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(lw * 0.92, 0.015, ld * 0.92), mat(o.color || '#d98c5f'));
+  rug(g, def) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(def.w * 0.92, 0.015, def.d * 0.92), mat(def.color || '#d98c5f'));
     m.position.y = 0.008; m.receiveShadow = true; g.add(m);
   },
   plant(g) {
@@ -349,9 +377,25 @@ const BUILDERS = {
     box(g, 0.03, 0.14, 0.06, '#e4572e', 0.14, 1.1, -0.05);
   },
 };
+BUILDERS.rug_blue = BUILDERS.rug;
+BUILDERS.rug_lilac = BUILDERS.rug;
+
+/** Build a bare model (front +z, centred) for a catalog type. */
+export function buildModel(type) {
+  const g = new THREE.Group();
+  BUILDERS[type]?.(g, CATALOG[type]);
+  return g;
+}
+
+/** World footprint size of a type for a facing. */
+export function footprint(type, face) {
+  const def = CATALOG[type];
+  const sideways = face === 'E' || face === 'W';
+  return sideways ? { w: def.d, d: def.w } : { w: def.w, d: def.d };
+}
 
 // ---------------------------------------------------------------------------
-// Build the scene
+// The live world: floor tiles, walls and placed items
 // ---------------------------------------------------------------------------
 const FLOOR_COLORS = {
   g: ['#7fbf5c', '#86c662', '#78b856'],
@@ -361,85 +405,198 @@ const FLOOR_COLORS = {
   w: ['#a99ccf', '#a294c9'],
   '#': ['#cfc4b2'],
 };
+const WALL_H = 0.8, WALL_T = 0.16;
+const floorGeo = new THREE.BoxGeometry(1, 0.1, 1);
+const unitBox = new THREE.BoxGeometry(1, 1, 1);
+const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
 
-export function buildWorld(scene) {
-  const interactive = [];
-  const objGroups = {};
-
-  // Floor tiles: one instanced mesh per floor type
-  const counts = {};
-  for (const row of MAP) for (const c of row) counts[c] = (counts[c] || 0) + 1;
-  const floorGeo = new THREE.BoxGeometry(1, 0.1, 1);
-  const meshes = {};
-  for (const [c, n] of Object.entries(counts)) {
-    const m = new THREE.InstancedMesh(floorGeo, new THREE.MeshStandardMaterial({ roughness: 0.95 }), n);
-    m.receiveShadow = true; m.userData.i = 0; meshes[c] = m; scene.add(m);
-  }
-  const mtx = new THREE.Matrix4(), col = new THREE.Color();
-  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
-    const c = MAP[z][x];
-    const m = meshes[c];
-    const p = tileCenter(x, z);
-    mtx.makeTranslation(p.x, -0.05, p.z);
-    m.setMatrixAt(m.userData.i, mtx);
-    const pal = FLOOR_COLORS[c] || ['#888'];
-    let ci = c === 't' ? (x + z) % 2 : c === 'f' ? x % 2 : (x * 7 + z * 13) % pal.length;
-    m.setColorAt(m.userData.i, col.set(pal[ci % pal.length]));
-    m.userData.i++;
-    if (c === '#') blocked[z * W + x] = 1;
+export class World {
+  constructor(scene) {
+    this.scene = scene;
+    this.tiles = DEFAULT_TILES.map(r => r.split(''));
+    this.items = new Map();          // uid -> resolved item
+    this.blocked = new Uint8Array(W * H);
+    this.tileGroup = new THREE.Group();
+    scene.add(this.tileGroup);
+    this.rev = 0;
+    this.isFree = (x, z) => x >= 0 && z >= 0 && x < W && z < H && !this.blocked[z * W + x];
   }
 
-  // Walls: thin segments connecting neighbouring wall tiles ("cutaway" height)
-  const WALL_H = 0.8, T = 0.16;
-  const isWall = (x, z) => x >= 0 && z >= 0 && x < W && z < H && MAP[z][x] === '#';
-  const parts = [];
-  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
-    if (!isWall(x, z)) continue;
-    const c = tileCenter(x, z);
-    parts.push([c.x, c.z, T, T]);
-    if (isWall(x + 1, z)) parts.push([c.x + 0.29, c.z, 0.42, T]);
-    if (isWall(x - 1, z)) parts.push([c.x - 0.29, c.z, 0.42, T]);
-    if (isWall(x, z + 1)) parts.push([c.x, c.z + 0.29, T, 0.42]);
-    if (isWall(x, z - 1)) parts.push([c.x, c.z - 0.29, T, 0.42]);
+  // ----- layout -----
+  setLayout(layout) {
+    for (const uid of [...this.items.keys()]) this._removeGroup(uid);
+    this.items.clear();
+    this.tiles = layout.tiles.map(r => r.split(''));
+    this.rev = layout.rev || 0;
+    for (const p of layout.items) this._add(p);
+    this.rebuildTiles();
+    this.rebuildBlocking();
   }
-  const wallMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshStandardMaterial({ color: '#f1e6d2', roughness: 0.9 }), parts.length);
-  const capMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshStandardMaterial({ color: '#b98e6a', roughness: 0.9 }), parts.length);
-  parts.forEach(([x, z, sx, sz], i) => {
-    mtx.compose(new THREE.Vector3(x, WALL_H / 2, z), new THREE.Quaternion(), new THREE.Vector3(sx, WALL_H, sz));
-    wallMesh.setMatrixAt(i, mtx);
-    mtx.compose(new THREE.Vector3(x, WALL_H + 0.02, z), new THREE.Quaternion(), new THREE.Vector3(sx + 0.02, 0.04, sz + 0.02));
-    capMesh.setMatrixAt(i, mtx);
-  });
-  wallMesh.castShadow = wallMesh.receiveShadow = true;
-  scene.add(wallMesh, capMesh);
+  getLayout() {
+    return {
+      v: 1, rev: this.rev,
+      tiles: this.tiles.map(r => r.join('')),
+      items: [...this.items.values()].map(({ uid, type, x, z, face }) => ({ uid, type, x, z, face })),
+    };
+  }
 
-  // Objects
-  for (const o of OBJECTS) {
-    const g = new THREE.Group();
-    const sideways = o.face === 'E' || o.face === 'W';
-    const lw = sideways ? o.d : o.w, ld = sideways ? o.w : o.d;
-    BUILDERS[o.type]?.(g, o, lw, ld);
-    const c = tileToWorld(o.x + o.w / 2, o.z + o.d / 2);
-    g.position.copy(c);
-    g.rotation.y = FACE_YAW[o.face];
-    // A big invisible hit box makes small objects easy to tap on a phone
-    if (o.actions) {
-      const hit = new THREE.Mesh(new THREE.BoxGeometry(lw * 0.95, 1.3, ld * 0.95),
-        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
-      hit.position.y = 0.65; g.add(hit);
-      g.userData.objId = o.id;
-      interactive.push(g);
+  /** Add or replace an item. */
+  putItem(p) {
+    if (this.items.has(p.uid)) this._removeGroup(p.uid);
+    this._add(p);
+    this.rebuildBlocking();
+  }
+  removeItem(uid) {
+    if (!this.items.has(uid)) return;
+    this._removeGroup(uid);
+    this.items.delete(uid);
+    this.rebuildBlocking();
+  }
+  tileAt(x, z) { return this.tiles[z]?.[x]; }
+  setTile(x, z, c) {
+    if (!this.tiles[z] || this.tiles[z][x] === undefined) return;
+    this.tiles[z][x] = c;
+    this.rebuildTiles();
+    this.rebuildBlocking();
+  }
+
+  // ----- queries -----
+  /** Tiles covered by blocking items (optionally ignoring one uid). */
+  _occupied(ignoreUid) {
+    const occ = new Uint8Array(W * H);
+    for (const it of this.items.values()) {
+      if (it.uid === ignoreUid || !it.def.block) continue;
+      for (let z = it.z; z < it.z + it.d; z++) for (let x = it.x; x < it.x + it.w; x++) occ[z * W + x] = 1;
     }
-    scene.add(g);
-    objGroups[o.id] = g;
-    if (o.block !== false) {
-      for (let z = o.z; z < o.z + o.d; z++) for (let x = o.x; x < o.x + o.w; x++) blocked[z * W + x] = 1;
+    return occ;
+  }
+  canPlace(type, x, z, face, ignoreUid) {
+    const { w, d } = footprint(type, face);
+    const def = CATALOG[type];
+    if (x < 0 || z < 0 || x + w > W || z + d > H) return false;
+    const occ = def.block ? this._occupied(ignoreUid) : null;
+    for (let zz = z; zz < z + d; zz++) for (let xx = x; xx < x + w; xx++) {
+      if (this.tiles[zz][xx] === '#') return false;
+      if (occ && occ[zz * W + xx]) return false;
     }
+    return true;
+  }
+  /** Walls can't go where blocking furniture stands. */
+  canSetWall(x, z) { return !this._occupied()[z * W + x]; }
+
+  nearestFree(x, z, fromX, fromZ) {
+    let best = null, bd = Infinity;
+    for (let r = 1; r <= 3 && !best; r++) {
+      for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+        const nx = x + dx, nz = z + dz;
+        if (!this.isFree(nx, nz)) continue;
+        const dd = Math.hypot(nx - fromX, nz - fromZ) + Math.hypot(dx, dz) * 0.5;
+        if (dd < bd) { bd = dd; best = [nx, nz]; }
+      }
+    }
+    return best;
+  }
+  nearestOfType(type, pos, maxDist = 7) {
+    let best = null, bd = maxDist;
+    for (const it of this.items.values()) {
+      if (it.type !== type) continue;
+      const dd = it.center.distanceTo(pos);
+      if (dd < bd) { bd = dd; best = it; }
+    }
+    return best;
+  }
+  get groups() { return [...this.items.values()].map(it => it.group); }
+  get tvScreens() { return [...this.items.values()].filter(it => it.type === 'tv').map(it => it.group.userData.screen); }
+
+  // ----- internals -----
+  _add(p) {
+    const def = CATALOG[p.type];
+    const { w, d } = footprint(p.type, p.face);
+    const yaw = FACE_YAW[p.face];
+    const center = tileToWorld(p.x + w / 2, p.z + d / 2);
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const toWorld = (lx, lz, y = 0) => new THREE.Vector3(center.x + lx * c + lz * s, y, center.z - lx * s + lz * c);
+    const useTiles = def.use.map(([ux, uz]) => worldToTile(toWorld(ux + 0.5 - def.w / 2, uz + 0.5 - def.d / 2)));
+    const seat = def.seat ? {
+      pos: toWorld(def.seat.p[0], def.seat.p[1], def.seat.y || 0),
+      yaw: def.seat.face === 'back' ? yaw + Math.PI : yaw,
+    } : null;
+
+    const g = buildModel(p.type);
+    g.position.copy(center);
+    g.rotation.y = yaw;
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(def.w * 0.95, def.block ? 1.3 : 0.1, def.d * 0.95), hitMat);
+    hit.position.y = def.block ? 0.65 : 0.05;
+    g.add(hit);
+    g.userData.objId = p.uid;
+    this.scene.add(g);
+
+    this.items.set(p.uid, {
+      uid: p.uid, type: p.type, x: p.x, z: p.z, face: p.face, w, d,
+      def, name: def.name, actions: def.actions, center, useTiles, seat, group: g,
+    });
+  }
+  _removeGroup(uid) {
+    const it = this.items.get(uid);
+    if (!it) return;
+    this.scene.remove(it.group);
+    it.group.traverse(o => { if (o.isMesh && o.geometry !== floorGeo) o.geometry.dispose(); });
   }
 
-  return { interactive, objGroups, tvScreen: objGroups.tv.userData.screen };
+  rebuildBlocking() {
+    this.blocked.fill(0);
+    for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (this.tiles[z][x] === '#') this.blocked[z * W + x] = 1;
+    const occ = this._occupied();
+    for (let i = 0; i < occ.length; i++) if (occ[i]) this.blocked[i] = 1;
+  }
+
+  rebuildTiles() {
+    for (const m of this.tileGroup.children) { m.material.dispose(); m.dispose?.(); }
+    this.tileGroup.clear();
+
+    // Floor: one instanced mesh per floor type
+    const counts = {};
+    for (const row of this.tiles) for (const c of row) counts[c] = (counts[c] || 0) + 1;
+    const meshes = {};
+    for (const [c, n] of Object.entries(counts)) {
+      const m = new THREE.InstancedMesh(floorGeo, new THREE.MeshStandardMaterial({ roughness: 0.95 }), n);
+      m.receiveShadow = true; m.userData.i = 0; meshes[c] = m; this.tileGroup.add(m);
+    }
+    const mtx = new THREE.Matrix4(), col = new THREE.Color();
+    for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+      const c = this.tiles[z][x];
+      const m = meshes[c];
+      const p = tileCenter(x, z);
+      mtx.makeTranslation(p.x, -0.05, p.z);
+      m.setMatrixAt(m.userData.i, mtx);
+      const pal = FLOOR_COLORS[c] || ['#888'];
+      const ci = c === 't' ? (x + z) % 2 : c === 'f' ? x % 2 : (x * 7 + z * 13) % pal.length;
+      m.setColorAt(m.userData.i, col.set(pal[ci % pal.length]));
+      m.userData.i++;
+    }
+
+    // Walls: thin segments connecting neighbouring wall tiles ("cutaway" height)
+    const isWall = (x, z) => x >= 0 && z >= 0 && x < W && z < H && this.tiles[z][x] === '#';
+    const parts = [];
+    for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+      if (!isWall(x, z)) continue;
+      const c = tileCenter(x, z);
+      parts.push([c.x, c.z, WALL_T, WALL_T]);
+      if (isWall(x + 1, z)) parts.push([c.x + 0.29, c.z, 0.42, WALL_T]);
+      if (isWall(x - 1, z)) parts.push([c.x - 0.29, c.z, 0.42, WALL_T]);
+      if (isWall(x, z + 1)) parts.push([c.x, c.z + 0.29, WALL_T, 0.42]);
+      if (isWall(x, z - 1)) parts.push([c.x, c.z - 0.29, WALL_T, 0.42]);
+    }
+    if (parts.length) {
+      const wallMesh = new THREE.InstancedMesh(unitBox, new THREE.MeshStandardMaterial({ color: '#f1e6d2', roughness: 0.9 }), parts.length);
+      const capMesh = new THREE.InstancedMesh(unitBox, new THREE.MeshStandardMaterial({ color: '#b98e6a', roughness: 0.9 }), parts.length);
+      const q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+      parts.forEach(([x, z, sx, sz], i) => {
+        wallMesh.setMatrixAt(i, mtx.compose(v.set(x, WALL_H / 2, z), q, sc.set(sx, WALL_H, sz)));
+        capMesh.setMatrixAt(i, mtx.compose(v.set(x, WALL_H + 0.02, z), q, sc.set(sx + 0.02, 0.04, sz + 0.02)));
+      });
+      wallMesh.castShadow = wallMesh.receiveShadow = true;
+      this.tileGroup.add(wallMesh, capMesh);
+    }
+  }
 }
-
-export function objectCenter(o) { return tileToWorld(o.x + o.w / 2, o.z + o.d / 2); }

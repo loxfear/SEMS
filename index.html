@@ -31,6 +31,7 @@
     <div id="topbar">
       <button id="mood" class="pill" type="button" title="Show/hide needs">🙂</button>
       <div id="status" class="pill">● Solo</div>
+      <button id="buildBtn" class="pill" type="button">🔨 Build</button>
       <button id="shareBtn" class="pill" type="button">🔗 Invite</button>
     </div>
     <div id="actionChip" hidden><span id="actionLabel"></span><button id="actionCancel" type="button" aria-label="Stop">✕</button></div>
@@ -41,6 +42,19 @@
         <input id="chatInput" maxlength="120" placeholder="Say something…" enterkeyhint="send">
         <button type="submit">Send</button>
       </form>
+    </div>
+  </div>
+
+  <div id="buildHud" hidden>
+    <div id="buildTop">
+      <div class="pill">🔨 Build mode</div>
+      <button id="buildReset" class="pill" type="button">↺ Reset</button>
+      <button id="buildDone" class="pill done" type="button">✓ Done</button>
+    </div>
+    <div id="buildPanel">
+      <div id="buildCtx"></div>
+      <div id="buildTabs" class="scroller"></div>
+      <div id="buildItems" class="scroller"></div>
     </div>
   </div>
 

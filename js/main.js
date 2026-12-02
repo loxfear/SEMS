@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
-import { buildWorld, OBJ_BY_ID, ACTION_ICONS, FACE_YAW, W, H, isFree, nearestFree,
-  tileCenter, tileToWorld, worldToTile, objectCenter } from './world.js';
+import { World, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, ACTION_ICONS, W, H,
+  tileCenter, worldToTile } from './world.js';
 import { findPath } from './path.js';
 import { Avatar, PALETTE, HAIR_STYLES, DEFAULT_LOOK, sanitizeLook } from './avatar.js';
+import { BuildMode } from './build.js';
 import { Net } from './net.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
@@ -64,17 +65,18 @@ sun.shadow.bias = -0.0005;
 scene.add(sun);
 
 const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 200);
-camera.position.set(6, 11, 12);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enablePan = false;
 controls.enableDamping = true;
 controls.minDistance = 2.5;
-controls.maxDistance = 24;
+controls.maxDistance = 26;
 controls.minPolarAngle = 0.3;
 controls.maxPolarAngle = 1.2;
 controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
 
-const world = buildWorld(scene);
+const world = new World(scene);
+world.setLayout(defaultLayout());
+let tvScreens = world.tvScreens;
 
 // Tap marker
 const marker = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.32, 24),
@@ -104,7 +106,6 @@ const spawnTiles = [[6, 17], [7, 17], [6, 18], [7, 18], [8, 17], [5, 18]];
 const sp = spawnTiles[Math.floor(Math.random() * spawnTiles.length)];
 me.avatar = new Avatar(myId, me.name || 'You', me.look, true);
 me.avatar.root.position.copy(tileCenter(sp[0], sp[1]));
-me.avatar.targetYaw = me.avatar.root.rotation.y = Math.PI; // face the house
 scene.add(me.avatar.root);
 
 const remotes = new Map(); // id -> { avatar, lastState }
@@ -115,12 +116,17 @@ let room = 'main';
 // Movement & actions
 // ---------------------------------------------------------------------------
 const r2 = (v) => Math.round(v * 100) / 100;
+const isFree = world.isFree;
 function myTile() { return worldToTile(me.avatar.root.position); }
+function startTile() {
+  let [sx, sz] = myTile();
+  if (!isFree(sx, sz)) { const n = world.nearestFree(sx, sz, sx, sz); if (n) [sx, sz] = n; }
+  return [sx, sz];
+}
 
 function walkTo(tx, tz, onArrive) {
   stopAction(false);
-  let [sx, sz] = myTile();
-  if (!isFree(sx, sz)) { const n = nearestFree(sx, sz, sx, sz); if (n) [sx, sz] = n; }
+  const [sx, sz] = startTile();
   const tiles = findPath(isFree, W, H, sx, sz, tx, tz);
   if (!tiles) { toast("Can't get there"); return false; }
   const pts = (tiles.length ? tiles : [[sx, sz]]).map(([x, z]) => tileCenter(x, z));
@@ -128,6 +134,18 @@ function walkTo(tx, tz, onArrive) {
   me.avatar.setPath(pts, onArrive);
   net.send('move', { from: [r2(from.x), r2(from.z)], path: pts.map(v => [r2(v.x), r2(v.z)]) });
   return true;
+}
+
+/** Pick the reachable use-tile with the shortest walk. */
+function bestUseTile(item) {
+  const [sx, sz] = startTile();
+  let best = null, bestLen = Infinity;
+  for (const [x, z] of item.useTiles) {
+    if (!isFree(x, z)) continue;
+    const p = findPath(isFree, W, H, sx, sz, x, z);
+    if (p && p.length < bestLen) { bestLen = p.length; best = [x, z]; }
+  }
+  return best;
 }
 
 function sendPose() {
@@ -140,8 +158,7 @@ function startAction(def, loc, faceTarget) {
   const standPos = a.root.position.clone();
   me.action = { def, loc, t: 0, standPos };
   if (def.seat && loc?.seat) {
-    const s = loc.seat;
-    a.setPose(tileToWorld(s.p[0], s.p[1], s.y || 0), FACE_YAW[s.face], def.anim, def.id, def.icon);
+    a.setPose(loc.seat.pos, loc.seat.yaw, def.anim, def.id, def.icon);
   } else {
     let yaw = a.targetYaw;
     if (faceTarget) { const p = a.root.position; yaw = Math.atan2(faceTarget.x - p.x, faceTarget.z - p.z); }
@@ -173,11 +190,17 @@ function updateAction(dt) {
   if ((d.dur && act.t >= d.dur) || full) stopAction();
 }
 
-function doObjectAction(obj, def) {
+function doObjectAction(item, def) {
   closeMenu();
-  const loc = def.via ? OBJ_BY_ID[def.via] : obj;
-  const center = objectCenter(obj);
-  walkTo(loc.use[0], loc.use[1], () => startAction(def, loc, center));
+  let loc = item;
+  if (def.via) {
+    const seat = world.nearestOfType(def.via, item.center);
+    if (seat) loc = seat;
+    else def = { ...def, seat: false, anim: 'idle' }; // no sofa nearby: watch standing up
+  }
+  const tile = bestUseTile(loc);
+  if (!tile) { toast(`Can't reach the ${loc.name.toLowerCase()}`); return; }
+  walkTo(tile[0], tile[1], () => startAction(def, loc, item.center));
 }
 
 function doSocial(remote, kind) {
@@ -187,7 +210,7 @@ function doSocial(remote, kind) {
   const [tx, tz] = worldToTile(tp);
   const [mx, mz] = myTile();
   const spot = (Math.abs(tx - mx) <= 1 && Math.abs(tz - mz) <= 1 && isFree(mx, mz) && !(tx === mx && tz === mz))
-    ? [mx, mz] : nearestFree(tx, tz, mx, mz);
+    ? [mx, mz] : world.nearestFree(tx, tz, mx, mz);
   if (!spot) { toast("Can't reach them"); return; }
   walkTo(spot[0], spot[1], () => {
     startAction(def, null, remote.avatar.root.position);
@@ -199,7 +222,78 @@ function doSocial(remote, kind) {
 function doSelf(def) { closeMenu(); stopAction(false); startAction(def, null, null); }
 
 // ---------------------------------------------------------------------------
-// Input: tap = interact, drag = rotate, pinch/wheel = zoom
+// Building: every change goes through commitBuild → applyOp
+// ---------------------------------------------------------------------------
+let saveTimer = null, dbWarned = false;
+const lotKey = () => 'littlelives.lot.' + room;
+
+function applyOp(op) {
+  switch (op?.op) {
+    case 'put': { const it = sanitizeItem(op.item); if (!it) return false; world.putItem(it); break; }
+    case 'del': world.removeItem(String(op.uid)); break;
+    case 'tile': {
+      const x = op.x | 0, z = op.z | 0;
+      if (!isTileChar(op.c) || x < 0 || z < 0 || x >= W || z >= H) return false;
+      world.setTile(x, z, op.c); break;
+    }
+    case 'reset': world.setLayout(defaultLayout()); break;
+    default: return false;
+  }
+  afterLayoutChange();
+  return true;
+}
+
+function commitBuild(op) {
+  if (!applyOp(op)) return;
+  world.rev = Date.now();
+  net.send('build', { ...op, rev: world.rev });
+  scheduleSave();
+}
+
+function afterLayoutChange() {
+  tvScreens = world.tvScreens;
+  build.refresh();
+  // Stop an action whose furniture was moved or removed
+  const loc = me.action?.loc;
+  if (loc && world.items.get(loc.uid) !== loc) stopAction();
+  // Don't leave anyone standing inside a wall or a sofa
+  if (!me.action && !me.avatar.moving) {
+    const [x, z] = myTile();
+    if (!isFree(x, z)) {
+      const n = world.nearestFree(x, z, x, z);
+      if (n) { me.avatar.setPose(tileCenter(n[0], n[1]), me.avatar.targetYaw, 'idle'); sendPose(); }
+    }
+  }
+}
+
+function cacheLayout() {
+  try { localStorage.setItem(lotKey(), JSON.stringify(world.getLayout())); } catch { /* storage full / private */ }
+}
+function scheduleSave() {
+  cacheLayout();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    const { error } = await net.saveLot(room, world.getLayout());
+    if (error && !dbWarned && netState !== 'solo') {
+      dbWarned = true;
+      console.warn('House not saved to the database:', error);
+      toast("House saved on this device only — the database isn't set up yet", 4500);
+    }
+  }, 1200);
+}
+async function loadHouse() {
+  try {
+    const cached = sanitizeLayout(JSON.parse(localStorage.getItem(lotKey())));
+    if (cached && cached.rev > world.rev) { world.setLayout(cached); afterLayoutChange(); }
+  } catch { /* ignore */ }
+  const { data, error } = await net.loadLot(room);
+  if (error) { if (error !== 'offline') console.warn('Could not load house:', error); return; }
+  const l = sanitizeLayout(data);
+  if (l && l.rev > world.rev) { world.setLayout(l); afterLayoutChange(); cacheLayout(); }
+}
+
+// ---------------------------------------------------------------------------
+// Input: tap = interact, drag = rotate (or pan in build mode), pinch/wheel = zoom
 // ---------------------------------------------------------------------------
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
@@ -213,29 +307,49 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 });
 renderer.domElement.addEventListener('pointerup', (e) => {
   if (!e.isPrimary || !down) return;
-  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);  if (!down.multi && moved < 10 && performance.now() - down.t < 500) handleTap(e.clientX, e.clientY);
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+  if (!down.multi && moved < 10 && performance.now() - down.t < 500) handleTap(e.clientX, e.clientY);
   down = null;
 });
+
+function castFrom(x, y) {
+  ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+}
+function groundTile() {
+  const p = new THREE.Vector3();
+  if (!raycaster.ray.intersectPlane(groundPlane, p)) return null;
+  const [tx, tz] = worldToTile(p);
+  return tx >= 0 && tz >= 0 && tx < W && tz < H ? [tx, tz] : null;
+}
+const findTag = (o, key) => { while (o && o.userData[key] === undefined) o = o.parent; return o?.userData[key]; };
+
+/** For build mode: which item (if any) and which ground tile is under the finger. */
+function pick(x, y) {
+  castFrom(x, y);
+  const hit = raycaster.intersectObjects(world.groups, true)[0];
+  return { uid: hit ? findTag(hit.object, 'objId') : null, tile: groundTile() };
+}
 
 function handleTap(x, y) {
   if (!$('menu').hidden) { closeMenu(); return; }
   if (creatorOpen) return;
-  ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
-  raycaster.setFromCamera(ndc, camera);
-  const targets = [...world.interactive, me.avatar.root, ...[...remotes.values()].map(r => r.avatar.root)];
-  const hits = raycaster.intersectObjects(targets, true);
-  for (const h of hits) {
-    let o = h.object;
-    while (o && o.userData.objId === undefined && o.userData.avatarId === undefined) o = o.parent;
-    if (!o) continue;
-    if (o.userData.avatarId === myId) return openSelfMenu(x, y);
-    if (o.userData.avatarId) { const r = remotes.get(o.userData.avatarId); if (r) return openSocialMenu(r, x, y); }
-    if (o.userData.objId) return openObjectMenu(OBJ_BY_ID[o.userData.objId], x, y);
+  if (build.active) { build.onTap(x, y); return; }
+  castFrom(x, y);
+  const targets = [...world.groups, me.avatar.root, ...[...remotes.values()].map(r => r.avatar.root)];
+  for (const h of raycaster.intersectObjects(targets, true)) {
+    const avatarId = findTag(h.object, 'avatarId');
+    if (avatarId === myId) return openSelfMenu(x, y);
+    if (avatarId) { const r = remotes.get(avatarId); if (r) return openSocialMenu(r, x, y); }
+    const uid = findTag(h.object, 'objId');
+    const item = uid && world.items.get(uid);
+    if (item?.actions.length) return openObjectMenu(item, x, y);
+    if (item) break; // decor: walk next to it
   }
-  const p = new THREE.Vector3();
-  if (!raycaster.ray.intersectPlane(groundPlane, p)) return;
-  let [tx, tz] = worldToTile(p);
-  if (!isFree(tx, tz)) { const [mx, mz] = myTile(); const n = nearestFree(tx, tz, mx, mz); if (!n) return; [tx, tz] = n; }
+  let tile = groundTile();
+  if (!tile) return;
+  let [tx, tz] = tile;
+  if (!isFree(tx, tz)) { const [mx, mz] = myTile(); const n = world.nearestFree(tx, tz, mx, mz); if (!n) return; [tx, tz] = n; }
   if (walkTo(tx, tz)) {
     marker.position.copy(tileCenter(tx, tz)); marker.position.y = 0.02;
     marker.material.opacity = 0.9; marker.scale.setScalar(1);
@@ -266,8 +380,8 @@ function openMenu(title, items, x, y) {
 }
 function closeMenu() { $('menu').hidden = true; }
 
-function openObjectMenu(obj, x, y) {
-  openMenu(obj.name, obj.actions.map(a => ({ icon: a.icon, label: a.label, run: () => doObjectAction(obj, a) })), x, y);
+function openObjectMenu(item, x, y) {
+  openMenu(item.name, item.actions.map(a => ({ icon: a.icon, label: a.label, run: () => doObjectAction(item, a) })), x, y);
 }
 function openSocialMenu(r, x, y) {
   openMenu(r.avatar.name, Object.entries(SOCIAL).map(([k, s]) => ({ icon: s.icon, label: s.label, run: () => doSocial(r, k) })), x, y);
@@ -277,7 +391,13 @@ function openSelfMenu(x, y) {
   if (me.action) items.unshift({ icon: '✋', label: 'Stop ' + me.action.def.label.toLowerCase(), run: () => { closeMenu(); stopAction(); } });
   openMenu(me.name || 'You', items, x, y);
 }
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { closeMenu(); if (build.active) { build.cancelPlacing(); build.deselect(); } }
+  if (build.active && (e.key === 'r' || e.key === 'R') && document.activeElement.tagName !== 'INPUT') {
+    if (build.placing) build.rotatePlacing(); else if (build.selected) build.rotateSelected();
+  }
+  if (build.active && (e.key === 'Delete' || e.key === 'Backspace') && build.selected) build.deleteSelected();
+});
 
 // Needs panel
 const needsEl = $('needs');
@@ -361,6 +481,13 @@ $('shareBtn').addEventListener('click', async () => {
   } catch { /* cancelled */ }
 });
 
+// Build mode
+const build = new BuildMode({
+  world, scene, controls, pick, commit: commitBuild, toast,
+  centerTile: () => { castFrom(innerWidth / 2, innerHeight * 0.45); return groundTile() || myTile(); },
+});
+$('buildBtn').addEventListener('click', () => { closeMenu(); build.enter(); zoomTo(innerWidth < innerHeight ? 22 : 15); });
+
 // ---------------------------------------------------------------------------
 // Character creator
 // ---------------------------------------------------------------------------
@@ -433,6 +560,7 @@ $('creatorForm').addEventListener('submit', (e) => {
     room = ($('roomInput').value || 'main').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24) || 'main';
     history.replaceState(null, '', `?lot=${encodeURIComponent(room)}`);
     startNetwork();
+    loadHouse();
     toast(`Welcome to the neighborhood, ${name}!`, 3000);
   } else {
     net.retrack();
@@ -481,6 +609,13 @@ function applyState(r, s) {
 }
 
 function onMessage(ev, m) {
+  // House changes don't need to know who sent them
+  if (ev === 'build') { if (applyOp(m)) { world.rev = Math.max(world.rev, num(m.rev)); cacheLayout(); } return; }
+  if (ev === 'layout') {
+    const l = sanitizeLayout(m.layout);
+    if (l && l.rev > world.rev) { world.setLayout(l); afterLayoutChange(); cacheLayout(); }
+    return;
+  }
   const r = remotes.get(m.id);
   if (!r) { if (ev === 'state') pending.set(m.id, m); return; }
   const av = r.avatar;
@@ -498,7 +633,6 @@ function onMessage(ev, m) {
     }
     case 'state': {
       if (av.moving && !(m.path?.length)) {
-        // let the local walk finish unless we've drifted far away
         if (vec(m.pos).distanceTo(av.root.position) > 2) applyState(r, m);
       } else if (!av.moving) {
         const d = vec(m.pos).distanceTo(av.root.position);
@@ -521,7 +655,7 @@ function onMessage(ev, m) {
         for (const [k, v] of Object.entries(def.recv)) me.needs[k] = clampNeed(me.needs[k] + v);
         me.avatar.showBubble(def.icon, 2500);
         toast(`${av.name} ${def.verb} you ${def.icon}`);
-        if (!me.action && !me.avatar.moving) startAction({ ...def, gain: {}, id: def.id }, null, av.root.position);
+        if (!me.action && !me.avatar.moving && !build.active) startAction({ ...def, gain: {} }, null, av.root.position);
       } else {
         remotes.get(m.to)?.avatar.showBubble(def.icon, 2500);
       }
@@ -559,7 +693,11 @@ function startNetwork() {
       },
       message: onMessage,
       presence: onPresence,
-      joined: () => net.send('state', myState()),
+      joined: () => {
+        net.send('state', myState());
+        // Newcomers get the house from whoever has the newest version
+        if (world.rev > 0) net.send('layout', { layout: world.getLayout() });
+      },
     },
   });
 }
@@ -574,10 +712,18 @@ let zoomGoal = null;
 function zoomTo(d) { zoomGoal = d; }
 const followTarget = new THREE.Vector3();
 function updateCamera(dt) {
-  const p = me.avatar.root.position;
-  followTarget.set(p.x, creatorOpen ? 0.75 : 0.5, p.z);
-  const delta = followTarget.clone().sub(controls.target).multiplyScalar(1 - Math.exp(-dt * 6));
-  controls.target.add(delta); camera.position.add(delta);
+  if (build.active) {
+    // Free camera, but keep it over the lot
+    const t = controls.target;
+    const cx = THREE.MathUtils.clamp(t.x, -W / 2, W / 2), cz = THREE.MathUtils.clamp(t.z, -H / 2, H / 2);
+    const delta = new THREE.Vector3(cx - t.x, 0, cz - t.z);
+    t.add(delta); camera.position.add(delta);
+  } else {
+    const p = me.avatar.root.position;
+    followTarget.set(p.x, creatorOpen ? 0.75 : 0.5, p.z);
+    const delta = followTarget.clone().sub(controls.target).multiplyScalar(1 - Math.exp(-dt * 6));
+    controls.target.add(delta); camera.position.add(delta);
+  }
   if (zoomGoal !== null) {
     const off = camera.position.clone().sub(controls.target);
     const len = off.length();
@@ -603,7 +749,7 @@ function frame() {
   const t = clock.elapsedTime;
 
   if (!creatorOpen || creatorMode === 'edit') {
-    if ($('hud').hidden === false) {
+    if (!$('hud').hidden || build.active) {
       for (const n of NEEDS) me.needs[n.key] = clampNeed(me.needs[n.key] - n.decay * dt);
     }
     updateAction(dt);
@@ -613,9 +759,10 @@ function frame() {
   for (const r of remotes.values()) { r.avatar.update(dt); if (r.avatar.act === 'tv_watch') tvOn = true; }
 
   // TV flicker
-  const s = world.tvScreen;
-  if (tvOn) { s.emissive.setHSL((t * 0.15) % 1, 0.6, 0.35 + Math.sin(t * 13) * 0.05); s.color.set('#223'); }
-  else { s.emissive.set('#000000'); s.color.set('#0d1117'); }
+  for (const s of tvScreens) {
+    if (tvOn) { s.emissive.setHSL((t * 0.15) % 1, 0.6, 0.35 + Math.sin(t * 13) * 0.05); s.color.set('#223'); }
+    else { s.emissive.set('#000000'); s.color.set('#0d1117'); }
+  }
 
   if (marker.material.opacity > 0) { marker.material.opacity = Math.max(0, marker.material.opacity - dt * 1.5); marker.scale.multiplyScalar(1 + dt * 0.6); }
 
@@ -642,5 +789,5 @@ camera.position.copy(me.avatar.root.position).add(new THREE.Vector3(2, 7, 9));
 me.avatar.targetYaw = me.avatar.root.rotation.y = 0; // face the camera while customizing
 openCreator('join');
 $('loading')?.remove();
-window.__game = { me, remotes, handleTap, camera }; // handy for debugging in the console
+window.__game = { me, remotes, handleTap, camera, world, build }; // handy for debugging in the console
 frame();

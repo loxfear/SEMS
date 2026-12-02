@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 
-const EVENTS = ['move', 'pose', 'state', 'chat', 'social'];
+const EVENTS = ['move', 'pose', 'state', 'chat', 'social', 'build', 'layout'];
 
 /**
  * Thin wrapper around a Supabase Realtime channel.
@@ -60,4 +60,20 @@ export class Net {
   }
 
   retrack() { if (this.online) this.channel.track(this.profile()); }
+
+  // ----- house storage (table `lots`, see supabase/setup.sql) -----
+  async loadLot(code) {
+    if (!this.client) return { error: 'offline' };
+    try {
+      const { data, error } = await this.client.from('lots').select('layout').eq('code', code).maybeSingle();
+      return { data: data?.layout ?? null, error };
+    } catch (error) { return { error }; }
+  }
+  async saveLot(code, layout) {
+    if (!this.client) return { error: 'offline' };
+    try {
+      const { error } = await this.client.from('lots').upsert({ code, layout, updated_at: new Date().toISOString() });
+      return { error };
+    } catch (error) { return { error }; }
+  }
 }

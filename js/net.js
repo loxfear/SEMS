@@ -1,0 +1,63 @@
+import { createClient } from '@supabase/supabase-js';
+
+const EVENTS = ['move', 'pose', 'state', 'chat', 'social'];
+
+/**
+ * Thin wrapper around a Supabase Realtime channel.
+ * - presence: who is in the lot (name + look)
+ * - broadcast: movement, poses, chat, social interactions
+ */
+export class Net {
+  constructor() { this.online = false; this.channel = null; }
+
+  connect({ url, key, room, id, profile, on }) {
+    this.id = id; this.on = on; this.profile = profile;
+    if (!url || !key) { on.status('solo'); return; }
+    on.status('connecting');
+    try {
+      this.client = createClient(url, key, {
+        auth: { persistSession: false, autoRefreshToken: false },
+        realtime: { params: { eventsPerSecond: 20 } },
+      });
+      const ch = this.client.channel('lot-' + room, {
+        config: { broadcast: { self: false }, presence: { key: id } },
+      });
+      for (const ev of EVENTS) {
+        ch.on('broadcast', { event: ev }, ({ payload }) => {
+          if (payload && typeof payload.id === 'string' && payload.id !== id) on.message(ev, payload);
+        });
+      }
+      ch.on('presence', { event: 'sync' }, () => {
+        const list = [];
+        for (const [k, metas] of Object.entries(ch.presenceState())) {
+          if (k === id || !metas.length) continue;
+          const m = metas[metas.length - 1];
+          list.push({ id: k, name: m.name, look: m.look });
+        }
+        on.presence(list);
+      });
+      ch.on('presence', { event: 'join' }, ({ key: k }) => { if (k !== id) on.joined(k); });
+      ch.subscribe(async (status, err) => {
+        if (status === 'SUBSCRIBED') {
+          this.online = true;
+          await ch.track(profile());
+          on.status('online');
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          this.online = false;
+          if (err) console.warn('Realtime:', status, err);
+          on.status('offline');
+        }
+      });
+      this.channel = ch;
+    } catch (e) {
+      console.error(e); on.status('offline');
+    }
+  }
+
+  send(event, payload) {
+    if (!this.online) return;
+    this.channel.send({ type: 'broadcast', event, payload: { ...payload, id: this.id } });
+  }
+
+  retrack() { if (this.online) this.channel.track(this.profile()); }
+}

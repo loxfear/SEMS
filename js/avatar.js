@@ -1,0 +1,195 @@
+import * as THREE from 'three';
+import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+export const PALETTE = {
+  skin: ['#f6d7c3', '#eec1a0', '#d9a47e', '#b97f57', '#8d5a3b', '#5e3a26'],
+  hair: ['#2b1d14', '#5a3a22', '#a0662f', '#e2c27a', '#d4553a', '#8a8f99', '#3b5fc4', '#e58fb8'],
+  shirt: ['#e4572e', '#f3a712', '#29bf12', '#2e86ab', '#7d5ba6', '#f6f7f8', '#2b2d42', '#ff7aa2'],
+  pants: ['#2b2d42', '#3c6e91', '#6b4f3a', '#7d8491', '#1f6f50', '#c9b18a'],
+};
+export const HAIR_STYLES = ['Short', 'Long', 'Bun', 'Curly'];
+export const DEFAULT_LOOK = { skin: 1, hair: 1, shirt: 3, pants: 0, style: 0 };
+
+/** Clamp a look coming from the network/storage to valid indexes. */
+export function sanitizeLook(l) {
+  const out = { ...DEFAULT_LOOK };
+  if (!l || typeof l !== 'object') return out;
+  for (const k of ['skin', 'hair', 'shirt', 'pants']) {
+    const v = l[k] | 0; if (v >= 0 && v < PALETTE[k].length) out[k] = v;
+  }
+  const s = l.style | 0; if (s >= 0 && s < HAIR_STYLES.length) out.style = s;
+  return out;
+}
+
+const std = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, flatShading: true });
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+export class Avatar {
+  constructor(id, name, look, isMe = false) {
+    this.id = id;
+    this.root = new THREE.Group();
+    this.root.userData.avatarId = id;
+    this.pose = new THREE.Group();
+    this.root.add(this.pose);
+    this.m = { skin: std('#fff'), hair: std('#fff'), shirt: std('#fff'), pants: std('#fff'), dark: std('#2a2a2a'), shoe: std('#3a3a3a') };
+
+    // Legs (pivot at hips)
+    this.hip = new THREE.Group(); this.hip.position.y = 0.42; this.pose.add(this.hip);
+    const legGeo = new THREE.BoxGeometry(0.13, 0.4, 0.15).translate(0, -0.2, 0);
+    const shoeGeo = new THREE.BoxGeometry(0.14, 0.06, 0.21).translate(0, -0.39, 0.03);
+    const mkLeg = (x) => {
+      const g = new THREE.Group(); g.position.x = x;
+      g.add(new THREE.Mesh(legGeo, this.m.pants), new THREE.Mesh(shoeGeo, this.m.shoe));
+      this.hip.add(g); return g;
+    };
+    this.legL = mkLeg(-0.085); this.legR = mkLeg(0.085);
+
+    // Torso
+    this.torso = new THREE.Group(); this.torso.position.y = 0.42; this.pose.add(this.torso);
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.44, 8), this.m.shirt);
+    t.position.y = 0.22; this.torso.add(t);
+
+    // Arms (pivot at shoulders)
+    const armGeo = new THREE.BoxGeometry(0.1, 0.34, 0.1).translate(0, -0.17, 0);
+    const handGeo = new THREE.SphereGeometry(0.055, 8, 6).translate(0, -0.37, 0);
+    const mkArm = (x) => {
+      const g = new THREE.Group(); g.position.set(x, 0.4, 0);
+      g.add(new THREE.Mesh(armGeo, this.m.shirt), new THREE.Mesh(handGeo, this.m.skin));
+      this.torso.add(g); return g;
+    };
+    this.armL = mkArm(-0.235); this.armR = mkArm(0.235);
+
+    // Head
+    this.head = new THREE.Group(); this.head.position.y = 0.44; this.torso.add(this.head);
+    const hm = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 10), this.m.skin);
+    hm.position.y = 0.17; this.head.add(hm);
+    const eyeGeo = new THREE.BoxGeometry(0.035, 0.055, 0.02);
+    for (const x of [-0.065, 0.065]) { const e = new THREE.Mesh(eyeGeo, this.m.dark); e.position.set(x, 0.19, 0.175); this.head.add(e); }
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.015, 0.02), this.m.dark); mouth.position.set(0, 0.1, 0.18); this.head.add(mouth);
+    this.hairGroup = new THREE.Group(); this.head.add(this.hairGroup);
+
+    this.root.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
+
+    // Big invisible tap target
+    const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.4, 8),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    hit.position.y = 0.7; this.root.add(hit);
+
+    // Labels
+    this.nameEl = document.createElement('div');
+    this.nameEl.className = 'nametag' + (isMe ? ' me' : '');
+    this.label = new CSS2DObject(this.nameEl); this.label.position.y = 1.45; this.root.add(this.label);
+    this.bubbleEl = document.createElement('div');
+    this.bubbleEl.className = 'bubble hidden';
+    this.bubble = new CSS2DObject(this.bubbleEl); this.bubble.position.y = 1.72; this.root.add(this.bubble);
+
+    this.path = []; this.speed = 2.6; this.anim = 'idle'; this.act = null; this.activity = null;
+    this.targetYaw = 0; this.onArrive = null; this.bubbleUntil = 0; this.t = Math.random() * 10;
+    this.setName(name); this.setLook(look);
+  }
+
+  get moving() { return this.path.length > 0; }
+
+  setName(name) { this.name = name; this.nameEl.textContent = name; }
+
+  setLook(look) {
+    this.look = sanitizeLook(look);
+    this.m.skin.color.set(PALETTE.skin[this.look.skin]);
+    this.m.hair.color.set(PALETTE.hair[this.look.hair]);
+    this.m.shirt.color.set(PALETTE.shirt[this.look.shirt]);
+    this.m.pants.color.set(PALETTE.pants[this.look.pants]);
+    this.hairGroup.clear();
+    const add = (geo, x, y, z) => { const m = new THREE.Mesh(geo, this.m.hair); m.position.set(x, y, z); m.castShadow = true; this.hairGroup.add(m); return m; };
+    const dome = new THREE.SphereGeometry(0.205, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5);
+    switch (this.look.style) {
+      case 0: add(dome, 0, 0.2, -0.01); add(new THREE.BoxGeometry(0.34, 0.14, 0.1), 0, 0.17, -0.13); break;
+      case 1: add(dome, 0, 0.2, -0.01); add(new THREE.BoxGeometry(0.38, 0.4, 0.12), 0, 0.08, -0.13); break;
+      case 2: add(dome, 0, 0.2, -0.01); add(new THREE.SphereGeometry(0.1, 10, 8), 0, 0.4, -0.08); break;
+      case 3: for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2;
+        add(new THREE.IcosahedronGeometry(0.085, 0), Math.sin(a) * 0.15, 0.3 + (i % 2) * 0.04, Math.cos(a) * 0.12 - 0.04);
+      } add(new THREE.IcosahedronGeometry(0.1, 0), 0, 0.37, -0.03); break;
+    }
+  }
+
+  /** Walk along world-space points. */
+  setPath(points, onArrive) {
+    this.path = points.map(p => p.clone ? p.clone() : new THREE.Vector3(p[0], 0, p[1]));
+    this.onArrive = onArrive || null;
+    this.root.position.y = 0;
+    this.anim = 'walk'; this.act = null; this.activity = null;
+    if (!this.path.length) { this.anim = 'idle'; const cb = this.onArrive; this.onArrive = null; cb && cb(); }
+  }
+
+  /** Snap into a pose (sitting, sleeping, ...). */
+  setPose(pos, yaw, anim, act = null, icon = null) {
+    this.path = []; this.onArrive = null;
+    this.root.position.copy(pos);
+    this.targetYaw = yaw; this.root.rotation.y = yaw;
+    this.anim = anim; this.act = act; this.activity = icon;
+  }
+
+  faceTowards(v) {
+    const p = this.root.position;
+    if (Math.hypot(v.x - p.x, v.z - p.z) > 0.01) this.targetYaw = Math.atan2(v.x - p.x, v.z - p.z);
+  }
+
+  showBubble(text, ms = 4000, isText = false) {
+    this.bubbleEl.textContent = text;
+    this.bubbleEl.className = 'bubble' + (isText ? ' text' : '');
+    this.bubbleUntil = performance.now() + ms;
+  }
+
+  update(dt) {
+    this.t += dt;
+    const t = this.t;
+
+    // Movement
+    if (this.path.length) {
+      const tgt = this.path[0], p = this.root.position;
+      const dx = tgt.x - p.x, dz = tgt.z - p.z, d = Math.hypot(dx, dz), step = this.speed * dt;
+      if (d <= step) {
+        p.x = tgt.x; p.z = tgt.z; this.path.shift();
+        if (!this.path.length) { this.anim = 'idle'; const cb = this.onArrive; this.onArrive = null; cb && cb(); }
+      } else {
+        p.x += dx / d * step; p.z += dz / d * step;
+        this.targetYaw = Math.atan2(dx, dz);
+      }
+    }
+    this.root.rotation.y += wrap(this.targetYaw - this.root.rotation.y) * Math.min(1, dt * 12);
+
+    // Bubble: timed message first, otherwise the current activity icon
+    const now = performance.now();
+    if (now < this.bubbleUntil) { /* keep */ }
+    else if (this.activity) { this.bubbleEl.textContent = this.activity; this.bubbleEl.className = 'bubble activity'; }
+    else if (!this.bubbleEl.classList.contains('hidden')) this.bubbleEl.className = 'bubble hidden';
+
+    // Procedural animation
+    let lL = 0, lR = 0, aL = 0, aR = 0, aLz = -0.08, aRz = 0.08, bob = 0, lie = 0, headX = 0, spin = 0;
+    const s = Math.sin(t * 10);
+    switch (this.anim) {
+      case 'walk': lL = s * 0.6; lR = -s * 0.6; aL = -s * 0.5; aR = s * 0.5; bob = Math.abs(Math.cos(t * 10)) * 0.035; break;
+      case 'idle': bob = Math.sin(t * 2) * 0.006; break;
+      case 'sit': lL = lR = -1.5; aL = aR = -0.35; break;
+      case 'sitwork': lL = lR = -1.5; aL = -1.15 + Math.sin(t * 16) * 0.07; aR = -1.15 + Math.sin(t * 16 + 1.3) * 0.07; break;
+      case 'sleep': lie = -Math.PI / 2; aLz = -0.1; aRz = 0.1; break;
+      case 'use': aL = -1.1 + Math.sin(t * 6) * 0.18; aR = -1.1 + Math.sin(t * 6 + 2) * 0.18; break;
+      case 'read': aL = aR = -1.2; aLz = 0.3; aRz = -0.3; headX = 0.3; break;
+      case 'dance': {
+        const d = t * 7; bob = Math.abs(Math.sin(d)) * 0.1;
+        aL = -2.5 + Math.sin(d) * 0.5; aR = -2.5 - Math.sin(d) * 0.5; lL = Math.sin(d) * 0.3; lR = -lL; spin = Math.sin(t * 3) * 0.5; break;
+      }
+      case 'shower': aL = -2.8 + Math.sin(t * 9) * 0.25; aR = -2.8 + Math.sin(t * 9 + 1) * 0.25; headX = -0.2; break;
+      case 'wave': aRz = 2.6 + Math.sin(t * 12) * 0.35; break;
+      case 'chat': aL = -0.5 + Math.sin(t * 4) * 0.3; aR = -0.3 + Math.sin(t * 5 + 1) * 0.4; headX = Math.sin(t * 3) * 0.1; break;
+      case 'hug': aL = aR = -1.45; aLz = 0.45; aRz = -0.45; break;
+    }
+    const k = 1 - Math.exp(-dt * 14);
+    const lerp = (o, prop, v) => { o.rotation[prop] += (v - o.rotation[prop]) * k; };
+    lerp(this.legL, 'x', lL); lerp(this.legR, 'x', lR);
+    lerp(this.armL, 'x', aL); lerp(this.armR, 'x', aR);
+    lerp(this.armL, 'z', aLz); lerp(this.armR, 'z', aRz);
+    lerp(this.head, 'x', headX); lerp(this.pose, 'x', lie); lerp(this.pose, 'y', spin);
+    this.pose.position.y += (bob - this.pose.position.y) * k;
+  }
+}

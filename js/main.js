@@ -83,7 +83,7 @@ controls.minDistance = 2.5;
 controls.maxDistance = 26;
 controls.minPolarAngle = 0.3;
 controls.maxPolarAngle = 1.2;
-controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }; // two fingers only pinch to zoom (no accidental twisting)
+controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
 
 const sky = new Sky(scene, sun, hemi);
 const world = new World(scene);
@@ -1872,10 +1872,11 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { sav
 let zoomGoal = null;
 function zoomTo(d) { zoomGoal = d; }
 const followTarget = new THREE.Vector3();
-/** One finger turns the camera, two fingers pinch to zoom (and move it, when the camera is free). Mouse: left drag pans when free. */
+/** Camera gestures for play mode, free camera or following you. Mouse: left drag pans when free. */
 function setPlayControls(free) {
   controls.enablePan = free; controls.screenSpacePanning = false;
-  controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }; // one finger turns, two pinch (and move, when free)
+  // free: one finger turns, two pinch and move (no twisting); following: one finger turns, two pinch and twist
+  controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: free ? THREE.TOUCH.DOLLY_PAN : THREE.TOUCH.DOLLY_ROTATE };
   controls.mouseButtons = free ? { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }
     : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
 }

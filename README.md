@@ -29,6 +29,8 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **Free will**: leave your character alone for 15 seconds and they look after their own needs. They also think
   out loud (everyone sees the bubbles).
 - **Daily goals 🎯**: three silly goals per game day, each pays out 🪙.
+- **Sound 🔊**: lo-fi music (mellower at night) and synthesized sound effects — every fart is unique, toilets
+  flush, beds squeak. You hear other players' noises when you're near them. Toggle in ☰ Me (all / no music / mute).
 - **Wardrobe shop**: buy hats, glasses and facial hair in the character screen (wardrobe → Change outfit).
 
 ## Saving houses (one-time Supabase setup)
@@ -66,5 +68,6 @@ Then open http://localhost:5173.
 | `js/career.js` | Skills, careers, pay and promotion rules |
 | `js/social.js` | Social actions, relationships, self actions, thoughts |
 | `js/goals.js` | Daily goals |
+| `js/audio.js` | Synthesized music and sound effects (Web Audio, no files) |
 | `js/sky.js` | Shared game clock, sky colours, sun/moon, stars |
 | `js/config.js` | Supabase URL + publishable key (public by design — never put the secret key here) |

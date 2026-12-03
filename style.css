@@ -203,3 +203,5 @@ button { cursor: pointer; }
 /* wardrobe shop */
 .chip .price { font-size: 11px; opacity: .75; margin-left: 4px; }
 .chip.locked { opacity: .8; border-style: dashed; }
+
+.wide { width: 100%; }

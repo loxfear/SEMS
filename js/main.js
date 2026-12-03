@@ -13,6 +13,10 @@ import { Net } from './net.js';
 import { SOCIAL, SELF_ACTIONS, relOf, changeRel, relLabel, sanitizeRels, meetsNeed,
   NEED_THOUGHTS, IDLE_THOUGHTS, pick as pickOne } from './social.js';
 import { goalsForDay, sanitizeGoals } from './goals.js';
+import { Sound, ACT_LOOP, ACT_START, ACT_END } from './audio.js';
+
+const sound = new Sound();
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => sound.unlock(), { capture: true });
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
 const $ = (id) => document.getElementById(id);
@@ -167,6 +171,23 @@ function bestUseTile(item) {
   return best;
 }
 
+/** Each character makes the sounds of whatever it's doing; others get quieter with distance. */
+function avatarSounds(av, key, dt) {
+  const vol = av === me.avatar ? 1 : Math.max(0, 1 - av.root.position.distanceTo(me.avatar.root.position) / 12);
+  const act = av.root.visible ? av.act : null;
+  if (act !== av._sndAct) {
+    if (ACT_END[av._sndAct]) sound.play(ACT_END[av._sndAct], vol);
+    if (ACT_START[act]) sound.play(ACT_START[act], vol);
+    av._sndAct = act;
+  }
+  const name = act && ACT_LOOP[act];
+  if (name && vol > 0.02) sound.loop(key, name, vol); else sound.stop(key);
+  if (av.anim === 'walk' && av.root.visible) {
+    av._step = (av._step || 0) - dt;
+    if (av._step <= 0) { av._step = 0.32; sound.play('step', vol); }
+  }
+}
+
 function sendPose() {
   const a = me.avatar, p = a.root.position;
   net.send('pose', { pos: [r2(p.x), r2(p.y), r2(p.z)], yaw: r2(a.targetYaw), anim: a.anim, act: a.act });
@@ -209,7 +230,7 @@ function updateAction(dt) {
   for (const [k, v] of Object.entries(d.gain || {})) me.needs[k] = clampNeed(me.needs[k] + v * dt);
   for (const [k, v] of Object.entries(d.skill || {})) {
     const up = addSkill(me.skills, k, v * dt);
-    if (up) { const sk = SKILLS.find(x => x.key === k); toast(`📈 ${sk.icon} ${sk.label} is now level ${up}!`, 3000); }
+    if (up) { const sk = SKILLS.find(x => x.key === k); sound.play('jingle'); toast(`📈 ${sk.icon} ${sk.label} is now level ${up}!`, 3000); }
   }
   if (d.earn) act.earned = (act.earned || 0) + (d.earn.base + d.earn.per * skillLevel(me.skills, d.earn.skill)) * dt;
   if (d.outfit || d.jobs) return; // these end when their panel closes
@@ -228,6 +249,7 @@ function updateAction(dt) {
 function addMoney(n, msg, fromGoal = false) {
   me.money = Math.max(0, Math.round(me.money + n));
   if (n > 0 && !fromGoal) goalEvent('earn', n);
+  if (n) sound.play(n > 0 ? 'coin' : 'cash');
   renderMoney(n);
   if (msg) toast(msg, 2800);
 }
@@ -257,6 +279,7 @@ function goalEvent(ev, amount = 1) {
     if (v >= g.n) {
       me.goals.done.push(g.id);
       addMoney(g.pay, null, true);
+      setTimeout(() => sound.play('jingle'), 700);
       setTimeout(() => toast(`🎯 Goal done: ${g.text} · +🪙${g.pay}` + (me.goals.done.length === 3 ? ' — all done today, you legend!' : ''), 4000), 900);
     }
   }
@@ -405,6 +428,7 @@ function onAsk(r, kind) {
   const answer = (yes) => { closeMenu(); net.send('answer', { to: r.id, kind, yes }); };
   if (creatorOpen || build.active || me.work) { answer(false); return; }
   r.avatar.showBubble(def.icon, 4000);
+  sound.play('ding');
   openMenu(`${r.avatar.name} ${def.askText}`, [
     { icon: '✅', label: def.yes, run: () => answer(true) },
     { icon: '🙅', label: def.no, run: () => answer(false) },
@@ -643,6 +667,7 @@ function openMenu(title, items, x, y) {
     m.appendChild(b);
   }
   m.hidden = false;
+  sound.play('tick');
   const r = m.getBoundingClientRect();
   const left = Math.max(8, Math.min(innerWidth - r.width - 8, x - r.width / 2));
   let top = y - r.height - 18;
@@ -714,6 +739,7 @@ $('actionCancel').addEventListener('click', () => stopAction());
 // Toasts
 let toastTimer;
 function toast(msg, ms = 2200) {
+  sound.play('pop', 0.6);
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
 }
@@ -792,6 +818,7 @@ function openMe() {
   renderGoals();
   renderRels();
   $('autoToggle').checked = me.autonomy;
+  renderSoundBtn();
   renderDevicePanel();
   $('mePanel').hidden = false;
 }
@@ -828,6 +855,8 @@ function renderRels() {
     row.append(who, tag, bars); el.appendChild(row);
   }
 }
+function renderSoundBtn() { $('soundBtn').textContent = `${sound.icon} ${sound.label}`; }
+$('soundBtn').addEventListener('click', () => { sound.unlock(); sound.cycle(); renderSoundBtn(); sound.play('pop'); });
 $('autoToggle').addEventListener('change', (e) => { me.autonomy = e.target.checked; saveProfile(); toast(me.autonomy ? '🧠 Free will on' : '🎮 Free will off — you control everything'); });
 let cloud = 'unknown'; // 'ok' once a cloud save worked, 'missing' if the server isn't set up
 async function cloudSave() {
@@ -1090,6 +1119,7 @@ function onMessage(ev, m) {
       if (!text) return;
       av.showBubble(text, 6000, true);
       addChatLine(av.name, text);
+      sound.play('blip');
       if (av.root.position.distanceTo(me.avatar.root.position) < 6) me.needs.social = clampNeed(me.needs.social + 2);
       break;
     }
@@ -1122,7 +1152,7 @@ function onMessage(ev, m) {
 function onPresence(list) {
   const ids = new Set(list.map(p => p.id));
   for (const [id, r] of remotes) {
-    if (!ids.has(id)) { scene.remove(r.avatar.root); remotes.delete(id); addChatLine('🏠', `${r.avatar.name} went home`); }
+    if (!ids.has(id)) { sound.stop(id); scene.remove(r.avatar.root); remotes.delete(id); addChatLine('🏠', `${r.avatar.name} went home`); }
   }
   for (const p of list) {
     const r = remotes.get(p.id);
@@ -1225,8 +1255,9 @@ function frame() {
     updateAction(dt);
   }
   me.avatar.update(dt);
+  avatarSounds(me.avatar, 'me', dt);
   let tvOn = me.avatar.act === 'tv_watch';
-  for (const r of remotes.values()) { r.avatar.update(dt); if (r.avatar.act === 'tv_watch') tvOn = true; }
+  for (const r of remotes.values()) { r.avatar.update(dt); avatarSounds(r.avatar, r.id, dt); if (r.avatar.act === 'tv_watch') tvOn = true; }
 
   // TV flicker
   for (const s of tvScreens) {
@@ -1244,6 +1275,7 @@ function frame() {
     clock = gameTime();
     const night = sky.update(clock.hour, controls.target);
     world.setNight(night);
+    sound.setNight(night > 0.5);
     $('clock').textContent = `${night > 0.5 ? '🌙' : '☀️'} ${formatClock(clock.hour)}`;
     $('clock').title = `Day ${clock.day}`;
     tick?.();
@@ -1278,5 +1310,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   if (pc) loadCharacter(pc);
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
+window.__game = { sound, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
 frame();

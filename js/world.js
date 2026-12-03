@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toon, noOutline, panelled } from './toon.js';
 import { FLOOR_TEX, painted } from './textures.js';
 import { emptyWalls, wallsToStrings, wallsFromStrings, wallBetween, convertWallTiles } from './walls.js';
@@ -402,6 +403,7 @@ function roundBox(w, h, d) {
 }
 function box(g, w, h, d, color, x, y, z, opts) {
   const m = new THREE.Mesh(roundBox(w, h, d), opts?.unique ? toon({ color, roughness: 0.6, ...opts.mat }) : mat(color, opts));
+  if (opts?.unique) m.userData.unique = true; // (its own material, maybe changed later: never merged)
   m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
   g.add(m); return m;
 }
@@ -777,6 +779,54 @@ BUILDERS.rug_blue = BUILDERS.rug;
 BUILDERS.rug_lilac = BUILDERS.rug;
 
 /** Build a bare model (front +z, centred) for a catalog type. */
+/**
+ * Merge a model's parts that look the same (same material, same shadows, same cutaway flag) into one
+ * mesh each. A sofa is ~8 boxes but only 3 colours: 3 draw calls instead of 8, times every pass
+ * (shadow, colour, outline). This is most of what makes the game smooth on phones.
+ */
+const MAT_KEYS = new Map();
+function matKey(m) {
+  if (m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile || m.map) return m.uuid; // custom shaders/textures: only itself
+  const k = [m.type, m.color?.getHex(), m.emissive?.getHex(), m.emissiveIntensity, m.opacity, m.transparent, m.side, m.vertexColors, m.flatShading, m.depthWrite,
+    JSON.stringify(m.userData.outlineParameters || null)].join('|');
+  if (!MAT_KEYS.has(k)) MAT_KEYS.set(k, m);
+  return k;
+}
+export function mergeStatic(g) {
+  g.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(g.matrixWorld).invert();
+  const buckets = new Map();
+  g.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.visible || o.children.length || Array.isArray(o.material)) return;
+    const flags = Object.keys(o.userData);
+    if (flags.some(f => f !== 'upper' && f !== 'cutcap')) return;
+    for (let p = o.parent; p && p !== g; p = p.parent) if (Object.keys(p.userData).length) return;
+    const flag = o.userData.upper ? 'upper' : o.userData.cutcap ? 'cutcap' : flags.length ? 'x' : '';
+    if (flag === 'x') return; // (e.g. upper: false)
+    const key = matKey(o.material) + '|' + o.castShadow + o.receiveShadow + '|' + flag;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(o);
+  });
+  for (const [key, list] of buckets) {
+    if (list.length < 2) continue;
+    const geos = list.map(o => {
+      const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      for (const a of Object.keys(geo.attributes)) if (a !== 'position' && a !== 'normal' && !(a === 'uv' && o.material.map)) geo.deleteAttribute(a);
+      return geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    });
+    const merged = mergeGeometries(geos);
+    geos.forEach(gg => gg.dispose());
+    if (!merged) continue;
+    const first = list[0], flag = key.split('|').pop();
+    const m = new THREE.Mesh(merged, MAT_KEYS.get(key.split('|').slice(0, -2).join('|')) || first.material);
+    m.castShadow = first.castShadow; m.receiveShadow = first.receiveShadow;
+    if (flag) m.userData[flag] = true;
+    for (const o of list) o.parent.remove(o);
+    g.add(m);
+  }
+  return g;
+}
+
 export function buildModel(type) {
   const g = new THREE.Group();
   BUILDERS[type]?.(g, CATALOG[type]);
@@ -1145,7 +1195,7 @@ export class World {
       climb: [toWorld(0, def.d / 2 + 0.5), toWorld(0, def.d / 2 - 0.1), toWorld(0, -def.d / 2 + 0.1, LEVEL_H), toWorld(0, -def.d / 2 - 0.5, LEVEL_H)],
     } : null;
 
-    const g = buildModel(p.type);
+    const g = mergeStatic(buildModel(p.type));
     g.position.copy(center);
     g.rotation.y = yaw;
     const hit = def.opening ? new THREE.Mesh(new THREE.BoxGeometry(0.95, WALL_H, 0.3), hitMat) // tap target stays low: works cut or not

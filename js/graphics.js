@@ -1,7 +1,7 @@
 // Rendering quality. "High" adds soft ambient occlusion (contact shadows in corners and under
 // furniture), a glow around lamps and lit windows at night, multisampled edges and sharper sun
-// shadows. "Low" is plain rendering for slow phones. "Auto" starts high and drops to low if the
-// frame rate tanks.
+// shadows. "Medium" drops the occlusion, "Low" is plain rendering for slow phones. "Auto" starts high and
+// steps down a tier at a time if frames stay slow once the game has settled.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -25,6 +25,14 @@ class OutlinedRenderPass extends RenderPass {
   }
 }
 
+// three r180's GTAOPass crashes when handed an existing depth buffer (it still pokes at its own normal
+// target): give it an empty one. It's never drawn into, so it never takes any memory.
+const setGBuffer = GTAOPass.prototype.setGBuffer;
+GTAOPass.prototype.setGBuffer = function (depthTexture, normalTexture) {
+  if (depthTexture && !this.normalRenderTarget) this.normalRenderTarget = new THREE.WebGLRenderTarget(1, 1);
+  return setGBuffer.call(this, depthTexture, normalTexture);
+};
+
 // Final colour grade: a touch warmer and punchier, with soft dark corners (like an illustration).
 const GRADE = {
   uniforms: { tDiffuse: { value: null } },
@@ -43,36 +51,47 @@ const GRADE = {
 
 const KEY = 'littlelives.gfx';
 const MODES = ['auto', 'high', 'low'];
+// Quality tiers: 2 = high (ambient occlusion), 1 = medium (everything but AO), 0 = low (no post effects, softer)
+const TIER_NAMES = ['low', 'medium', 'high'];
+// Phones start at medium: AO over a phone's 3x-density screen costs more than everything else put together
+const PHONE = matchMedia('(pointer: coarse)').matches;
+const START_TIER = PHONE ? 1 : 2;
 
 export class Graphics {
   constructor(renderer, scene, camera, sun, onDrop) {
     Object.assign(this, { renderer, scene, camera, sun, onDrop });
     this.mode = MODES.includes(localStorage.getItem(KEY)) ? localStorage.getItem(KEY) : 'auto';
-    this.high = this.mode !== 'low';
+    this.tier = this.mode === 'low' ? 0 : this.mode === 'high' ? 2 : START_TIER;
     this.composer = null;
     this.outline = new OutlineEffect(renderer, OUTLINE);
-    this.frames = 0; this.elapsed = 0; this.checked = false;
+    this.resetCheck();
     this.apply();
   }
+  get high() { return this.tier > 0; }
 
-  get label() { return { auto: `Auto (${this.high ? 'high' : 'low'})`, high: 'High', low: 'Low' }[this.mode]; }
+  get label() { return { auto: `Auto (${TIER_NAMES[this.tier]})`, high: 'High', low: 'Low' }[this.mode]; }
 
   cycle() {
     this.mode = MODES[(MODES.indexOf(this.mode) + 1) % MODES.length];
     try { localStorage.setItem(KEY, this.mode); } catch { /* ignore */ }
-    this.high = this.mode !== 'low';
-    this.frames = 0; this.elapsed = 0; this.checked = this.mode !== 'auto';
+    this.tier = this.mode === 'low' ? 0 : this.mode === 'high' ? 2 : START_TIER;
+    this.resetCheck();
     this.apply();
   }
+  resetCheck() { this.samples = []; this.warmup = 0; this.checked = this.mode !== 'auto'; }
 
   build() {
     const w = innerWidth, h = innerHeight;
-    const target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 });
+    // the scene's depth is kept so ambient occlusion can work from it (instead of drawing everything again)
+    const target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(w, h) });
     const c = new EffectComposer(this.renderer, target);
     c.addPass(new OutlinedRenderPass(this.scene, this.camera, this.outline));
-    const ao = new GTAOPass(this.scene, this.camera, w, h);
-    ao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.5, thickness: 1.2, scale: 1.1, samples: 12 });
+    const ao = new GTAOPass(this.scene, this.camera, w, h, { depthTexture: c.renderTarget1.depthTexture });
+    ao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.5, thickness: 1.2, scale: 1.1, samples: 8 });
     ao.blendIntensity = 0.85;
+    const setSize = ao.setSize.bind(ao);
+    ao.setSize = (sw, sh) => setSize(Math.max(1, Math.round(sw / 2)), Math.max(1, Math.round(sh / 2))); // half resolution: soft anyway
+    this.ao = ao;
     c.addPass(ao);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.45, 0.5, 0.92);
     this.bloom.enabled = false; // night only
@@ -84,15 +103,18 @@ export class Graphics {
 
   apply() {
     const r = this.renderer;
-    r.setPixelRatio(this.high ? Math.min(devicePixelRatio, 2) : 1);
+    r.setPixelRatio(Math.min(devicePixelRatio, [1.25, 2, 2][this.tier]));
     r.setSize(innerWidth, innerHeight);
-    const size = this.high ? 2048 : 1024;
+    const size = this.tier === 2 ? 2048 : 1024;
     if (this.sun.shadow.mapSize.x !== size) {
       this.sun.shadow.mapSize.set(size, size);
       this.sun.shadow.map?.dispose(); this.sun.shadow.map = null;
     }
     if (this.high && !this.composer) this.build();
-    if (this.composer) { this.composer.setPixelRatio(r.getPixelRatio()); this.composer.setSize(innerWidth, innerHeight); }
+    if (this.composer) {
+      this.ao.enabled = this.tier === 2;
+      this.composer.setPixelRatio(r.getPixelRatio()); this.composer.setSize(innerWidth, innerHeight);
+    }
   }
 
   resize() { this.apply(); }
@@ -102,17 +124,19 @@ export class Graphics {
   render(dt) {
     if (this.high && this.composer) this.composer.render(dt);
     else this.outline.render(this.scene, this.camera);
-    // Auto: after a few seconds, fall back to low if it's struggling
-    if (this.mode === 'auto' && this.high && !this.checked && !document.hidden) {
-      this.elapsed += dt;
-      if (this.elapsed < 2) return; // skip the first hitchy seconds (shaders compiling)
-      this.frames++;
-      if (this.elapsed > 8) {
-        this.elapsed -= 2;
-        const fps = this.frames / this.elapsed;
-        this.checked = true;
-        if (fps < 30) { this.high = false; this.apply(); this.onDrop?.(fps); }
-      }
-    }
+    // Auto: watch how long frames take once things have settled, and step down a tier at a time if it's slow
+    if (this.checked || document.hidden) return;
+    this.warmup += dt;
+    if (this.warmup < 5) return;               // loading, shaders compiling, the house being built
+    if (dt > 0.25) return;                     // one-off hitches (a new model, a tab switch) don't count
+    this.samples.push(dt);
+    if (this.samples.length < 240) return;
+    const sorted = [...this.samples].sort((a, b) => a - b), typical = sorted[Math.floor(sorted.length / 2)];
+    this.samples = [];
+    if (typical <= 1 / 40) { this.checked = true; return; } // smooth enough: keep it
+    if (this.tier === 0) { this.checked = true; return; }
+    this.tier--; this.warmup = 3;              // give the new tier a moment before judging it
+    this.apply();
+    if (this.tier === 0) this.onDrop?.(1 / typical);
   }
 }

@@ -99,7 +99,9 @@ export class Graphics {
   build() {
     const w = vw(), h = vh();
     // the scene's depth is kept so ambient occlusion can work from it (instead of drawing everything again)
-    const target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(w, h) });
+    // Edge smoothing (4x multisampling) was about two thirds of a phone's frame. Phones skip it: their pixels are
+    // small enough (and the ink outlines cover enough) that the jaggies hardly show.
+    const target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: PHONE ? 0 : 4, depthTexture: new THREE.DepthTexture(w, h) });
     const c = new EffectComposer(this.renderer, target);
     c.addPass(new OutlinedRenderPass(this.scene, this.camera, this.outline));
     const ao = new GTAOPass(this.scene, this.camera, w, h, { depthTexture: c.renderTarget1.depthTexture });

@@ -1484,6 +1484,24 @@ $('gfxBtn').addEventListener('click', () => { gfx.cycle(); renderGfxBtn(); toast
 function renderFpsBtn() { $('fpsBtn').textContent = gfx.fpsLabel; }
 $('fpsBtn').addEventListener('click', () => { gfx.toggleFps(); renderFpsBtn(); toast(gfx.fpsLabel); });
 renderFpsBtn();
+// Debug frame counter (☰ → 📊): frames drawn per second, how long the game's own work takes per frame,
+// and what the last frame drew. (The phone's graphics chip time can't be measured from a web page.)
+const stats = { on: localStorage.getItem('ll.stats') === '1', frames: 0, cpu: 0, since: performance.now() };
+function renderStatsBtn() { $('statsBtn').textContent = `📊 Frame counter: ${stats.on ? 'on' : 'off'}`; $('stats').hidden = !stats.on; }
+$('statsBtn').addEventListener('click', () => { stats.on = !stats.on; localStorage.setItem('ll.stats', stats.on ? '1' : '0'); renderStatsBtn(); });
+renderStatsBtn();
+function statsTick(cpuMs) {
+  stats.frames++; stats.cpu += cpuMs;
+  const now = performance.now(), span = now - stats.since;
+  if (span < 1000) return;
+  const i = renderer.info.render, k = (n) => (n >= 1000 ? Math.round(n / 1000) + 'k' : n);
+  const cap = gfx.fps ? `cap ${gfx.fps}` : 'no cap';
+  $('stats').textContent = `${Math.round(stats.frames * 1000 / span)} fps · ${(stats.cpu / stats.frames).toFixed(1)} ms
+` +
+    `${i.calls} draws · ${k(i.triangles)} tris
+${gfx.label} · ${cap} · ${renderer.domElement.width}×${renderer.domElement.height}`;
+  stats.frames = 0; stats.cpu = 0; stats.since = now;
+}
 $('soundBtn').addEventListener('click', () => { sound.unlock(); sound.cycle(); renderSoundBtn(); sound.play('pop'); });
 $('autoToggle').addEventListener('change', (e) => { me.autonomy = e.target.checked; saveProfile(); toast(me.autonomy ? '🧠 Free will on' : '🎮 Free will off — you control everything'); });
 let cloud = 'unknown'; // 'ok' once a cloud save worked, 'missing' if the server isn't set up
@@ -1991,6 +2009,7 @@ function frame(now = performance.now()) {
   const cap = gfx.fps && idle ? Math.min(gfx.fps, 20) : gfx.fps;
   if (cap && now - lastFrameAt < 1000 / cap - 4) return;
   lastFrameAt = now;
+  const t0 = performance.now();
   const dt = Math.min(frameClock.getDelta(), 0.1);
   const t = frameClock.elapsedTime;
 
@@ -2049,8 +2068,10 @@ function frame(now = performance.now()) {
     if (freeWillTimer <= 0) { freeWillTimer = 2; freeWill(); }
   }
 
+  if (stats.on) { renderer.info.autoReset = false; renderer.info.reset(); } // count everything the frame draws
   gfx.render(dt);
   labels.render(scene, camera);
+  if (stats.on) { renderer.info.autoReset = true; statsTick(performance.now() - t0); }
 }
 
 let lastSize = '';

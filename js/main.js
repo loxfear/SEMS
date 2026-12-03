@@ -1,4 +1,5 @@
 import { Scenery } from './scenery.js';
+import { vw, vh } from './viewport.js';
 import * as THREE from 'three';
 import { toon, noOutline } from './toon.js';
 import { Graphics } from './graphics.js';
@@ -48,13 +49,13 @@ for (const s of SELF_ACTIONS) ACTION_ICONS[s.id] = s.icon;
 const container = $('game');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.setSize(innerWidth, innerHeight);
+renderer.setSize(vw(), vh());
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 container.appendChild(renderer.domElement);
 
 const labels = new CSS2DRenderer();
-labels.setSize(innerWidth, innerHeight);
+labels.setSize(vw(), vh());
 labels.domElement.className = 'labels';
 container.appendChild(labels.domElement);
 
@@ -74,7 +75,7 @@ sun.shadow.bias = -0.0005;
 sun.shadow.normalBias = 0.02;
 scene.add(sun);
 
-const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 200);
+const camera = new THREE.PerspectiveCamera(45, vw() / vh(), 0.1, 200);
 const gfx = new Graphics(renderer, scene, camera, sun, () => toast('✨ Graphics set to low so it runs smoother (change it in ☰)', 4000));
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enablePan = false;
@@ -198,9 +199,9 @@ function renderFloors() {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'pill' + (on ? ' on' : '');
     b.textContent = label; b.title = title; b.addEventListener('click', fn); box.append(b); return b;
   };
-  mk('🎯', follow ? 'Camera follows you (tap to look around freely)' : 'Free camera: drag to look around (tap to follow you again)', follow, () => {
+  mk(follow ? '🎯' : '✋', follow ? 'Camera follows you (tap to look around freely)' : 'Free camera: drag to look around (tap to follow you again)', follow, () => {
     follow = !follow; localStorage.setItem('ll.follow', follow ? '1' : '0');
-    toast(follow ? '🎯 Camera follows you' : '🎯 Free camera: drag to move around, twist two fingers to turn', 2200);
+    toast(follow ? '🎯 Camera follows you' : '✋ Free camera: drag to move around, twist two fingers to turn. Tap ✋ to follow you again', 2200);
     renderFloors();
   }).classList.add('follow');
   mk('🏠', 'Whole house, roof on', roofView, () => { roofView = true; pickedFloor = null; localStorage.setItem('ll.roofView', '1'); renderFloors(); });
@@ -475,7 +476,7 @@ function openFlipMenu() {
   if (!mine) items.push({ icon: '🚫', label: "Not your house — only the owner can sell", run: closeMenu });
   else if (!t.done) items.push({ icon: '🙅', label: 'No buyer wants it until everything is fixed', run: closeMenu });
   else items.push({ icon: '💰', label: `SELL IT — you pocket the profit: 🪙${Math.max(300, value - bought).toLocaleString()}`, run: sellHouse });
-  openMenu(`${theme?.icon || '🏠'} Worth 🪙${value.toLocaleString()} · was 🪙${bought.toLocaleString()}`, items, innerWidth / 2, innerHeight * 0.55);
+  openMenu(`${theme?.icon || '🏠'} Worth 🪙${value.toLocaleString()} · was 🪙${bought.toLocaleString()}`, items, vw() / 2, vh() * 0.55);
 }
 function sellHouse() {
   closeMenu();
@@ -535,7 +536,7 @@ function openJobPicker() {
     },
   }));
   if (me.job) items.push({ icon: '🚪', label: `Quit (${jobTitle(me.job)})`, run: () => { me.job = null; closeMenu(); stopAction(); saveProfile(); toast('You quit your job'); } });
-  openMenu('Job listings', items, innerWidth / 2, innerHeight * 0.55);
+  openMenu('Job listings', items, vw() / 2, vh() * 0.55);
 }
 
 function canWork() {
@@ -680,7 +681,7 @@ function onAsk(r, kind) {
   openMenu(`${r.avatar.name} ${def.askText}`, [
     { icon: '✅', label: def.yes, run: () => answer(true) },
     { icon: '🙅', label: def.no, run: () => answer(false) },
-  ], innerWidth / 2, innerHeight * 0.5);
+  ], vw() / 2, vh() * 0.5);
 }
 
 /** Do the receiving half of a social action. */
@@ -938,7 +939,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 });
 
 function castFrom(x, y) {
-  ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
+  ndc.set((x / vw()) * 2 - 1, -(y / vh()) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
 }
 function groundTile() {
@@ -1028,9 +1029,9 @@ function openMenu(title, items, x, y) {
   m.hidden = false;
   sound.play('tick');
   const r = m.getBoundingClientRect();
-  const left = Math.max(8, Math.min(innerWidth - r.width - 8, x - r.width / 2));
+  const left = Math.max(8, Math.min(vw() - r.width - 8, x - r.width / 2));
   let top = y - r.height - 18;
-  if (top < 60) top = Math.min(innerHeight - r.height - 8, y + 18);
+  if (top < 60) top = Math.min(vh() - r.height - 8, y + 18);
   m.style.left = left + 'px'; m.style.top = top + 'px';
 }
 function closeMenu() { $('menu').hidden = true; }
@@ -1359,7 +1360,7 @@ function onFriendMsg(m) {
     openMenu(`🤝 ${name} wants to be friends`, [
       { icon: '✅', label: 'Sure, why not', run: () => answer(true) },
       { icon: '🙅', label: 'Hell no', run: () => answer(false) },
-    ], innerWidth / 2, innerHeight * 0.5);
+    ], vw() / 2, vh() * 0.5);
   } else if (m.kind === 'yes') {
     addFriend(m.from, name);
     sound.play('ding');
@@ -1548,9 +1549,9 @@ $('mePanel').addEventListener('click', (e) => { if (e.target.id === 'mePanel') $
 // Build mode
 const build = new BuildMode({
   world, scene, controls, pick, commit: commitBuild, toast, pay,
-  centerTile: () => { castFrom(innerWidth / 2, innerHeight * 0.45); return groundTile() || myTile(); },
+  centerTile: () => { castFrom(vw() / 2, vh() * 0.45); return groundTile() || myTile(); },
 });
-$('buildBtn').addEventListener('click', () => { closeMenu(); build.enter(myLevel()); zoomTo(innerWidth < innerHeight ? 22 : 15); });
+$('buildBtn').addEventListener('click', () => { closeMenu(); build.enter(myLevel()); zoomTo(vw() < vh() ? 22 : 15); });
 
 // ---------------------------------------------------------------------------
 // Character creator
@@ -1683,7 +1684,7 @@ function closeCreator() {
   $('welcome').hidden = true;
   $('hud').hidden = false;
   camera.clearViewOffset();
-  zoomTo(innerWidth < innerHeight ? 17 : 11); // phones in portrait need to be further out
+  zoomTo(vw() < vh() ? 17 : 11); // phones in portrait need to be further out
 }
 $('creatorForm').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -1948,7 +1949,7 @@ function updateCamera(dt) {
   }
   if (creatorOpen) {
     // frame the character in the space between the header and the sheet
-    const w = innerWidth, h = innerHeight, wide = w > h && w >= 700;
+    const w = vw(), h = vh(), wide = w > h && w >= 700;
     const top = 60, bottom = wide ? h - 70 : $('creatorForm').getBoundingClientRect().top - 54;
     const cx = wide ? (w - 432) / 2 : w / 2, cy = (top + bottom) / 2;
     camera.setViewOffset(w, h, w / 2 - cx, h / 2 - cy, w, h);
@@ -2038,10 +2039,14 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  gfx.resize(); labels.setSize(innerWidth, innerHeight);
-});
+let lastSize = '';
+function onResize() {
+  const key = vw() + 'x' + vh(); if (key === lastSize) return; lastSize = key;
+  camera.aspect = vw() / vh(); camera.updateProjectionMatrix();
+  gfx.resize(); labels.setSize(vw(), vh());
+}
+addEventListener('resize', onResize);
+new ResizeObserver(onResize).observe(container); // also catches the home-screen app settling to its real size
 
 // Boot
 const urlRoom = new URLSearchParams(location.search).get('lot');

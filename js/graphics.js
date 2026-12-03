@@ -3,6 +3,7 @@
 // shadows. "Medium" drops the occlusion, "Low" is plain rendering for slow phones. "Auto" starts high and
 // steps down a tier at a time if frames stay slow once the game has settled.
 import * as THREE from 'three';
+import { vw, vh } from './viewport.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
@@ -81,7 +82,7 @@ export class Graphics {
   resetCheck() { this.samples = []; this.warmup = 0; this.checked = this.mode !== 'auto'; }
 
   build() {
-    const w = innerWidth, h = innerHeight;
+    const w = vw(), h = vh();
     // the scene's depth is kept so ambient occlusion can work from it (instead of drawing everything again)
     const target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(w, h) });
     const c = new EffectComposer(this.renderer, target);
@@ -104,7 +105,7 @@ export class Graphics {
   apply() {
     const r = this.renderer;
     r.setPixelRatio(Math.min(devicePixelRatio, [1.25, 2, 2][this.tier]));
-    r.setSize(innerWidth, innerHeight);
+    r.setSize(vw(), vh());
     const size = this.tier === 2 ? 2048 : 1024;
     if (this.sun.shadow.mapSize.x !== size) {
       this.sun.shadow.mapSize.set(size, size);
@@ -113,7 +114,7 @@ export class Graphics {
     if (this.high && !this.composer) this.build();
     if (this.composer) {
       this.ao.enabled = this.tier === 2;
-      this.composer.setPixelRatio(r.getPixelRatio()); this.composer.setSize(innerWidth, innerHeight);
+      this.composer.setPixelRatio(r.getPixelRatio()); this.composer.setSize(vw(), vh());
     }
   }
 

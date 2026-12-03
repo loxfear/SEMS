@@ -172,21 +172,67 @@ for s in 'LR':
     BONE_EDGES['leg' + s] = [('hip' + s, 'knee' + s), ('knee' + s, 'ankle' + s), ('ankle' + s, 'heel' + s), ('heel' + s, 'toe' + s)]
 groups = {b: body.vertex_groups.new(name=b) for b in ['root', 'spine', 'head', 'legL', 'legR', 'armL', 'armR']}
 smooth = lambda e0, e1, x: max(0, min(1, (x - e0) / (e1 - e0))) ** 2 * (3 - 2 * max(0, min(1, (x - e0) / (e1 - e0))))
-for v in base.vertices:
-    p = v.co
-    raw = {}
+verts = base.vertices; N = len(verts)
+
+# 1) Which body part each vertex belongs to: the nearest stick-figure segment, measured relative to its thickness
+def part_of(p):
+    best, bd = None, 1e9
     for b, edges in BONE_EDGES.items():
-        d = min(seg_dist(p, P[a], P[c]) for a, c in edges)
-        raw[b] = 1 / (d + 0.004) ** 6
-    tot = sum(raw.values())
-    w = {b: x / tot for b, x in raw.items()}
+        for a, c in edges:
+            t, cpt, _ = seg_info(p, F, a, c)
+            d = (p - cpt).length / (sum(radii(F, a, c, t)) / 2)
+            if d < bd: bd, best = d, b
+    return best
+labels = [part_of(v.co) for v in verts]
+
+# 2) Clean up with the mesh's connections: a part must be one connected piece reaching its own limb.
+#    (Stops the thighs next to the hands, or the chest next to the arms, being counted as arm.)
+adj = [[] for _ in range(N)]
+for e in base.edges:
+    a, b = e.vertices; adj[a].append(b); adj[b].append(a)
+SEEDS = {'head': 'neckTop', 'spine': 'chest', 'armL': 'fingerL', 'armR': 'fingerR', 'legL': 'toeL', 'legR': 'toeR'}
+for _ in range(6):
+    reached = [False] * N
+    for b, node in SEEDS.items():
+        own = [i for i in range(N) if labels[i] == b]
+        if not own: continue
+        start = min(own, key=lambda i: (verts[i].co - P[node]).length)
+        stack = [start]; reached[start] = True
+        while stack:
+            i = stack.pop()
+            for j in adj[i]:
+                if not reached[j] and labels[j] == b: reached[j] = True; stack.append(j)
+    stray = [i for i in range(N) if not reached[i]]
+    if not stray: break
+    for i in stray:
+        near = [labels[j] for j in adj[i] if reached[j]]
+        if near: labels[i] = max(set(near), key=near.count)
+
+# 3) Weights: each part follows its own bone, blending only around the joints
+for i, v in enumerate(verts):
+    p, b = v.co, labels[i]
+    w = {b: 1.0}
+    if b.startswith('arm'):
+        k = smooth(0.0, 0.07, (p - P['shoulder' + b[-1]]).length)
+        w = {b: 0.55 + 0.45 * k, 'spine': 0.45 * (1 - k)}
+    elif b.startswith('leg'):
+        k = smooth(0.02, 0.09, (p - P['hip' + b[-1]]).length) if p.z > 0.5 else 1
+        w = {b: 0.55 + 0.45 * k, 'root': 0.45 * (1 - k)}
+    elif b == 'spine':
+        for side in 'LR':
+            d = (p - P['shoulder' + side]).length
+            if d < 0.09:
+                a = 0.4 * (1 - smooth(0.03, 0.09, d)); w['arm' + side] = a; w['spine'] -= a
+            d = (p - P['hip' + side]).length
+            if d < 0.1 and p.z < 0.66:
+                a = 0.4 * (1 - smooth(0.03, 0.1, d)); w['leg' + side] = a; w['spine'] -= a
+        h = smooth(1.08, 1.16, p.z); w['head'] = w['spine'] * h; w['spine'] *= 1 - h
     # the lower belly/hips stay with the hips (root); the chest bends with the spine
-    if w['spine'] > 0:
+    if w.get('spine', 0) > 0:
         k = smooth(0.6, 0.74, p.z)
-        w['root'] = w['spine'] * (1 - k); w['spine'] *= k
-    # the neck blends into the head a little
-    for b, x in w.items():
-        if x > 0.01: groups[b].add([v.index], x, 'REPLACE')
+        w['root'] = w.get('root', 0) + w['spine'] * (1 - k); w['spine'] *= k
+    for g, x in w.items():
+        if x > 0.005: groups[g].add([i], x, 'REPLACE')
 
 body.parent = rig
 mod = body.modifiers.new('Rig', 'ARMATURE'); mod.object = rig

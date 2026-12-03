@@ -221,3 +221,51 @@ button { cursor: pointer; }
 .friend .tag { font-size: 13px; opacity: .8; }
 .friend button { padding: 6px 10px; }
 #myFriendCode { flex: 1; font-size: 15px; }
+
+/* ----- Character creator (concept: warm dark sheet, teal accent, cream cards) ----- */
+#creator { position: fixed; inset: 0; pointer-events: none; z-index: 10; display: block; padding: 0; }
+#creator > * { pointer-events: auto; }
+.cc-head { position: absolute; top: 0; left: 0; right: 0; height: 56px; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 10px; background: #2e2826; color: #f4ecdf; border-radius: 0 0 16px 16px; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+.cc-head h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: .2px; }
+.cc-icon { width: 42px; height: 42px; border-radius: 12px; border: 0; background: transparent; color: inherit; font-size: 24px; line-height: 1; padding: 0; }
+.cc-icon:active { background: rgba(255,255,255,.08); }
+.cc-stage { position: absolute; left: 0; right: 0; bottom: calc(min(50vh, 430px) + 10px); display: flex; align-items: center; justify-content: center; gap: 14px; pointer-events: none; }
+.cc-stage > * { pointer-events: auto; }
+.cc-rot { width: 46px; height: 38px; border-radius: 12px; border: 0; background: #2e2826; color: #f4ecdf; font-size: 22px; box-shadow: 0 3px 8px rgba(0,0,0,.25); }
+.cc-name { display: flex; align-items: center; gap: 6px; background: #f6efe3; border: 1px solid #cdbfa8; border-radius: 999px; padding: 4px 14px; box-shadow: 0 3px 8px rgba(0,0,0,.18); }
+.cc-name input { border: 0; background: transparent; font-size: 18px; font-weight: 800; color: #2e2826; width: 9.5em; text-align: center; outline: none; }
+.cc-name span { color: #2e2826; font-size: 18px; }
+.cc-sheet { position: absolute; left: 0; right: 0; bottom: 0; height: min(50vh, 430px); overflow-y: auto; background: #2e2826; color: #f4ecdf;
+  border-radius: 20px 20px 0 0; padding: 14px 14px 16px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 -6px 18px rgba(0,0,0,.25); }
+.cc-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.cc-tabs button { border: 0; border-radius: 12px; padding: 10px 4px; font-size: 16px; font-weight: 800; background: #463d39; color: #efe6d8; }
+.cc-tabs button.sel { background: #4e9a8f; color: #fffaf1; box-shadow: inset 0 0 0 2px #7cc3b8; }
+.cc-subtabs { display: flex; background: #3a3230; border-radius: 12px; padding: 3px; gap: 2px; }
+.cc-subtabs button { flex: 1; border: 0; background: transparent; color: #e9dfcf; font-weight: 700; font-size: 14px; padding: 8px 2px; border-radius: 10px; }
+.cc-subtabs button.sel { background: #4e9a8f; color: #fffaf1; }
+.cc-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.cc-card { position: relative; aspect-ratio: 1 / 1; border: 0; border-radius: 14px; background: #f4ecdf; color: #2e2826; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 2px; padding: 4px; font-size: 11.5px; font-weight: 700; line-height: 1.1; text-align: center; }
+.cc-card .ic { font-size: 30px; line-height: 1.1; }
+.cc-card.sel { box-shadow: 0 0 0 3px #7cc3b8; background: #e6f1ec; }
+.cc-card.sel::after { content: '✓'; position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border-radius: 50%; background: #4e9a8f; color: #fff; font-size: 12px; display: grid; place-items: center; }
+.cc-card.locked { opacity: .9; }
+.cc-card .price { position: absolute; bottom: 3px; left: 0; right: 0; font-size: 10.5px; color: #8a6a3a; }
+.cc-colors { display: flex; flex-direction: column; gap: 6px; }
+.cc-colors .lbl { font-size: 12px; font-weight: 700; color: #bdb1a0; }
+.cc-colors .row { display: flex; gap: 7px; flex-wrap: wrap; justify-content: center; }
+.cc-colors .swatch { width: 32px; height: 32px; box-shadow: 0 0 0 1px rgba(255,255,255,.25); border-color: #2e2826; }
+.cc-colors .swatch.sel { box-shadow: 0 0 0 3px #7cc3b8; }
+.cc-money { color: #bdb1a0; text-align: center; min-height: 1em; }
+.cc-more { font-size: 13px; color: #bdb1a0; }
+.cc-more summary { cursor: pointer; }
+.cc-more input { width: 100%; margin: 6px 0; border: 1px solid #5a4f4a; border-radius: 10px; padding: 9px 10px; font-size: 16px; background: transparent; color: #f4ecdf; }
+.cc-actions { display: flex; gap: 8px; margin-top: auto; }
+.cc-actions .secondary { background: #463d39; flex: 0 0 52px; height: 54px; }
+.cc-save { flex: 1; border: 0; border-radius: 16px; background: #4e9a8f; color: #fffaf1; font-size: 20px; font-weight: 800; padding: 14px; box-shadow: inset 0 -3px 0 rgba(0,0,0,.18); }
+@media (min-width: 700px) and (orientation: landscape) {
+  .cc-sheet { left: auto; right: 16px; top: 72px; bottom: 16px; height: auto; width: 400px; border-radius: 20px; }
+  .cc-stage { right: 432px; bottom: 28px; }
+  .cc-head { right: 432px; border-radius: 0 0 16px 0; }
+}

@@ -108,26 +108,30 @@
   <div id="toast"></div>
 
   <div id="creator" hidden>
-    <form id="creatorForm" class="sheet">
-      <h1 id="creatorTitle">Create your character</h1>
-      <label class="field">Name
-        <input id="nameInput" maxlength="16" placeholder="Your name" autocomplete="nickname">
-      </label>
-      <div class="field"><span>Skin</span><div class="row" id="skinRow"></div></div>
-      <div class="field"><span>Hair</span><div class="row" id="hairRow"></div><div class="row" id="styleRow"></div></div>
-      <div class="field"><span>Shirt</span><div class="row" id="shirtRow"></div></div>
-      <div class="field"><span>Pants</span><div class="row" id="pantsRow"></div></div>
-      <div class="field"><span>Shop 🪙 <small id="shopMoney"></small></span>
-        <div class="row" id="hatRow"></div><div class="row" id="glassesRow"></div><div class="row" id="faceRow"></div></div>
-      <label class="field" id="roomField">Visit a friend (optional)
-        <input id="roomInput" maxlength="24" placeholder="Leave empty to go to your own house" autocapitalize="off">
-        <small>Everyone gets their own run-down house to flip. Paste a friend's house code (or open their invite link) to visit them instead.</small>
-      </label>
-      <p class="adult">🔞 Adults only: crude humor, swearing and cartoon WooHoo.</p>
-      <div class="actions">
-        <button type="button" id="codeBtn" class="secondary" title="Load a character from another device">📱</button>
-        <button type="button" id="randomBtn" class="secondary">🎲 Random</button>
-        <button type="submit" id="goBtn" class="primary">Move in</button>
+    <header class="cc-head">
+      <button type="button" id="ccBack" class="cc-icon" aria-label="Back">←</button>
+      <h1 id="creatorTitle">Character</h1>
+      <button type="button" id="randomBtn" class="cc-icon" aria-label="Random look" title="Random look">🎲</button>
+    </header>
+    <div class="cc-stage">
+      <button type="button" id="ccRotL" class="cc-rot" aria-label="Turn left">↶</button>
+      <label class="cc-name"><input id="nameInput" maxlength="16" placeholder="Your name" autocomplete="nickname"><span aria-hidden="true">✎</span></label>
+      <button type="button" id="ccRotR" class="cc-rot" aria-label="Turn right">↷</button>
+    </div>
+    <form id="creatorForm" class="cc-sheet">
+      <div class="cc-tabs" id="ccTabs" role="tablist"></div>
+      <div class="cc-subtabs" id="ccSub" role="tablist"></div>
+      <div class="cc-cards" id="ccCards"></div>
+      <div class="cc-colors" id="ccColors"></div>
+      <small class="cc-money" id="shopMoney"></small>
+      <details class="cc-more" id="roomField">
+        <summary>Visit a friend · 🔞 adults only</summary>
+        <input id="roomInput" maxlength="24" placeholder="Friend's house code (optional)" autocapitalize="off">
+        <small>Everyone gets their own run-down house to flip. Paste a friend's house code (or open their invite link) to visit them instead. Crude humor, swearing and cartoon WooHoo.</small>
+      </details>
+      <div class="cc-actions">
+        <button type="button" id="codeBtn" class="cc-icon secondary" title="Load a character from another device">📱</button>
+        <button type="submit" id="goBtn" class="cc-save">Save character</button>
       </div>
     </form>
   </div>

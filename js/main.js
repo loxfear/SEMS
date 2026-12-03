@@ -9,7 +9,7 @@ import { Cat } from './cat.js';
 import { World, CATALOG, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, ACTION_ICONS, W, H, OX, OZ, BASE_H,
   tileCenter, worldToTile } from './world.js';
 import { findPath } from './path.js';
-import { Avatar, PALETTE, HAIR_STYLES, DEFAULT_LOOK, ACCESSORIES, sanitizeLook } from './avatar.js';
+import { Avatar, PALETTE, HAIR_STYLES, DEFAULT_LOOK, ACCESSORIES, CLOTHES, sanitizeLook } from './avatar.js';
 import { BuildMode } from './build.js';
 import { Sky, gameTime, formatClock } from './sky.js';
 import { SKILLS, CAREERS, PAY, PROMO_SKILL, SHIFT_MS, SHIFT_HOURS, addSkill, skillLevel,
@@ -1365,69 +1365,97 @@ $('buildBtn').addEventListener('click', () => { closeMenu(); build.enter(); zoom
 // Character creator
 // ---------------------------------------------------------------------------
 let creatorMode = 'join';
-function buildSwatches(containerId, key, colors) {
-  const el = $(containerId); el.replaceChildren();
-  colors.forEach((c, i) => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'swatch';
-    b.style.background = c; b.setAttribute('aria-label', `${key} ${i + 1}`);
-    b.addEventListener('click', () => { me.look[key] = i; applyLook(); });
-    el.appendChild(b);
-  });
-}
-function buildStyles() {
-  const el = $('styleRow'); el.replaceChildren();
-  HAIR_STYLES.forEach((s, i) => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = s;
-    b.addEventListener('click', () => { me.look.style = i; applyLook(); });
-    el.appendChild(b);
-  });
-}
-const ownsGear = (key, i) => i === 0 || me.owned.includes(key + i);
-function buildShop() {
-  for (const key of Object.keys(ACCESSORIES)) {
-    const el = $(key + 'Row'); el.replaceChildren();
-    ACCESSORIES[key].forEach((it, i) => {
-      const b = document.createElement('button'); b.type = 'button';
-      const owned = ownsGear(key, i);
-      b.className = 'chip' + (owned ? '' : ' locked');
-      b.textContent = it.name;
-      if (!owned) { const p = document.createElement('span'); p.className = 'price'; p.textContent = '🪙' + it.price; b.appendChild(p); }
-      b.addEventListener('click', () => {
-        if (!ownsGear(key, i)) {
-          if (me.money < it.price) { toast(`You're too broke for the ${it.name.toLowerCase()} (🪙${it.price}) 💸`); return; }
-          addMoney(-it.price, `Bought the ${it.name.toLowerCase()}. Looking fly 😎`);
-          me.owned.push(key + i);
-          buildShop();
-        }
-        me.look[key] = i; applyLook(); saveProfile();
-      });
-      el.appendChild(b);
+// ----- character creator: Body / Face / Hair / Clothes tabs, each with sub-tabs of cards and colours -----
+const SCALE = (labels, icons) => labels.map((name, i) => ({ name, icon: icons[i], value: i - 2 }));
+const CREATOR = {
+  body: { label: 'Body', subs: {
+    form: { label: 'Form', key: 'form', options: [{ name: 'Male', icon: '🧍‍♂️' }, { name: 'Female', icon: '🧍‍♀️' }], color: ['skin', 'Skin'] },
+    build: { label: 'Build', key: 'build', options: SCALE(['Twig', 'Slim', 'Average', 'Sturdy', 'Big'], ['🥢', '🧍', '🙂', '🧔', '🐻']), color: ['skin', 'Skin'] },
+    height: { label: 'Height', key: 'height', options: SCALE(['Short', 'Shortish', 'Average', 'Tallish', 'Tall'], ['⬇️', '↘️', '↔️', '↗️', '⬆️']) },
+  } },
+  face: { label: 'Face', subs: {
+    facial: { label: 'Facial hair', key: 'face', shop: true, icons: ['🙂', '👨', '🧔', '🧔‍♂️'] },
+    glasses: { label: 'Glasses', key: 'glasses', shop: true, icons: ['🙂', '🕶️', '🤓'] },
+    earrings: { label: 'Earrings', key: 'earrings', options: [{ name: 'None', icon: '🙂' }, { name: 'Gold hoops', icon: '⭕' }] },
+  } },
+  hair: { label: 'Hair', subs: {
+    style: { label: 'Style', key: 'style', options: HAIR_STYLES.map((name, i) => ({ name, icon: ['💇', '💁', '🍙', '🌀', '🎀', '🪒'][i] })), color: ['hair', 'Colour'] },
+  } },
+  clothes: { label: 'Clothes', subs: {
+    tops: { label: 'Tops', key: 'top', options: CLOTHES.top, color: ['shirt', 'Colour'], color2: ['inner', 'Underneath'] },
+    bottoms: { label: 'Bottoms', key: 'bottom', options: CLOTHES.bottom, color: ['pants', 'Colour'] },
+    shoes: { label: 'Shoes', key: 'shoes', options: CLOTHES.shoes, color: ['shoeColor', 'Colour'] },
+    extras: { label: 'Extras', key: 'hat', shop: true, icons: ['🙂', '🧢', '🧶', '🤠', '🥳', '🛸', '👑'] },
+  } },
+};
+const COLOR_SETS = { skin: PALETTE.skin, hair: PALETTE.hair, shirt: PALETTE.shirt, inner: PALETTE.shirt, pants: PALETTE.pants, shoeColor: PALETTE.shoes };
+let ccTab = 'clothes', ccSub = 'tops';
+const ownsGear = (key, i) => i === 0 || ACCESSORIES[key][i].price === 0 || me.owned.includes(key + i);
+
+function renderCreator() {
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const tabs = $('ccTabs'); tabs.replaceChildren();
+  for (const [id, t] of Object.entries(CREATOR)) {
+    const b = mk('button', ccTab === id ? 'sel' : '', t.label); b.type = 'button'; b.setAttribute('role', 'tab');
+    b.addEventListener('click', () => { ccTab = id; ccSub = Object.keys(t.subs)[0]; renderCreator(); });
+    tabs.appendChild(b);
+  }
+  const subs = CREATOR[ccTab].subs, subEl = $('ccSub'); subEl.replaceChildren();
+  for (const [id, sb] of Object.entries(subs)) {
+    const b = mk('button', ccSub === id ? 'sel' : '', sb.label); b.type = 'button';
+    b.addEventListener('click', () => { ccSub = id; renderCreator(); });
+    subEl.appendChild(b);
+  }
+  const sub = subs[ccSub], cards = $('ccCards'); cards.replaceChildren();
+  const options = sub.shop ? ACCESSORIES[sub.key].map((it, i) => ({ name: it.name, icon: sub.icons[i] || '✨', price: it.price, value: i })) : sub.options;
+  options.forEach((o, i) => {
+    const value = o.value ?? i, owned = !sub.shop || ownsGear(sub.key, value);
+    const b = mk('button', 'cc-card' + (me.look[sub.key] === value ? ' sel' : '') + (owned ? '' : ' locked')); b.type = 'button';
+    b.append(mk('span', 'ic', o.icon), mk('span', '', o.name));
+    if (!owned) b.append(mk('span', 'price', '🪙' + o.price));
+    b.addEventListener('click', () => {
+      if (sub.shop && !ownsGear(sub.key, value)) {
+        if (me.money < o.price) { toast(`You're too broke for the ${o.name.toLowerCase()} (🪙${o.price}) 💸`); return; }
+        addMoney(-o.price, `Bought the ${o.name.toLowerCase()}. Looking fly 😎`);
+        me.owned.push(sub.key + value);
+      }
+      me.look[sub.key] = value; applyLook(); saveProfile();
     });
+    cards.appendChild(b);
+  });
+  const colors = $('ccColors'); colors.replaceChildren();
+  for (const c of [sub.color, sub.key === 'top' && CLOTHES.top[me.look.top].open ? sub.color2 : null]) {
+    if (!c) continue;
+    const [key, label] = c, row = mk('div', 'row');
+    COLOR_SETS[key].forEach((col, i) => {
+      const b = mk('button', 'swatch' + (me.look[key] === i ? ' sel' : '')); b.type = 'button';
+      b.style.background = col; b.setAttribute('aria-label', `${label} ${i + 1}`);
+      b.addEventListener('click', () => { me.look[key] = i; applyLook(); });
+      row.appendChild(b);
+    });
+    if (sub.color2) colors.appendChild(mk('div', 'lbl', label));
+    colors.appendChild(row);
   }
-  $('shopMoney').textContent = `(you have 🪙${me.money.toLocaleString()})`;
-  applyLook();
+  $('shopMoney').textContent = sub.shop ? `You have 🪙${me.money.toLocaleString()}` : '';
 }
-function applyLook() {
-  me.avatar.setLook(me.look);
-  for (const [id, key] of [['skinRow', 'skin'], ['hairRow', 'hair'], ['shirtRow', 'shirt'], ['pantsRow', 'pants'], ['styleRow', 'style'], ['hatRow', 'hat'], ['glassesRow', 'glasses'], ['faceRow', 'face']]) {
-    [...$(id).children].forEach((b, i) => b.classList.toggle('sel', me.look[key] === i));
-  }
-}
-buildSwatches('skinRow', 'skin', PALETTE.skin);
-buildSwatches('hairRow', 'hair', PALETTE.hair);
-buildSwatches('shirtRow', 'shirt', PALETTE.shirt);
-buildSwatches('pantsRow', 'pants', PALETTE.pants);
-buildStyles();
-buildShop();
+function buildShop() { renderCreator(); }
+function applyLook() { me.avatar.setLook(me.look); renderCreator(); }
+renderCreator();
 $('codeBtn').addEventListener('click', async () => {
   const c = prompt('Enter your character code (e.g. ABCD-EFGH-JKLM):');
   if (c) await loadCharacter(c);
 });
 $('randomBtn').addEventListener('click', () => {
   const r = (n) => Math.floor(Math.random() * n);
-  me.look = { ...me.look, skin: r(PALETTE.skin.length), hair: r(PALETTE.hair.length), shirt: r(PALETTE.shirt.length), pants: r(PALETTE.pants.length), style: r(HAIR_STYLES.length) };
+  const gear = (k) => { const own = ACCESSORIES[k].map((_, i) => i).filter(i => ownsGear(k, i)); return own[r(own.length)]; };
+  me.look = { ...me.look, form: r(2), build: r(5) - 2, height: r(5) - 2, skin: r(PALETTE.skin.length), hair: r(PALETTE.hair.length), style: r(HAIR_STYLES.length),
+    shirt: r(PALETTE.shirt.length), inner: r(PALETTE.shirt.length), pants: r(PALETTE.pants.length), top: r(CLOTHES.top.length), bottom: r(CLOTHES.bottom.length),
+    shoes: r(CLOTHES.shoes.length), shoeColor: r(PALETTE.shoes.length), earrings: r(3) === 0 ? 1 : 0, hat: gear('hat'), glasses: gear('glasses'), face: gear('face') };
   applyLook();
 });
+$('ccRotL').addEventListener('click', () => { me.avatar.targetYaw += Math.PI / 4; });
+$('ccRotR').addEventListener('click', () => { me.avatar.targetYaw -= Math.PI / 4; });
+$('ccBack').addEventListener('click', () => { if (creatorMode === 'join') $('nameInput').focus(); else $('creatorForm').requestSubmit(); });
 $('nameInput').addEventListener('input', (e) => { me.avatar.setName(e.target.value.trim().slice(0, 16) || 'You'); });
 
 function openCreator(mode) {
@@ -1437,8 +1465,10 @@ function openCreator(mode) {
   $('creator').hidden = false;
   $('hud').hidden = true;
   $('roomField').hidden = mode !== 'join';
-  $('creatorTitle').textContent = mode === 'join' ? 'Create your character' : 'Change outfit';
-  $('goBtn').textContent = mode === 'join' ? (me.name ? `Move in as ${me.name}` : 'Move in') : 'Done';
+  $('creatorTitle').textContent = 'Character';
+  $('ccBack').style.visibility = mode === 'join' ? 'hidden' : 'visible';
+  $('goBtn').textContent = mode === 'join' ? (me.name ? `Move in as ${me.name}` : 'Move in') : 'Save character';
+  me.avatar.targetYaw = 0;
   $('nameInput').value = me.name;
   buildShop();
   zoomTo(3.6);
@@ -1657,7 +1687,7 @@ function updateCamera(dt) {
     t.add(delta); camera.position.add(delta);
   } else {
     const p = me.avatar.root.position;
-    followTarget.set(p.x, creatorOpen ? 0.75 : 0.5, p.z);
+    followTarget.set(p.x, creatorOpen ? 0.85 : 0.5, p.z);
     const delta = followTarget.clone().sub(controls.target).multiplyScalar(1 - Math.exp(-dt * 6));
     controls.target.add(delta); camera.position.add(delta);
   }
@@ -1669,10 +1699,16 @@ function updateCamera(dt) {
     if (Math.abs(nl - zoomGoal) < 0.05) zoomGoal = null;
   }
   if (creatorOpen) {
-    const w = innerWidth, h = innerHeight;
-    if (w > h && w >= 700) camera.setViewOffset(w, h, w * 0.2, 0, w, h);
-    else camera.setViewOffset(w, h, 0, h * 0.24, w, h);
+    // frame the character in the space between the header and the sheet
+    const w = innerWidth, h = innerHeight, wide = w > h && w >= 700;
+    const top = 60, bottom = wide ? h - 70 : $('creatorForm').getBoundingClientRect().top - 54;
+    const cx = wide ? (w - 432) / 2 : w / 2, cy = (top + bottom) / 2;
+    camera.setViewOffset(w, h, w / 2 - cx, h / 2 - cy, w, h);
+    controls.minPolarAngle = 1.12; // look at them more from the side, like a character sheet
+    const fit = 1.75 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) * (h / Math.max(120, bottom - top));
+    if (zoomGoal === null && Math.abs(camera.position.distanceTo(controls.target) - fit) > 0.05) zoomGoal = fit;
   }
+  else controls.minPolarAngle = 0.3;
   controls.update();
 }
 

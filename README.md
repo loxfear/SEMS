@@ -81,6 +81,9 @@ Then open http://localhost:5173.
 | `js/graphics.js` | Graphics quality (Auto/High/Low): ambient occlusion, night glow, multisampling, shadow resolution |
 | `js/walls.js` | Walls on grid lines between tiles: storage, saving, and converting houses from when walls were tiles |
 | `js/textures.js` | Floor, wall and grass textures: painted JPGs from `assets/textures/` (made with Codex), canvas-drawn fallbacks |
+| `js/cat.js` | The house cat: wanders, naps on furniture, judges you, knocks things off counters |
+| `assets/models/body.glb` | The character body made in Blender: one skinned mesh with Female / Heavy / Thin shape keys |
+| `tools/blender/make_character.py` | Rebuilds the body in Blender: `blender --background --python tools/blender/make_character.py -- --render` (also writes `body.blend` to open and tweak, and a `preview.png`) |
 | `js/toon.js` | Cartoon look: cel-shaded materials |
 | `js/scenery.js` | The world outside the lot: street, neighbors' houses, trees, endless grass |
 | `js/flip.js` | Wrecked-house generator, house value, what's left to fix |

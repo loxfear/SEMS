@@ -1,15 +1,27 @@
 import * as THREE from 'three';
 import { toon, noOutline } from './toon.js';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 
 export const PALETTE = {
   skin: ['#f6d7c3', '#eec1a0', '#d9a47e', '#b97f57', '#8d5a3b', '#5e3a26'],
   hair: ['#2b1d14', '#5a3a22', '#a0662f', '#e2c27a', '#d4553a', '#8a8f99', '#3b5fc4', '#e58fb8'],
-  shirt: ['#e4572e', '#f3a712', '#29bf12', '#2e86ab', '#7d5ba6', '#f6f7f8', '#2b2d42', '#ff7aa2'],
-  pants: ['#2b2d42', '#3c6e91', '#6b4f3a', '#7d8491', '#1f6f50', '#c9b18a'],
+  // muted, lived-in colours (like the concept art)
+  shirt: ['#2f5a57', '#efe3cc', '#b5552f', '#6b7040', '#4a4a4c', '#c99a3a', '#7d3b3b', '#3b4a6b'],
+  pants: ['#4b3a33', '#2f3a48', '#3a3b3d', '#7a3e3a', '#6b6a4a', '#c9b18a'],
+  shoes: ['#3e342e', '#6b4027', '#2a2a2a', '#b09477'],
 };
-export const HAIR_STYLES = ['Short', 'Long', 'Bun', 'Curly'];
-export const DEFAULT_LOOK = { skin: 1, hair: 1, shirt: 3, pants: 0, style: 0, hat: 0, glasses: 0, face: 0 };
+export const HAIR_STYLES = ['Short', 'Long', 'Bun', 'Curly', 'Ponytail', 'Buzz'];
+/** Clothes (free). Tops with an open front show an undershirt in the `inner` colour. */
+export const CLOTHES = {
+  top: [{ name: 'Sweater', icon: '🧶' }, { name: 'Cardigan', icon: '🧥', open: true }, { name: 'Overshirt', icon: '👔', open: true, pockets: true, rolled: true },
+    { name: 'Field jacket', icon: '🧥', open: true, pockets: true, rolled: true }],
+  bottom: [{ name: 'Trousers', icon: '👖' }, { name: 'Rolled cuffs', icon: '👖', cuffs: true }],
+  shoes: [{ name: 'Sneakers', icon: '👟' }, { name: 'Boots', icon: '🥾', boots: true }, { name: 'Loafers', icon: '👞', low: true }],
+};
+export const DEFAULT_LOOK = { skin: 1, hair: 1, shirt: 0, pants: 0, style: 0, hat: 0, glasses: 0, face: 0,
+  form: 0, build: 0, height: 0, top: 0, inner: 1, bottom: 0, shoes: 0, shoeColor: 0, earrings: 0 };
 /** Accessories you buy in the wardrobe shop. Index 0 is always "none" (free). */
 export const ACCESSORIES = {
   hat: [
@@ -18,7 +30,7 @@ export const ACCESSORIES = {
     { name: 'Crown', price: 800 },
   ],
   glasses: [{ name: 'No glasses', price: 0 }, { name: 'Shades', price: 80 }, { name: 'Nerd glasses', price: 60 }],
-  face: [{ name: 'Clean shaven', price: 0 }, { name: 'Porn-stache', price: 70 }, { name: 'Lumberjack beard', price: 90 }],
+  face: [{ name: 'Clean shaven', price: 0 }, { name: 'Porn-stache', price: 70 }, { name: 'Lumberjack beard', price: 90 }, { name: 'Stubble', price: 20 }],
 };
 
 /** Clamp a look coming from the network/storage to valid indexes. */
@@ -29,6 +41,10 @@ export function sanitizeLook(l) {
     const v = l[k] | 0; if (v >= 0 && v < PALETTE[k].length) out[k] = v;
   }
   const s = l.style | 0; if (s >= 0 && s < HAIR_STYLES.length) out.style = s;
+  const int = (k, lo, hi) => { const v = Math.round(+l[k]); if (Number.isFinite(v) && v >= lo && v <= hi) out[k] = v; };
+  int('form', 0, 1); int('build', -2, 2); int('height', -2, 2); int('earrings', 0, 1);
+  int('top', 0, CLOTHES.top.length - 1); int('bottom', 0, CLOTHES.bottom.length - 1); int('shoes', 0, CLOTHES.shoes.length - 1);
+  int('inner', 0, PALETTE.shirt.length - 1); int('shoeColor', 0, PALETTE.shoes.length - 1);
   for (const k of Object.keys(ACCESSORIES)) { const v = l[k] | 0; if (v >= 0 && v < ACCESSORIES[k].length) out[k] = v; }
   return out;
 }
@@ -42,6 +58,18 @@ const EYE_WHITE = toon({ color: '#ffffff' });
 // Body measurements. Seats in the world are built for hips at 0.42, so sitting lowers the body.
 const HIP = 0.6, HEAD = 0.82, LABEL_Y = 1.72, SEAT_DROP = 0.42 - HIP;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+// The body mesh made in Blender (tools/blender/make_character.py): one smooth skinned mesh with
+// Female / Heavy / Thin shape keys. Until (or unless) it loads, avatars use the simple built-in body.
+let BODY = null;
+const waitingForBody = new Set();
+new GLTFLoader().loadAsync('assets/models/body.glb').then((g) => {
+  BODY = g.scene;
+  for (const a of waitingForBody) a.attachBody();
+  waitingForBody.clear();
+}).catch(() => { /* no model: keep the built-in body */ });
+const BONE_FOR = { spine: 'torso', head: 'head', legL: 'legL', legR: 'legR', armL: 'armL', armR: 'armR' };
+const _q = new THREE.Quaternion();
 
 export class Avatar {
   constructor(id, name, look, isMe = false) {
@@ -83,9 +111,11 @@ export class Avatar {
     };
     this.armL = mkArm(-0.135); this.armR = mkArm(0.135);
 
+    this.oldBody = [];
+    this.pose.traverse(o => { if (o.isMesh) this.oldBody.push(o); });
     // Head
     this.head = new THREE.Group(); this.head.position.y = 0.52; this.head.scale.setScalar(HEAD); this.torso.add(this.head);
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.1, 8), this.m.skin); neck.position.y = 0.53; this.torso.add(neck);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.1, 8), this.m.skin); neck.position.y = 0.53; this.torso.add(neck); this.oldBody.push(neck);
     const hm = new THREE.Mesh(new THREE.SphereGeometry(0.19, 24, 18), this.m.skin);
     hm.position.y = 0.17; hm.scale.set(0.93, 1.12, 0.95); this.head.add(hm); // a bit of an egg
     // Small cartoon eyes: white with a dot pupil, under heavy, tired eyelids
@@ -128,12 +158,59 @@ export class Avatar {
     // Little puffs (fart clouds, hearts) that float up and fade
     this.puffs = []; this.puffTimer = 0;
 
+    // Clothing details (pockets, open fronts, cuffs) ride on the body; rebuilt with the look
+    this.clothes = new THREE.Group(); this.torso.add(this.clothes);
+    this.legWear = [new THREE.Group(), new THREE.Group()]; this.legL.add(this.legWear[0]); this.legR.add(this.legWear[1]);
+    this.armWear = [new THREE.Group(), new THREE.Group()]; this.armL.add(this.armWear[0]); this.armR.add(this.armWear[1]);
+    this.m.inner = std('#fff'); this.m.shoe2 = this.m.shoe;
+    this.body = null;
+    if (BODY) this.attachBody(); else waitingForBody.add(this);
+
     this.path = []; this.speed = 2.6; this.anim = 'idle'; this.act = null; this.activity = null;
     this.targetYaw = 0; this.onArrive = null; this.bubbleUntil = 0; this.t = Math.random() * 10;
     this.setName(name); this.setLook(look);
   }
 
   get moving() { return this.path.length > 0; }
+
+  /** Swap the simple built-in body for the Blender one, driven by the same joints. */
+  attachBody() {
+    if (this.body || !BODY) return;
+    const body = cloneSkinned(BODY);
+    const mats = { Skin: this.m.skin, Shirt: this.m.shirt, Pants: this.m.pants, Shoes: this.m.shoe };
+    this.bodyMeshes = [];
+    body.traverse(o => {
+      if (!o.isMesh) return;
+      o.material = mats[o.material.name] || this.m.shirt;
+      o.castShadow = true; o.frustumCulled = false;
+      this.bodyMeshes.push(o);
+    });
+    this.pose.add(body);
+    // Each bone follows its joint group. Bones have their own rest orientation, so a joint
+    // rotation R (in the character's axes) becomes:  local = parentRest⁻¹ · R · rest
+    const restOf = (o) => { const q = new THREE.Quaternion(); for (let x = o; x && x !== body; x = x.parent) q.premultiply(x.quaternion); return q; };
+    this.bones = [];
+    body.traverse(o => {
+      if (!o.isBone || !BONE_FOR[o.name]) return;
+      this.bones.push({ bone: o, group: this[BONE_FOR[o.name]], parentInv: restOf(o.parent).invert(), rest: restOf(o) });
+    });
+    for (const o of this.oldBody) o.visible = false;
+    this.body = body;
+    this.applyShape();
+  }
+
+  /** Body shape from the look: male/female form, build, height. */
+  applyShape() {
+    const L = this.look; if (!L) return;
+    const fem = L.form === 1 ? 1 : 0, heavy = Math.max(0, L.build) / 2, thin = Math.max(0, -L.build) / 2;
+    for (const m of this.bodyMeshes || []) {
+      const d = m.morphTargetDictionary; if (!d) continue;
+      if (d.Female !== undefined) m.morphTargetInfluences[d.Female] = fem;
+      if (d.Heavy !== undefined) m.morphTargetInfluences[d.Heavy] = heavy;
+      if (d.Thin !== undefined) m.morphTargetInfluences[d.Thin] = thin;
+    }
+    this.pose.scale.setScalar(1 + L.height * 0.035);
+  }
 
   /** Carry something (just 'mug' for now) for a while, or null to put it down. */
   hold(kind, seconds = 120) {
@@ -149,6 +226,10 @@ export class Avatar {
     this.m.hair.color.set(PALETTE.hair[this.look.hair]);
     this.m.shirt.color.set(PALETTE.shirt[this.look.shirt]);
     this.m.pants.color.set(PALETTE.pants[this.look.pants]);
+    this.m.inner.color.set(PALETTE.shirt[this.look.inner]);
+    this.m.shoe.color.set(PALETTE.shoes[this.look.shoeColor]);
+    this.applyShape();
+    this.buildClothes();
     this.buildGear();
     this.hairGroup.clear();
     const add = (geo, x, y, z) => { const m = new THREE.Mesh(geo, this.m.hair); m.position.set(x, y, z); m.castShadow = true; this.hairGroup.add(m); return m; };
@@ -161,6 +242,71 @@ export class Avatar {
         const a = (i / 9) * Math.PI * 2;
         add(new THREE.IcosahedronGeometry(0.085, 0), Math.sin(a) * 0.15, 0.3 + (i % 2) * 0.04, Math.cos(a) * 0.12 - 0.04);
       } add(new THREE.IcosahedronGeometry(0.1, 0), 0, 0.37, -0.03); break;
+      case 4: add(dome, 0, 0.2, -0.01); add(new THREE.SphereGeometry(0.06, 10, 8), 0, 0.24, -0.2);
+        add(new THREE.SphereGeometry(0.07, 10, 8), 0, 0.12, -0.24).scale.set(0.8, 1.6, 0.8); break;
+      case 5: add(new THREE.SphereGeometry(0.197, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.42), 0, 0.185, -0.005); break;
+    }
+  }
+
+  /** Rough size of the torso at a height (world y), for this body shape: [half width, front depth]. Mirrors make_character.py. */
+  torsoAt(y) {
+    const L = this.look, f = L.form === 1 ? 1 : 0, h = Math.max(0, L.build) / 2, t = Math.max(0, -L.build) / 2;
+    const R = (b, fe, he, th) => b + (fe - b) * f + (he - b) * h + (th - b) * t;
+    const rows = [ // y, half width, depth, forward offset
+      [0.66, R(0.118, 0.132, 0.15, 0.1), R(0.088, 0.095, 0.125, 0.075), 0],
+      [0.80, R(0.104, 0.09, 0.16, 0.088), R(0.08, 0.072, 0.15, 0.068), 0.035 * h * 0.6],
+      [0.95, R(0.118, 0.108, 0.162, 0.1), R(0.085, 0.098, 0.125, 0.072), 0.035 * h * 0.3 + 0.008 * f],
+      [1.04, R(0.112, 0.096, 0.148, 0.096), R(0.072, 0.07, 0.098, 0.062), 0],
+    ];
+    let i = 0; while (i < rows.length - 2 && y > rows[i + 1][0]) i++;
+    const [y0, w0, d0, o0] = rows[i], [y1, w1, d1, o1] = rows[i + 1], k = Math.max(0, Math.min(1, (y - y0) / (y1 - y0)));
+    return [(w0 + (w1 - w0) * k) * 0.93, (d0 + (d1 - d0) * k + o0 + (o1 - o0) * k) * 0.93];
+  }
+
+  /** Pockets, open fronts, cuffs and soles: small pieces on top of the body. */
+  buildClothes() {
+    for (const g of [this.clothes, ...this.legWear, ...this.armWear]) g.clear();
+    const L = this.look, top = CLOTHES.top[L.top], bottom = CLOTHES.bottom[L.bottom], shoe = CLOTHES.shoes[L.shoes];
+    const mk = (g, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+    const shirt = this.m.shirt, dark = std(new THREE.Color(PALETTE.shirt[L.shirt]).multiplyScalar(0.72).getStyle());
+    const arm = L.build > 0 ? 1 + L.build * 0.17 : 1 + L.build * 0.1, leg = L.build > 0 ? 1 + L.build * 0.16 : 1 + L.build * 0.09;
+    const HIP = 0.6;
+    if (top.open) {
+      // the undershirt showing down the open front, following the belly
+      // a smooth strip hugging the curve of the chest and belly (cross-section ≈ ellipse)
+      const pos = [], idx = [], NX = 5, NY = 12, half = 0.04;
+      for (let j = 0; j <= NY; j++) {
+        const y = 0.68 + (1.035 - 0.68) * j / NY, [w, d] = this.torsoAt(y);
+        for (let i = 0; i <= NX; i++) {
+          const x = -half + 2 * half * i / NX;
+          pos.push(x, y - HIP, d * Math.sqrt(Math.max(0, 1 - (x / w) ** 2)) + 0.004);
+        }
+      }
+      for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i; idx.push(a, a + 1, a + NX + 1, a + 1, a + NX + 2, a + NX + 1); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+      mk(this.clothes, g, this.m.inner, 0, 0, 0);
+      if (!top.pockets) for (let y = 0.74; y < 1.0; y += 0.07) { const [, d] = this.torsoAt(y); mk(this.clothes, new THREE.SphereGeometry(0.008, 6, 4), dark, 0.048, y - HIP, d + 0.006); }
+    }
+    if (top.pockets) {
+      const [w, d] = this.torsoAt(0.93);
+      for (const x of [-1, 1]) {
+        mk(this.clothes, new THREE.BoxGeometry(0.055, 0.05, 0.01), dark, x * w * 0.45, 0.92 - HIP, d * 0.96 + 0.004);
+        mk(this.clothes, new THREE.BoxGeometry(0.06, 0.014, 0.014), dark, x * w * 0.45, 0.95 - HIP, d * 0.96 + 0.008);
+      }
+    }
+    // hem band at the waist (sweater, cardigan), rolled-up or ribbed cuffs on the sleeves
+    if (!top.pockets) {
+      const [w, d] = this.torsoAt(0.69);
+      const hem = mk(this.clothes, new THREE.CylinderGeometry(1, 1, 0.04, 20, 1, true), dark, 0, 0.69 - HIP, 0.0); hem.scale.set(w * 1.06, 1, d * 1.08);
+    }
+    const cuffY = top.rolled ? -0.32 : -0.43, cuffR = (top.rolled ? 0.04 : 0.033) * arm;
+    for (const g of this.armWear) mk(g, new THREE.CylinderGeometry(cuffR, cuffR, top.rolled ? 0.06 : 0.035, 12), dark, 0.008, cuffY, 0);
+    // trousers: rolled cuffs; shoes: soles, boot tops
+    for (const g of this.legWear) {
+      if (bottom.cuffs) mk(g, new THREE.CylinderGeometry(0.043 * leg, 0.043 * leg, 0.04, 12), std(new THREE.Color(PALETTE.pants[L.pants]).multiplyScalar(0.8).getStyle()), 0, -0.47, 0);
+      if (shoe.boots) mk(g, new THREE.CylinderGeometry(0.042, 0.045, 0.1, 12), this.m.shoe, 0, -0.5, 0.0);
+      const sole = mk(g, new THREE.BoxGeometry(0.085, 0.022, 0.2), shoe.boots ? std('#2b2420') : shoe.low ? std('#4a3426') : std('#ece6da'), 0, -0.588, 0.045);
+      sole.castShadow = false;
     }
   }
 
@@ -194,10 +340,15 @@ export class Avatar {
       case 2: for (const x of [-0.065, 0.065]) add(new THREE.BoxGeometry(0.1, 0.08, 0.015), '#dfefff', x, 0.19, 0.19, { opacity: 0.55 });
         add(new THREE.BoxGeometry(0.24, 0.015, 0.02), '#222', 0, 0.23, 0.19); break;
     }
+    if (L.earrings) for (const x of [-0.172, 0.172]) add(new THREE.TorusGeometry(0.028, 0.006, 6, 14), '#d9a441', x, 0.1, 0.0, { metal: 0.6, rough: 0.35 }).rotation.y = Math.PI / 2;
     const hair = PALETTE.hair[L.hair];
     switch (L.face) {
       case 1: add(new THREE.BoxGeometry(0.15, 0.035, 0.03), hair, 0, 0.128, 0.185); break;
       case 2: add(new THREE.BoxGeometry(0.27, 0.16, 0.12), hair, 0, 0.07, 0.11); break;
+      case 3: for (let i = 0; i < 26; i++) { // three days of not bothering
+        const a = -1.1 + (i % 13) / 12 * 2.2, y = i < 13 ? 0.06 : 0.1;
+        add(new THREE.SphereGeometry(0.006, 4, 3), hair, Math.sin(a) * 0.168, y + Math.cos(a * 2) * 0.01, Math.cos(a) * 0.168);
+      } break;
     }
   }
 
@@ -341,5 +492,6 @@ export class Avatar {
     lerp(this.armL, 'z', aLz); lerp(this.armR, 'z', aRz);
     lerp(this.head, 'x', headX); lerp(this.pose, 'x', lie); lerp(this.pose, 'y', spin); lerp(this.torso, 'x', lean);
     this.pose.position.y += (bob - this.pose.position.y) * k;
+    if (this.bones) for (const b of this.bones) b.bone.quaternion.copy(b.parentInv).multiply(_q.copy(b.group.quaternion)).multiply(b.rest);
   }
 }

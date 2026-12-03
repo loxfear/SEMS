@@ -168,7 +168,7 @@ export class Avatar {
     if (BODY) this.attachBody(); else waitingForBody.add(this);
 
     this.path = []; this.speed = 2.6; this.anim = 'idle'; this.act = null; this.activity = null;
-    this.targetYaw = 0; this.onArrive = null; this.bubbleUntil = 0; this.t = Math.random() * 10;
+    this.targetYaw = 0; this.onArrive = null; this.bubbleUntil = 0; this.readUntil = 0; this.bubbleQueue = []; this.t = Math.random() * 10;
     this.setName(name); this.setLook(look);
   }
 
@@ -376,10 +376,24 @@ export class Avatar {
     if (Math.hypot(v.x - p.x, v.z - p.z) > 0.01) this.targetYaw = Math.atan2(v.x - p.x, v.z - p.z);
   }
 
+  /**
+   * A speech/thought bubble. Text stays up long enough to read (about 2s plus 70ms a letter), and a new
+   * line waits its turn instead of wiping one that's still being read.
+   */
   showBubble(text, ms = 4000, isText = false) {
+    const now = performance.now();
+    if (isText) ms = Math.min(12000, Math.max(ms, 2000 + String(text).length * 70));
+    if (isText && now < this.readUntil) {
+      if (text !== this.bubbleEl.textContent && !this.bubbleQueue.some(b => b.text === text)) {
+        this.bubbleQueue.push({ text, ms, isText });
+        if (this.bubbleQueue.length > 2) this.bubbleQueue.shift(); // only the latest couple: stale chatter isn't worth the wait
+      }
+      return;
+    }
     this.bubbleEl.textContent = text;
     this.bubbleEl.className = 'bubble' + (isText ? ' text' : '');
-    this.bubbleUntil = performance.now() + ms;
+    this.bubbleUntil = now + ms;
+    this.readUntil = isText ? now + Math.min(ms, 1500 + String(text).length * 55) : 0; // the bit nobody may interrupt
   }
 
   update(dt) {
@@ -405,6 +419,7 @@ export class Avatar {
 
     // Bubble: timed message first, otherwise the current activity icon
     const now = performance.now();
+    if (this.bubbleQueue.length && now >= this.readUntil) { const b = this.bubbleQueue.shift(); this.readUntil = 0; this.showBubble(b.text, b.ms, b.isText); }
     if (now < this.bubbleUntil) { /* keep */ }
     else if (this.activity) { this.bubbleEl.textContent = this.activity; this.bubbleEl.className = 'bubble activity'; }
     else if (!this.bubbleEl.classList.contains('hidden')) this.bubbleEl.className = 'bubble hidden';

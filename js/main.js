@@ -1969,7 +1969,7 @@ const freeCam = () => !follow && !build.active && !creatorOpen && !me.work;
 // Free camera, by hand (like a map): the spot of ground you put a finger on stays under that finger. Two fingers
 // pinch, twist and move around the point between them. (OrbitControls only does this loosely, so it's switched
 // off for these drags; it still does the follow camera, build mode and the mouse wheel / right button.)
-const grab = { pts: new Map(), plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hist: [], glide: new THREE.Vector3() };
+const grab = { pts: new Map(), plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hist: [], glide: new THREE.Vector3(), ease: 5 };
 /** One-finger drags: how far the camera moved, and when (for the glide after a quick flick). */
 function grabStep(prev, now) {
   const before = camera.position.clone();
@@ -1979,23 +1979,26 @@ function grabStep(prev, now) {
   grab.hist.push({ t, x: camera.position.x - before.x, z: camera.position.z - before.z });
   while (grab.hist.length && t - grab.hist[0].t > 100) grab.hist.shift();
 }
-/** Let go: keep sliding a little the way it was going, if the finger was still moving (not held still first). */
+/** Let go: carry on at the speed the finger had (not if it was held still first), easing to a stop. */
 function startGlide() {
   const h = grab.hist, t = performance.now();
   grab.hist = [];
   if (h.length < 2 || t - h[h.length - 1].t > 60) return;
-  const span = Math.max(t - h[0].t, 16) / 1000;
-  grab.glide.set(h.reduce((a, s) => a + s.x, 0) / span, 0, h.reduce((a, s) => a + s.z, 0) / span).multiplyScalar(0.6);
-  if (grab.glide.length() > 18) grab.glide.setLength(18);
-  if (grab.glide.length() < 2) grab.glide.set(0, 0, 0); // (a slow drag just stops)
+  const span = Math.max(h[h.length - 1].t - h[0].t, 8) / 1000, moves = h.slice(1); // (the first one happened before the span)
+  grab.glide.set(moves.reduce((n, m) => n + m.x, 0) / span, 0, moves.reduce((n, m) => n + m.z, 0) / span);
+  const v = grab.glide.length();
+  if (v < 1.5) { grab.glide.set(0, 0, 0); return; } // (a slow drag just stops)
+  grab.ease = Math.max(5, v / GLIDE_MAX); // faster flicks brake harder, so none goes further than GLIDE_MAX
 }
-/** Each frame: the glide, slowing to a stop in a moment (at most ~2.6 m). */
+const GLIDE_MAX = 3; // metres
+/** Each frame: the glide, its speed fading smoothly to nothing (the same at any frame rate). */
 function updateGlide(dt) {
   if (!grab.glide.lengthSq()) return;
   if (!freeCam() || grab.pts.size) { grab.glide.set(0, 0, 0); return; }
-  camera.position.addScaledVector(grab.glide, dt); controls.target.addScaledVector(grab.glide, dt);
-  grab.glide.multiplyScalar(Math.exp(-dt * 7));
-  if (grab.glide.length() < 0.1) grab.glide.set(0, 0, 0);
+  const left = Math.exp(-dt * grab.ease), step = (1 - left) / grab.ease;
+  camera.position.addScaledVector(grab.glide, step); controls.target.addScaledVector(grab.glide, step);
+  grab.glide.multiplyScalar(left);
+  if (grab.glide.length() < 0.02) grab.glide.set(0, 0, 0);
 }
 function groundAt(x, y) {
   castFrom(x, y);

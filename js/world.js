@@ -815,7 +815,7 @@ const PAINT_TINT = {
 };
 // Walls are full height (WALL_FULL) seen from outside; inside, the ones in the way drop to the cutaway height (WALL_H)
 const WALL_H = 0.8, WALL_T = 0.16, WALL_FULL = 2.3, DOOR_H = 1.8;
-const ROOF_SLOPE = 0.62, ROOF_MAX = 3.4, EAVE = 0.35;
+const ROOF_SLOPE = 0.62, ROOF_MAX = 3.4, EAVE = 0.35, ROOF_LIFT = 0.1; // (lifted clear of the wall caps)
 /** Roof choices, picked in build mode (🏠 Roof) and saved with the house as layout.roof = { s, c }. */
 export const ROOF_STYLES = [
   { id: 'hip', name: 'Hip', icon: '🏠' },
@@ -1345,15 +1345,19 @@ export class World {
     this.levels.forEach((_, l) => {
       const above = this.levels[l + 1];
       // (a stairwell is still under the roof: go by the floor tiles, holes and all)
-      this._buildRoof(l, (x, z) => INDOOR.has(this.levels[l].tiles[z]?.[x]) && !(above && above.tiles[z]?.[x] !== '.' && above.tiles[z]?.[x] !== undefined));
+      const indoor = (x, z) => INDOOR.has(this.levels[l].tiles[z]?.[x]);
+      const floored = (x, z) => !!above && above.tiles[z]?.[x] !== '.' && above.tiles[z]?.[x] !== undefined;
+      this._buildRoof(l, (x, z) => indoor(x, z) && !floored(x, z), (x, z) => indoor(x, z) && floored(x, z));
     });
   }
   /**
    * A hip roof over the tiles `inside` says, worked out from how far each corner is from the edge
    * (so any shape of house gets a sensible roof), with a little overhang at the eaves.
    */
-  _buildRoof(l, inside) {
-    const base = l * LEVEL_H + WALL_FULL;
+  _buildRoof(l, inside, covered = () => false) {
+    // `covered` = indoor tiles with the next floor on top: the roof stops against that floor instead of
+    // dropping to gutter height there (which let the walls below poke through it)
+    const base = l * LEVEL_H + WALL_FULL + ROOF_LIFT;
     const style = this.roof?.s || 'hip', color = ROOF_COLORS[this.roof?.c || 0][0];
     let x0 = W, z0 = H, x1 = -1, z1 = -1;
     for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (inside(x, z)) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
@@ -1392,11 +1396,12 @@ export class World {
       }
     }
     const isEdge = (px, pz) => { let n = 0; for (const [ax, az] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) n += inside(px + ax, pz + az) ? 1 : 0; return n > 0 && n < 4; };
-    const height = (i, j) => style === 'flat' ? base + 0.12 : base + Math.min(ROOF_MAX, dist[j * cw + i] * ROOF_SLOPE);
+    const height = (i, j) => style === 'flat' ? base + 0.02 : base + Math.min(ROOF_MAX, dist[j * cw + i] * ROOF_SLOPE);
+    const touchesCovered = (px, pz) => [[-1, -1], [0, -1], [-1, 0], [0, 0]].some(([ax, az]) => covered(px + ax, pz + az));
     const corner = (i, j) => {
       const px = x0 + i, pz = z0 + j, d = dist[j * cw + i];
       let ox = 0, oz = 0, drop = 0;
-      if (style === 'flat' ? isEdge(px, pz) : d === 0) { // on the edge: push out for the overhang, away from the indoor tiles around it
+      if ((style === 'flat' ? isEdge(px, pz) : d === 0) && !touchesCovered(px, pz)) { // on the edge: push out for the overhang, away from the indoor tiles around it
         let sx = 0, sz = 0, n = 0;
         for (const [ax, az] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) if (inside(px + ax, pz + az)) { sx += ax ? -1 : 1; sz += az ? -1 : 1; n++; }
         if (n) { ox = -Math.sign(sx) * EAVE; oz = -Math.sign(sz) * EAVE; }
@@ -1416,7 +1421,7 @@ export class World {
       for (const v of tris) pos.push(v.x, v.y, v.z);
       // a flat roof gets a deep fascia round its edge, so it reads as a slab and not a sheet of paper
       if (style === 'flat') for (const [dx, dz, p, q] of [[1, 0, b, c], [-1, 0, d, a], [0, 1, c, d], [0, -1, a, b]]) {
-        if (inside(x + dx, z + dz)) continue;
+        if (inside(x + dx, z + dz) || covered(x + dx, z + dz)) continue;
         const lo = (v) => v.clone().setY(v.y - 0.3);
         quad(p, q, lo(q), lo(p));
       }
@@ -1427,12 +1432,12 @@ export class World {
       if (!inside(x, z)) continue;
       for (const s of [-1, 1]) {
         const nx = alongX ? x + s : x, nz = alongX ? z : z + s;
-        if (inside(nx, nz)) continue;
+        if (inside(nx, nz) || covered(nx, nz)) continue;
         const [pi, pj, qi, qj] = alongX ? [x - x0 + (s > 0 ? 1 : 0), z - z0, x - x0 + (s > 0 ? 1 : 0), z - z0 + 1] : [x - x0, z - z0 + (s > 0 ? 1 : 0), x - x0 + 1, z - z0 + (s > 0 ? 1 : 0)];
         const hp = height(pi, pj), hq = height(qi, qj);
         if (hp <= base + 0.01 && hq <= base + 0.01) continue;
         const P = tileToWorld(x0 + pi, z0 + pj, base), Q = tileToWorld(x0 + qi, z0 + qj, base);
-        gab.push(P.x, base - 0.05, P.z, Q.x, base - 0.05, Q.z, Q.x, hq, Q.z, P.x, base - 0.05, P.z, Q.x, hq, Q.z, P.x, hp, P.z);
+        gab.push(P.x, base - ROOF_LIFT - 0.02, P.z, Q.x, base - ROOF_LIFT - 0.02, Q.z, Q.x, hq, Q.z, P.x, base - ROOF_LIFT - 0.02, P.z, Q.x, hq, Q.z, P.x, hp, P.z);
       }
     }
     if (gab.length) {

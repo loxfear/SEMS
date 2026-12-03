@@ -1249,6 +1249,7 @@ function handleTap(x, y) {
       const uid = findTag(h.object, 'objId');
       const item = uid && world.items.get(uid);
       if (item?.actions.length) return () => openObjectMenu(item, x, y);
+      if (item?.def.opening) continue; // windows and doors don't do anything (and may be in a wall that's cut away): tap what's behind
       if (item) return 'decor'; // walk next to it
     }
     return null;

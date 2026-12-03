@@ -39,6 +39,11 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 
 - **Neighbours**: locals walk (or jog, or stagger) past on the pavement and tell you what they think of your house.
   Tap one for small talk, gossip, to borrow cash or to moon them. The postie drops by the mailbox mid-morning.
+- **Moods**: what happens to you sticks for a while (the round icons under your needs; tap one for details) and changes
+  how fast you learn, what work pays and how soon you're promoted. Let a need hit zero and your body takes over.
+- **Life events**: every few minutes at home something happens. Tap the blue pill and choose what to do; skills improve your odds.
+- **House parties 🎉**: start one at the stereo (🪙100, once per game day, needs power). Dance, pour drinks and talk to the
+  guests to keep the mood up. The better it was, the more they leave behind, in cash and on your floor. Visiting friends see it too.
 - **Day & night**: everyone shares one clock (1 game hour = 1 real minute). Lamps glow at night.
 - **Money 🪙, skills and careers**: start with 🪙1000. Earn by freelancing on the computer, selling paintings
   from the easel, or getting a job (computer → *Look for a job*) and taking the 🚌 from the mailbox once per
@@ -103,6 +108,9 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/walls.js` | Walls on grid lines between tiles: storage, saving, and converting houses from when walls were tiles |
 | `js/textures.js` | Floor, wall and grass textures: painted JPGs from `assets/textures/` (made with Codex), canvas-drawn fallbacks |
 | `js/neighbors.js` | Neighbours walking past on the street, the postie, and what they say |
+| `js/moods.js` | Moods: what they are, what causes them, how much they matter |
+| `js/events.js` | Life events: the situations, choices, odds and outcomes |
+| `js/party.js` | House parties: the guests, what they get up to, and the verdicts |
 | `js/cat.js` | The house cat: wanders, naps on furniture, judges you, knocks things off counters |
 | `assets/models/body.glb` | The character body made in Blender: one skinned mesh with Female / Heavy / Thin shape keys |
 | `tools/blender/make_character.py` | Rebuilds the body in Blender: `blender --background --python tools/blender/make_character.py -- --render` (also writes `body.blend` to open and tweak, and a `preview.png`) |

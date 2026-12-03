@@ -1495,7 +1495,7 @@ function statsTick(cpuMs) {
   const now = performance.now(), span = now - stats.since;
   if (span < 1000) return;
   const i = renderer.info.render, k = (n) => (n >= 1000 ? Math.round(n / 1000) + 'k' : n);
-  const cap = gfx.fps ? `cap ${gfx.fps}` : 'no cap';
+  const cap = frameCap ? `cap ${frameCap}${frameIdle ? ' (idle)' : ''}` : 'no cap';
   $('stats').textContent = `${Math.round(stats.frames * 1000 / span)} fps · ${(stats.cpu / stats.frames).toFixed(1)} ms
 ` +
     `${i.calls} draws · ${k(i.triangles)} tris
@@ -1998,7 +1998,7 @@ let tick = () => {
   $('workLeft').textContent = `Home in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   if (f >= 1) finishWork(false);
 };
-let lastFrameAt = 0;
+let lastFrameAt = 0, frameCap = 0, frameIdle = false;
 const lastCamPos = new THREE.Vector3();
 function frame(now = performance.now()) {
   requestAnimationFrame(frame);
@@ -2007,6 +2007,7 @@ function frame(now = performance.now()) {
   const idle = now - lastInput > 4000 && !me.avatar.moving && camera.position.distanceToSquared(lastCamPos) < 1e-6;
   lastCamPos.copy(camera.position);
   const cap = gfx.fps && idle ? Math.min(gfx.fps, 20) : gfx.fps;
+  frameCap = cap; frameIdle = gfx.fps && idle;
   if (cap && now - lastFrameAt < 1000 / cap - 4) return;
   lastFrameAt = now;
   const t0 = performance.now();

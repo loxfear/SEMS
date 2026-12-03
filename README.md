@@ -79,6 +79,7 @@ Then open http://localhost:5173.
 | `js/social.js` | Social actions, relationships, self actions, thoughts |
 | `js/goals.js` | Daily goals |
 | `js/graphics.js` | Graphics quality (Auto/High/Low): ambient occlusion, night glow, multisampling, shadow resolution |
+| `js/textures.js` | Painted floor, tile, path and grass textures drawn on canvases at startup |
 | `js/toon.js` | Cartoon look: cel-shaded materials |
 | `js/scenery.js` | The world outside the lot: street, neighbors' houses, trees, endless grass |
 | `js/flip.js` | Wrecked-house generator, house value, what's left to fix |

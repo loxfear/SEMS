@@ -37,6 +37,7 @@ const std = (color) => toon({ color, roughness: 0.75, flatShading: true });
 const PUFF_GEO = new THREE.IcosahedronGeometry(0.09, 0);
 const EYE_GEO = new THREE.SphereGeometry(0.03, 12, 8);
 const PUPIL_GEO = new THREE.SphereGeometry(0.011, 8, 6);
+const LID_GEO = new THREE.SphereGeometry(0.031, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); // top half: a half-closed lid
 const EYE_WHITE = toon({ color: '#ffffff' });
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -83,10 +84,11 @@ export class Avatar {
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.08, 8), this.m.skin); neck.position.y = 0.42; this.torso.add(neck);
     const hm = new THREE.Mesh(new THREE.SphereGeometry(0.19, 24, 18), this.m.skin);
     hm.position.y = 0.17; hm.scale.set(1, 1.08, 0.95); this.head.add(hm);
-    // Small cartoon eyes: white with a dot pupil
+    // Small cartoon eyes: white with a dot pupil, under heavy, tired eyelids
     for (const x of [-0.062, 0.062]) {
       const e = new THREE.Mesh(EYE_GEO, EYE_WHITE); e.position.set(x, 0.168, 0.172); e.scale.set(1, 1.1, 0.6); this.head.add(e);
-      const p = new THREE.Mesh(PUPIL_GEO, this.m.dark); p.position.set(x, 0.168, 0.19); this.head.add(p);
+      const p = new THREE.Mesh(PUPIL_GEO, this.m.dark); p.position.set(x, 0.161, 0.186); this.head.add(p);
+      const lid = new THREE.Mesh(LID_GEO, this.m.skin); lid.position.set(x, 0.168, 0.172); lid.scale.set(1.08, 1.15, 0.8); lid.rotation.x = 0.18; this.head.add(lid);
     }
     // wide, slightly crooked mouth
     const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.014, 0.02), this.m.dark); mouth.position.set(0.01, 0.075, 0.168); mouth.rotation.z = -0.08; this.head.add(mouth);

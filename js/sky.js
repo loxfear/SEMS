@@ -27,14 +27,16 @@ export function nightFactor(h) {
 
 // hour, sky colour, sun colour, sun intensity, ambient intensity
 const KEYS = [
-  [0, '#13234a', '#9fb4ff', 0.6, 0.75],
-  [5, '#22305c', '#9fb4ff', 0.6, 0.8],
-  [6.5, '#f2a57e', '#ffb37a', 1.2, 0.9],
-  [8, '#9fd3ee', '#fff4e0', 2.2, 1.4],
-  [17, '#9fd3ee', '#fff4e0', 2.2, 1.4],
-  [18.5, '#f4a06c', '#ff9a5c', 1.3, 1.0],
-  [20, '#2c3670', '#9fb4ff', 0.65, 0.85],
-  [24, '#13234a', '#9fb4ff', 0.6, 0.75],
+  // Warm, earthy light with real shadow contrast (low ambient), golden hour in the late afternoon.
+  [0, '#121c3c', '#8ea4ff', 0.75, 0.42],
+  [5, '#1c2750', '#8ea4ff', 0.75, 0.45],
+  [6.5, '#e8a27c', '#ffb37a', 1.6, 0.7],
+  [8.5, '#b5d3df', '#ffeccc', 2.6, 1.0],
+  [15.5, '#b5d3df', '#ffeccc', 2.6, 1.0],
+  [17.5, '#e9bd8a', '#ffc98a', 2.6, 0.9],
+  [18.7, '#e8935e', '#ff9e5a', 2.0, 0.75],
+  [20, '#2a2f5e', '#8ea4ff', 0.8, 0.5],
+  [24, '#121c3c', '#8ea4ff', 0.75, 0.42],
 ].map(([h, sky, sun, si, hi]) => ({ h, sky: new THREE.Color(sky), sun: new THREE.Color(sun), si, hi }));
 
 export class Sky {

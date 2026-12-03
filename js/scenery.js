@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { toon, noOutline } from './toon.js';
 import { W, H } from './world.js';
+import { TEX } from './textures.js';
 
 const HALF_W = W / 2, HALF_H = H / 2;
 
@@ -55,7 +56,8 @@ export class Scenery {
     const R = rng(1337);
 
     // Endless grass (fog hides where it stops). Sits just under the lot's floor tiles.
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(160, 48), noOutline(mat('#b0b981')));
+    const grassTex = TEX.grass.clone(); grassTex.repeat.set(320, 320); // 1 texture per metre, like the lot tiles
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(160, 48), noOutline(mat('#8fa556', { map: grassTex })));
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.015; ground.receiveShadow = true;
     this.group.add(ground);
 

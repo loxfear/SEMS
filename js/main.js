@@ -59,7 +59,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color('#9fd3ee');
 scene.fog = new THREE.Fog('#9fd3ee', 30, 60);
 
-const hemi = new THREE.HemisphereLight('#dff1ff', '#8a6a4a', 1.4);
+const hemi = new THREE.HemisphereLight('#fff0dc', '#7a5634', 1.0);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff4e0', 2.2);
 scene.add(sun.target);

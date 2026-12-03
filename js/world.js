@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { toon, noOutline } from './toon.js';
+import { toon, noOutline, panelled } from './toon.js';
+import { FLOOR_TEX } from './textures.js';
 
 // ---------------------------------------------------------------------------
 // Lot layout. g=grass p=path f=wood t=tile w=carpet #=wall
@@ -587,14 +588,14 @@ export function footprint(type, face) {
 // The live world: floor tiles, walls and placed items
 // ---------------------------------------------------------------------------
 const FLOOR_COLORS = {
-  g: ['#7fbf5c', '#86c662', '#78b856'],
-  p: ['#d8c9a8', '#d1c19f'],
-  f: ['#c89464', '#be8a5b'],
-  t: ['#eef1f3', '#d7dee4'],
-  w: ['#a99ccf', '#a294c9'],
-  '#': ['#cfc4b2'],
-  x: ['#7a6650', '#6b5844', '#837058'],
-  o: ['#b9bf8a', '#b3b984', '#bec590'],
+  g: ['#8fa556', '#93a95a', '#8aa052'],
+  p: ['#d6c6a4', '#cfbf9c'],
+  f: ['#c47b45', '#bd7440'],
+  t: ['#efe5d1', '#9c8a7a'],
+  w: ['#9b8fbf', '#958ab9'],
+  '#': ['#c47b45'],
+  x: ['#7a6048', '#6b5440', '#836852'],
+  o: ['#a9ad74', '#a5a970', '#adb178'],
 };
 const WALL_H = 0.8, WALL_T = 0.16;
 const floorGeo = new THREE.BoxGeometry(1, 0.1, 1);
@@ -789,7 +790,7 @@ export class World {
     for (const row of this.tiles) for (const c of row) counts[c] = (counts[c] || 0) + 1;
     const meshes = {};
     for (const [c, n] of Object.entries(counts)) {
-      const m = new THREE.InstancedMesh(floorGeo, noOutline(toon({})), n);
+      const m = new THREE.InstancedMesh(floorGeo, noOutline(toon({ map: FLOOR_TEX[c] || null })), n);
       m.receiveShadow = true; m.userData.i = 0; meshes[c] = m; this.tileGroup.add(m);
     }
     const mtx = new THREE.Matrix4(), col = new THREE.Color();
@@ -818,12 +819,12 @@ export class World {
       if (isWall(x, z - 1)) parts.push([c.x, c.z - 0.29, WALL_T, 0.42]);
     }
     if (parts.length) {
-      const wallMesh = new THREE.InstancedMesh(unitBox, toon({ color: '#f1e6d2', roughness: 0.9 }), parts.length);
-      const capMesh = new THREE.InstancedMesh(unitBox, toon({ color: '#b98e6a', roughness: 0.9 }), parts.length);
+      const wallMesh = new THREE.InstancedMesh(unitBox, panelled('#efe2c6'), parts.length);
+      const capMesh = new THREE.InstancedMesh(unitBox, toon({ color: '#b5743f' }), parts.length);
       const q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
       parts.forEach(([x, z, sx, sz], i) => {
         wallMesh.setMatrixAt(i, mtx.compose(v.set(x, WALL_H / 2, z), q, sc.set(sx, WALL_H, sz)));
-        capMesh.setMatrixAt(i, mtx.compose(v.set(x, WALL_H + 0.02, z), q, sc.set(sx + 0.02, 0.04, sz + 0.02)));
+        capMesh.setMatrixAt(i, mtx.compose(v.set(x, WALL_H + 0.03, z), q, sc.set(sx + 0.06, 0.06, sz + 0.06)));
       });
       wallMesh.castShadow = wallMesh.receiveShadow = true;
       this.tileGroup.add(wallMesh, capMesh);

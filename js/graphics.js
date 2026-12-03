@@ -9,6 +9,24 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+
+// Final colour grade: a touch warmer and punchier, with soft dark corners (like an illustration).
+const GRADE = {
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `
+    uniform sampler2D tDiffuse; varying vec2 vUv;
+    void main() {
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      c = (c - 0.5) * 1.06 + 0.5;                 // a little contrast
+      c *= vec3(1.03, 1.0, 0.94);                 // warm
+      vec2 d = vUv - 0.5;
+      c *= 1.0 - smoothstep(0.35, 0.85, length(d * vec2(1.0, 0.8))) * 0.35; // vignette
+      gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+    }`,
+};
+
 const KEY = 'littlelives.gfx';
 const MODES = ['auto', 'high', 'low'];
 
@@ -45,6 +63,7 @@ export class Graphics {
     this.bloom.enabled = false; // night only
     c.addPass(this.bloom);
     c.addPass(new OutputPass());
+    c.addPass(new ShaderPass(GRADE));
     this.composer = c;
   }
 

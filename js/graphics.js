@@ -70,6 +70,10 @@ export class Graphics {
     const f = localStorage.getItem(FPS_KEY);
     this.fps = f === null ? (PHONE ? 30 : 0) : +f || 0; // 0 = as fast as the screen goes
     this.outline = new OutlineEffect(renderer, OUTLINE);
+    // The sun's shadow map is a whole extra drawing of the scene: redraw it at most 20 times a second instead
+    // of every frame (the sun barely moves; a walking shadow a frame behind isn't visible)
+    renderer.shadowMap.autoUpdate = false;
+    this.lastShadow = 0;
     this.resetCheck();
     this.apply();
   }
@@ -134,6 +138,8 @@ export class Graphics {
   setNight(night) { if (this.bloom) this.bloom.enabled = night > 0.3; }
 
   render(dt) {
+    const now = performance.now();
+    if (now - this.lastShadow >= 50) { this.renderer.shadowMap.needsUpdate = true; this.lastShadow = now; }
     if (this.high && this.composer) this.composer.render(dt);
     else this.outline.render(this.scene, this.camera);
     // Auto: watch how long frames take once things have settled, and step down a tier at a time if it's slow
@@ -146,7 +152,8 @@ export class Graphics {
     const sorted = [...this.samples].sort((a, b) => a - b), typical = sorted[Math.floor(sorted.length / 2)];
     this.samples = [];
     // smooth enough: keep it (when capped, frames only need to keep up with the cap)
-    if (typical <= (this.fps ? 1.3 / this.fps : 1 / 40)) { this.checked = true; return; }
+    // (the battery saver drops to 20 fps when nothing's happening, so judge against that)
+    if (typical <= (this.fps ? 1.3 / 20 : 1 / 40)) { this.checked = true; return; }
     if (this.tier === 0) { this.checked = true; return; }
     this.tier--; this.warmup = 3;              // give the new tier a moment before judging it
     this.apply();

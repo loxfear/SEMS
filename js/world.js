@@ -396,8 +396,10 @@ const geoCache = new Map();
 function roundBox(w, h, d) {
   const key = `${w},${h},${d}`;
   if (!geoCache.has(key)) {
+    // One bevel step (108 triangles; 2 steps was 300, a plain box is 12): with flat cel shading it reads the same.
+    // Thin parts (frames, slats, shelves) get plain boxes: the rounding on them is too small to see.
     const r = Math.min(0.035, Math.min(w, h, d) * 0.3);
-    geoCache.set(key, r < 0.006 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 2, r));
+    geoCache.set(key, r < 0.02 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 1, r));
   }
   return geoCache.get(key);
 }

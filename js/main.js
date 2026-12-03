@@ -1981,10 +1981,15 @@ let tick = () => {
   if (f >= 1) finishWork(false);
 };
 let lastFrameAt = 0;
+const lastCamPos = new THREE.Vector3();
 function frame(now = performance.now()) {
   requestAnimationFrame(frame);
   // battery saver: skip screen refreshes to hold the cap (a few ms early is fine, refreshes aren't exact)
-  if (gfx.fps && now - lastFrameAt < 1000 / gfx.fps - 4) return;
+  // and when nothing's happening (no touches for a few seconds, you and the camera standing still) 20 is plenty
+  const idle = now - lastInput > 4000 && !me.avatar.moving && camera.position.distanceToSquared(lastCamPos) < 1e-6;
+  lastCamPos.copy(camera.position);
+  const cap = gfx.fps && idle ? Math.min(gfx.fps, 20) : gfx.fps;
+  if (cap && now - lastFrameAt < 1000 / cap - 4) return;
   lastFrameAt = now;
   const dt = Math.min(frameClock.getDelta(), 0.1);
   const t = frameClock.elapsedTime;

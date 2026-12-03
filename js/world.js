@@ -815,7 +815,7 @@ const PAINT_TINT = {
 };
 // Walls are full height (WALL_FULL) seen from outside; inside, the ones in the way drop to the cutaway height (WALL_H)
 const WALL_H = 0.8, WALL_T = 0.16, WALL_FULL = 2.3, DOOR_H = 1.8;
-const ROOF_SLOPE = 0.62, ROOF_MAX = 3.4, EAVE = 0.35, ROOF_LIFT = 0.1; // (lifted clear of the wall caps)
+const ROOF_SLOPE = 0.62, ROOF_MAX = 3.4, EAVE = 0.35, ROOF_LIFT = 0.25; // (lifted clear of the wall caps)
 /** Roof choices, picked in build mode (🏠 Roof) and saved with the house as layout.roof = { s, c }. */
 export const ROOF_STYLES = [
   { id: 'hip', name: 'Hip', icon: '🏠' },
@@ -1408,6 +1408,8 @@ export class World {
         if (style === 'gable') { if (alongX) ox = 0; else oz = 0; } // gable ends sit flush with the wall
         if (style !== 'flat') drop = EAVE * ROOF_SLOPE;
       }
+      // against the floor above: meet it at its floor level (flush with a balcony, tucked under its walls)
+      if (d === 0 && style !== 'flat' && touchesCovered(px, pz)) return tileToWorld(px, pz, (l + 1) * LEVEL_H);
       return tileToWorld(px + ox, pz + oz, height(i, j) - drop);
     };
     const pos = [];

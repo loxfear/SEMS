@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { toon, noOutline, panelled } from './toon.js';
-import { FLOOR_TEX } from './textures.js';
+import { FLOOR_TEX, painted } from './textures.js';
 
 // ---------------------------------------------------------------------------
 // Lot layout. g=grass p=path f=wood t=tile w=carpet #=wall
@@ -597,6 +597,12 @@ const FLOOR_COLORS = {
   x: ['#7a6048', '#6b5440', '#836852'],
   o: ['#a9ad74', '#a5a970', '#adb178'],
 };
+// Tints for painted textures (they carry their own colour): mostly white, with a little variation
+const PAINT_TEX = { g: 'grass', o: 'grass', f: 'wood', x: 'wood', '#': 'wood', t: 'tile', p: 'path', w: 'carpet' };
+const PAINT_TINT = {
+  g: ['#e2e5cc'], o: ['#d6cfa8'], f: ['#f2e6dc', '#ebdfd4'],
+  x: ['#8f7d6c', '#7d6d5f', '#988573'], '#': ['#f2e6dc'], t: ['#ffffff', '#a89a8d'], p: ['#ffffff', '#f6f2ea'], w: ['#ffffff', '#f7f4fa'],
+};
 const WALL_H = 0.8, WALL_T = 0.16;
 const floorGeo = new THREE.BoxGeometry(1, 0.1, 1);
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -801,7 +807,7 @@ export class World {
       const p = tileCenter(x, z);
       mtx.makeTranslation(p.x, -0.05, p.z);
       m.setMatrixAt(m.userData.i, mtx);
-      const pal = FLOOR_COLORS[c] || ['#888'];
+      const pal = (painted[PAINT_TEX[c]] ? PAINT_TINT[c] : FLOOR_COLORS[c]) || ['#888'];
       const ci = c === 't' ? (x + z) % 2 : c === 'f' ? x % 2 : (x * 7 + z * 13) % pal.length;
       m.setColorAt(m.userData.i, col.set(pal[ci % pal.length]));
       m.userData.i++;

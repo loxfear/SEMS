@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { toon, noOutline } from './toon.js';
 import { W, H } from './world.js';
-import { TEX } from './textures.js';
+import { TEX, painted } from './textures.js';
 
 const HALF_W = W / 2, HALF_H = H / 2;
 
@@ -58,6 +58,7 @@ export class Scenery {
     // Endless grass (fog hides where it stops). Sits just under the lot's floor tiles.
     const grassTex = TEX.grass.clone(); grassTex.repeat.set(320, 320); // 1 texture per metre, like the lot tiles
     const ground = new THREE.Mesh(new THREE.CircleGeometry(160, 48), noOutline(mat('#8fa556', { map: grassTex })));
+    this.grassTex = grassTex; this.ground = ground;
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.015; ground.receiveShadow = true;
     this.group.add(ground);
 
@@ -126,6 +127,14 @@ export class Scenery {
 
     // Nothing out here can be tapped or walked on
     this.group.traverse(o => { o.raycast = () => {}; });
+  }
+
+  /** A painted grass texture arrived: use it on the ground too, untinted. */
+  refreshPainted() {
+    if (!painted.grass || this.grassTex.userData.painted) return;
+    const t = TEX.grass.clone(); t.repeat.set(320, 320); t.userData.painted = true;
+    this.grassTex.dispose(); this.grassTex = this.ground.material.map = t;
+    this.ground.material.color.set('#e2e5cc'); // a touch more olive, like the concept
   }
 
   /** Neighbors turn their lights on at night. */

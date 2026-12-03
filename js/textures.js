@@ -83,6 +83,26 @@ function carpet() {
   return finish(c);
 }
 
-export const TEX = { wood: wood(), tile: tile(), grass: grass(), path: path(), carpet: carpet() };
+export const TEX = { wood: wood(), tile: tile(), grass: grass(), path: path(), carpet: carpet(), wall: finish(canvas('#ffffff')[0]) };
 /** Which texture each floor character uses. */
 export const FLOOR_TEX = { g: TEX.grass, o: TEX.grass, f: TEX.wood, x: TEX.wood, '#': TEX.wood, t: TEX.tile, p: TEX.path, w: TEX.carpet };
+for (const [name, t] of Object.entries(TEX)) t.userData.name = name;
+
+/** Painted textures (made by Codex, in assets/textures/) replace the canvas ones when present. They already carry
+ *  their own colour, so `painted` tells the world to tint them (almost) white instead. */
+export const painted = {};
+export function loadPainted(onChange) {
+  for (const name of Object.keys(TEX)) {
+    const img = new Image();
+    img.onload = () => {
+      // A new texture rather than swapping the image: the GPU copy can't change size in place
+      const t = finish(img);
+      t.anisotropy = TEX[name].anisotropy;
+      TEX[name] = t;
+      for (const [c, tex] of Object.entries(FLOOR_TEX)) if (tex.userData.name === name) FLOOR_TEX[c] = t;
+      t.userData.name = name;
+      painted[name] = true; onChange?.(name);
+    };
+    img.src = `assets/textures/${name}.jpg`;
+  }
+}

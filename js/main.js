@@ -2,6 +2,7 @@ import { Scenery } from './scenery.js';
 import * as THREE from 'three';
 import { toon, noOutline } from './toon.js';
 import { Graphics } from './graphics.js';
+import { loadPainted } from './textures.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { World, CATALOG, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, ACTION_ICONS, W, H, OX, OZ, BASE_H,
@@ -85,6 +86,7 @@ controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
 const sky = new Sky(scene, sun, hemi);
 const world = new World(scene);
 const scenery = new Scenery(scene);
+loadPainted(() => { world.rebuildTiles(); scenery.refreshPainted(); }); // painted textures, if any
 world.setLayout(defaultLayout());
 let tvScreens = world.tvScreens;
 

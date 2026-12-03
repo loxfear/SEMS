@@ -792,10 +792,73 @@ function matKey(m) {
   if (!MAT_KEYS.has(k)) MAT_KEYS.set(k, m);
   return k;
 }
-export function mergeStatic(g) {
+/**
+ * Plain-coloured materials that differ only in colour can share one material if each vertex carries its
+ * colour (like a palette): the key says which ones can. Glowing, textured or custom-shaded ones can't
+ * (and glowing ones change at night), so they keep their own material.
+ */
+function paletteKey(m) {
+  if (m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile || m.map || m.vertexColors) return null;
+  if (m.emissive && m.emissive.getHex() !== 0) return null; // (even if it's off right now: windows light up at night)
+  return [m.type, m.opacity, m.transparent, m.side, m.flatShading, m.depthWrite, JSON.stringify(m.userData.outlineParameters || null)].join('|');
+}
+const PALETTE_MATS = new Map();
+function paletteMat(key, like) {
+  if (!PALETTE_MATS.has(key)) {
+    const m = like.clone(); m.color.set('#ffffff'); m.vertexColors = true;
+    if (m.emissive) m.emissive.set('#000000');
+    PALETTE_MATS.set(key, m);
+  }
+  return PALETTE_MATS.get(key);
+}
+/**
+ * Merge meshes into as few as possible: [{ o: mesh, matrix }] → { meshes, left } (left = parts that had nothing
+ * to merge with). With `palette`, plain colours all go into one mesh with per-vertex colours; everything else
+ * is merged per material.
+ */
+function mergeMeshes(list, palette) {
+  const buckets = new Map();
+  for (const e of list) {
+    const m = e.o.material, pk = palette ? paletteKey(m) : null;
+    const key = (pk ? 'p:' + pk : 'm:' + matKey(m)) + '|' + e.o.castShadow + e.o.receiveShadow;
+    if (!buckets.has(key)) buckets.set(key, { pk, mat: m, cast: e.o.castShadow, recv: e.o.receiveShadow, list: [] });
+    buckets.get(key).list.push(e);
+  }
+  const meshes = [], left = [];
+  for (const b of buckets.values()) {
+    if (b.list.length < 2 && !b.pk) { left.push(...b.list.map(e => e.o)); continue; }
+    const keepColor = !b.pk && b.mat.vertexColors;
+    const geos = b.list.map(({ o, matrix }) => {
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal' && !(a === 'uv' && b.mat.map) && !(a === 'color' && keepColor)) g.deleteAttribute(a);
+      g.applyMatrix4(matrix);
+      if (b.pk) { // this part's colour on every vertex
+        const c = o.material.color, n = g.attributes.position.count, arr = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
+        g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+      }
+      return g;
+    });
+    const merged = mergeGeometries(geos);
+    geos.forEach(g => g.dispose());
+    if (!merged) { left.push(...b.list.map(e => e.o)); continue; }
+    const mesh = new THREE.Mesh(merged, b.pk ? paletteMat(b.pk, b.mat) : (MAT_KEYS.get(matKey(b.mat)) || b.mat));
+    mesh.castShadow = b.cast; mesh.receiveShadow = b.recv;
+    mesh.userData.merged = b.list.map(e => e.o);
+    meshes.push(mesh);
+  }
+  return { meshes, left };
+}
+
+/**
+ * Merge a model's parts that look the same (same material, same shadows, same cutaway flag) into one
+ * mesh each. A sofa is ~8 boxes but only 3 colours: 3 draw calls instead of 8, times every pass
+ * (shadow, colour, outline). With `palette`, all the plain colours become a single mesh.
+ */
+export function mergeStatic(g, palette = false) {
   g.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(g.matrixWorld).invert();
-  const buckets = new Map();
+  const byFlag = new Map();
   g.traverse(o => {
     if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.visible || o.children.length || Array.isArray(o.material)) return;
     const flags = Object.keys(o.userData);
@@ -803,26 +866,16 @@ export function mergeStatic(g) {
     for (let p = o.parent; p && p !== g; p = p.parent) if (Object.keys(p.userData).length) return;
     const flag = o.userData.upper ? 'upper' : o.userData.cutcap ? 'cutcap' : flags.length ? 'x' : '';
     if (flag === 'x') return; // (e.g. upper: false)
-    const key = matKey(o.material) + '|' + o.castShadow + o.receiveShadow + '|' + flag;
-    if (!buckets.has(key)) buckets.set(key, []);
-    buckets.get(key).push(o);
+    if (!byFlag.has(flag)) byFlag.set(flag, []);
+    byFlag.get(flag).push({ o, matrix: new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld) });
   });
-  for (const [key, list] of buckets) {
-    if (list.length < 2) continue;
-    const geos = list.map(o => {
-      const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-      for (const a of Object.keys(geo.attributes)) if (a !== 'position' && a !== 'normal' && !(a === 'uv' && o.material.map)) geo.deleteAttribute(a);
-      return geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
-    });
-    const merged = mergeGeometries(geos);
-    geos.forEach(gg => gg.dispose());
-    if (!merged) continue;
-    const first = list[0], flag = key.split('|').pop();
-    const m = new THREE.Mesh(merged, MAT_KEYS.get(key.split('|').slice(0, -2).join('|')) || first.material);
-    m.castShadow = first.castShadow; m.receiveShadow = first.receiveShadow;
-    if (flag) m.userData[flag] = true;
-    for (const o of list) o.parent.remove(o);
-    g.add(m);
+  for (const [flag, list] of byFlag) {
+    for (const m of mergeMeshes(list, palette).meshes) {
+      for (const o of m.userData.merged) o.parent.remove(o);
+      delete m.userData.merged;
+      if (flag) m.userData[flag] = true;
+      g.add(m);
+    }
   }
   return g;
 }
@@ -1251,34 +1304,26 @@ export class World {
   _rebatch() {
     for (const b of this.batches) { this.scene.remove(b); b.traverse(o => o.geometry?.dispose()); }
     this.batches = [];
-    const buckets = new Map();
+    const perLevel = [];
     for (const it of this.items.values()) {
       const moving = it.group.userData.moving, l = it.l || 0;
       it.group.updateMatrixWorld(true);
       it.group.traverse(o => {
         if (!o.userData.batch) return;
         o.visible = !!moving; // the piece being moved draws itself (hidden with its group anyway)
-        if (moving) return;
-        const key = l + '|' + matKey(o.material) + '|' + o.castShadow + o.receiveShadow;
-        if (!buckets.has(key)) buckets.set(key, { l, mat: o.material, cast: o.castShadow, recv: o.receiveShadow, list: [] });
-        buckets.get(key).list.push(o);
+        if (!moving) (perLevel[l] ||= []).push({ o, matrix: o.matrixWorld });
       });
     }
-    for (const b of buckets.values()) {
-      const geos = b.list.map(o => {
-        const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-        for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal' && !(a === 'uv' && b.mat.map)) g.deleteAttribute(a);
-        return g.applyMatrix4(o.matrixWorld);
-      });
-      const merged = mergeGeometries(geos);
-      geos.forEach(g => g.dispose());
-      if (!merged) { for (const o of b.list) o.visible = true; continue; }
-      const m = new THREE.Mesh(merged, MAT_KEYS.get(matKey(b.mat)) || b.mat);
-      m.castShadow = b.cast; m.receiveShadow = b.recv; m.raycast = () => {};
-      (this.batches[b.l] ||= new THREE.Group()).add(m);
-    }
+    perLevel.forEach((list, l) => {
+      if (!list) return;
+      const g = this.batches[l] = new THREE.Group();
+      const { meshes, left } = mergeMeshes(list, true);
+      for (const m of meshes) { delete m.userData.merged; m.raycast = () => {}; g.add(m); }
+      for (const o of left) o.visible = true; // a lone part with a one-off material draws itself
+    });
     this.batches = Array.from(this.batches, g => g || new THREE.Group()); // (no gaps, for floors with nothing on them)
     this.batches.forEach((g, l) => { g.visible = !this.view.cut || l <= this.view.level; this.scene.add(g); });
+    this._drawWalls(); // (doors and windows have their own batch, which also leaves out one being moved)
   }
 
   rebuildBlocking() {
@@ -1434,14 +1479,35 @@ export class World {
       lvl.wallMesh.computeBoundingSphere(); lvl.capMesh.computeBoundingSphere();
     });
     this.batches.forEach((g, l) => { g.visible = !view.cut || l <= view.level; });
+    // Doors and windows: the bits above the cutaway line show when the wall's up, the trim at the cut line
+    // when it's down. Whichever are showing get batched like the furniture (rebuilt only when the view changes).
+    for (const g of this.openBatches || []) { this.scene.remove(g); g.traverse(o => o.geometry?.dispose()); }
+    const perLevel = [];
     for (const it of this.items.values()) {
-      const l = it.l || 0;
-      it.group.visible = it.group.userData.moving ? false : !view.cut || l <= view.level;
+      const l = it.l || 0, moving = it.group.userData.moving;
+      it.group.visible = moving ? false : !view.cut || l <= view.level;
       if (!it.def.opening) continue;
       const [o, x, z] = openingEdge(it.x, it.z, it.face);
       const cut = this._wallCut(l, o, x, z);
-      it.group.traverse(m => { if (m.userData.upper) m.visible = !cut; else if (m.userData.cutcap) m.visible = cut; });
+      it.group.updateMatrixWorld(true);
+      it.group.traverse(m => {
+        if (!m.userData.upper && !m.userData.cutcap) return;
+        const on = m.userData.upper ? !cut : cut;
+        m.visible = on && !!moving;
+        if (on && !moving) (perLevel[l] ||= []).push({ o: m, matrix: m.matrixWorld });
+      });
     }
+    this.openBatches = Array.from(perLevel, (list, l) => {
+      const g = new THREE.Group();
+      if (list) {
+        const { meshes, left } = mergeMeshes(list, true);
+        for (const m of meshes) { delete m.userData.merged; m.raycast = () => {}; g.add(m); }
+        for (const o of left) o.visible = true;
+      }
+      g.visible = !view.cut || l <= view.level;
+      this.scene.add(g);
+      return g;
+    });
   }
 
   /** Roofs: on every floor, over the indoor tiles that don't have another floor above them. */

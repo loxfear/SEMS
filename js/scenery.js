@@ -129,7 +129,7 @@ export class Scenery {
     for (const m of [trunks, leaves, pines]) { m.castShadow = true; this.group.add(m); }
 
     // The houses never change: draw them as one mesh per colour instead of ~6 meshes each
-    mergeStatic(this.group);
+    mergeStatic(this.group, true);
 
     // Nothing out here can be tapped or walked on
     this.group.traverse(o => { o.raycast = () => {}; });

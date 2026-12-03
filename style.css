@@ -131,6 +131,11 @@ button { cursor: pointer; }
 #bottom { position: absolute; left: calc(10px + var(--safe-l)); right: calc(10px + var(--safe-r)); bottom: calc(10px + var(--safe-b));
   display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 #bottom > * { pointer-events: auto; }
+#queue { display: flex; gap: 6px; overflow-x: auto; max-width: 520px; scrollbar-width: none; }
+#queue[hidden] { display: none; }
+#queue .pill { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 13px; padding: 5px 8px 5px 5px; flex: none; }
+#queue .qn { background: var(--accent); color: var(--accent-ink); border-radius: 50%; width: 18px; height: 18px; display: grid; place-items: center; font-size: 11px; }
+#queue .qx { opacity: .45; font-size: 11px; }
 
 #chatLog { display: flex; flex-direction: column; gap: 3px; max-width: 420px; pointer-events: none !important; }
 #chatLog .line { background: rgba(20, 30, 40, 0.5); color: #fff; padding: 3px 9px; border-radius: 10px;

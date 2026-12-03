@@ -710,6 +710,39 @@ function onSocial(r, m) {
   if (!me.action && !me.avatar.moving) startAction({ ...def, ...(def.react || {}), gain: {}, skill: {} }, null, av.root.position);
 }
 
+// ----- the action queue: pick things to do while busy and they're done one after another -----
+const queue = []; // { icon, label, run }
+let queueId = 0;
+/** Do it now if you're free, otherwise line it up (shown above the needs). */
+function enqueue(icon, label, run) {
+  closeMenu();
+  if (!me.action && !me.avatar.moving && !queue.length) { run(); return; }
+  if (queue.length >= 6) { toast("That's enough plans for now 😅", 2000); return; }
+  queue.push({ id: ++queueId, icon, label, run });
+  renderQueue();
+}
+/** Free again (the last thing finished or was stopped): start the next thing in line. */
+function runQueue() {
+  if (!queue.length || me.action || me.avatar.moving || creatorOpen || me.work || build.active) return;
+  const next = queue.shift();
+  renderQueue();
+  next.run();
+}
+function clearQueue() { if (queue.length) { queue.length = 0; renderQueue(); } }
+function renderQueue() {
+  const box = $('queue'); box.textContent = '';
+  box.hidden = !queue.length;
+  queue.forEach((q, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'pill';
+    b.title = 'Tap to take it off the list';
+    b.innerHTML = `<span class="qn">${i + 1}</span>`;
+    b.append(`${q.icon} ${q.label.replace(/ · 🪙.*$/, '')}`);
+    const x = document.createElement('span'); x.className = 'qx'; x.textContent = '✕'; b.append(x);
+    b.addEventListener('click', () => { const k = queue.findIndex(o => o.id === q.id); if (k >= 0) queue.splice(k, 1); renderQueue(); });
+    box.append(b);
+  });
+}
+
 function doSelf(def) {
   closeMenu(); stopAction(false); startAction(def, null, null);
   if (def.aoe) net.send('aoe', { kind: def.id });
@@ -751,7 +784,7 @@ function bestObjectFor(key) {
   return all.slice(0, 6).find(c => bestUseTile(c.item)) || null;
 }
 function freeWill() {
-  if (!me.autonomy || creatorOpen || build.active || me.work || me.action || me.avatar.moving) return;
+  if (!me.autonomy || creatorOpen || build.active || me.work || me.action || me.avatar.moving || queue.length) return;
   if (!$('menu').hidden || !$('mePanel').hidden) return;
   if (performance.now() - lastInput < IDLE_BEFORE_FREE_WILL) return;
   const order = NEEDS.map(n => [n.key, me.needs[n.key]]).sort((a, b) => a[1] - b[1]);
@@ -959,6 +992,7 @@ function handleTap(x, y) {
       if (Math.abs(d) > lim && (!isFree(...side) || world.wallBetween(tx, tz, ...side))) exact[k] = c[k] + Math.sign(d) * lim;
     }
   }
+  clearQueue(); // tapping the ground means "drop everything and go there"
   if (walkTo(tx, tz, null, exact, tl)) {
     marker.position.copy(exact || tileCenter(tx, tz)); marker.position.y = tl * LEVEL_H + 0.02;
     marker.material.opacity = 0.9; marker.scale.setScalar(1);
@@ -991,13 +1025,13 @@ function openMenu(title, items, x, y) {
 function closeMenu() { $('menu').hidden = true; }
 
 function openObjectMenu(item, x, y) {
-  openMenu(item.name, item.actions.map(a => ({ icon: a.icon, label: a.label, run: () => doObjectAction(item, a) })), x, y);
+  openMenu(item.name, item.actions.map(a => ({ icon: a.icon, label: a.label, run: () => enqueue(a.icon, a.label, () => world.items.get(item.uid) === item && doObjectAction(item, a)) })), x, y);
 }
 function openSocialMenu(r, x, y) {
   const rel = relWith(r);
   const items = Object.entries(SOCIAL).map(([k, s]) => {
     const locked = s.need && !meetsNeed(rel, s.need) && !s.fail;
-    return { icon: locked ? '🔒' : s.icon, label: s.label + (s.ask ? ' (asks first)' : ''), run: () => doSocial(r, k) };
+    return { icon: locked ? '🔒' : s.icon, label: s.label + (s.ask ? ' (asks first)' : ''), run: () => enqueue(s.icon, `${s.label} · ${r.avatar.name}`, () => remotes.get(r.id) === r && doSocial(r, k)) };
   });
   if (me.friends[r.pid]) items.unshift({ icon: '🏠', label: `Go to ${r.avatar.name}'s house`, run: () => { closeMenu(); visitLot('home-' + r.pid); } });
   else items.unshift({ icon: '🤝', label: 'Add as friend', run: () => { closeMenu(); sendFriendRequest(r.pid, r.avatar.name); } });
@@ -1081,7 +1115,7 @@ function neighborAction(id, kind) {
   }, null, 0);
 }
 function openSelfMenu(x, y) {
-  const items = SELF_ACTIONS.map(a => ({ icon: a.icon, label: a.label, run: () => doSelf(a) }));
+  const items = SELF_ACTIONS.map(a => ({ icon: a.icon, label: a.label, run: () => enqueue(a.icon, a.label, () => doSelf(a)) }));
   if (me.action) items.unshift({ icon: '✋', label: 'Stop ' + me.action.def.label.toLowerCase(), run: () => { closeMenu(); stopAction(); } });
   openMenu(me.name || 'You', items, x, y);
 }
@@ -1910,6 +1944,7 @@ function frame() {
       for (const n of NEEDS) me.needs[n.key] = clampNeed(me.needs[n.key] - n.decay * dt);
     }
     updateAction(dt);
+    runQueue();
   }
   me.avatar.update(dt);
   avatarSounds(me.avatar, 'me', dt);
@@ -1990,5 +2025,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else if (me.name) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { sky, scenery, walkTo, myLevel, cat, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
+window.__game = { enqueue, queue, sky, scenery, walkTo, myLevel, cat, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
 frame();

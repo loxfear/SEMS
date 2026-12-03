@@ -24,6 +24,7 @@ import { SOCIAL, SELF_ACTIONS, relOf, changeRel, relLabel, sanitizeRels, meetsNe
 import { goalsForDay, sanitizeGoals } from './goals.js';
 import { MOODS, MOOD_AFTER, sanitizeMoods, addMood, moodSum } from './moods.js';
 import { EVENTS, pickEvent, oddsOf } from './events.js';
+import { planShift, SHIFT_AT } from './shifts.js';
 import { generateWreck, houseValue, todo, THEMES } from './flip.js';
 import { Sound, ACT_LOOP, ACT_START, ACT_END } from './audio.js';
 
@@ -816,7 +817,8 @@ function goToWork() {
   if (why) { toast(why, 3500); return; }
   walkTo(BUS[0], BUS[1], () => {
     const now = Date.now();
-    me.work = { start: now, end: now + SHIFT_MS };
+    me.work = { start: now, end: now + SHIFT_MS, plan: planShift(me.job.career), n: 0, card: null, pay: 0, perf: 0 };
+    showWorkCard(null);
     me.avatar.setPose(me.avatar.root.position.clone(), Math.PI, 'away', 'work', '💼');
     sendPose();
     $('workOverlay').hidden = false;
@@ -826,6 +828,7 @@ function goToWork() {
 function finishWork(early = false) {
   if (!me.work) return;
   const frac = Math.min(1, (Date.now() - me.work.start) / SHIFT_MS);
+  const { pay: bonus, perf } = me.work;
   me.work = null;
   $('workOverlay').hidden = true;
   const job = me.job;
@@ -835,9 +838,9 @@ function finishWork(early = false) {
   job.lastShiftDay = clock.day;
   if (frac > 0.5) goalEvent('work');
   const mood = moodScore();
-  const pay = Math.round(PAY[job.level] * frac * (early ? 0.8 : 1) * payRate());
+  const pay = Math.round(PAY[job.level] * frac * (early ? 0.8 : 1) * payRate() * (1 + Math.max(-50, Math.min(100, bonus)) / 100));
   addMoney(pay);
-  job.perf = Math.min(100, job.perf + (early ? 5 : 20 + mood * 0.4) * frac);
+  job.perf = Math.max(0, Math.min(100, job.perf + (early ? 5 : 20 + mood * 0.4) * frac + perf));
   const c = CAREERS[job.career];
   let msg = `${early ? 'Left early' : 'Shift done'}! Earned 🪙${pay}.`;
   if (job.perf >= 100 && job.level < 4) {
@@ -853,6 +856,35 @@ function finishWork(early = false) {
   toast(msg, 5000);
   saveProfile();
 }
+/** The thing you have to deal with at work right now: a situation, how it went (text), or nothing. */
+function showWorkCard(card, done = '') {
+  const el = $('workCard'); el.replaceChildren(); el.hidden = !card && !done;
+  if (done || card) { const t = document.createElement('div'); t.textContent = done || card.text; el.append(t); }
+  if (!card) return;
+  const sk = SKILLS.find(s => s.key === CAREERS[me.job.career].skill);
+  for (const c of card.choices) {
+    const p = oddsOf({ ...c, skill: sk.key }, k => skillLevel(me.skills, k)), b = document.createElement('button');
+    b.type = 'button'; b.append(`${c.icon} ${c.label}`);
+    if (p < 1) { const n = document.createElement('span'); n.className = 'odds'; n.textContent = `${sk.icon} ${Math.round(p * 100)}%`; b.append(n); }
+    b.addEventListener('click', () => {
+      if (me.work?.card !== card) return;
+      const won = Math.random() < p, r = won ? c.win : c.lose;
+      me.work.card = null; me.work.pay += r.pay || 0; me.work.perf += r.perf || 0;
+      if (r.mood) feel(r.mood);
+      sound.play(won ? 'ding' : 'grumble');
+      const sign = (n) => (n > 0 ? '+' : '') + n;
+      const got = [r.pay && `🪙 ${sign(r.pay)}%`, r.perf && `⭐ ${sign(r.perf)}`].filter(Boolean).join(' · ');
+      showWorkCard(null, r.text + (got ? ` (${got})` : ''));
+    });
+    el.append(b);
+  }
+}
+function workTick() {
+  const w = me.work, s = (Date.now() - w.start) / 1000;
+  if (w.n < w.plan.length && s >= SHIFT_AT[w.n]) { w.card = w.plan[w.n++]; showWorkCard(w.card); sound.play('ding'); }
+  else if (w.card && s >= SHIFT_AT[w.n - 1] + 30) { w.card = null; showWorkCard(null, 'You stared at it until it became somebody else\'s problem.'); }
+}
+
 /** How good life is right now (0-100): your needs, plus whatever mood you're in. */
 function moodScore() { return clampNeed(NEEDS.reduce((a, n) => a + me.needs[n.key], 0) / NEEDS.length + moodSum(me.moods)); }
 
@@ -2416,6 +2448,7 @@ let tick = () => {
   $('workBar').style.width = (f * 100).toFixed(1) + '%';
   const left = Math.max(0, Math.ceil((me.work.end - Date.now()) / 1000));
   $('workLeft').textContent = `Home in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  workTick();
   if (f >= 1) finishWork(false);
 };
 let lastFrameAt = 0, frameCap = 0, frameIdle = false;

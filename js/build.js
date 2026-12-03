@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CATALOG, CATEGORIES, FACES, FLOOR_TYPES, CHUNK, LAND_PRICE, buildModel, footprint, tileToWorld } from './world.js';
+import { CATALOG, CATEGORIES, FACES, FLOOR_TYPES, CHUNK, LAND_PRICE, W, H, buildModel, footprint, tileToWorld } from './world.js';
 
 const $ = (id) => document.getElementById(id);
 const newUid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -12,7 +12,7 @@ const GOOD = '#5cc46a', BAD = '#e5533d', SEL = '#f3b33d';
 export const WALL_COST = 20, FLOOR_COST = 5, REFUND = 0.5;
 
 /**
- * Build mode: place / move / rotate / delete furniture, paint floors, add or remove walls.
+ * Build mode: place / move / rotate / delete furniture, paint floors, draw or remove walls.
  * Every change goes through `commit(op)`, which applies it, syncs it and saves it.
  */
 export class BuildMode {
@@ -33,6 +33,15 @@ export class BuildMode {
     scene.add(this.foot);
     this.ghost = null;
 
+    // Wall tool: a grid on the ground, a post where the wall starts, a ghost of the wall being drawn
+    this.wallStart = null; // [gx, gz] grid corner
+    const noInk = (m) => { m.userData.outlineParameters = { visible: false }; return m; };
+    this.grid = new THREE.GridHelper(Math.max(W, H), Math.max(W, H), '#3a2618', '#3a2618');
+    noInk(this.grid.material); this.grid.material.transparent = true; this.grid.material.opacity = 0.22; this.grid.material.depthWrite = false;
+    this.grid.position.y = 0.012; this.grid.visible = false; scene.add(this.grid);
+    this.post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1, 12), noInk(new THREE.MeshBasicMaterial({ color: GOOD })));
+    this.post.position.y = 0.5; this.post.visible = false; scene.add(this.post);
+
     $('buildDone').addEventListener('click', () => this.exit());
     $('buildReset').addEventListener('click', () => {
       if (confirm('Reset the whole house to the starting layout for everyone in this neighborhood?')) {
@@ -44,6 +53,7 @@ export class BuildMode {
   // ----- enter / exit -----
   enter() {
     this.active = true;
+    this.grid.visible = true;
     $('hud').hidden = true; $('buildHud').hidden = false;
     const c = this.controls;
     c.enablePan = true; c.screenSpacePanning = false;
@@ -52,7 +62,8 @@ export class BuildMode {
     this.renderTabs(); this.renderItems(); this.renderCtx();
   }
   exit() {
-    this.cancelPlacing(); this.deselect();
+    this.cancelPlacing(); this.deselect(); this.endWall();
+    this.grid.visible = false;
     this.active = false;
     $('hud').hidden = false; $('buildHud').hidden = true;
     const c = this.controls;
@@ -68,7 +79,7 @@ export class BuildMode {
       const b = document.createElement('button'); b.type = 'button';
       b.className = 'tab' + (this.tab === t.id ? ' sel' : '');
       b.textContent = `${t.icon} ${t.label}`;
-      b.addEventListener('click', () => { this.tab = t.id; this.landPick = null; this.foot.visible = false; this.cancelPlacing(); this.deselect(); this.renderTabs(); this.renderItems(); this.renderCtx(); });
+      b.addEventListener('click', () => { this.tab = t.id; this.landPick = null; this.foot.visible = false; this.endWall(); this.cancelPlacing(); this.deselect(); this.renderTabs(); this.renderItems(); this.renderCtx(); });
       el.appendChild(b);
     }
   }
@@ -81,7 +92,7 @@ export class BuildMode {
     }
     if (this.tab === 'walls') {
       const p = document.createElement('div'); p.className = 'hint';
-      p.textContent = `Tap a tile to add a wall (🪙${WALL_COST}). Tap a wall to remove it.`;
+      p.textContent = `Tap a corner of the grid where the wall starts, then where it ends (🪙${WALL_COST} a square). Keep tapping to carry on. Draw over a wall to knock it down.`;
       el.appendChild(p); return;
     }
     if (this.tab === 'floors') {
@@ -131,6 +142,9 @@ export class BuildMode {
       hint(c.buyable ? `🌳 ${c.tiles.length} tiles of land` : "Pick land that touches your lot");
       if (c.buyable) btn(`✓ Buy for 🪙${c.price}`, () => this.buyLand(), 'go');
       btn('✕', () => { this.landPick = null; this.foot.visible = false; this.renderCtx(); });
+    } else if (this.tab === 'walls' && this.wallStart) {
+      hint('🧱 Tap where the wall ends');
+      btn('✓ Done', () => this.endWall(), 'go');
     } else if (this.tab === 'walls' || this.tab === 'floors' || this.tab === 'land') {
       hint(this.tab === 'walls' ? '🧱 Wall tool' : '🎨 Paint tool');
     } else {
@@ -140,9 +154,9 @@ export class BuildMode {
 
   // ----- tapping -----
   onTap(x, y) {
-    const { uid, tile } = this.pick(x, y);
+    const { uid, tile, point } = this.pick(x, y);
     if (this.tab === 'land' && !this.placing) { if (tile) this.pickLand(tile); return; }
-    if (this.tab === 'walls' && !this.placing) { if (tile) this.toggleWall(tile); return; }
+    if (this.tab === 'walls' && !this.placing) { if (point) this.wallTap(point); return; }
     if (this.tab === 'floors' && !this.placing) { if (tile) this.paint(tile); return; }
     if (this.placing) { if (tile) this.moveGhostTo(tile); return; }
     if (uid) this.select(uid); else this.deselect();
@@ -270,32 +284,51 @@ export class BuildMode {
   }
 
   // ----- walls & floors -----
-  toggleWall([x, z]) {
-    const c = this.world.tileAt(x, z);
-    if (c === undefined) return;
-    if (c === 'o') { this.toast("You don't own this land — buy it in 🌳 Land"); return; }
-    if (c === '#') {
-      this.commit({ op: 'tile', x, z, c: this.neighbourFloor(x, z) });
-    } else {
-      if (!this.world.canSetWall(x, z)) { this.toast('Furniture is in the way'); return; }
-      if (!this.pay(WALL_COST, 'A wall')) return;
-      this.commit({ op: 'tile', x, z, c: '#' });
+  /** Walls go on grid lines: first tap picks the corner it starts at, each next tap draws to there. */
+  wallTap(p) {
+    const gx = Math.min(W, Math.max(0, Math.round(p.x + W / 2))), gz = Math.min(H, Math.max(0, Math.round(p.z + H / 2)));
+    const s = this.wallStart;
+    if (!s) { this.setWallStart([gx, gz]); return; }
+    if (s[0] === gx && s[1] === gz) { this.endWall(); return; }
+    // straight lines only: follow whichever direction you moved most
+    const horiz = Math.abs(gx - s[0]) >= Math.abs(gz - s[1]);
+    const end = horiz ? [gx, s[1]] : [s[0], gz];
+    const o = horiz ? 'h' : 'v';
+    const from = horiz ? Math.min(s[0], end[0]) : Math.min(s[1], end[1]);
+    const n = Math.abs(horiz ? end[0] - s[0] : end[1] - s[1]);
+    const seg = (i) => horiz ? [from + i, s[1]] : [s[0], from + i];
+    let have = 0, can = 0;
+    for (let i = 0; i < n; i++) {
+      const [x, z] = seg(i);
+      if (this.world.hasWall(o, x, z)) have++;
+      else if (this.world.canSetWall(o, x, z)) can++;
     }
+    const op = { op: 'walls', o, x: horiz ? from : s[0], z: horiz ? s[1] : from, n };
+    if (have === n) {
+      this.commit({ ...op, on: 0 }); // the whole stretch is wall already: knock it down
+    } else if (!can) {
+      this.toast("Can't build there — buy the land first, and walls can't go through furniture"); this.setWallStart(end); return;
+    } else {
+      if (!this.pay(WALL_COST * can, 'A wall')) return;
+      this.commit({ ...op, on: 1 });
+    }
+    this.setWallStart(end);
+  }
+  setWallStart(g) {
+    this.wallStart = g;
+    const c = tileToWorld(g[0], g[1]);
+    this.post.position.set(c.x, 0.5, c.z); this.post.visible = true;
+    this.renderCtx();
+  }
+  endWall() {
+    if (!this.wallStart) return;
+    this.wallStart = null; this.post.visible = false; this.renderCtx();
   }
   paint([x, z]) {
     const c = this.world.tileAt(x, z);
     if (c === undefined) return;
-    if (c === '#') { this.toast('That\'s a wall — use the wall tool to remove it'); return; }
     if (c === 'o') { this.toast("You don't own this land — buy it in 🌳 Land"); return; }
     if (c !== this.floorType && this.pay(FLOOR_COST, 'Flooring')) this.commit({ op: 'tile', x, z, c: this.floorType });
-  }
-  neighbourFloor(x, z) {
-    const count = {};
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const c = this.world.tileAt(x + dx, z + dz);
-      if (c && c !== '#') count[c] = (count[c] || 0) + 1;
-    }
-    return Object.entries(count).sort((a, b) => b[1] - a[1])[0]?.[0] || 'f';
   }
 
   showFoot(x, z, w, d, color) {

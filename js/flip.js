@@ -1,7 +1,8 @@
 // House flipping: every new lot starts as a randomly wrecked house. The wreck is
 // generated from the lot code (+ how many times it was flipped), so everyone who
 // visits the same lot sees the same mess without having to send it around.
-import { CATALOG, DEFAULT_TILES, DEFAULT_ITEMS, footprint, padLayout, LAND_PRICE, BASE_W as W, BASE_H as H } from './world.js';
+import { CATALOG, BASE_LAYOUT, DEFAULT_ITEMS, footprint, padLayout, LAND_PRICE, BASE_W as W, BASE_H as H } from './world.js';
+import { wallsFromStrings, wallsToStrings, wallBetween } from './walls.js';
 // The wreck is built on the starting lot (22x20) and then placed in the middle of the map.
 
 export const THEMES = {
@@ -54,7 +55,9 @@ export function generateWreck(code, flips = 0) {
   const keys = Object.keys(THEMES);
   const themeId = keys[Math.floor(R() * keys.length)];
   const T = THEMES[themeId];
-  const tiles = DEFAULT_TILES.map(r => r.split(''));
+  const tiles = BASE_LAYOUT.tiles.map(r => r.split(''));
+  const walls = wallsFromStrings(BASE_LAYOUT.walls, W, H);
+  const wallAt = (ax, az, bx, bz) => wallBetween(walls, W, H, ax, az, bx, bz);
 
   // Furniture: some broken, some gone
   const items = [];
@@ -65,19 +68,18 @@ export function generateWreck(code, flips = 0) {
     else if (R() >= T.remove) items.push({ uid: 'd' + i, type, x, z, face });
   });
 
-  // Holes in straight wall segments (never the outer corners)
-  const wallAt = (x, z) => tiles[z]?.[x] === '#';
+  // Holes in straight stretches of wall (never next to a corner or junction)
+  const hW = (x, l) => x >= 0 && x < W && !!walls.h[l * W + x], vW = (l, z) => z >= 0 && z < H && !!walls.v[z * (W + 1) + l];
   const straight = [];
-  for (let z = 1; z < H - 1; z++) for (let x = 1; x < W - 1; x++) {
-    if (!wallAt(x, z)) continue;
-    const h = wallAt(x - 1, z) && wallAt(x + 1, z) && !wallAt(x, z - 1) && !wallAt(x, z + 1);
-    const v = wallAt(x, z - 1) && wallAt(x, z + 1) && !wallAt(x - 1, z) && !wallAt(x + 1, z);
-    if (h || v) straight.push([x, z, h]);
+  for (let l = 0; l <= H; l++) for (let x = 0; x < W; x++) {
+    if (hW(x, l) && hW(x - 1, l) && hW(x + 1, l) && !vW(x, l - 1) && !vW(x, l) && !vW(x + 1, l - 1) && !vW(x + 1, l)) straight.push(['h', x, l]);
+  }
+  for (let z = 0; z < H; z++) for (let l = 0; l <= W; l++) {
+    if (vW(l, z) && vW(l, z - 1) && vW(l, z + 1) && !hW(l - 1, z) && !hW(l, z) && !hW(l - 1, z + 1) && !hW(l, z + 1)) straight.push(['v', l, z]);
   }
   for (let i = 0; i < T.holes && straight.length; i++) {
-    const [x, z, h] = straight.splice(Math.floor(R() * straight.length), 1)[0];
-    const n = h ? [tiles[z - 1][x], tiles[z + 1][x]] : [tiles[z][x - 1], tiles[z][x + 1]];
-    tiles[z][x] = FLOORS.has(n[0]) ? n[0] : FLOORS.has(n[1]) ? n[1] : 'g';
+    const [o, a, b] = straight.splice(Math.floor(R() * straight.length), 1)[0];
+    if (o === 'h') walls.h[b * W + a] = 0; else walls.v[b * (W + 1) + a] = 0;
   }
 
   // Rotten floorboards
@@ -86,7 +88,6 @@ export function generateWreck(code, flips = 0) {
   // Junk, placed so every room stays reachable
   const occ = () => {
     const o = new Uint8Array(W * H);
-    for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (tiles[z][x] === '#') o[z * W + x] = 1;
     for (const it of items) {
       const d = CATALOG[it.type]; if (!d.block) continue;
       const f = footprint(it.type, it.face);
@@ -101,7 +102,7 @@ export function generateWreck(code, flips = 0) {
       const [x, z] = q.pop(); n++;
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = x + dx, nz = z + dz, k = nz * W + nx;
-        if (nx < 0 || nz < 0 || nx >= W || nz >= H || seen[k] || o[k]) continue;
+        if (nx < 0 || nz < 0 || nx >= W || nz >= H || seen[k] || o[k] || wallAt(x, z, nx, nz)) continue;
         seen[k] = 1; q.push([nx, nz]);
       }
     }
@@ -120,7 +121,8 @@ export function generateWreck(code, flips = 0) {
         const o = occ();
         let ok = true;
         for (let zz = z; zz < z + f.d && ok; zz++) for (let xx = x; xx < x + f.w && ok; xx++) {
-          if (o[zz * W + xx] || tiles[zz][xx] === 'p' || tiles[zz][xx] === '#') ok = false;
+          if (o[zz * W + xx] || tiles[zz][xx] === 'p') ok = false;
+          if ((xx > x && wallAt(xx - 1, zz, xx, zz)) || (zz > z && wallAt(xx, zz - 1, xx, zz))) ok = false; // no walls through it
           // non-blocking junk (stains) can't stack on each other
           if (!CATALOG[type].block && items.some(it => !CATALOG[it.type].block && it.x === xx && it.z === zz)) ok = false;
         }
@@ -146,7 +148,7 @@ export function generateWreck(code, flips = 0) {
     }
   }
 
-  const layout = padLayout({ v: 1, rev: 0, tiles: tiles.map(r => r.join('')), items, meta: { theme: themeId, seed: code, flips, bought: 0 } });
+  const layout = padLayout({ v: 2, rev: 0, tiles: tiles.map(r => r.join('')), walls: wallsToStrings(walls, W, H), items, meta: { theme: themeId, seed: code, flips, bought: 0 } });
   layout.meta.bought = houseValue(layout);
   return layout;
 }
@@ -164,10 +166,10 @@ export function houseValue(layout) {
     if (c === 'o') continue;
     v += Math.round(LAND_PRICE * 0.8); // land you own
     if (c === 'x') v -= 15;
-    else if (c === '#') v += 5;
     else if (c === 'w' || c === 't') v += 4;
     else if (c === 'f') v += 3;
   }
+  for (const row of [...(layout.walls?.h || []), ...(layout.walls?.v || [])]) for (const c of row) if (c === '1') v += 5;
   return Math.max(500, v);
 }
 

@@ -1,7 +1,7 @@
-// A* pathfinding on the tile grid (8 directions, no corner cutting).
+// A* pathfinding on the tile grid (8 directions, no corner cutting, no walking through walls).
 const DIRS = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 
-export function findPath(isFree, w, h, sx, sz, gx, gz) {
+export function findPath(isFree, w, h, sx, sz, gx, gz, canStep = () => true) {
   if (!isFree(gx, gz)) return null;
   if (sx === gx && sz === gz) return [];
   const n = w * h;
@@ -35,6 +35,7 @@ export function findPath(isFree, w, h, sx, sz, gx, gz) {
       const nx = cx + dx, nz = cz + dz;
       if (nx < 0 || nz < 0 || nx >= w || nz >= h || !isFree(nx, nz)) continue;
       if (dx && dz && (!isFree(cx + dx, cz) || !isFree(cx, cz + dz))) continue;
+      if (!canStep(cx, cz, nx, nz)) continue;
       const ni = idx(nx, nz);
       if (closed[ni]) continue;
       const ng = g[cur] + (dx && dz ? 1.414 : 1);

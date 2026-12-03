@@ -85,7 +85,7 @@ function carpet() {
 
 export const TEX = { wood: wood(), tile: tile(), grass: grass(), path: path(), carpet: carpet(), wall: finish(canvas('#ffffff')[0]) };
 /** Which texture each floor character uses. */
-export const FLOOR_TEX = { g: TEX.grass, o: TEX.grass, f: TEX.wood, x: TEX.wood, '#': TEX.wood, t: TEX.tile, p: TEX.path, w: TEX.carpet };
+export const FLOOR_TEX = { g: TEX.grass, o: TEX.grass, f: TEX.wood, x: TEX.wood, t: TEX.tile, p: TEX.path, w: TEX.carpet };
 for (const [name, t] of Object.entries(TEX)) t.userData.name = name;
 
 /** Painted textures (made by Codex, in assets/textures/) replace the canvas ones when present. They already carry

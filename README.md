@@ -18,7 +18,7 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **🤝 Friends & 🗺️ map**: tap someone and pick *Add as friend*, or swap friend codes in the 🗺️ map. Once they say
   yes, their house shows up on your neighborhood map with a 🟢 when they're online and where they're hanging out.
   Tap a house to go there.
-- **🔨 Build**: place, move, rotate and delete furniture, paint floors, add or remove walls.
+- **🔨 Build**: place, move, rotate and delete furniture, paint floors, draw walls on the grid lines (tap where a wall starts, then where it ends; draw over one to knock it down).
   In build mode one-finger drag pans the camera; two fingers rotate and zoom (desktop: left-drag pans,
   right-drag rotates, `R` rotates, `Delete` removes). Changes show up live for everyone in the neighborhood.
 - **🌳 Land**: your lot sits in a bigger plot of wild land. In build mode's Land tab, tap a 4×4 chunk next to
@@ -30,7 +30,7 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
   game day between 6 AM and 8 PM. Five careers, five levels each; promotions need performance (go to work
   in a good mood) and the career's skill. Skills (Cooking, Logic, Creativity, Fitness, Charisma) grow from
   cooking, reading, painting, working out, practicing speeches, chatting…
-- **Building costs money**: selling furniture gives 50% back. Walls 🪙20, floor tiles 🪙5.
+- **Building costs money**: selling furniture gives 50% back. Walls 🪙20 a square, floor tiles 🪙5.
 - **☰ Me**: your job, daily goals, skills, relationships, free-will switch, invite link and your **character code**
   to continue on another device.
 - **Relationships**: friendship 💛 and romance ❤️ with every player, saved with your character. Chat, tell dirty
@@ -79,6 +79,7 @@ Then open http://localhost:5173.
 | `js/social.js` | Social actions, relationships, self actions, thoughts |
 | `js/goals.js` | Daily goals |
 | `js/graphics.js` | Graphics quality (Auto/High/Low): ambient occlusion, night glow, multisampling, shadow resolution |
+| `js/walls.js` | Walls on grid lines between tiles: storage, saving, and converting houses from when walls were tiles |
 | `js/textures.js` | Floor, wall and grass textures: painted JPGs from `assets/textures/` (made with Codex), canvas-drawn fallbacks |
 | `js/toon.js` | Cartoon look: cel-shaded materials |
 | `js/scenery.js` | The world outside the lot: street, neighbors' houses, trees, endless grass |

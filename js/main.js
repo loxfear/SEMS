@@ -164,12 +164,13 @@ function startTile() {
   return [sx, sz];
 }
 
-/** Can you walk in a straight line from a to b? (checks the tiles under you, with some elbow room) */
+/** Can you walk in a straight line from a to b? (checks the tiles under you and walls, with some elbow room) */
 const R_BODY = 0.22;
 function lineFree(a, b) {
   const len = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(len / 0.12));
   for (let i = 0; i <= n; i++) {
     const x = a.x + (b.x - a.x) * i / n, z = a.z + (b.z - a.z) * i / n;
+    if (world.nearWall(x, z, R_BODY)) return false;
     for (const [ox, oz] of [[0, 0], [R_BODY, 0], [-R_BODY, 0], [0, R_BODY], [0, -R_BODY]]) {
       const [tx, tz] = worldToTile({ x: x + ox, z: z + oz });
       if (!isFree(tx, tz)) return false;
@@ -193,7 +194,7 @@ function smoothPath(start, pts) {
 function walkTo(tx, tz, onArrive, exact = null) {
   stopAction(false);
   const [sx, sz] = startTile();
-  const tiles = findPath(isFree, W, H, sx, sz, tx, tz);
+  const tiles = findPath(isFree, W, H, sx, sz, tx, tz, world.canStep);
   if (!tiles) { toast("Can't get there"); return false; }
   let pts = (tiles.length ? tiles : [[sx, sz]]).map(([x, z]) => tileCenter(x, z));
   if (exact) pts[pts.length - 1] = new THREE.Vector3(exact.x, 0, exact.z);
@@ -210,8 +211,8 @@ function bestUseTile(item) {
   const [sx, sz] = startTile();
   let best = null, bestLen = Infinity;
   for (const [x, z] of item.useTiles) {
-    if (!isFree(x, z)) continue;
-    const p = findPath(isFree, W, H, sx, sz, x, z);
+    if (!isFree(x, z) || !world.canUseFrom(item, x, z)) continue;
+    const p = findPath(isFree, W, H, sx, sz, x, z, world.canStep);
     if (p && p.length < bestLen) { bestLen = p.length; best = [x, z]; }
   }
   return best;
@@ -662,9 +663,23 @@ function applyOp(op) {
       const x = op.x | 0, z = op.z | 0;
       if (!isTileChar(op.c) || x < 0 || z < 0 || x >= W || z >= H) return false;
       if (op.c === 'o' || world.tileAt(x, z) === 'o') return false; // land is bought with 'land'
+      if (world.tileAt(x, z) === op.c) return false;
       world.setTile(x, z, op.c); break;
     }
     case 'land': if (!world.buyChunk(op.x | 0, op.z | 0)) return false; break;
+    case 'walls': {
+      // a straight run of wall segments: 'h' along line z from x, 'v' along line x from z
+      const o = op.o === 'v' ? 'v' : 'h', n = Math.min(Math.max(op.n | 0, 1), Math.max(W, H));
+      let changed = false;
+      for (let i = 0; i < n; i++) {
+        const x = (op.x | 0) + (o === 'h' ? i : 0), z = (op.z | 0) + (o === 'v' ? i : 0);
+        if (op.on ? !world.canSetWall(o, x, z) : !world.hasWall(o, x, z)) continue;
+        world.setWall(o, x, z, !!op.on); changed = true;
+      }
+      if (!changed) return false;
+      world.rebuildTiles();
+      break;
+    }
     case 'reset': world.setLayout(world.meta ? generateWreck(world.meta.seed || room, world.meta.flips || 0) : defaultLayout()); break;
     default: return false;
   }
@@ -762,7 +777,8 @@ const findTag = (o, key) => { while (o && o.userData[key] === undefined) o = o.p
 function pick(x, y) {
   castFrom(x, y);
   const hit = raycaster.intersectObjects(world.groups, true)[0];
-  return { uid: hit ? findTag(hit.object, 'objId') : null, tile: groundTile() };
+  const point = raycaster.ray.intersectPlane(groundPlane, new THREE.Vector3());
+  return { uid: hit ? findTag(hit.object, 'objId') : null, tile: groundTile(), point };
 }
 
 function handleTap(x, y) {
@@ -791,7 +807,7 @@ function handleTap(x, y) {
     for (const k of ['x', 'z']) {
       const d = exact[k] - c[k];
       const side = k === 'x' ? [tx + Math.sign(d), tz] : [tx, tz + Math.sign(d)];
-      if (Math.abs(d) > lim && !isFree(...side)) exact[k] = c[k] + Math.sign(d) * lim;
+      if (Math.abs(d) > lim && (!isFree(...side) || world.wallBetween(tx, tz, ...side))) exact[k] = c[k] + Math.sign(d) * lim;
     }
   }
   if (walkTo(tx, tz, null, exact)) {

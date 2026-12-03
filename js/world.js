@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { toon, noOutline, panelled } from './toon.js';
 import { FLOOR_TEX, painted } from './textures.js';
+import { emptyWalls, wallsToStrings, wallsFromStrings, wallBetween, convertWallTiles } from './walls.js';
 
 // ---------------------------------------------------------------------------
-// Lot layout. g=grass p=path f=wood t=tile w=carpet #=wall
-// Each character is one 1x1 tile. x = column, z = row.
+// Lot layout. g=grass p=path f=wood t=tile w=carpet
+// Each character is one 1x1 tile. x = column, z = row. Walls sit on the grid lines between tiles
+// (see walls.js); this template still draws them as '#' tiles and gets converted below.
 // ---------------------------------------------------------------------------
 export const DEFAULT_TILES = [
   'gggggggggggggggggggggg', // 0
@@ -48,7 +50,16 @@ export const FLOOR_TYPES = {
   p: { name: 'Stone', color: '#d8c9a8' },
   g: { name: 'Grass', color: '#7fbf5c' },
 };
-const TILE_CHARS = new Set(['g', 'p', 'f', 't', 'w', '#', 'x', 'o']); // x = rotten floorboards, o = land you don't own (yet)
+const TILE_CHARS = new Set(['g', 'p', 'f', 't', 'w', 'x', 'o']); // x = rotten floorboards, o = land you don't own (yet)
+const LEGACY_WALL = '#'; // walls used to be tiles; old saves still have them
+
+/** The starting house with its walls on grid lines (tiles + wall strings, starting-lot sized). */
+export const BASE_LAYOUT = (() => {
+  const c = convertWallTiles(DEFAULT_TILES, BASE_W, BASE_H);
+  // Doors come out 3 wide after the move: make them normal 2-wide doors
+  c.walls.h[15 * BASE_W + 8] = 1; c.walls.h[8 * BASE_W + 7] = 1; c.walls.h[8 * BASE_W + 12] = 1;
+  return { tiles: c.tiles, walls: wallsToStrings(c.walls, BASE_W, BASE_H) };
+})();
 
 /** Tile-space floats -> world. Tile (x,z) spans [x, x+1). */
 export function tileToWorld(tx, tz, y = 0) { return new THREE.Vector3(tx - W / 2, y, tz - H / 2); }
@@ -231,7 +242,7 @@ export const DEFAULT_ITEMS = [
 export function defaultLayout() {
   return padLayout({
     v: 1, rev: 0,
-    tiles: DEFAULT_TILES.slice(),
+    tiles: BASE_LAYOUT.tiles.slice(), walls: BASE_LAYOUT.walls,
     items: DEFAULT_ITEMS.map(([type, x, z, face], i) => ({ uid: 'd' + i, type, x, z, face })),
   });
 }
@@ -252,9 +263,25 @@ export function padLayout(l) {
     }
     tiles.push(row);
   }
+  // Walls (if any) move along with the tiles
+  let walls;
+  if (l.walls?.h && l.walls?.v) {
+    const hs = [], vs = [];
+    for (let line = 0; line <= H; line++) {
+      let r = '';
+      for (let x = 0; x < W; x++) { const bx = x - OX, bl = line - OZ; r += bx >= 0 && bx < BASE_W && bl >= 0 && bl <= BASE_H ? (String(l.walls.h[bl] || '')[bx] === '1' ? '1' : '0') : '0'; }
+      hs.push(r);
+    }
+    for (let z = 0; z < H; z++) {
+      let r = '';
+      for (let line = 0; line <= W; line++) { const bz = z - OZ, bl = line - OX; r += bz >= 0 && bz < BASE_H && bl >= 0 && bl <= BASE_W ? (String(l.walls.v[bz] || '')[bl] === '1' ? '1' : '0') : '0'; }
+      vs.push(r);
+    }
+    walls = { h: hs, v: vs };
+  }
   const items = l.items.map(it => ({ ...it, x: (it.x | 0) + OX, z: (it.z | 0) + OZ }));
   WILD.forEach(([x, z, type], i) => items.push({ uid: 'w' + i, type, x, z, face: 'S' }));
-  return { ...l, tiles, items };
+  return { ...l, tiles, walls, items };
 }
 
 export function sanitizeItem(p) {
@@ -272,15 +299,23 @@ export function sanitizeLayout(l) {
   // Houses saved before lots could grow are only the starting lot: put them in the middle of the map
   if (l.tiles.length === BASE_H && String(l.tiles[0]).length === BASE_W) l = padLayout({ ...l, items: l.items.slice(0, 400).filter(p => p && typeof p === 'object') });
   if (l.tiles.length !== H) return null;
-  const tiles = l.tiles.map(r => String(r));
-  if (tiles.some(r => r.length !== W || [...r].some(c => !TILE_CHARS.has(c)))) return null;
+  let tiles = l.tiles.map(r => String(r));
+  if (tiles.some(r => r.length !== W || [...r].some(c => !TILE_CHARS.has(c) && c !== LEGACY_WALL))) return null;
+  let walls = wallsFromStrings(l.walls, W, H) || emptyWalls(W, H);
+  if (tiles.some(r => r.includes(LEGACY_WALL))) {
+    // A house from before walls moved onto grid lines: convert it (and keep any edge walls it already had)
+    const c = convertWallTiles(tiles, W, H);
+    tiles = c.tiles;
+    for (let i = 0; i < walls.h.length; i++) walls.h[i] |= c.walls.h[i];
+    for (let i = 0; i < walls.v.length; i++) walls.v[i] |= c.walls.v[i];
+  }
   const items = l.items.slice(0, 400).map(sanitizeItem).filter(Boolean);
   const m = l.meta;
   const meta = m && typeof m === 'object' ? {
     theme: String(m.theme || '').slice(0, 20), seed: String(m.seed || '').slice(0, 40),
     flips: Math.max(0, m.flips | 0), bought: Math.max(0, Math.round(+m.bought || 0)),
   } : null;
-  return { v: 1, rev: Number(l.rev) || 0, tiles, items, meta };
+  return { v: 2, rev: Number(l.rev) || 0, tiles, walls: wallsToStrings(walls, W, H), items, meta };
 }
 
 export const isTileChar = (c) => TILE_CHARS.has(c);
@@ -593,15 +628,14 @@ const FLOOR_COLORS = {
   f: ['#c47b45', '#bd7440'],
   t: ['#efe5d1', '#9c8a7a'],
   w: ['#9b8fbf', '#958ab9'],
-  '#': ['#c47b45'],
   x: ['#7a6048', '#6b5440', '#836852'],
   o: ['#a9ad74', '#a5a970', '#adb178'],
 };
 // Tints for painted textures (they carry their own colour): mostly white, with a little variation
-const PAINT_TEX = { g: 'grass', o: 'grass', f: 'wood', x: 'wood', '#': 'wood', t: 'tile', p: 'path', w: 'carpet' };
+const PAINT_TEX = { g: 'grass', o: 'grass', f: 'wood', x: 'wood', t: 'tile', p: 'path', w: 'carpet' };
 const PAINT_TINT = {
   g: ['#e2e5cc'], o: ['#d6cfa8'], f: ['#f2e6dc', '#ebdfd4'],
-  x: ['#8f7d6c', '#7d6d5f', '#988573'], '#': ['#f2e6dc'], t: ['#ffffff', '#a89a8d'], p: ['#ffffff', '#f6f2ea'], w: ['#ffffff', '#f7f4fa'],
+  x: ['#8f7d6c', '#7d6d5f', '#988573'], t: ['#ffffff', '#a89a8d'], p: ['#ffffff', '#f6f2ea'], w: ['#ffffff', '#f7f4fa'],
 };
 const WALL_H = 0.8, WALL_T = 0.16;
 const floorGeo = new THREE.BoxGeometry(1, 0.1, 1);
@@ -611,7 +645,8 @@ const hitMat = noOutline(new THREE.MeshBasicMaterial({ transparent: true, opacit
 export class World {
   constructor(scene) {
     this.scene = scene;
-    this.tiles = DEFAULT_TILES.map(r => r.split(''));
+    this.tiles = BASE_LAYOUT.tiles.map(r => r.split(''));
+    this.walls = emptyWalls(W, H);
     this.items = new Map();          // uid -> resolved item
     this.blocked = new Uint8Array(W * H);
     this.tileGroup = new THREE.Group();
@@ -619,6 +654,14 @@ export class World {
     this.rev = 0;
     this.meta = null;
     this.isFree = (x, z) => x >= 0 && z >= 0 && x < W && z < H && !this.blocked[z * W + x];
+    /** Can you step from one tile to a neighbouring one (incl. diagonals) without going through a wall? */
+    this.canStep = (ax, az, bx, bz) => {
+      const dx = bx - ax, dz = bz - az;
+      if (!dx || !dz) return !this.wallBetween(ax, az, bx, bz);
+      // diagonal: every wall around the shared corner blocks it
+      return !this.wallBetween(ax, az, bx, az) && !this.wallBetween(ax, az, ax, bz)
+        && !this.wallBetween(bx, az, bx, bz) && !this.wallBetween(ax, bz, bx, bz);
+    };
   }
 
   // ----- layout -----
@@ -626,6 +669,7 @@ export class World {
     for (const uid of [...this.items.keys()]) this._removeGroup(uid);
     this.items.clear();
     this.tiles = layout.tiles.map(r => r.split(''));
+    this.walls = wallsFromStrings(layout.walls, W, H) || emptyWalls(W, H);
     this.rev = layout.rev || 0;
     this.meta = layout.meta || null;
     for (const p of layout.items) this._add(p);
@@ -634,8 +678,9 @@ export class World {
   }
   getLayout() {
     return {
-      v: 1, rev: this.rev, meta: this.meta,
+      v: 2, rev: this.rev, meta: this.meta,
       tiles: this.tiles.map(r => r.join('')),
+      walls: wallsToStrings(this.walls, W, H),
       items: [...this.items.values()].map(({ uid, type, x, z, face }) => ({ uid, type, x, z, face })),
     };
   }
@@ -660,6 +705,46 @@ export class World {
     this.rebuildBlocking();
   }
 
+  // ----- walls (on grid lines, see walls.js) -----
+  /** 'h' = along the top edge of tile (x, z); 'v' = along the left edge of tile (x, z). */
+  hasWall(o, x, z) {
+    if (o === 'h') return x >= 0 && x < W && z >= 0 && z <= H && !!this.walls.h[z * W + x];
+    return x >= 0 && x <= W && z >= 0 && z < H && !!this.walls.v[z * (W + 1) + x];
+  }
+  wallBetween(ax, az, bx, bz) { return wallBetween(this.walls, W, H, ax, az, bx, bz); }
+  /** The two tiles a wall segment separates. */
+  wallSides(o, x, z) { return o === 'h' ? [[x, z - 1], [x, z]] : [[x - 1, z], [x, z]]; }
+  /** You can build a wall next to land you own, but not through the middle of a piece of furniture. */
+  canSetWall(o, x, z) {
+    if (o === 'h' ? (x < 0 || x >= W || z < 0 || z > H) : (x < 0 || x > W || z < 0 || z >= H)) return false;
+    const [a, b] = this.wallSides(o, x, z);
+    if (!this.owns(...a) && !this.owns(...b)) return false;
+    for (const it of this.items.values()) {
+      const inside = ([tx, tz]) => tx >= it.x && tx < it.x + it.w && tz >= it.z && tz < it.z + it.d;
+      if (inside(a) && inside(b)) return false;
+    }
+    return true;
+  }
+  setWall(o, x, z, on) {
+    if (o === 'h') this.walls.h[z * W + x] = on ? 1 : 0; else this.walls.v[z * (W + 1) + x] = on ? 1 : 0;
+  }
+  /** Is a point (world coords) closer than r to any wall? */
+  nearWall(wx, wz, r) {
+    const fx = wx + W / 2, fz = wz + H / 2, cx = Math.floor(fx), cz = Math.floor(fz), rr = r + WALL_T / 2;
+    for (let z = cz - 1; z <= cz + 2; z++) for (let x = cx - 1; x <= cx + 1; x++) {
+      if (this.hasWall('h', x, z) && Math.abs(fz - z) < rr && fx > x - rr && fx < x + 1 + rr) return true;
+    }
+    for (let z = cz - 1; z <= cz + 1; z++) for (let x = cx - 1; x <= cx + 2; x++) {
+      if (this.hasWall('v', x, z) && Math.abs(fx - x) < rr && fz > z - rr && fz < z + 1 + rr) return true;
+    }
+    return false;
+  }
+  /** Can the avatar use this item from that tile? (not if there's a wall in between) */
+  canUseFrom(it, tx, tz) {
+    const cx = Math.min(Math.max(tx, it.x), it.x + it.w - 1), cz = Math.min(Math.max(tz, it.z), it.z + it.d - 1);
+    return Math.abs(tx - cx) + Math.abs(tz - cz) !== 1 || !this.wallBetween(tx, tz, cx, cz);
+  }
+
   // ----- queries -----
   /** Tiles covered by blocking items (optionally ignoring one uid). */
   _occupied(ignoreUid) {
@@ -676,13 +761,14 @@ export class World {
     if (x < 0 || z < 0 || x + w > W || z + d > H) return false;
     const occ = def.block ? this._occupied(ignoreUid) : null;
     for (let zz = z; zz < z + d; zz++) for (let xx = x; xx < x + w; xx++) {
-      if (this.tiles[zz][xx] === '#' || this.tiles[zz][xx] === 'o') return false;
+      if (this.tiles[zz][xx] === 'o') return false;
       if (occ && occ[zz * W + xx]) return false;
+      // no walls running through the middle of it
+      if (xx > x && this.wallBetween(xx - 1, zz, xx, zz)) return false;
+      if (zz > z && this.wallBetween(xx, zz - 1, xx, zz)) return false;
     }
     return true;
   }
-  /** Walls can't go where blocking furniture stands. */
-  canSetWall(x, z) { return this.tiles[z]?.[x] !== 'o' && !this._occupied()[z * W + x]; }
 
   // ----- land -----
   buyChunk(x, z) {
@@ -783,7 +869,6 @@ export class World {
 
   rebuildBlocking() {
     this.blocked.fill(0);
-    for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (this.tiles[z][x] === '#') this.blocked[z * W + x] = 1;
     const occ = this._occupied();
     for (let i = 0; i < occ.length; i++) if (occ[i]) this.blocked[i] = 1;
   }
@@ -813,17 +898,13 @@ export class World {
       m.userData.i++;
     }
 
-    // Walls: thin segments connecting neighbouring wall tiles ("cutaway" height)
-    const isWall = (x, z) => x >= 0 && z >= 0 && x < W && z < H && this.tiles[z][x] === '#';
+    // Walls: one segment per grid line edge ("cutaway" height), a bit longer so corners close up
     const parts = [];
-    for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
-      if (!isWall(x, z)) continue;
-      const c = tileCenter(x, z);
-      parts.push([c.x, c.z, WALL_T, WALL_T]);
-      if (isWall(x + 1, z)) parts.push([c.x + 0.29, c.z, 0.42, WALL_T]);
-      if (isWall(x - 1, z)) parts.push([c.x - 0.29, c.z, 0.42, WALL_T]);
-      if (isWall(x, z + 1)) parts.push([c.x, c.z + 0.29, WALL_T, 0.42]);
-      if (isWall(x, z - 1)) parts.push([c.x, c.z - 0.29, WALL_T, 0.42]);
+    for (let z = 0; z <= H; z++) for (let x = 0; x < W; x++) if (this.walls.h[z * W + x]) {
+      const c = tileToWorld(x + 0.5, z); parts.push([c.x, c.z, 1 + WALL_T, WALL_T]);
+    }
+    for (let z = 0; z < H; z++) for (let x = 0; x <= W; x++) if (this.walls.v[z * (W + 1) + x]) {
+      const c = tileToWorld(x, z + 0.5); parts.push([c.x, c.z, WALL_T, 1 + WALL_T]);
     }
     if (parts.length) {
       const wallMesh = new THREE.InstancedMesh(unitBox, panelled('#efe2c6'), parts.length);

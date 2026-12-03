@@ -17,6 +17,7 @@ export const MOODS = {
   handy: { icon: '🔧', label: 'Fixed it without crying', v: 7, min: 6 },
   lucky: { icon: '🍀', label: 'On a roll', v: 12, min: 8 },
   legend: { icon: '🎉', label: 'Party legend', v: 22, min: 15 },
+  partied: { icon: '🥳', label: 'Great night, no memory of it', v: 12, min: 10 },
   smug: { icon: '😏', label: 'Insufferably smug', v: 8, min: 6 },
   itchy: { icon: '🐛', label: 'Something bit them', v: -8, min: 6 },
   queasy: { icon: '🤢', label: 'Regrets that meal', v: -8, min: 4 },

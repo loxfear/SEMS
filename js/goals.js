@@ -23,6 +23,7 @@ export const GOALS = [
   { id: 'docs', text: 'Watch some "documentaries" 🫣', on: 'act:docs', n: 1, pay: 50 },
   { id: 'scream', text: 'Scream into the void 😱', on: 'act:solo_scream', n: 1, pay: 40 },
   { id: 'clean', text: 'Haul out 3 piles of junk 🧹', on: 'cleaned', n: 3, pay: 90 },
+  { id: 'party', text: 'Throw a house party 🎉', on: 'party', n: 1, pay: 120 },
   { id: 'repair', text: 'Fix something broken 🔧', on: 'repaired', n: 1, pay: 100 },
 ];
 

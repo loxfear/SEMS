@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 
-const EVENTS = ['move', 'pose', 'state', 'chat', 'social', 'build', 'layout', 'ask', 'answer', 'think', 'aoe'];
+const EVENTS = ['move', 'pose', 'state', 'chat', 'social', 'build', 'layout', 'ask', 'answer', 'think', 'aoe', 'party'];
 
 /**
  * Thin wrapper around a Supabase Realtime channel.

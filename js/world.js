@@ -140,6 +140,7 @@ export const CATALOG = {
   ] },
   stereo: { name: 'Stereo', icon: '🎵', cat: 'living', actions: [
     { id: 'dance', label: "Dance like nobody's watching", icon: '💃', anim: 'dance', dur: 12, gain: { fun: 6, energy: -1, hygiene: -0.5 }, skill: { fitness: 0.03, charisma: 0.02 } },
+    { id: 'party', label: 'Throw a house party · 🪙100', icon: '🎉', party: true },
     { id: 'twerk', label: 'Twerk', icon: '🍑', anim: 'twerk', dur: 10, gain: { fun: 7, energy: -1.2 }, skill: { fitness: 0.04 } },
   ] },
   floorlamp: { name: 'Floor lamp', icon: '💡', cat: 'living', light: 1.45 },

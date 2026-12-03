@@ -1,0 +1,137 @@
+// House parties: put the stereo on, and the neighbours (and people nobody invited) come round to dance, drink
+// and leave things on your floor. Every player in the house runs their own crowd, like the passers-by; only the
+// host's game makes the mess and keeps the score.
+import * as THREE from 'three';
+import { Avatar, sanitizeLook } from './avatar.js';
+import { LOCALS } from './neighbors.js';
+import { H } from './world.js';
+
+export const PARTY_COST = 100;
+export const PARTY_MS = 150000;
+const SIDEWALK_Z = H / 2 + 0.3, END = 30;
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+
+const CRASHERS = [
+  { id: 'brad', name: 'Brad (nobody knows Brad)', look: { skin: 1, hair: 3, shirt: 5, pants: 5, style: 0, hat: 1, build: 1, top: 2, glasses: 1 },
+    lines: ['BRO.', 'Whose house is this, bro?', "I've never seen you before and I'd die for you, bro."] },
+  { id: 'linda', name: 'Aunt Linda', look: { skin: 2, hair: 4, shirt: 6, pants: 0, style: 3, form: 1, build: 2, hat: 4 },
+    lines: ["I'm not your aunt. I'm everyone's aunt.", 'Feel my leg. Titanium.', 'Who put vodka in my vodka?'] },
+  { id: 'magnus', name: 'DJ Magnus', look: { skin: 0, hair: 1, shirt: 4, pants: 2, style: 5, hat: 5, glasses: 1, face: 1, top: 3 },
+    lines: ["You wouldn't know this one.", "It's called silence-step.", 'I only play B-sides of B-sides.'] },
+];
+const COP = { id: 'cop', name: 'Officer Dunk', look: { skin: 4, hair: 0, shirt: 7, pants: 1, style: 5, hat: 1, face: 1, build: 1 },
+  lines: ["Is that dip? I'm taking that dip as evidence.", "I'm off duty. I've just decided.", 'Has anyone seen my handcuffs? Serious question.'] };
+const LINES = ['THIS IS MY SONG', 'Where do I put this? Floor? Floor.', "I'm fine. I'm FINE.", 'Is there more cheese?', "I love this house. Who lives here?",
+  'Somebody is crying in the shower.', 'I have work in four hours.', "I'm telling everyone about your bathroom.", 'WOOOOO', "Don't go upstairs.", 'My shoes are gone. Good.'];
+const MOVES = [
+  { anim: 'dance', w: 7, sec: [8, 16] }, { anim: 'twerk', w: 1.5, sec: [5, 9] }, { anim: 'chat', w: 3, sec: [6, 12], face: true },
+  { anim: 'idle', w: 2, sec: [5, 10], drink: true }, { anim: 'flex', w: 0.7, sec: [3, 5] }, { anim: 'fart', w: 0.6, sec: [3, 3] }, { anim: 'cry', w: 0.5, sec: [5, 8] },
+];
+const anyMove = () => { let r = Math.random() * MOVES.reduce((n, m) => n + m.w, 0); return MOVES.find(m => (r -= m.w) < 0) || MOVES[0]; };
+
+/** What people say about it afterwards, by how good it was on average (0-100). */
+export const VERDICTS = [
+  { min: 70, icon: '👑', text: 'LEGENDARY. People will name children after this party.', pay: 190, mood: 'legend' },
+  { min: 48, icon: '🎉', text: 'A proper party. Somebody lost a tooth and laughed.', pay: 120, mood: 'partied' },
+  { min: 28, icon: '😐', text: 'It was... a gathering. People said "well, anyway" a lot.', pay: 50, mood: null },
+  { min: 0, icon: '🦗', text: 'Gary left to "check on his car". Gary has no car.', pay: 0, mood: 'flop' },
+];
+
+export class Party {
+  /**
+   * opts: door() → the way in, as a world point (where the path meets the street) · route(from, to) → world points or null
+   * spot(taken) → somewhere to stand (a world point) or null · mess(type, point) · bark(ms) → may someone speak
+   */
+  constructor(scene, opts) {
+    this.scene = scene; this.opts = opts;
+    this.guests = new Map();
+    this.on = false; this.host = false;
+    this.hype = 0;
+  }
+  start(ms, host) {
+    const now = performance.now();
+    this.on = true; this.host = host; this.until = now + ms;
+    this.hype = 45; this.sum = 0; this.time = 0; this.messes = 0; this.cops = false;
+    this.coming = [...LOCALS.filter(d => !this.opts.outside(d.id)), ...CRASHERS].sort(() => Math.random() - 0.5).slice(0, 6);
+    this.next = now + 800;
+  }
+  get left() { return Math.max(0, this.until - performance.now()); }
+  average() { return this.time ? this.sum / this.time : 0; }
+  cheer(n) { this.hype = Math.max(0, Math.min(100, this.hype + n)); }
+  has(id) { return this.guests.has(id); }
+  get(id) { return this.guests.get(id); }
+  get roots() { return [...this.guests.values()].map(g => g.av.root); }
+  /** Guests who've made it inside. */
+  get crowd() { return [...this.guests.values()].filter(g => g.state !== 'coming' && g.state !== 'leaving').length; }
+
+  arrive(def) {
+    const door = this.opts.door(), side = Math.random() < 0.5 ? 1 : -1;
+    const av = new Avatar('guest-' + def.id, def.name, sanitizeLook(def.look));
+    av.root.userData.guest = def.id;
+    av.root.position.set(side * END, 0, SIDEWALK_Z);
+    av.speed = 4.2;
+    this.scene.add(av.root);
+    const g = { def, av, state: 'coming', until: 0 };
+    this.guests.set(def.id, g);
+    av.setPath([new THREE.Vector3(door.x, 0, SIDEWALK_Z), door], () => { av.speed = 1.9; this.wander(g); });
+    av.anim = 'run';
+  }
+  wander(g) {
+    const taken = [...this.guests.values()].filter(o => o !== g).map(o => o.spot || o.av.root.position);
+    const to = this.opts.spot(taken), path = to && this.opts.route(g.av.root.position, to);
+    if (!path) { this.act(g); return; }
+    g.state = 'walk'; g.spot = to;
+    g.av.setPath(path, () => this.act(g));
+  }
+  act(g) {
+    const m = anyMove();
+    g.state = 'act'; g.until = performance.now() + (m.sec[0] + Math.random() * (m.sec[1] - m.sec[0])) * 1000;
+    g.av.anim = m.anim;
+    if (m.drink) g.av.hold('mug', 20);
+    const others = [...this.guests.values()].filter(o => o !== g && o.state === 'act');
+    if (m.face && others.length) g.av.faceTowards(pick(others).av.root.position);
+    else g.av.targetYaw = Math.random() * Math.PI * 2;
+    if (m.anim === 'fart') this.opts.noise?.('fart', g.av.root.position);
+    if (Math.random() < 0.3 && this.opts.bark(7000)) g.av.showBubble(pick(Math.random() < 0.4 ? g.def.lines : LINES), 4000, true);
+  }
+  /** Stay put for a bit: the player's coming over. */
+  hold(id, ms = 15000) {
+    const g = this.guests.get(id); if (!g || g.state === 'coming' || g.state === 'leaving') return null;
+    g.av.path = []; g.av.onArrive = null; g.av.anim = 'idle'; g.state = 'act'; g.until = performance.now() + ms;
+    return g;
+  }
+  leave(g) {
+    if (g.state === 'leaving') return;
+    const door = this.opts.door(), side = Math.random() < 0.5 ? 1 : -1;
+    const out = g.state === 'coming' ? [] : this.opts.route(g.av.root.position, door);
+    g.state = 'leaving'; g.until = performance.now() + 40000; // (locked in, or lost: gone by then anyway)
+    g.av.speed = 2.6;
+    if (!out) { this.remove(g); return; }
+    g.av.setPath([...out, new THREE.Vector3(door.x, 0, SIDEWALK_Z), new THREE.Vector3(side * END, 0, SIDEWALK_Z)], () => this.remove(g));
+  }
+  remove(g) { g.av.leave(this.scene); this.guests.delete(g.def.id); }
+  /** Music off: everybody goes home. */
+  stop() { this.on = false; this.coming = []; for (const g of [...this.guests.values()]) this.leave(g); }
+  /** Not here any more (you left the lot). */
+  clear() { this.on = false; for (const g of [...this.guests.values()]) this.remove(g); }
+
+  update(dt) {
+    const now = performance.now();
+    if (this.on) {
+      if (this.coming.length && now > this.next) { this.arrive(this.coming.pop()); this.next = now + 1500 + Math.random() * 3500; }
+      this.hype = Math.max(0, this.hype - dt * 0.4); // it dies down unless somebody keeps it going
+      this.sum += this.hype * dt; this.time += dt;
+    }
+    for (const g of [...this.guests.values()]) {
+      g.av.update(dt);
+      if (g.state === 'leaving') { if (now > g.until) this.remove(g); continue; }
+      if (g.state !== 'act' || now < g.until) continue;
+      if (this.on && this.host && this.messes < 8 && Math.random() < 0.16) {
+        const r = Math.random();
+        if (this.opts.mess(r < 0.65 ? 'cups' : r < 0.85 ? 'puke' : 'stain', g.av.root.position)) this.messes++;
+      }
+      this.wander(g);
+    }
+  }
+  callCops() { if (this.cops) return false; this.cops = true; this.arrive(COP); return true; }
+}

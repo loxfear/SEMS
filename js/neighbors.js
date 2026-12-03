@@ -74,7 +74,7 @@ export class Neighbors {
 
   /** Someone new along the pavement, now and then (fewer at night). */
   maybeSpawn(h) {
-    if (performance.now() < this.next) return;
+    if (performance.now() < this.next || this.opts.busy?.()) return;
     this.next = performance.now() + 18000 + Math.random() * 30000;
     if ([...this.walkers.values()].filter(w => w.def !== POSTIE).length >= 2) return;
     const who = LOCALS.filter(d => this.out(d, h) && !this.walkers.has(d.id));

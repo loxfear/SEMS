@@ -1,6 +1,6 @@
 {
   "index.html": "641a817444",
-  "style.css": "1295c62303",
+  "style.css": "e11258cdb0",
   "manifest.webmanifest": "b0c5629b2a",
   "icon.svg": "0f2bf91eb8",
   "js/audio.js": "38297ab246",
@@ -21,7 +21,7 @@
   "js/social.js": "f1103ec3e2",
   "js/textures.js": "e3ead80a0d",
   "js/toon.js": "88c1f395f4",
-  "js/viewport.js": "49af2d34fd",
+  "js/viewport.js": "59d25c99bb",
   "js/walls.js": "3456aafa27",
   "js/world.js": "d11b030249",
   "assets/models/body.glb": "cdd15154ee",

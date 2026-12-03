@@ -16,22 +16,29 @@ export function toon(params = {}) {
 
 /** Wall material with vertical board grooves and a darker skirting board, drawn from world position
  *  so it doesn't stretch on wall segments of different lengths. */
-export function panelled(color) {
-  const m = toon({ color });
+export function panelled(color, ink = 'xz') {
+  // Walls are boxes that overlap at corners and junctions, and the outline effect would ink every box's
+  // edge (poking through the wall it joins when zoomed out). So walls get no outline: the shader inks the
+  // box edges along the axes in `ink` instead ('xz' = the vertical ends of a run, 'y' = top/bottom edges).
+  const m = noOutline(toon({ color }));
   const usePaint = painted.wall ? 1 : 0; // painted panelling from assets/textures/wall.jpg, if it loaded
   if (usePaint) m.color.set('#ffffff');
   m.onBeforeCompile = s => {
     s.uniforms.uWall = { value: TEX.wall }; s.uniforms.uPaint = { value: usePaint };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nvarying vec3 vEdge;\nvarying vec3 vHalf;\nvarying vec3 vAx;')
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 wp4 = vec4(transformed, 1.0);
+        vec3 sc = vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));
         #ifdef USE_INSTANCING
           wp4 = instanceMatrix * wp4;
+          sc *= vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
         #endif
-        vWP = (modelMatrix * wp4).xyz;`);
+        vWP = (modelMatrix * wp4).xyz;
+        vEdge = position * sc; vHalf = 0.5 * sc; // box-local position and half size, in metres
+        vAx = abs(normal);`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nuniform sampler2D uWall;\nuniform float uPaint;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nvarying vec3 vEdge;\nvarying vec3 vHalf;\nvarying vec3 vAx;\nuniform sampler2D uWall;\nuniform float uPaint;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         if (uPaint > 0.5) diffuseColor.rgb *= texture2D(uWall, vec2((vWP.x + vWP.z) * 0.75, vWP.y / 0.8)).rgb;
         else {
@@ -40,9 +47,14 @@ export function panelled(color) {
           float w = fwidth(u);
           diffuseColor.rgb *= 1.0 - 0.16 * smoothstep(0.5 - 0.06 - w, 0.5 - 0.06 + w, d);
         }
-        if (vWP.y < 0.09) diffuseColor.rgb *= vec3(0.78, 0.66, 0.55);`);
+        if (vWP.y < 0.09) diffuseColor.rgb *= vec3(0.78, 0.66, 0.55);
+        float e = 1e4; // distance to the nearest inked edge, in pixels
+        ${ink.includes('x') ? 'if (vAx.x < 0.5) e = min(e, (vHalf.x - abs(vEdge.x)) / max(fwidth(vEdge.x), 1e-5));' : ''}
+        ${ink.includes('y') ? 'if (vAx.y < 0.5) e = min(e, (vHalf.y - abs(vEdge.y)) / max(fwidth(vEdge.y), 1e-5));' : ''}
+        ${ink.includes('z') ? 'if (vAx.z < 0.5) e = min(e, (vHalf.z - abs(vEdge.z)) / max(fwidth(vEdge.z), 1e-5));' : ''}
+        diffuseColor.rgb = mix(vec3(0.04, 0.02, 0.009), diffuseColor.rgb, smoothstep(1.2, 2.2, e));`);
   };
-  m.customProgramCacheKey = () => 'panelled' + usePaint;
+  m.customProgramCacheKey = () => 'panelled' + usePaint + ink;
   return m;
 }
 

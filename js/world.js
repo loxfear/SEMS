@@ -639,8 +639,10 @@ Object.assign(BUILDERS, {
 // Doors and windows: drawn on the item's back edge (z = -0.5), where the wall is. They replace that bit of wall.
 const WALL_CREAM = '#efe2c6', CAP = '#b5743f';
 function wallPiece(g, y0, y1) {
-  const m = new THREE.Mesh(unitBoxGeo, panelled(WALL_CREAM));
-  m.scale.set(1 + WALL_T, y1 - y0, WALL_T); m.position.set(0, (y0 + y1) / 2, -0.5);
+  // a hair thicker than the wall either side, so where they overlap this one wins (no flicker); inked
+  // only along its top and bottom, since its ends sit inside the neighbouring walls
+  const m = new THREE.Mesh(unitBoxGeo, panelled(WALL_CREAM, 'y'));
+  m.scale.set(1 + WALL_T, y1 - y0, WALL_T + 0.006); m.position.set(0, (y0 + y1) / 2, -0.5);
   m.castShadow = m.receiveShadow = true; g.add(m); return m;
 }
 const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -1227,7 +1229,8 @@ export class World {
           (a.o === 'h' ? parts[j].ez === a.ez && parts[j].ex === a.ex + (j - i) : parts[j].ex === a.ex && parts[j].ez === a.ez + (j - i))) j++;
         const b = parts[j - 1], len = j - i;
         const cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2;
-        const sx = a.o === 'h' ? len + WALL_T : WALL_T, sz = a.o === 'h' ? WALL_T : len + WALL_T;
+        // ends stop a hair short of the far face of the wall they run into, so they're never flush with it
+        const sx = a.o === 'h' ? len + WALL_T - 0.004 : WALL_T, sz = a.o === 'h' ? WALL_T : len + WALL_T - 0.004;
         lvl.wallMesh.setMatrixAt(n, mtx.compose(v.set(cx, y0 + h / 2, cz), q, sc.set(sx, h, sz)));
         lvl.capMesh.setMatrixAt(n, mtx.compose(v.set(cx, y0 + h + 0.03, cz), q, sc.set(sx + 0.06, 0.06, sz + 0.06)));
         n++; i = j;

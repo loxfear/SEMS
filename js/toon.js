@@ -16,7 +16,9 @@ export function toon(params = {}) {
 
 /** Wall material with vertical board grooves and a darker skirting board, drawn from world position
  *  so it doesn't stretch on wall segments of different lengths. */
-export function panelled(color, ink = 'xz') {
+// `corners`: the mesh carries a per-instance `aInk` (vec4: ink the box's vertical corner at -x-z, +x-z, -x+z, +x+z?),
+// so wall runs only ink the corners that stick out, not the ones buried in (or flush with) the wall they meet.
+export function panelled(color, ink = 'xz', corners = false) {
   // Walls are boxes that overlap at corners and junctions, and the outline effect would ink every box's
   // edge (poking through the wall it joins when zoomed out). So walls get no outline: the shader inks the
   // box edges along the axes in `ink` instead ('xz' = the vertical ends of a run, 'y' = top/bottom edges).
@@ -27,8 +29,8 @@ export function panelled(color, ink = 'xz') {
   m.onBeforeCompile = s => {
     s.uniforms.uWall = { value: TEX.wall }; s.uniforms.uPaint = { value: usePaint }; s.uniforms.uTop = { value: top };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nvarying vec3 vEdge;\nvarying vec3 vHalf;\nvarying vec3 vAx;')
-      .replace('#include <project_vertex>', `#include <project_vertex>
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nvarying vec3 vEdge;\nvarying vec3 vHalf;\nvarying vec3 vAx;' + (corners ? '\nattribute vec4 aInk;\nvarying vec4 vInk;' : ''))
+      .replace('#include <project_vertex>', `#include <project_vertex>${corners ? '\n        vInk = aInk;' : ''}
         vec4 wp4 = vec4(transformed, 1.0);
         vec3 sc = vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));
         #ifdef USE_INSTANCING
@@ -39,7 +41,7 @@ export function panelled(color, ink = 'xz') {
         vEdge = position * sc; vHalf = 0.5 * sc; // box-local position and half size, in metres
         vAx = abs(normal);`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nvarying vec3 vEdge;\nvarying vec3 vHalf;\nvarying vec3 vAx;\nuniform sampler2D uWall;\nuniform float uPaint;\nuniform vec3 uTop;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nvarying vec3 vEdge;\nvarying vec3 vHalf;\nvarying vec3 vAx;\nuniform sampler2D uWall;\nuniform float uPaint;\nuniform vec3 uTop;' + (corners ? '\nvarying vec4 vInk;' : ''))
       .replace('#include <color_fragment>', `#include <color_fragment>
         if (vAx.y > 0.5) diffuseColor.rgb = uTop; // top (and bottom) faces: plain paint, no panelling stretched across them
         else if (uPaint > 0.5) diffuseColor.rgb *= texture2D(uWall, vec2((vWP.x + vWP.z) * 0.75, vWP.y / 0.8)).rgb;
@@ -51,14 +53,33 @@ export function panelled(color, ink = 'xz') {
         }
         if (vWP.y < 0.09) diffuseColor.rgb *= vec3(0.78, 0.66, 0.55);
         float e = 1e4; // distance to the nearest inked edge, in pixels
-        ${ink.includes('x') ? 'if (vAx.x < 0.5) e = min(e, (vHalf.x - abs(vEdge.x)) / max(fwidth(vEdge.x), 1e-5));' : ''}
+        ${corners ? CORNER_INK : `${ink.includes('x') ? 'if (vAx.x < 0.5) e = min(e, (vHalf.x - abs(vEdge.x)) / max(fwidth(vEdge.x), 1e-5));' : ''}
         ${ink.includes('y') ? 'if (vAx.y < 0.5) e = min(e, (vHalf.y - abs(vEdge.y)) / max(fwidth(vEdge.y), 1e-5));' : ''}
-        ${ink.includes('z') ? 'if (vAx.z < 0.5) e = min(e, (vHalf.z - abs(vEdge.z)) / max(fwidth(vEdge.z), 1e-5));' : ''}
+        ${ink.includes('z') ? 'if (vAx.z < 0.5) e = min(e, (vHalf.z - abs(vEdge.z)) / max(fwidth(vEdge.z), 1e-5));' : ''}`}
         diffuseColor.rgb = mix(vec3(0.04, 0.02, 0.009), diffuseColor.rgb, smoothstep(1.2, 2.2, e));`);
   };
-  m.customProgramCacheKey = () => 'panelled' + usePaint + ink;
+  m.customProgramCacheKey = () => 'panelled' + usePaint + ink + corners;
   return m;
 }
+
+// Ink for wall runs (see `corners` above). Sides and ends: their vertical edges, only at the corners flagged in vInk.
+// Tops: the end edge if either corner there is inked, the long edges except over the square shared with a wall
+// that meets this one there.
+const CORNER_INK = `
+        vec2 sg = step(0.0, vEdge.xz);
+        float ck = dot(vInk, vec4((1.0 - sg.x) * (1.0 - sg.y), sg.x * (1.0 - sg.y), (1.0 - sg.x) * sg.y, sg.x * sg.y));
+        float ex = (vHalf.x - abs(vEdge.x)) / max(fwidth(vEdge.x), 1e-5), ez = (vHalf.z - abs(vEdge.z)) / max(fwidth(vEdge.z), 1e-5);
+        if (vAx.y < 0.5) {
+          if (ck > 0.5) e = vAx.x < 0.5 ? ex : ez;
+        } else if (vHalf.x > vHalf.z) { // a run along x
+          float endAny = sg.x > 0.5 ? vInk.y + vInk.w : vInk.x + vInk.z;
+          if (endAny > 0.5) e = min(e, ex);
+          if (vHalf.x - abs(vEdge.x) > ${0.17} || ck > 0.5) e = min(e, ez);
+        } else {                        // a run along z
+          float endAny = sg.y > 0.5 ? vInk.z + vInk.w : vInk.x + vInk.y;
+          if (endAny > 0.5) e = min(e, ez);
+          if (vHalf.z - abs(vEdge.z) > ${0.17} || ck > 0.5) e = min(e, ex);
+        }`;
 
 /** Turn off the black outline for things like floors and roads. */
 export function noOutline(material) {

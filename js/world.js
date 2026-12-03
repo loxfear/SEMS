@@ -1345,7 +1345,7 @@ export class World {
   }
   _buildLevel(l) {
     const lvl = this.levels[l], grp = lvl.group, y0 = l * LEVEL_H;
-    for (const m of grp.children) { m.material.dispose(); m.dispose?.(); }
+    for (const m of grp.children) { m.material.dispose(); m.dispose?.(); if (m === lvl.wallMesh) m.geometry.dispose(); }
     grp.clear();
 
     // Floor: one instanced mesh per floor type (upper floors are thicker slabs, and only where there is floor)
@@ -1417,7 +1417,9 @@ export class World {
     }
     lvl.wallMesh = lvl.capMesh = null;
     if (parts.length) {
-      lvl.wallMesh = new THREE.InstancedMesh(unitBox, panelled('#efe2c6'), parts.length);
+      const geo = unitBox.clone(); // (its own copy: it carries which corners of each run get ink)
+      geo.setAttribute('aInk', new THREE.InstancedBufferAttribute(new Float32Array(parts.length * 4), 4));
+      lvl.wallMesh = new THREE.InstancedMesh(geo, panelled('#efe2c6', 'xz', true), parts.length);
       lvl.capMesh = new THREE.InstancedMesh(unitBox, toon({ color: '#b5743f' }), parts.length);
       lvl.wallMesh.castShadow = lvl.wallMesh.receiveShadow = true;
       grp.add(lvl.wallMesh, lvl.capMesh);
@@ -1463,21 +1465,49 @@ export class World {
       // and ends, not at every tile. Instances left over are squashed to nothing.
       const parts = lvl.wallParts, hs = parts.map(p => this._wallCut(l, p.o, p.ex, p.ez) ? WALL_H : WALL_FULL);
       let n = 0, nc = 0; // (walls cut down for the cutaway get no top trim: they just end)
+      const { h: wh, v: wv } = lvl.walls, inkAttr = lvl.wallMesh.geometry.attributes.aInk;
+      const hAt = (x, z) => x >= 0 && x < W && z >= 0 && z <= H && !!wh[z * W + x];
+      const vAt = (x, z) => x >= 0 && x <= W && z >= 0 && z < H && !!wv[z * (W + 1) + x];
+      const hIdx = new Map(parts.map((p, i) => [`${p.o}:${p.ex}:${p.ez}`, i]));
+      // One end of a run, at grid point (gx, gz): how far it reaches past the grid line, and whether to ink its
+      // two vertical corners (on the - and + side across the run). A corner with a wall going off that way is
+      // inside the join, so no ink (it would flicker against the other wall's face). A straight neighbour
+      // of a different height (or a door/window) carries on in line: the two meet at the grid line.
+      const end = (o, gx, gz, beyondKey, beyondWall, h) => {
+        const side = o === 'h' ? [vAt(gx, gz - 1), vAt(gx, gz)] : [hAt(gx - 1, gz), hAt(gx, gz)];
+        let ext = WALL_T / 2 - 0.002, ink = [!side[0], !side[1]];
+        if (beyondWall) {
+          const k = hIdx.get(beyondKey);
+          if (k === undefined) ink = [false, false]; // a door or window: its wall piece overlaps this end
+          else { ext = 0; if (hs[k] >= h) ink = [false, false]; }
+        }
+        return { ext, ink };
+      };
       for (let i = 0; i < parts.length;) {
         const a = parts[i], h = hs[i];
         let j = i + 1;
         while (j < parts.length && hs[j] === h && parts[j].o === a.o &&
           (a.o === 'h' ? parts[j].ez === a.ez && parts[j].ex === a.ex + (j - i) : parts[j].ex === a.ex && parts[j].ez === a.ez + (j - i))) j++;
-        const b = parts[j - 1], len = j - i;
-        const cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2;
-        // ends stop a hair short of the far face of the wall they run into, so they're never flush with it
-        const sx = a.o === 'h' ? len + WALL_T - 0.004 : WALL_T, sz = a.o === 'h' ? WALL_T : len + WALL_T - 0.004;
-        lvl.wallMesh.setMatrixAt(n, mtx.compose(v.set(cx, y0 + h / 2, cz), q, sc.set(sx, h, sz)));
+        const b = parts[j - 1], len = j - i, isH = a.o === 'h';
+        const s = isH ? end('h', a.ex, a.ez, `h:${a.ex - 1}:${a.ez}`, hAt(a.ex - 1, a.ez), h)
+                      : end('v', a.ex, a.ez, `v:${a.ex}:${a.ez - 1}`, vAt(a.ex, a.ez - 1), h);
+        const e = isH ? end('h', b.ex + 1, b.ez, `h:${b.ex + 1}:${b.ez}`, hAt(b.ex + 1, b.ez), h)
+                      : end('v', b.ex, b.ez + 1, `v:${b.ex}:${b.ez + 1}`, vAt(b.ex, b.ez + 1), h);
+        // along the run: from the start grid line minus its reach to the end grid line plus its reach
+        const off = (e.ext - s.ext) / 2, run = len + s.ext + e.ext;
+        const cx = (a.x + b.x) / 2 + (isH ? off : 0), cz = (a.z + b.z) / 2 + (isH ? 0 : off);
+        const sx = isH ? run : WALL_T, sz = isH ? WALL_T : run;
+        // x-runs stand 1mm taller, so where two cut-down walls cross, one top is on top (no flicker)
+        const ht = h + (isH && h !== WALL_FULL ? 0.001 : 0);
+        lvl.wallMesh.setMatrixAt(n, mtx.compose(v.set(cx, y0 + ht / 2, cz), q, sc.set(sx, ht, sz)));
+        // corners, in box order -x-z, +x-z, -x+z, +x+z (start/end run along x for 'h', along z for 'v')
+        const c = isH ? [s.ink[0], e.ink[0], s.ink[1], e.ink[1]] : [s.ink[0], s.ink[1], e.ink[0], e.ink[1]];
+        inkAttr.setXYZW(n, ...c.map(Number));
         if (h === WALL_FULL) lvl.capMesh.setMatrixAt(nc++, mtx.compose(v.set(cx, y0 + h + 0.03, cz), q, sc.set(sx + 0.06, 0.06, sz + 0.06)));
         n++; i = j;
       }
       lvl.wallMesh.count = n; lvl.capMesh.count = nc;
-      lvl.wallMesh.instanceMatrix.needsUpdate = lvl.capMesh.instanceMatrix.needsUpdate = true;
+      lvl.wallMesh.instanceMatrix.needsUpdate = lvl.capMesh.instanceMatrix.needsUpdate = inkAttr.needsUpdate = true;
       lvl.wallMesh.computeBoundingSphere(); lvl.capMesh.computeBoundingSphere();
     });
     this.batches.forEach((g, l) => { g.visible = !view.cut || l <= view.level; });

@@ -19,7 +19,7 @@ import { SKILLS, CAREERS, PAY, PROMO_SKILL, SHIFT_MS, SHIFT_HOURS, addSkill, ski
   sanitizeCareerState, jobTitle } from './career.js';
 import { Net } from './net.js';
 import { SOCIAL, SELF_ACTIONS, relOf, changeRel, relLabel, sanitizeRels, meetsNeed,
-  NEED_THOUGHTS, IDLE_THOUGHTS, pick as pickOne } from './social.js';
+  NEED_THOUGHTS, IDLE_THOUGHTS, ACTION_THOUGHTS, pick as pickOne } from './social.js';
 import { goalsForDay, sanitizeGoals } from './goals.js';
 import { generateWreck, houseValue, todo, THEMES } from './flip.js';
 import { Sound, ACT_LOOP, ACT_START, ACT_END } from './audio.js';
@@ -329,7 +329,9 @@ function startAction(def, loc, faceTarget) {
   const a = me.avatar;
   goalEvent('act:' + def.id);
   const standPos = a.root.position.clone();
-  me.action = { def, loc, t: 0, standPos };
+  // now and then a comment on what you're doing, partway through (long or open-ended actions: after 3-9 s)
+  const span = def.dur ? def.dur : 12;
+  me.action = { def, loc, t: 0, standPos, quipAt: ACTION_THOUGHTS[def.id] && Math.random() < 0.7 ? Math.min(span * (0.25 + Math.random() * 0.35), 3 + Math.random() * 6) : Infinity };
   if (def.seat && loc?.seat) {
     a.setPose(loc.seat.pos, loc.seat.yaw, def.anim, def.id, def.icon);
   } else {
@@ -365,6 +367,10 @@ function updateAction(dt) {
     if (up) { const sk = SKILLS.find(x => x.key === k); sound.play('jingle'); toast(`📈 ${sk.icon} ${sk.label} is now level ${up}!`, 3000); }
   }
   if (d.earn) act.earned = (act.earned || 0) + (d.earn.base + d.earn.per * skillLevel(me.skills, d.earn.skill)) * dt;
+  if (act.t >= act.quipAt) {
+    act.quipAt = Infinity;
+    if (performance.now() > me.avatar.bubbleUntil && mayBark(12000)) think(pickOne(ACTION_THOUGHTS[d.id]));
+  }
   if (d.outfit || d.jobs) return; // these end when their panel closes
   if (d.dur) setActionProgress(act.t / d.dur);
   else if (d.untilFull) setActionProgress(me.needs[d.untilFull] / 100);

@@ -52,7 +52,7 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
   jokes, flirt (too early is creepy), make out and WooHoo on a bed — those two ask the other player first.
   Or insult their mom, slap them, or fart in their face.
 - **Free will**: leave your character alone for 15 seconds and they look after their own needs. They also think
-  out loud (everyone sees the bubbles).
+  out loud (everyone sees the bubbles), and now and then comment on whatever they're doing.
 - **Daily goals 🎯**: three silly goals per game day, each pays out 🪙.
 - **Sound 🔊**: lo-fi music (mellower at night) and synthesized sound effects — every fart is unique, toilets
   flush, beds squeak. You hear other players' noises when you're near them. Toggle in ☰ Me (all / no music / mute).

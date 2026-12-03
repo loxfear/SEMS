@@ -98,7 +98,7 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/career.js` | Skills, careers, pay and promotion rules |
 | `js/social.js` | Social actions, relationships, self actions, thoughts |
 | `js/goals.js` | Daily goals |
-| `js/graphics.js` | Graphics quality (Auto/High/Low; Auto starts at Medium on phones and steps down only if frames stay slow): ambient occlusion, night glow, multisampling, shadow resolution |
+| `js/graphics.js` | Graphics quality (Auto/High/Low; Auto starts at Medium on phones and steps down only if frames stay slow): ambient occlusion, multisampling, shadow resolution |
 | `js/walls.js` | Walls on grid lines between tiles: storage, saving, and converting houses from when walls were tiles |
 | `js/textures.js` | Floor, wall and grass textures: painted JPGs from `assets/textures/` (made with Codex), canvas-drawn fallbacks |
 | `js/neighbors.js` | Neighbours walking past on the street, the postie, and what they say |

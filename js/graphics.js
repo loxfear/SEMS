@@ -1,5 +1,5 @@
 // Rendering quality. "High" adds soft ambient occlusion (contact shadows in corners and under
-// furniture), a glow around lamps and lit windows at night, multisampled edges and sharper sun
+// furniture), multisampled edges and sharper sun
 // shadows. "Medium" drops the occlusion, "Low" is plain rendering for slow phones. "Auto" starts high and
 // steps down a tier at a time if frames stay slow once the game has settled.
 import * as THREE from 'three';
@@ -7,7 +7,6 @@ import { vw, vh } from './viewport.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
@@ -111,9 +110,6 @@ export class Graphics {
     ao.setSize = (sw, sh) => setSize(Math.max(1, Math.round(sw / 2)), Math.max(1, Math.round(sh / 2))); // half resolution: soft anyway
     this.ao = ao;
     c.addPass(ao);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.45, 0.5, 0.92);
-    this.bloom.enabled = false; // night only
-    c.addPass(this.bloom);
     c.addPass(new OutputPass());
     c.addPass(new ShaderPass(GRADE));
     this.composer = c;
@@ -137,7 +133,7 @@ export class Graphics {
 
   resize() { this.apply(); }
 
-  setNight(night) { if (this.bloom) this.bloom.enabled = night > 0.3; }
+  setNight() { /* (no night glow: it didn't suit the flat cartoon look) */ }
 
   render(dt) {
     const now = performance.now();

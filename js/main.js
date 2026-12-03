@@ -1874,5 +1874,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else if (me.name) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { walkTo, myLevel, cat, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
+window.__game = { sky, scenery, walkTo, myLevel, cat, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
 frame();

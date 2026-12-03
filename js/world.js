@@ -258,11 +258,18 @@ export const DEFAULT_ITEMS = [
   ['bush', 3, 16, 'S'], ['bush', 9, 16, 'S'], ['bush', 17, 16, 'S'], ['bush', 0, 4, 'S'],
 ];
 
+// Windows in the starting house's outside walls (each on the indoor tile, facing away from its wall)
+export const DEFAULT_WINDOWS = [
+  ['bigwindow', 4, 14, 'N'], ['window', 10, 14, 'N'], ['window', 15, 14, 'N'], ['window', 17, 14, 'N'],
+  ['window', 5, 3, 'S'], ['window', 11, 3, 'S'], ['window', 16, 3, 'S'],
+  ['window', 3, 5, 'E'], ['bigwindow', 3, 11, 'E'], ['window', 18, 5, 'W'], ['window', 18, 11, 'W'],
+];
 export function defaultLayout() {
   return padLayout({
     v: 1, rev: 0,
     tiles: BASE_LAYOUT.tiles.slice(), walls: BASE_LAYOUT.walls,
-    items: DEFAULT_ITEMS.map(([type, x, z, face], i) => ({ uid: 'd' + i, type, x, z, face })),
+    items: [...DEFAULT_ITEMS.map(([type, x, z, face], i) => ({ uid: 'd' + i, type, x, z, face })),
+      ...DEFAULT_WINDOWS.map(([type, x, z, face], i) => ({ uid: 'win' + i, type, x, z, face }))],
   });
 }
 
@@ -759,6 +766,23 @@ const PAINT_TINT = {
 // Walls are full height (WALL_FULL) seen from outside; inside, the ones in the way drop to the cutaway height (WALL_H)
 const WALL_H = 0.8, WALL_T = 0.16, WALL_FULL = 2.3, DOOR_H = 1.8;
 const ROOF_SLOPE = 0.62, ROOF_MAX = 3.4, EAVE = 0.35;
+const ROOF_COLOR = '#a9584a';
+/** Roof tiles: rows of shingles along the slope (they follow the height, so they run parallel to the eaves), staggered joints. */
+function roofMaterial() {
+  const m = toon({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRoofPos;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvRoofPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRoofPos;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float row = vRoofPos.y * 4.2;
+        float edge = smoothstep(0.78, 0.9, fract(row));                     // the shadow line under each course
+        float joint = step(0.93, fract((vRoofPos.x + vRoofPos.z) * 1.6 + floor(row) * 0.5)) * step(fract(row), 0.78);
+        float wobble = fract(sin(dot(floor(vec2(row, (vRoofPos.x + vRoofPos.z) * 1.6 + floor(row) * 0.5)), vec2(12.9898, 78.233))) * 43758.5453);
+        diffuseColor.rgb *= (1.0 - edge * 0.22) * (1.0 - joint * 0.12) * (0.94 + wobble * 0.1);`);
+  };
+  return m;
+}
 const INDOOR = new Set(['f', 't', 'w', 'x']); // floors get a roof; grass, paths and unowned land don't
 const floorGeo = new THREE.BoxGeometry(1, 0.1, 1);
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -1131,6 +1155,23 @@ export class World {
     for (let z = 0; z < H; z++) for (let x = 0; x <= W; x++) if (lvl.walls.v[z * (W + 1) + x] && !lvl.openings.get(`v:${x}:${z}`)) {
       const c = tileToWorld(x, z + 0.5); parts.push({ x: c.x, z: c.z, sx: WALL_T, sz: 1 + WALL_T, o: 'v', ex: x, ez: z });
     }
+    // a painted band round the edge of an upper floor's slab, so the floors read from outside
+    if (l) {
+      const band = [];
+      for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+        if (!this.hasFloor(l, x, z)) continue;
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          if (this.hasFloor(l, x + dx, z + dz) || this.isHole(l, x + dx, z + dz)) continue;
+          const c = tileCenter(x, z);
+          band.push([c.x + dx * 0.5, c.z + dz * 0.5, dx ? 0.08 : 1.08, dz ? 0.08 : 1.08]);
+        }
+      }
+      if (band.length) {
+        const bm = new THREE.InstancedMesh(unitBox, toon({ color: '#b5743f' }), band.length);
+        band.forEach(([bx, bz, sx, sz], i) => bm.setMatrixAt(i, mtx.compose(new THREE.Vector3(bx, y0 - 0.11, bz), q0, new THREE.Vector3(sx, 0.24, sz))));
+        bm.castShadow = true; grp.add(bm);
+      }
+    }
     lvl.wallMesh = lvl.capMesh = null;
     if (parts.length) {
       lvl.wallMesh = new THREE.InstancedMesh(unitBox, panelled('#efe2c6'), parts.length);
@@ -1158,7 +1199,11 @@ export class World {
   }
   _wallCut(l, o, x, z) {
     const v = this.view;
-    if (!v.cut || l !== v.level) return false;
+    if (!v.cut || l > v.level) return false;
+    if (l < v.level) { // a floor below the one you're on: only the walls holding up the next floor stay up
+      const [[ax, az], [bx, bz]] = this.wallSides(o, x, z);
+      return !this.hasFloor(l + 1, ax, az) && !this.hasFloor(l + 1, bx, bz);
+    }
     // the tile on the far side of this wall, looking from the camera
     if (o === 'h') return this.isIndoor(x, v.sz > 0 ? z - 1 : z, l);
     return this.isIndoor(v.sx > 0 ? x - 1 : x, z, l);
@@ -1249,11 +1294,11 @@ export class World {
     for (let i = 0; i < nrm.count; i += 3) {
       const nx = nrm.getX(i), ny = Math.abs(nrm.getY(i)), nz = nrm.getZ(i);
       const k = ny > 0.99 ? 0.82 : Math.abs(nz) > Math.abs(nx) ? (nz > 0 ? 1.08 : 0.9) : (nx > 0 ? 1 : 0.95);
-      col.set('#b0574b').multiplyScalar(k);
+      col.set(ROOF_COLOR).multiplyScalar(k);
       for (let j = 0; j < 3; j++) cols.push(col.r, col.g, col.b);
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-    const roof = new THREE.Mesh(geo, this.roofMat ||= toon({ color: '#ffffff', vertexColors: true, flatShading: true, side: THREE.DoubleSide }));
+    const roof = new THREE.Mesh(geo, this.roofMat ||= roofMaterial());
     roof.castShadow = true; roof.receiveShadow = true; roof.raycast = () => {};
     this.roofGroup.add(roof);
   }

@@ -2010,7 +2010,14 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   if (freeCam()) grabMove(prev, ids.map(id => grab.pts.get(id)));
 }, true);
 for (const ev of ['pointerup', 'pointercancel']) renderer.domElement.addEventListener(ev, (e) => {
-  if (!grab.pts.delete(e.pointerId)) return;
+  const p = grab.pts.get(e.pointerId); if (!p) return;
+  // the last bit of a quick flick (between the last move and letting go) still counts
+  if (ev === 'pointerup' && freeCam() && (p.x !== e.clientX || p.y !== e.clientY)) {
+    const ids = [...grab.pts.keys()].slice(0, 2), prev = ids.map(id => ({ ...grab.pts.get(id) }));
+    p.x = e.clientX; p.y = e.clientY;
+    grabMove(prev, ids.map(id => grab.pts.get(id)));
+  }
+  grab.pts.delete(e.pointerId);
   if (!grab.pts.size) controls.enabled = true;
 }, true);
 

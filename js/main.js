@@ -1956,7 +1956,34 @@ const freeCam = () => !follow && !build.active && !creatorOpen && !me.work;
 // Free camera, by hand (like a map): the spot of ground you put a finger on stays under that finger. Two fingers
 // pinch, twist and move around the point between them. (OrbitControls only does this loosely, so it's switched
 // off for these drags; it still does the follow camera, build mode and the mouse wheel / right button.)
-const grab = { pts: new Map(), plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0) };
+const grab = { pts: new Map(), plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hist: [], glide: new THREE.Vector3() };
+/** One-finger drags: how far the camera moved, and when (for the glide after a quick flick). */
+function grabStep(prev, now) {
+  const before = camera.position.clone();
+  grabMove(prev, now);
+  if (now.length !== 1) { grab.hist.length = 0; return; }
+  const t = performance.now();
+  grab.hist.push({ t, x: camera.position.x - before.x, z: camera.position.z - before.z });
+  while (grab.hist.length && t - grab.hist[0].t > 100) grab.hist.shift();
+}
+/** Let go: keep sliding a little the way it was going, if the finger was still moving (not held still first). */
+function startGlide() {
+  const h = grab.hist, t = performance.now();
+  grab.hist = [];
+  if (h.length < 2 || t - h[h.length - 1].t > 60) return;
+  const span = Math.max(t - h[0].t, 16) / 1000;
+  grab.glide.set(h.reduce((a, s) => a + s.x, 0) / span, 0, h.reduce((a, s) => a + s.z, 0) / span).multiplyScalar(0.4);
+  if (grab.glide.length() > 12) grab.glide.setLength(12);
+  if (grab.glide.length() < 2) grab.glide.set(0, 0, 0); // (a slow drag just stops)
+}
+/** Each frame: the glide, slowing to a stop in a moment (at most ~1.7 m). */
+function updateGlide(dt) {
+  if (!grab.glide.lengthSq()) return;
+  if (!freeCam() || grab.pts.size) { grab.glide.set(0, 0, 0); return; }
+  camera.position.addScaledVector(grab.glide, dt); controls.target.addScaledVector(grab.glide, dt);
+  grab.glide.multiplyScalar(Math.exp(-dt * 7));
+  if (grab.glide.length() < 0.1) grab.glide.set(0, 0, 0);
+}
 function groundAt(x, y) {
   castFrom(x, y);
   const p = raycaster.ray.intersectPlane(grab.plane, new THREE.Vector3());
@@ -1999,6 +2026,7 @@ function grabMove(prev, now) {
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (!freeCam() || !(e.pointerType === 'touch' || e.button === 0)) return;
   grab.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  grab.glide.set(0, 0, 0); grab.hist = []; // (touching again catches it)
   try { renderer.domElement.setPointerCapture(e.pointerId); } catch { /* ignore */ } // (still ours if it slides onto a button)
   controls.enabled = false;
 }, true);
@@ -2007,7 +2035,7 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   const ids = [...grab.pts.keys()].slice(0, 2);
   const prev = ids.map(id => ({ ...grab.pts.get(id) }));
   p.x = e.clientX; p.y = e.clientY;
-  if (freeCam()) grabMove(prev, ids.map(id => grab.pts.get(id)));
+  if (freeCam()) grabStep(prev, ids.map(id => grab.pts.get(id)));
 }, true);
 for (const ev of ['pointerup', 'pointercancel']) renderer.domElement.addEventListener(ev, (e) => {
   const p = grab.pts.get(e.pointerId); if (!p) return;
@@ -2015,10 +2043,11 @@ for (const ev of ['pointerup', 'pointercancel']) renderer.domElement.addEventLis
   if (ev === 'pointerup' && freeCam() && (p.x !== e.clientX || p.y !== e.clientY)) {
     const ids = [...grab.pts.keys()].slice(0, 2), prev = ids.map(id => ({ ...grab.pts.get(id) }));
     p.x = e.clientX; p.y = e.clientY;
-    grabMove(prev, ids.map(id => grab.pts.get(id)));
+    grabStep(prev, ids.map(id => grab.pts.get(id)));
   }
+  const last = grab.pts.size === 1;
   grab.pts.delete(e.pointerId);
-  if (!grab.pts.size) controls.enabled = true;
+  if (!grab.pts.size) { controls.enabled = true; if (last && ev === 'pointerup' && freeCam()) startGlide(); else grab.hist = []; }
 }, true);
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
@@ -2057,6 +2086,7 @@ function updateCamera(dt) {
   } else {
     // Free camera: drag to pan (like build mode), kept near the lot, at the height of the floor you're looking at
     if (!controls.enablePan) setPlayControls(true);
+    updateGlide(dt);
     const t = controls.target, m = 8;
     const delta = new THREE.Vector3(THREE.MathUtils.clamp(t.x, -W / 2 - m, W / 2 + m) - t.x, 0, THREE.MathUtils.clamp(t.z, -H / 2 - m, H / 2 + m) - t.z);
     delta.y = (viewLevel() * LEVEL_H + 0.5 - t.y) * (1 - Math.exp(-dt * 6));

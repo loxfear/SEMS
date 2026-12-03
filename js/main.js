@@ -1,6 +1,5 @@
 import { Scenery } from './scenery.js';
 import * as THREE from 'three';
-import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
 import { toon, noOutline } from './toon.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
@@ -49,8 +48,6 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 container.appendChild(renderer.domElement);
-// Thick black cartoon outlines around everything
-const outline = new OutlineEffect(renderer, { defaultThickness: 0.011, defaultColor: [0, 0, 0], defaultAlpha: 1 });
 
 const labels = new CSS2DRenderer();
 labels.setSize(innerWidth, innerHeight);
@@ -1626,7 +1623,7 @@ function frame() {
     if (freeWillTimer <= 0) { freeWillTimer = 2; freeWill(); }
   }
 
-  outline.render(scene, camera);
+  renderer.render(scene, camera);
   labels.render(scene, camera);
   requestAnimationFrame(frame);
 }

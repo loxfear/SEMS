@@ -35,8 +35,8 @@ export function sanitizeLook(l) {
 
 const std = (color) => toon({ color, roughness: 0.75, flatShading: true });
 const PUFF_GEO = new THREE.IcosahedronGeometry(0.09, 0);
-const EYE_GEO = new THREE.SphereGeometry(0.058, 14, 10);
-const PUPIL_GEO = new THREE.SphereGeometry(0.016, 8, 6);
+const EYE_GEO = new THREE.SphereGeometry(0.03, 12, 8);
+const PUPIL_GEO = new THREE.SphereGeometry(0.011, 8, 6);
 const EYE_WHITE = toon({ color: '#ffffff' });
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -79,10 +79,10 @@ export class Avatar {
     this.head = new THREE.Group(); this.head.position.y = 0.44; this.torso.add(this.head);
     const hm = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 10), this.m.skin);
     hm.position.y = 0.17; this.head.add(hm);
-    // Big cartoon eyes: white balls with tiny, slightly cross-eyed pupils
-    for (const x of [-0.068, 0.068]) {
-      const e = new THREE.Mesh(EYE_GEO, EYE_WHITE); e.position.set(x, 0.2, 0.145); e.scale.set(1, 1.15, 0.8); this.head.add(e);
-      const p = new THREE.Mesh(PUPIL_GEO, this.m.dark); p.position.set(x * 0.82, 0.205, 0.198); this.head.add(p);
+    // Small cartoon eyes: white with a dot pupil
+    for (const x of [-0.062, 0.062]) {
+      const e = new THREE.Mesh(EYE_GEO, EYE_WHITE); e.position.set(x, 0.195, 0.166); e.scale.set(1, 1.1, 0.6); this.head.add(e);
+      const p = new THREE.Mesh(PUPIL_GEO, this.m.dark); p.position.set(x, 0.195, 0.184); this.head.add(p);
     }
     const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.015, 0.02), this.m.dark); mouth.position.set(0, 0.1, 0.18); this.head.add(mouth);
     this.hairGroup = new THREE.Group(); this.head.add(this.hairGroup);

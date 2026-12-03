@@ -1,7 +1,7 @@
 // Cartoon look: flat cel shading (3 hard light bands) instead of smooth realistic shading.
 import * as THREE from 'three';
 
-const bands = new Uint8Array([90, 170, 255]); // shadow, mid, lit
+const bands = new Uint8Array([150, 255]); // flat cartoon look: one shadow tone, one lit tone
 export const GRADIENT = new THREE.DataTexture(bands, bands.length, 1, THREE.RedFormat);
 GRADIENT.minFilter = GRADIENT.magFilter = THREE.NearestFilter;
 GRADIENT.generateMipmaps = false;

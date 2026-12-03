@@ -51,8 +51,9 @@ export class Avatar {
 
     // Legs (pivot at hips)
     this.hip = new THREE.Group(); this.hip.position.y = 0.42; this.pose.add(this.hip);
-    const legGeo = new THREE.BoxGeometry(0.13, 0.4, 0.15).translate(0, -0.2, 0);
-    const shoeGeo = new THREE.BoxGeometry(0.14, 0.06, 0.21).translate(0, -0.39, 0.03);
+    // Cartoon proportions: noodle limbs, bean body, oversized head
+    const legGeo = new THREE.CylinderGeometry(0.05, 0.042, 0.4, 8).translate(0, -0.2, 0);
+    const shoeGeo = new THREE.SphereGeometry(0.075, 10, 6).scale(0.9, 0.5, 1.5).translate(0, -0.4, 0.035);
     const mkLeg = (x) => {
       const g = new THREE.Group(); g.position.x = x;
       g.add(new THREE.Mesh(legGeo, this.m.pants), new THREE.Mesh(shoeGeo, this.m.shoe));
@@ -62,29 +63,33 @@ export class Avatar {
 
     // Torso
     this.torso = new THREE.Group(); this.torso.position.y = 0.42; this.pose.add(this.torso);
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.44, 8), this.m.shirt);
-    t.position.y = 0.22; this.torso.add(t);
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.19, 0.42, 12), this.m.shirt);
+    t.position.y = 0.21; this.torso.add(t);
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), this.m.shirt);
+    belly.scale.y = 0.45; belly.position.y = 0.0; this.torso.add(belly);
 
     // Arms (pivot at shoulders)
-    const armGeo = new THREE.BoxGeometry(0.1, 0.34, 0.1).translate(0, -0.17, 0);
-    const handGeo = new THREE.SphereGeometry(0.055, 8, 6).translate(0, -0.37, 0);
+    const armGeo = new THREE.CylinderGeometry(0.04, 0.034, 0.36, 8).translate(0, -0.18, 0);
+    const handGeo = new THREE.SphereGeometry(0.05, 8, 6).translate(0, -0.38, 0);
     const mkArm = (x) => {
-      const g = new THREE.Group(); g.position.set(x, 0.4, 0);
+      const g = new THREE.Group(); g.position.set(x, 0.37, 0);
       g.add(new THREE.Mesh(armGeo, this.m.shirt), new THREE.Mesh(handGeo, this.m.skin));
       this.torso.add(g); return g;
     };
-    this.armL = mkArm(-0.235); this.armR = mkArm(0.235);
+    this.armL = mkArm(-0.17); this.armR = mkArm(0.17);
 
     // Head
-    this.head = new THREE.Group(); this.head.position.y = 0.44; this.torso.add(this.head);
-    const hm = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 10), this.m.skin);
-    hm.position.y = 0.17; this.head.add(hm);
+    this.head = new THREE.Group(); this.head.position.y = 0.4; this.head.scale.setScalar(1.3); this.torso.add(this.head);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.08, 8), this.m.skin); neck.position.y = 0.42; this.torso.add(neck);
+    const hm = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 12), this.m.skin);
+    hm.position.y = 0.17; hm.scale.set(1, 1.08, 0.95); this.head.add(hm);
     // Small cartoon eyes: white with a dot pupil
     for (const x of [-0.062, 0.062]) {
-      const e = new THREE.Mesh(EYE_GEO, EYE_WHITE); e.position.set(x, 0.195, 0.166); e.scale.set(1, 1.1, 0.6); this.head.add(e);
-      const p = new THREE.Mesh(PUPIL_GEO, this.m.dark); p.position.set(x, 0.195, 0.184); this.head.add(p);
+      const e = new THREE.Mesh(EYE_GEO, EYE_WHITE); e.position.set(x, 0.168, 0.172); e.scale.set(1, 1.1, 0.6); this.head.add(e);
+      const p = new THREE.Mesh(PUPIL_GEO, this.m.dark); p.position.set(x, 0.168, 0.19); this.head.add(p);
     }
-    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.015, 0.02), this.m.dark); mouth.position.set(0, 0.1, 0.18); this.head.add(mouth);
+    // wide, slightly crooked mouth
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.014, 0.02), this.m.dark); mouth.position.set(0.01, 0.075, 0.168); mouth.rotation.z = -0.08; this.head.add(mouth);
     this.hairGroup = new THREE.Group(); this.head.add(this.hairGroup);
     this.gear = new THREE.Group(); this.head.add(this.gear);
 
@@ -98,10 +103,10 @@ export class Avatar {
     // Labels
     this.nameEl = document.createElement('div');
     this.nameEl.className = 'nametag' + (isMe ? ' me' : '');
-    this.label = new CSS2DObject(this.nameEl); this.label.position.y = 1.45; this.root.add(this.label);
+    this.label = new CSS2DObject(this.nameEl); this.label.position.y = 1.55; this.root.add(this.label);
     this.bubbleEl = document.createElement('div');
     this.bubbleEl.className = 'bubble hidden';
-    this.bubble = new CSS2DObject(this.bubbleEl); this.bubble.position.y = 1.72; this.root.add(this.bubble);
+    this.bubble = new CSS2DObject(this.bubbleEl); this.bubble.position.y = 1.82; this.root.add(this.bubble);
 
     // Little puffs (fart clouds, hearts) that float up and fade
     this.puffs = []; this.puffTimer = 0;
@@ -140,7 +145,7 @@ export class Avatar {
     this.gear.clear();
     const L = this.look;
     const lift = L.hat ? 0.18 : 0;
-    if (this.label) { this.label.position.y = 1.45 + lift; this.bubble.position.y = 1.72 + lift; }
+    if (this.label) { this.label.position.y = 1.55 + lift * 1.3; this.bubble.position.y = 1.82 + lift * 1.3; }
     const add = (geo, color, x, y, z, opts = {}) => {
       const m = new THREE.Mesh(geo, toon({ color, roughness: opts.rough ?? 0.7, metalness: opts.metal ?? 0, flatShading: true, transparent: !!opts.opacity, opacity: opts.opacity ?? 1 }));
       m.position.set(x, y, z); if (opts.rx) m.rotation.x = opts.rx; m.castShadow = true; this.gear.add(m); return m;
@@ -243,12 +248,13 @@ export class Avatar {
     }
 
     // Procedural animation
-    let lL = 0, lR = 0, aL = 0, aR = 0, aLz = -0.08, aRz = 0.08, bob = 0, lie = 0, headX = 0, spin = 0, lean = 0;
+    // default posture: slouched, head poking forward, arms hanging a bit loose
+    let lL = 0, lR = 0, aL = 0.05, aR = 0.05, aLz = -0.12, aRz = 0.12, bob = 0, lie = 0, headX = -0.12, spin = 0, lean = 0.12;
     const s = Math.sin(t * 10);
     switch (this.anim) {
       case 'run': { const r = Math.sin(t * 16); lL = r * 0.8; lR = -r * 0.8; aL = -r * 0.7 - 0.3; aR = r * 0.7 - 0.3; bob = Math.abs(Math.cos(t * 16)) * 0.06; break; }
-      case 'walk': lL = s * 0.6; lR = -s * 0.6; aL = -s * 0.5; aR = s * 0.5; bob = Math.abs(Math.cos(t * 10)) * 0.035; break;
-      case 'idle': bob = Math.sin(t * 2) * 0.006; break;
+      case 'walk': lL = s * 0.6; lR = -s * 0.6; aL = -s * 0.6; aR = s * 0.6; bob = Math.abs(Math.cos(t * 10)) * 0.035; spin = Math.sin(t * 5) * 0.08; break;
+      case 'idle': bob = Math.sin(t * 2) * 0.006; spin = Math.sin(t * 0.7) * 0.06; headX = -0.12 + Math.sin(t * 1.3) * 0.04; break;
       case 'sit': lL = lR = -1.5; aL = aR = -0.35; break;
       case 'sitwork': lL = lR = -1.5; aL = -1.15 + Math.sin(t * 16) * 0.07; aR = -1.15 + Math.sin(t * 16 + 1.3) * 0.07; break;
       case 'sleep': lie = -Math.PI / 2; aLz = -0.1; aRz = 0.1; break;

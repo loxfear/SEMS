@@ -1764,6 +1764,8 @@ function frame() {
   if (marker.material.opacity > 0) { marker.material.opacity = Math.max(0, marker.material.opacity - dt * 1.5); marker.scale.multiplyScalar(1 + dt * 0.6); }
 
   updateCamera(dt);
+  // Outside you see the house whole, roof and all; step in (or build) and the roof lifts off and the walls in the way drop
+  world.setView(camera.position, controls.target, build.active || world.isIndoor(...worldToTile(me.avatar.root.position)));
   uiTimer -= dt;
   if (uiTimer <= 0) {
     uiTimer = 0.25;

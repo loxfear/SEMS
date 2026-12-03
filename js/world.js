@@ -617,35 +617,56 @@ function wallPiece(g, y0, y1) {
   m.castShadow = m.receiveShadow = true; g.add(m); return m;
 }
 const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+// Anything above the cutaway line is tagged 'upper' and hides when the walls are cut down;
+// the 'cutcap' trim only shows while they are.
+function vbox(g, w, d, color, x, z, y0, y1, opts) {
+  const out = [];
+  const lo = Math.min(y1, WALL_H), hi = Math.max(y0, WALL_H);
+  if (lo > y0 + 0.001) out.push(box(g, w, lo - y0, d, color, x, (y0 + lo) / 2, z, opts));
+  if (y1 > hi + 0.001) { const m = box(g, w, y1 - hi, d, color, x, (hi + y1) / 2, z, opts); m.userData.upper = true; out.push(m); }
+  return out;
+}
+function wallSpan(g, y0, y1) {
+  const lo = Math.min(y1, WALL_H), hi = Math.max(y0, WALL_H);
+  if (lo > y0 + 0.001) wallPiece(g, y0, lo);
+  if (y1 > hi + 0.001) wallPiece(g, hi, y1).userData.upper = true;
+}
+function openingCaps(g) {
+  box(g, 1 + WALL_T + 0.06, 0.06, WALL_T + 0.06, CAP, 0, WALL_H + 0.03, -0.5).userData.cutcap = true;
+  box(g, 1 + WALL_T + 0.06, 0.06, WALL_T + 0.06, CAP, 0, WALL_FULL + 0.03, -0.5).userData.upper = true;
+}
 Object.assign(BUILDERS, {
   door(g) {
-    for (const x of [-0.46, 0.46]) box(g, 0.08, WALL_H + 0.06, WALL_T + 0.06, CAP, x, (WALL_H + 0.06) / 2, -0.5);
+    for (const x of [-0.46, 0.46]) vbox(g, 0.08, WALL_T + 0.06, CAP, x, -0.5, 0, DOOR_H + 0.06);
+    box(g, 1, 0.08, WALL_T + 0.06, CAP, 0, DOOR_H + 0.04, -0.5).userData.upper = true;
+    wallSpan(g, DOOR_H + 0.08, WALL_FULL);
     // the door itself, left ajar into the room
     const leaf = new THREE.Group(); leaf.position.set(-0.42, 0, -0.5); leaf.rotation.y = -1.25; g.add(leaf);
-    box(leaf, 0.84, WALL_H - 0.02, 0.05, '#9a6a44', 0.42, (WALL_H - 0.02) / 2, 0);
-    box(leaf, 0.7, 0.26, 0.015, '#8a5c3a', 0.42, 0.52, 0.03);
-    box(leaf, 0.7, 0.26, 0.015, '#8a5c3a', 0.42, 0.2, 0.03);
-    blob(leaf, 0.025, '#d9b45a', 0.76, 0.4, 0.05);
+    vbox(leaf, 0.84, 0.05, '#9a6a44', 0.42, 0, 0, DOOR_H - 0.02);
+    box(leaf, 0.7, 0.5, 0.015, '#8a5c3a', 0.42, 1.25, 0.03).userData.upper = true;
+    box(leaf, 0.7, 0.5, 0.015, '#8a5c3a', 0.42, 0.4, 0.03);
+    blob(leaf, 0.025, '#d9b45a', 0.76, 0.85, 0.05).userData.upper = true;
+    openingCaps(g);
   },
   archway(g) {
-    for (const x of [-0.46, 0.46]) box(g, 0.08, WALL_H + 0.06, WALL_T + 0.06, CAP, x, (WALL_H + 0.06) / 2, -0.5);
+    for (const x of [-0.46, 0.46]) vbox(g, 0.08, WALL_T + 0.06, CAP, x, -0.5, 0, DOOR_H + 0.06);
+    box(g, 1, 0.08, WALL_T + 0.06, CAP, 0, DOOR_H + 0.04, -0.5).userData.upper = true;
+    wallSpan(g, DOOR_H + 0.08, WALL_FULL);
+    openingCaps(g);
   },
-  window(g) {
-    wallPiece(g, 0, 0.42);
-    box(g, 1 + WALL_T + 0.06, 0.05, WALL_T + 0.08, CAP, 0, 0.44, -0.5); // sill
-    for (const x of [-0.46, 0.46]) box(g, 0.07, WALL_H - 0.44, WALL_T + 0.02, CAP, x, (WALL_H + 0.44) / 2, -0.5);
-    box(g, 0.04, WALL_H - 0.46, 0.04, CAP, 0, (WALL_H + 0.46) / 2, -0.5);
-    box(g, 0.86, WALL_H - 0.46, 0.02, '#cfe8f2', 0, (WALL_H + 0.46) / 2, -0.5, { unique: true, mat: { transparent: true, opacity: 0.45 } });
-    box(g, 1 + WALL_T + 0.06, 0.06, WALL_T + 0.06, CAP, 0, WALL_H + 0.03, -0.5); // top cap, like the wall's
-  },
-  bigwindow(g) {
-    wallPiece(g, 0, 0.16);
-    box(g, 1 + WALL_T + 0.06, 0.05, WALL_T + 0.08, CAP, 0, 0.18, -0.5);
-    for (const x of [-0.46, 0.46]) box(g, 0.07, WALL_H - 0.18, WALL_T + 0.02, CAP, x, (WALL_H + 0.18) / 2, -0.5);
-    box(g, 0.86, WALL_H - 0.2, 0.02, '#cfe8f2', 0, (WALL_H + 0.2) / 2, -0.5, { unique: true, mat: { transparent: true, opacity: 0.4 } });
-    box(g, 1 + WALL_T + 0.06, 0.06, WALL_T + 0.06, CAP, 0, WALL_H + 0.03, -0.5);
-  },
+  window(g) { windowModel(g, 0.85, 1.75); },
+  bigwindow(g) { windowModel(g, 0.3, 1.85); },
 });
+function windowModel(g, sill, top) {
+  wallSpan(g, 0, sill - 0.02);
+  box(g, 1 + WALL_T + 0.06, 0.05, WALL_T + 0.08, CAP, 0, sill, -0.5).userData.upper = sill > WALL_H; // sill
+  for (const x of [-0.46, 0.46]) vbox(g, 0.07, WALL_T + 0.02, CAP, x, -0.5, sill, top);
+  vbox(g, 0.04, 0.04, CAP, 0, -0.5, sill, top);
+  vbox(g, 0.86, 0.02, '#cfe8f2', 0, -0.5, sill, top, { unique: true, mat: { transparent: true, opacity: 0.42 } });
+  box(g, 1 + WALL_T + 0.04, 0.06, WALL_T + 0.04, CAP, 0, top + 0.03, -0.5).userData.upper = true;
+  wallSpan(g, top + 0.06, WALL_FULL);
+  openingCaps(g);
+}
 /** Broken furniture: the real model, grimy and slightly wonky. */
 const GRIME = new THREE.Color('#4a3b2a');
 for (const type of Object.keys(CATALOG)) {
@@ -699,7 +720,10 @@ const PAINT_TINT = {
   g: ['#fbfdf0'], o: ['#ece6c4'], f: ['#f2e6dc', '#ebdfd4'],
   x: ['#8f7d6c', '#7d6d5f', '#988573'], t: ['#ffffff', '#a89a8d'], p: ['#ffffff', '#f6f2ea'], w: ['#ffffff', '#f7f4fa'],
 };
-const WALL_H = 0.8, WALL_T = 0.16;
+// Walls are full height (WALL_FULL) seen from outside; inside, the ones in the way drop to the cutaway height (WALL_H)
+const WALL_H = 0.8, WALL_T = 0.16, WALL_FULL = 2.3, DOOR_H = 1.8;
+const ROOF_SLOPE = 0.62, ROOF_MAX = 3.4, EAVE = 0.35;
+const INDOOR = new Set(['f', 't', 'w', 'x']); // floors get a roof; grass, paths and unowned land don't
 const floorGeo = new THREE.BoxGeometry(1, 0.1, 1);
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const hitMat = noOutline(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
@@ -714,6 +738,10 @@ export class World {
     this.blocked = new Uint8Array(W * H);
     this.tileGroup = new THREE.Group();
     scene.add(this.tileGroup);
+    this.roofGroup = new THREE.Group();
+    scene.add(this.roofGroup);
+    this.view = { cut: false, sx: 0, sz: 0 }; // walls/roof state (see setView)
+    this.wallParts = [];
     this.rev = 0;
     this.meta = null;
     this.isFree = (x, z) => x >= 0 && z >= 0 && x < W && z < H && !this.blocked[z * W + x];
@@ -931,7 +959,7 @@ export class World {
     const g = buildModel(p.type);
     g.position.copy(center);
     g.rotation.y = yaw;
-    const hit = def.opening ? new THREE.Mesh(new THREE.BoxGeometry(0.95, WALL_H, 0.3), hitMat)
+    const hit = def.opening ? new THREE.Mesh(new THREE.BoxGeometry(0.95, WALL_H, 0.3), hitMat) // tap target stays low: works cut or not
       : new THREE.Mesh(new THREE.BoxGeometry(def.w * 0.95, def.block ? 1.3 : 0.1, def.d * 0.95), hitMat);
     if (def.opening) hit.position.set(0, WALL_H / 2, -0.5);
     else hit.position.y = def.block ? 0.65 : 0.05;
@@ -990,23 +1018,124 @@ export class World {
     }
 
     // Walls: one segment per grid line edge ("cutaway" height), a bit longer so corners close up
-    const parts = [];
+    const parts = this.wallParts = [];
     for (let z = 0; z <= H; z++) for (let x = 0; x < W; x++) if (this.walls.h[z * W + x] && !this.openingAt('h', x, z)) {
-      const c = tileToWorld(x + 0.5, z); parts.push([c.x, c.z, 1 + WALL_T, WALL_T]);
+      const c = tileToWorld(x + 0.5, z); parts.push({ x: c.x, z: c.z, sx: 1 + WALL_T, sz: WALL_T, o: 'h', ex: x, ez: z });
     }
     for (let z = 0; z < H; z++) for (let x = 0; x <= W; x++) if (this.walls.v[z * (W + 1) + x] && !this.openingAt('v', x, z)) {
-      const c = tileToWorld(x, z + 0.5); parts.push([c.x, c.z, WALL_T, 1 + WALL_T]);
+      const c = tileToWorld(x, z + 0.5); parts.push({ x: c.x, z: c.z, sx: WALL_T, sz: 1 + WALL_T, o: 'v', ex: x, ez: z });
     }
+    this.wallMesh = this.capMesh = null;
     if (parts.length) {
-      const wallMesh = new THREE.InstancedMesh(unitBox, panelled('#efe2c6'), parts.length);
-      const capMesh = new THREE.InstancedMesh(unitBox, toon({ color: '#b5743f' }), parts.length);
-      const q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
-      parts.forEach(([x, z, sx, sz], i) => {
-        wallMesh.setMatrixAt(i, mtx.compose(v.set(x, WALL_H / 2, z), q, sc.set(sx, WALL_H, sz)));
-        capMesh.setMatrixAt(i, mtx.compose(v.set(x, WALL_H + 0.03, z), q, sc.set(sx + 0.06, 0.06, sz + 0.06)));
-      });
-      wallMesh.castShadow = wallMesh.receiveShadow = true;
-      this.tileGroup.add(wallMesh, capMesh);
+      this.wallMesh = new THREE.InstancedMesh(unitBox, panelled('#efe2c6'), parts.length);
+      this.capMesh = new THREE.InstancedMesh(unitBox, toon({ color: '#b5743f' }), parts.length);
+      this.wallMesh.castShadow = this.wallMesh.receiveShadow = true;
+      this.tileGroup.add(this.wallMesh, this.capMesh);
     }
+    this._drawWalls();
+    this._buildRoof();
+  }
+
+  /** Is this tile inside a house (gets a roof, and walls in front of it drop when you're in)? */
+  isIndoor(x, z) { return INDOOR.has(this.tiles[z]?.[x]); }
+
+  /**
+   * Walls up and roof on (seen from outside), or the cutaway view: roof off, and every wall with
+   * indoor floor behind it (seen from the camera) drops to knee height so you can see in.
+   */
+  setView(camPos, target, cut) {
+    const v = this.view, dx = camPos.x - target.x, dz = camPos.z - target.z;
+    // only flip sides once the camera is clearly round the other side (no flicker when it's overhead)
+    const sx = Math.abs(dx) < 1.5 && v.sx ? v.sx : Math.sign(dx) || 1, sz = Math.abs(dz) < 1.5 && v.sz ? v.sz : Math.sign(dz) || 1;
+    if (v.cut === cut && (!cut || (v.sx === sx && v.sz === sz))) return;
+    v.cut = cut; v.sx = sx; v.sz = sz;
+    this._drawWalls();
+  }
+  _wallCut(o, x, z) {
+    const v = this.view;
+    if (!v.cut) return false;
+    // the tile on the far side of this wall, looking from the camera
+    if (o === 'h') return this.isIndoor(x, v.sz > 0 ? z - 1 : z);
+    return this.isIndoor(v.sx > 0 ? x - 1 : x, z);
+  }
+  _drawWalls() {
+    this.roofGroup.visible = !this.view.cut;
+    if (this.wallMesh) {
+      const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+      this.wallParts.forEach((p, i) => {
+        const h = this._wallCut(p.o, p.ex, p.ez) ? WALL_H : WALL_FULL;
+        this.wallMesh.setMatrixAt(i, mtx.compose(v.set(p.x, h / 2, p.z), q, sc.set(p.sx, h, p.sz)));
+        this.capMesh.setMatrixAt(i, mtx.compose(v.set(p.x, h + 0.03, p.z), q, sc.set(p.sx + 0.06, 0.06, p.sz + 0.06)));
+      });
+      this.wallMesh.instanceMatrix.needsUpdate = this.capMesh.instanceMatrix.needsUpdate = true;
+      this.wallMesh.computeBoundingSphere(); this.capMesh.computeBoundingSphere();
+    }
+    for (const [key, op] of this.openings) {
+      const it = this.items.get(op.uid);
+      if (!it) continue;
+      const [o, x, z] = key.split(':');
+      const cut = this._wallCut(o, +x, +z);
+      it.group.traverse(m => { if (m.userData.upper) m.visible = !cut; else if (m.userData.cutcap) m.visible = cut; });
+    }
+  }
+
+  /**
+   * A hip roof over every indoor tile, worked out from how far each corner is from the edge of the
+   * house (so any shape of house gets a sensible roof), with a little overhang at the eaves.
+   */
+  _buildRoof() {
+    for (const m of this.roofGroup.children) m.geometry.dispose();
+    this.roofGroup.clear();
+    let x0 = W, z0 = H, x1 = -1, z1 = -1;
+    for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (this.isIndoor(x, z)) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+    if (x1 < 0) return;
+    // distance from each tile corner to the nearest outdoor tile (chebyshev: gives hips on rectangles)
+    const cw = x1 - x0 + 2, ch = z1 - z0 + 2, dist = new Float32Array(cw * ch);
+    const outs = [];
+    for (let z = z0 - 1; z <= z1 + 1; z++) for (let x = x0 - 1; x <= x1 + 1; x++) if (!this.isIndoor(x, z)) outs.push(x, z);
+    for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
+      const px = x0 + i, pz = z0 + j;
+      let d = 1e9;
+      for (let k = 0; k < outs.length; k += 2) {
+        const dx = Math.max(0, outs[k] - px, px - outs[k] - 1), dz = Math.max(0, outs[k + 1] - pz, pz - outs[k + 1] - 1);
+        const c = Math.max(dx, dz); if (c < d) d = c;
+      }
+      dist[j * cw + i] = d;
+    }
+    const corner = (i, j) => {
+      const px = x0 + i, pz = z0 + j, d = dist[j * cw + i];
+      let ox = 0, oz = 0;
+      if (d === 0) { // on the edge: push out for the overhang, away from the indoor tiles around it
+        let sx = 0, sz = 0, n = 0;
+        for (const [ax, az] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) if (this.isIndoor(px + ax, pz + az)) { sx += ax ? -1 : 1; sz += az ? -1 : 1; n++; }
+        if (n) { ox = -Math.sign(sx) * EAVE; oz = -Math.sign(sz) * EAVE; }
+      }
+      const y = WALL_FULL + Math.min(ROOF_MAX, d * ROOF_SLOPE) - (d === 0 ? EAVE * ROOF_SLOPE : 0);
+      return tileToWorld(px + ox, pz + oz, y);
+    };
+    const pos = [];
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+      if (!this.isIndoor(x, z)) continue;
+      const i = x - x0, j = z - z0;
+      const a = corner(i, j), b = corner(i + 1, j), c = corner(i + 1, j + 1), d = corner(i, j + 1);
+      // split the square along the diagonal that follows the hip
+      const tris = Math.abs(a.y - c.y) <= Math.abs(b.y - d.y) ? [a, c, b, a, d, c] : [a, d, b, b, d, c];
+      for (const v of tris) pos.push(v.x, v.y, v.z);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.computeVertexNormals();
+    // each slope a slightly different shade, so the hips read even in flat light; the flat top darkest
+    const nrm = geo.attributes.normal, cols = [], col = new THREE.Color();
+    for (let i = 0; i < nrm.count; i += 3) {
+      const nx = nrm.getX(i), ny = Math.abs(nrm.getY(i)), nz = nrm.getZ(i);
+      const k = ny > 0.99 ? 0.82 : Math.abs(nz) > Math.abs(nx) ? (nz > 0 ? 1.08 : 0.9) : (nx > 0 ? 1 : 0.95);
+      col.set('#b0574b').multiplyScalar(k);
+      for (let j = 0; j < 3; j++) cols.push(col.r, col.g, col.b);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    const roof = new THREE.Mesh(geo, this.roofMat ||= toon({ color: '#ffffff', vertexColors: true, flatShading: true, side: THREE.DoubleSide }));
+    roof.castShadow = true; roof.receiveShadow = true; roof.raycast = () => {};
+    this.roofGroup.add(roof);
   }
 }

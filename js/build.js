@@ -37,10 +37,20 @@ export class BuildMode {
     this.wallStart = null; // [gx, gz] grid corner
     const noInk = (m) => { m.userData.outlineParameters = { visible: false }; return m; };
     this.grid = new THREE.GridHelper(Math.max(W, H), Math.max(W, H), '#3a2618', '#3a2618');
-    noInk(this.grid.material); this.grid.material.transparent = true; this.grid.material.opacity = 0.22; this.grid.material.depthWrite = false;
+    noInk(this.grid.material); this.grid.material.transparent = true; this.grid.material.opacity = 0.3; this.grid.material.depthWrite = false;
     this.grid.position.y = 0.012; this.grid.visible = false; scene.add(this.grid);
     this.post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1, 12), noInk(new THREE.MeshBasicMaterial({ color: GOOD })));
     this.post.position.y = 0.5; this.post.visible = false; scene.add(this.post);
+    // See-through preview of the run being drawn: one box per grid segment, coloured by what will happen to it
+    this.wallMode = 'build';  // or 'erase'
+    this.wallEnd = null;      // tapped end corner, waiting for ✓
+    this.drag = null;         // a finger dragging out a wall
+    const N = Math.max(W, H) + 1;
+    this.preview = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1),
+      noInk(new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, depthWrite: false })), N);
+    this.preview.count = 0; this.preview.renderOrder = 3; this.preview.frustumCulled = false;
+    this.preview.raycast = () => {}; scene.add(this.preview);
+    this.hookDrag(controls.domElement);
 
     $('buildDone').addEventListener('click', () => this.exit());
     $('buildReset').addEventListener('click', () => {
@@ -57,9 +67,15 @@ export class BuildMode {
     $('hud').hidden = true; $('buildHud').hidden = false;
     const c = this.controls;
     c.enablePan = true; c.screenSpacePanning = false;
-    c.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
-    c.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+    this.applyControls();
     this.renderTabs(); this.renderItems(); this.renderCtx();
+  }
+  /** In the wall tool one finger draws walls, so the camera moves with two (pan + pinch) or the right mouse button. */
+  applyControls() {
+    const c = this.controls, walls = this.tab === 'walls';
+    c.touches = walls ? { ONE: null, TWO: THREE.TOUCH.DOLLY_PAN } : { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+    c.mouseButtons = walls ? { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }
+      : { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
   }
   exit() {
     this.cancelPlacing(); this.deselect(); this.endWall();
@@ -79,7 +95,7 @@ export class BuildMode {
       const b = document.createElement('button'); b.type = 'button';
       b.className = 'tab' + (this.tab === t.id ? ' sel' : '');
       b.textContent = `${t.icon} ${t.label}`;
-      b.addEventListener('click', () => { this.tab = t.id; this.landPick = null; this.foot.visible = false; this.endWall(); this.cancelPlacing(); this.deselect(); this.renderTabs(); this.renderItems(); this.renderCtx(); });
+      b.addEventListener('click', () => { this.tab = t.id; this.landPick = null; this.foot.visible = false; this.endWall(); this.cancelPlacing(); this.deselect(); this.applyControls(); this.renderTabs(); this.renderItems(); this.renderCtx(); });
       el.appendChild(b);
     }
   }
@@ -91,8 +107,19 @@ export class BuildMode {
       el.appendChild(p); return;
     }
     if (this.tab === 'walls') {
+      for (const [mode, icon, name] of [['build', '🧱', `Build 🪙${WALL_COST}/m`], ['erase', '⛏', 'Knock down']]) {
+        const b = document.createElement('button'); b.type = 'button';
+        b.className = 'item' + (this.wallMode === mode ? ' sel' : '');
+        const ic = document.createElement('span'); ic.className = 'big'; ic.textContent = icon;
+        const lb = document.createElement('span'); lb.textContent = name;
+        b.append(ic, lb);
+        b.addEventListener('click', () => { this.wallMode = mode; this.showRun(); this.renderItems(); this.renderCtx(); });
+        el.appendChild(b);
+      }
       const p = document.createElement('div'); p.className = 'hint';
-      p.textContent = `Tap a corner of the grid where the wall starts, then where it ends (🪙${WALL_COST} a square). Keep tapping to carry on. Draw over a wall to knock it down.`;
+      p.textContent = this.wallMode === 'erase'
+        ? 'Drag along a wall to knock it down (free). Two fingers move the camera.'
+        : 'Drag along the grid lines to draw a wall, or tap where it starts and where it ends. Two fingers move the camera.';
       el.appendChild(p); return;
     }
     if (this.tab === 'floors') {
@@ -142,11 +169,19 @@ export class BuildMode {
       hint(c.buyable ? `🌳 ${c.tiles.length} tiles of land` : "Pick land that touches your lot");
       if (c.buyable) btn(`✓ Buy for 🪙${c.price}`, () => this.buyLand(), 'go');
       btn('✕', () => { this.landPick = null; this.foot.visible = false; this.renderCtx(); });
+    } else if (this.tab === 'walls' && (this.drag?.moved || this.wallEnd)) {
+      const r = this.currentRun();
+      hint(r ? this.runLabel(r) : '');
+      if (!this.drag && r) {
+        const ok = this.wallMode === 'erase' ? r.have : r.can;
+        if (ok) btn(this.wallMode === 'erase' ? '✓ Knock down' : `✓ Build 🪙${WALL_COST * r.can}`, () => this.confirmWall(), this.wallMode === 'erase' ? 'bad' : 'go');
+        btn('✕', () => this.endWall());
+      }
     } else if (this.tab === 'walls' && this.wallStart) {
-      hint('🧱 Tap where the wall ends');
-      btn('✓ Done', () => this.endWall(), 'go');
+      hint(this.wallMode === 'erase' ? '⛏ Tap where to stop' : '🧱 Tap where the wall ends');
+      btn('✕', () => this.endWall());
     } else if (this.tab === 'walls' || this.tab === 'floors' || this.tab === 'land') {
-      hint(this.tab === 'walls' ? '🧱 Wall tool' : '🎨 Paint tool');
+      hint(this.tab === 'walls' ? (this.wallMode === 'erase' ? '⛏ Drag along a wall' : '🧱 Drag along the grid') : '🎨 Paint tool');
     } else {
       hint('Pick an item below, or tap furniture to edit it. Drag to look around.');
     }
@@ -264,6 +299,7 @@ export class BuildMode {
     if (this.selected && !this.world.items.has(this.selected)) this.deselect();
     else if (this.selected) this.select(this.selected);
     if (this.placing) this.updateGhost();
+    if (this.tab === 'walls') this.showRun();
   }
 
   // ----- land -----
@@ -284,45 +320,125 @@ export class BuildMode {
   }
 
   // ----- walls & floors -----
-  /** Walls go on grid lines: first tap picks the corner it starts at, each next tap draws to there. */
-  wallTap(p) {
-    const gx = Math.min(W, Math.max(0, Math.round(p.x + W / 2))), gz = Math.min(H, Math.max(0, Math.round(p.z + H / 2)));
-    const s = this.wallStart;
-    if (!s) { this.setWallStart([gx, gz]); return; }
-    if (s[0] === gx && s[1] === gz) { this.endWall(); return; }
-    // straight lines only: follow whichever direction you moved most
-    const horiz = Math.abs(gx - s[0]) >= Math.abs(gz - s[1]);
-    const end = horiz ? [gx, s[1]] : [s[0], gz];
+  // Walls go on grid lines. Drag from one corner to another (it commits when you let go), or tap a start
+  // corner, tap an end corner, check the preview and press ✓. Runs are always straight.
+  corner(p) {
+    return [Math.min(W, Math.max(0, Math.round(p.x + W / 2))), Math.min(H, Math.max(0, Math.round(p.z + H / 2)))];
+  }
+  /** The straight run from corner s towards corner g, and what would happen to each segment of it. */
+  run(s, g) {
+    const horiz = Math.abs(g[0] - s[0]) >= Math.abs(g[1] - s[1]);
+    const end = horiz ? [g[0], s[1]] : [s[0], g[1]];
     const o = horiz ? 'h' : 'v';
     const from = horiz ? Math.min(s[0], end[0]) : Math.min(s[1], end[1]);
     const n = Math.abs(horiz ? end[0] - s[0] : end[1] - s[1]);
-    const seg = (i) => horiz ? [from + i, s[1]] : [s[0], from + i];
-    let have = 0, can = 0;
+    const segs = []; let have = 0, can = 0;
     for (let i = 0; i < n; i++) {
-      const [x, z] = seg(i);
-      if (this.world.hasWall(o, x, z)) have++;
-      else if (this.world.canSetWall(o, x, z)) can++;
+      const x = horiz ? from + i : s[0], z = horiz ? s[1] : from + i;
+      const st = this.world.hasWall(o, x, z) ? 'have' : this.world.canSetWall(o, x, z) ? 'can' : 'bad';
+      if (st === 'have') have++; else if (st === 'can') can++;
+      segs.push({ x, z, st });
     }
-    const op = { op: 'walls', o, x: horiz ? from : s[0], z: horiz ? s[1] : from, n };
-    if (have === n) {
-      this.commit({ ...op, on: 0 }); // the whole stretch is wall already: knock it down
-    } else if (!can) {
-      this.toast("Can't build there — buy the land first, and walls can't go through furniture"); this.setWallStart(end); return;
-    } else {
-      if (!this.pay(WALL_COST * can, 'A wall')) return;
-      this.commit({ ...op, on: 1 });
-    }
-    this.setWallStart(end);
+    return { o, horiz, end, n, have, can, segs, op: { op: 'walls', o, x: horiz ? from : s[0], z: horiz ? s[1] : from, n } };
   }
-  setWallStart(g) {
-    this.wallStart = g;
-    const c = tileToWorld(g[0], g[1]);
-    this.post.position.set(c.x, 0.5, c.z); this.post.visible = true;
-    this.renderCtx();
+  currentRun() {
+    if (this.drag?.moved) return this.drag.end && this.run(this.drag.start, this.drag.end);
+    if (this.wallStart && this.wallEnd) return this.run(this.wallStart, this.wallEnd);
+    return null;
+  }
+  runLabel(r) {
+    if (!r.n) return '';
+    if (this.wallMode === 'erase') return r.have ? `⛏ ${r.have} m of wall` : 'No wall here';
+    const blocked = r.n - r.have - r.can;
+    return r.can ? `🧱 ${r.can} m · 🪙${WALL_COST * r.can}${blocked ? ` · ${blocked} m blocked` : ''}` : (r.have === r.n ? 'Already a wall' : "Can't build here — buy the land, and keep clear of furniture");
+  }
+  /** Draw the see-through preview of the current run (and the start post). */
+  showRun() {
+    const r = this.currentRun(), m = this.preview;
+    m.count = 0;
+    if (r) {
+      const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
+      const erase = this.wallMode === 'erase';
+      for (const sg of r.segs) {
+        const c = r.horiz ? tileToWorld(sg.x + 0.5, sg.z) : tileToWorld(sg.x, sg.z + 0.5);
+        const color = erase ? (sg.st === 'have' ? BAD : null) : { can: GOOD, have: '#d9c7a4', bad: BAD }[sg.st];
+        if (!color) continue;
+        const h = sg.st === 'have' ? 0.86 : 0.8;
+        m.setMatrixAt(m.count, mtx.compose(v.set(c.x, h / 2, c.z), q, sc.set(r.horiz ? 1.02 : 0.2, h, r.horiz ? 0.2 : 1.02)));
+        m.setColorAt(m.count, col.set(color));
+        m.count++;
+      }
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
+    const s = this.drag?.moved ? this.drag.start : this.wallStart;
+    if (s) {
+      const c = tileToWorld(s[0], s[1]);
+      this.post.position.set(c.x, 0.5, c.z); this.post.visible = true;
+      this.post.material.color.set(this.wallMode === 'erase' ? BAD : GOOD);
+    } else this.post.visible = false;
+  }
+  /** Build (or knock down) the run. Returns true if it went through. */
+  applyRun(r) {
+    if (!r?.n) return false;
+    if (this.wallMode === 'erase') {
+      if (!r.have) { this.toast('No wall there to knock down'); return false; }
+      this.commit({ ...r.op, on: 0 });
+      return true;
+    }
+    if (!r.can) {
+      this.toast(r.have === r.n ? "There's already a wall there" : "Can't build there — buy the land first, and walls can't go through furniture");
+      return false;
+    }
+    if (!this.pay(WALL_COST * r.can, 'A wall')) return false;
+    this.commit({ ...r.op, on: 1 });
+    return true;
+  }
+  wallTap(p) {
+    const g = this.corner(p);
+    const s = this.wallStart;
+    if (!s) { this.wallStart = g; this.wallEnd = null; this.showRun(); this.renderCtx(); return; }
+    if (s[0] === g[0] && s[1] === g[1]) { this.endWall(); return; }
+    this.wallEnd = this.run(s, g).end; // a new tap moves the end; ✓ builds it
+    this.showRun(); this.renderCtx();
+  }
+  confirmWall() {
+    const r = this.currentRun();
+    if (!this.applyRun(r)) return;
+    this.wallStart = r.end; this.wallEnd = null; // carry on from the end, like drawing a room
+    this.showRun(); this.renderCtx();
+  }
+  /** One-finger drag in the wall tool draws a wall from the corner you started at to where you let go. */
+  hookDrag(el) {
+    const on = () => this.active && this.tab === 'walls' && !this.placing;
+    el.addEventListener('pointerdown', (e) => {
+      if (!on()) return;
+      if (!e.isPrimary || e.button > 0) { if (this.drag) { this.drag = null; this.showRun(); this.renderCtx(); } return; }
+      const { point } = this.pick(e.clientX, e.clientY);
+      this.drag = point ? { x: e.clientX, y: e.clientY, start: this.corner(point), end: null, moved: false } : null;
+    });
+    el.addEventListener('pointermove', (e) => {
+      const d = this.drag; if (!d || !e.isPrimary || !on()) return;
+      if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10) return;
+      if (!d.moved) { d.moved = true; this.wallStart = null; this.wallEnd = null; }
+      const { point } = this.pick(e.clientX, e.clientY);
+      if (!point) return;
+      const end = this.run(d.start, this.corner(point)).end;
+      if (d.end && end[0] === d.end[0] && end[1] === d.end[1]) return;
+      d.end = end; this.showRun(); this.renderCtx();
+    });
+    const up = (e) => {
+      const d = this.drag; if (!d || !e.isPrimary) return;
+      this.drag = null;
+      if (d.moved && e.type === 'pointerup' && on()) this.applyRun(d.end && this.run(d.start, d.end));
+      if (d.moved) { this.showRun(); this.renderCtx(); }
+    };
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
   }
   endWall() {
-    if (!this.wallStart) return;
-    this.wallStart = null; this.post.visible = false; this.renderCtx();
+    this.wallStart = null; this.wallEnd = null; this.drag = null;
+    this.post.visible = false; this.preview.count = 0; this.renderCtx();
   }
   paint([x, z]) {
     const c = this.world.tileAt(x, z);

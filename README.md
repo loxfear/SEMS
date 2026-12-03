@@ -18,7 +18,7 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **🤝 Friends & 🗺️ map**: tap someone and pick *Add as friend*, or swap friend codes in the 🗺️ map. Once they say
   yes, their house shows up on your neighborhood map with a 🟢 when they're online and where they're hanging out.
   Tap a house to go there.
-- **🔨 Build**: place, move, rotate and delete furniture, paint floors, draw walls on the grid lines (tap where a wall starts, then where it ends; draw over one to knock it down).
+- **🔨 Build**: place, move, rotate and delete furniture, paint floors, draw walls on the grid lines (drag along the grid with one finger, or tap the start and end and press ✓; a see-through preview shows the cost; ⛏ Knock down mode removes walls; two fingers move the camera).
   In build mode one-finger drag pans the camera; two fingers rotate and zoom (desktop: left-drag pans,
   right-drag rotates, `R` rotates, `Delete` removes). Changes show up live for everyone in the neighborhood.
 - **🌳 Land**: your lot sits in a bigger plot of wild land. In build mode's Land tab, tap a 4×4 chunk next to

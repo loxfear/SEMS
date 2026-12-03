@@ -1,5 +1,5 @@
 :root {
-  --panel: rgba(255, 255, 255, 0.88);
+  --panel: rgba(255, 255, 255, 0.92); /* no backdrop blur: on iPhones it re-blurs the 3D view behind every pill each frame */
   --panel-solid: #ffffff;
   --ink: #23303b;
   --muted: #6a7885;
@@ -14,7 +14,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --panel: rgba(28, 34, 42, 0.88);
+    --panel: rgba(28, 34, 42, 0.92);
     --panel-solid: #1c222a;
     --ink: #e8eef3;
     --muted: #9aa7b3;
@@ -52,7 +52,7 @@ button { cursor: pointer; }
   display: flex; gap: 8px; align-items: center; pointer-events: none; }
 #topbar > * { pointer-events: auto; }
 .pill { background: var(--panel); border: 0; border-radius: 999px; padding: 7px 12px; box-shadow: var(--shadow);
-  font-size: 14px; font-weight: 600; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  font-size: 14px; font-weight: 600; }
 #mood { font-size: 20px; padding: 3px 9px; }
 #status[data-state="online"] { color: #1f8f3a; }
 #status[data-state="connecting"] { color: #b7791f; }
@@ -149,7 +149,7 @@ button { cursor: pointer; }
 
 #needs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 12px; background: var(--panel);
   border-radius: 16px; padding: 10px 12px; box-shadow: var(--shadow); max-width: 520px;
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  }
 .needs-collapsed #needs { display: none; }
 .need { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .need-ic { font-size: 15px; width: 20px; text-align: center; }

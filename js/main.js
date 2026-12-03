@@ -47,7 +47,9 @@ for (const s of SELF_ACTIONS) ACTION_ICONS[s.id] = s.icon;
 // Renderer, scene, camera
 // ---------------------------------------------------------------------------
 const container = $('game');
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+// Phones: no multisampling on the screen itself. The game draws into its own buffer and only copies the finished
+// picture to the screen, so it would just be an extra, wasted resolve of a full-screen buffer every frame.
+const renderer = new THREE.WebGLRenderer({ antialias: !matchMedia('(pointer: coarse)').matches, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(vw(), vh());
 renderer.shadowMap.enabled = true;
@@ -1486,21 +1488,24 @@ $('fpsBtn').addEventListener('click', () => { gfx.toggleFps(); renderFpsBtn(); t
 renderFpsBtn();
 // Debug frame counter (☰ → 📊): frames drawn per second, how long the game's own work takes per frame,
 // and what the last frame drew. (The phone's graphics chip time can't be measured from a web page.)
-const stats = { on: localStorage.getItem('ll.stats') === '1', frames: 0, cpu: 0, since: performance.now() };
+const stats = { on: localStorage.getItem('ll.stats') === '1', frames: 0, cpu: 0, gap: 0, last: 0, since: performance.now() };
 function renderStatsBtn() { $('statsBtn').textContent = `📊 Frame counter: ${stats.on ? 'on' : 'off'}`; $('stats').hidden = !stats.on; }
 $('statsBtn').addEventListener('click', () => { stats.on = !stats.on; localStorage.setItem('ll.stats', stats.on ? '1' : '0'); renderStatsBtn(); });
 renderStatsBtn();
 function statsTick(cpuMs) {
+  const now = performance.now();
   stats.frames++; stats.cpu += cpuMs;
-  const now = performance.now(), span = now - stats.since;
+  if (stats.last) stats.gap = Math.max(stats.gap, now - stats.last); // longest wait between two frames: a stutter
+  stats.last = now;
+  const span = now - stats.since;
   if (span < 1000) return;
   const i = renderer.info.render, k = (n) => (n >= 1000 ? Math.round(n / 1000) + 'k' : n);
   const cap = frameCap ? `cap ${frameCap}${frameIdle ? ' (idle)' : ''}` : 'no cap';
-  $('stats').textContent = `${Math.round(stats.frames * 1000 / span)} fps · ${(stats.cpu / stats.frames).toFixed(1)} ms
+  $('stats').textContent = `${Math.round(stats.frames * 1000 / span)} fps · ${(stats.cpu / stats.frames).toFixed(1)} ms · worst gap ${Math.round(stats.gap)} ms
 ` +
     `${i.calls} draws · ${k(i.triangles)} tris
 ${gfx.label} · ${cap} · ${renderer.domElement.width}×${renderer.domElement.height}`;
-  stats.frames = 0; stats.cpu = 0; stats.since = now;
+  stats.frames = 0; stats.cpu = 0; stats.gap = 0; stats.since = now;
 }
 $('soundBtn').addEventListener('click', () => { sound.unlock(); sound.cycle(); renderSoundBtn(); sound.play('pop'); });
 $('autoToggle').addEventListener('change', (e) => { me.autonomy = e.target.checked; saveProfile(); toast(me.autonomy ? '🧠 Free will on' : '🎮 Free will off — you control everything'); });

@@ -56,7 +56,8 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **Daily goals 🎯**: three silly goals per game day, each pays out 🪙.
 - **Sound 🔊**: lo-fi music (mellower at night) and synthesized sound effects — every fart is unique, toilets
   flush, beds squeak. You hear other players' noises when you're near them. Toggle in ☰ Me (all / no music / mute).
-- **Wardrobe shop**: buy hats, glasses and facial hair in the character screen (wardrobe → Change outfit,
+- **Wardrobe shop**: new players pick what they're wearing for free while making their character (everything but
+  the crown); after that, buy hats, glasses and facial hair in the character screen (wardrobe → Change outfit,
   or the bathroom mirror → Change your look). You make your character once; after that you walk straight in.
 
 ## Saving houses (one-time Supabase setup)

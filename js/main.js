@@ -1635,6 +1635,11 @@ const CREATOR = {
 const COLOR_SETS = { skin: PALETTE.skin, hair: PALETTE.hair, shirt: PALETTE.shirt, inner: PALETTE.shirt, pants: PALETTE.pants, shoeColor: PALETTE.shoes };
 let ccTab = 'clothes', ccSub = 'tops';
 const ownsGear = (key, i) => i === 0 || ACCESSORIES[key][i].price === 0 || me.owned.includes(key + i);
+// New players pick what they're wearing for free: while making the character, the shop items (all but the
+// fancy ones) cost nothing, and whatever they have on when they're done is theirs. After that it's a shop.
+const FREE_PICK_MAX = 200;
+const freePick = (key, i) => creatorMode === 'join' && ACCESSORIES[key][i].price <= FREE_PICK_MAX;
+const canWear = (key, i) => ownsGear(key, i) || freePick(key, i);
 
 function renderCreator() {
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -1653,12 +1658,12 @@ function renderCreator() {
   const sub = subs[ccSub], cards = $('ccCards'); cards.replaceChildren();
   const options = sub.shop ? ACCESSORIES[sub.key].map((it, i) => ({ name: it.name, icon: sub.icons[i] || '✨', price: it.price, value: i })) : sub.options;
   options.forEach((o, i) => {
-    const value = o.value ?? i, owned = !sub.shop || ownsGear(sub.key, value);
+    const value = o.value ?? i, owned = !sub.shop || canWear(sub.key, value);
     const b = mk('button', 'cc-card' + (me.look[sub.key] === value ? ' sel' : '') + (owned ? '' : ' locked')); b.type = 'button';
     b.append(mk('span', 'ic', o.icon), mk('span', '', o.name));
     if (!owned) b.append(mk('span', 'price', '🪙' + o.price));
     b.addEventListener('click', () => {
-      if (sub.shop && !ownsGear(sub.key, value)) {
+      if (sub.shop && !canWear(sub.key, value)) {
         if (me.money < o.price) { toast(`You're too broke for the ${o.name.toLowerCase()} (🪙${o.price}) 💸`); return; }
         addMoney(-o.price, `Bought the ${o.name.toLowerCase()}. Looking fly 😎`);
         me.owned.push(sub.key + value);
@@ -1680,7 +1685,8 @@ function renderCreator() {
     if (sub.color2) colors.appendChild(mk('div', 'lbl', label));
     colors.appendChild(row);
   }
-  $('shopMoney').textContent = sub.shop ? `You have 🪙${me.money.toLocaleString()}` : '';
+  $('shopMoney').textContent = !sub.shop ? '' : creatorMode === 'join' ? "🎁 Free while you make your character: pick what you're wearing"
+    : `You have 🪙${me.money.toLocaleString()}`;
 }
 function buildShop() { renderCreator(); }
 function applyLook() { me.avatar.setLook(me.look); renderCreator(); }
@@ -1694,7 +1700,7 @@ $('wlNew').addEventListener('click', () => { $('welcome').hidden = true; $('crea
 $('wlCode').addEventListener('click', () => $('codeBtn').click());
 $('randomBtn').addEventListener('click', () => {
   const r = (n) => Math.floor(Math.random() * n);
-  const gear = (k) => { const own = ACCESSORIES[k].map((_, i) => i).filter(i => ownsGear(k, i)); return own[r(own.length)]; };
+  const gear = (k) => { const own = ACCESSORIES[k].map((_, i) => i).filter(i => canWear(k, i)); return own[r(own.length)]; };
   me.look = { ...me.look, form: r(2), build: r(5) - 2, height: r(5) - 2, skin: r(PALETTE.skin.length), hair: r(PALETTE.hair.length), style: r(HAIR_STYLES.length),
     shirt: r(PALETTE.shirt.length), inner: r(PALETTE.shirt.length), pants: r(PALETTE.pants.length), top: r(CLOTHES.top.length), bottom: r(CLOTHES.bottom.length),
     shoes: r(CLOTHES.shoes.length), shoeColor: r(PALETTE.shoes.length), earrings: r(3) === 0 ? 1 : 0, hat: gear('hat'), glasses: gear('glasses'), face: gear('face') };
@@ -1745,6 +1751,13 @@ $('creatorForm').addEventListener('submit', (e) => {
   me.name = name; me.avatar.setName(name);
   saveProfile();
   const wasJoin = creatorMode === 'join';
+  if (wasJoin) { // the free pick: keep what you're wearing
+    for (const k of Object.keys(ACCESSORIES)) {
+      const i = me.look[k] ?? 0;
+      if (!ownsGear(k, i)) { if (freePick(k, i)) me.owned.push(k + i); else me.look[k] = 0; }
+    }
+    saveProfile();
+  }
   closeCreator();
   if (wasJoin) {
     me.avatar.targetYaw = Math.PI; // turn toward the house
@@ -1972,11 +1985,11 @@ function startGlide() {
   grab.hist = [];
   if (h.length < 2 || t - h[h.length - 1].t > 60) return;
   const span = Math.max(t - h[0].t, 16) / 1000;
-  grab.glide.set(h.reduce((a, s) => a + s.x, 0) / span, 0, h.reduce((a, s) => a + s.z, 0) / span).multiplyScalar(0.4);
-  if (grab.glide.length() > 12) grab.glide.setLength(12);
+  grab.glide.set(h.reduce((a, s) => a + s.x, 0) / span, 0, h.reduce((a, s) => a + s.z, 0) / span).multiplyScalar(0.6);
+  if (grab.glide.length() > 18) grab.glide.setLength(18);
   if (grab.glide.length() < 2) grab.glide.set(0, 0, 0); // (a slow drag just stops)
 }
-/** Each frame: the glide, slowing to a stop in a moment (at most ~1.7 m). */
+/** Each frame: the glide, slowing to a stop in a moment (at most ~2.6 m). */
 function updateGlide(dt) {
   if (!grab.glide.lengthSq()) return;
   if (!freeCam() || grab.pts.size) { grab.glide.set(0, 0, 0); return; }

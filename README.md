@@ -21,6 +21,10 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **🔨 Build**: place, move, rotate and delete furniture, paint floors, draw walls on the grid lines (drag along the grid with one finger, or tap the start and end and press ✓; a see-through preview shows the cost; ⛏ Knock down mode removes walls; two fingers move the camera).
   In build mode one-finger drag pans the camera; two fingers rotate and zoom (desktop: left-drag pans,
   right-drag rotates, `R` rotates, `Delete` removes). Changes show up live for everyone in the neighborhood.
+- **Walls, roofs and floors**: houses have full-height walls and an automatic hip roof. Step inside (or open
+  build mode) and the roof lifts off and the walls between you and the room drop (Sims-style cutaway).
+  Build up to 3 floors: pick the floor with ▲/▼ in build mode, paint floor tiles up there, then put 🪜 Stairs
+  on the floor below with their top step reaching the new floor. Floors above you hide while you're downstairs.
 - **🌳 Land**: your lot sits in a bigger plot of wild land. In build mode's Land tab, tap a 4×4 chunk next to
   your land to buy it (🪙12 per tile) and build further out. More land also raises the house's sale value.
 
@@ -41,7 +45,8 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **Daily goals 🎯**: three silly goals per game day, each pays out 🪙.
 - **Sound 🔊**: lo-fi music (mellower at night) and synthesized sound effects — every fart is unique, toilets
   flush, beds squeak. You hear other players' noises when you're near them. Toggle in ☰ Me (all / no music / mute).
-- **Wardrobe shop**: buy hats, glasses and facial hair in the character screen (wardrobe → Change outfit).
+- **Wardrobe shop**: buy hats, glasses and facial hair in the character screen (wardrobe → Change outfit,
+  or the bathroom mirror → Change your look). You make your character once; after that you walk straight in.
 
 ## Saving houses (one-time Supabase setup)
 Run [`supabase/setup.sql`](supabase/setup.sql) once in Supabase → **SQL Editor**. It creates the `lots`

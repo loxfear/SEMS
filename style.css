@@ -281,3 +281,9 @@ button { cursor: pointer; }
 .wl-card small { color: #a99c8a; }
 .wl-link { border: 0; background: transparent; color: #9fd3c9; font-size: 16px; font-weight: 700; padding: 8px; text-decoration: underline; }
 @media (min-width: 900px) { #welcome { align-items: center; justify-content: flex-end; padding-right: 48px; } }
+
+/* Build mode: which floor you're building on */
+.floor-pick { display: inline-flex; align-items: center; gap: 2px; margin-right: 6px; flex: none; }
+.floor-pick .tab { padding: 6px 10px; min-width: 0; }
+.floor-pick .tab:disabled { opacity: .35; }
+.floor-label { font-weight: 800; min-width: 58px; text-align: center; font-size: 14px; }

@@ -3,6 +3,7 @@ import { toon, noOutline } from './toon.js';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { LEVEL_H } from './world.js';
 
 export const PALETTE = {
   skin: ['#f6d7c3', '#eec1a0', '#d9a47e', '#b97f57', '#8d5a3b', '#5e3a26'],
@@ -354,9 +355,10 @@ export class Avatar {
 
   /** Walk along world-space points. */
   setPath(points, onArrive) {
-    this.path = points.map(p => p.clone ? p.clone() : new THREE.Vector3(p[0], 0, p[1]));
+    // points carry their height (upper floors, stairs); the avatar follows it along the way
+    this.path = points.map(p => p.clone ? p.clone() : new THREE.Vector3(p[0], p[2] || 0, p[1]));
     this.onArrive = onArrive || null;
-    this.root.position.y = 0;
+    if (this.path.length) this.root.position.y = Math.round(this.root.position.y / LEVEL_H) * LEVEL_H; // off the sofa, onto the floor
     this.anim = 'walk'; this.act = null; this.activity = null;
     if (!this.path.length) { this.anim = 'idle'; const cb = this.onArrive; this.onArrive = null; cb && cb(); }
   }
@@ -389,10 +391,10 @@ export class Avatar {
       const tgt = this.path[0], p = this.root.position;
       const dx = tgt.x - p.x, dz = tgt.z - p.z, d = Math.hypot(dx, dz), step = this.speed * dt;
       if (d <= step) {
-        p.x = tgt.x; p.z = tgt.z; this.path.shift();
+        p.x = tgt.x; p.z = tgt.z; p.y = tgt.y; this.path.shift();
         if (!this.path.length) { this.anim = 'idle'; const cb = this.onArrive; this.onArrive = null; cb && cb(); }
       } else {
-        p.x += dx / d * step; p.z += dz / d * step;
+        p.x += dx / d * step; p.z += dz / d * step; p.y += (tgt.y - p.y) * step / d;
         this.targetYaw = Math.atan2(dx, dz);
       }
     }

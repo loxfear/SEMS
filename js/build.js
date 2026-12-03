@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CATALOG, CATEGORIES, FACES, FLOOR_TYPES, CHUNK, LAND_PRICE, W, H, buildModel, footprint, tileToWorld } from './world.js';
+import { CATALOG, CATEGORIES, FACES, FLOOR_TYPES, CHUNK, LAND_PRICE, W, H, buildModel, footprint, tileToWorld, LEVEL_H, MAX_LEVELS } from './world.js';
 
 const $ = (id) => document.getElementById(id);
 const newUid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -23,6 +23,7 @@ export class BuildMode {
     this.floorType = 'f';
     this.placing = null;   // { type, x, z, face, uid, moving }
     this.selected = null;  // uid
+    this.level = 0;        // which floor you're building on (0 = ground)
 
     this.ghostMat = new THREE.MeshBasicMaterial({ color: GOOD, transparent: true, opacity: 0.55, depthWrite: false });
     this.ghostMat.userData.outlineParameters = { visible: false };
@@ -61,8 +62,10 @@ export class BuildMode {
   }
 
   // ----- enter / exit -----
-  enter() {
+  enter(level = 0) {
     this.active = true;
+    this.level = level;
+    this.setLevel(level, true);
     this.grid.visible = true;
     $('hud').hidden = true; $('buildHud').hidden = false;
     const c = this.controls;
@@ -88,10 +91,31 @@ export class BuildMode {
     c.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
   }
 
+  /** Switch the floor you're building on (you can always start one more floor above the top one). */
+  setLevel(l, quiet) {
+    l = Math.max(0, Math.min(MAX_LEVELS - 1, l));
+    if (this.tab === 'land' && l) this.tab = 'floors';
+    this.world.ensureLevel(l); // an empty floor until you paint some (it isn't saved while it's empty)
+    const dy = (l - this.level) * LEVEL_H; // the camera goes up and down with you
+    this.controls.target.y += dy; this.controls.object.position.y += dy;
+    this.level = l; this.world.lv = l;
+    this.cancelPlacing(); this.deselect(); this.endWall(); this.landPick = null; this.foot.visible = false;
+    const y = l * LEVEL_H;
+    this.grid.position.y = y + 0.012; this.foot.position.y = y + 0.025;
+    if (!quiet) { this.renderTabs(); this.renderItems(); this.renderCtx(); this.toast(l ? `🏗️ Floor ${l + 1}: paint some floor (🎨 Floors), then put stairs up to it on the floor below` : '🏠 Ground floor', 3500); }
+  }
+
   // ----- UI -----
   renderTabs() {
     const el = $('buildTabs'); el.replaceChildren();
+    // floor picker: ▲ / ▼ and which floor you're on
+    const fl = document.createElement('span'); fl.className = 'floor-pick';
+    const mk = (t, d, on) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'tab'; b.textContent = t; b.disabled = !on; b.addEventListener('click', () => this.setLevel(this.level + d)); return b; };
+    const lab = document.createElement('span'); lab.className = 'floor-label'; lab.textContent = this.level ? `Floor ${this.level + 1}` : 'Ground';
+    fl.append(mk('▼', -1, this.level > 0), lab, mk('▲', 1, this.level < MAX_LEVELS - 1));
+    el.appendChild(fl);
     for (const t of [...CATEGORIES, ...TOOL_TABS]) {
+      if (t.id === 'land' && this.level) continue; // land is bought from the ground
       const b = document.createElement('button'); b.type = 'button';
       b.className = 'tab' + (this.tab === t.id ? ' sel' : '');
       b.textContent = `${t.icon} ${t.label}`;
@@ -123,11 +147,13 @@ export class BuildMode {
       el.appendChild(p); return;
     }
     if (this.tab === 'floors') {
-      for (const [c, f] of Object.entries(FLOOR_TYPES)) {
+      const types = this.level ? { ...Object.fromEntries(Object.entries(FLOOR_TYPES).filter(([c]) => c !== 'g')), '.': { name: 'No floor', color: 'repeating-linear-gradient(45deg,#ddd 0 4px,#999 4px 8px)' } } : FLOOR_TYPES;
+      if (!types[this.floorType]) this.floorType = 'f';
+      for (const [c, f] of Object.entries(types)) {
         const b = document.createElement('button'); b.type = 'button';
         b.className = 'item' + (this.floorType === c ? ' sel' : '');
         const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = f.color;
-        const lb = document.createElement('span'); lb.textContent = `${f.name} 🪙${FLOOR_COST}`;
+        const lb = document.createElement('span'); lb.textContent = c === '.' ? f.name : `${f.name} 🪙${FLOOR_COST}`;
         b.append(sw, lb);
         b.addEventListener('click', () => { this.floorType = c; this.renderItems(); });
         el.appendChild(b);
@@ -215,7 +241,7 @@ export class BuildMode {
     if (!it) return;
     this.deselect();
     this.placing = { type: it.type, face: it.face, uid: it.uid, moving: true, x: it.x, z: it.z };
-    it.group.visible = false;
+    it.group.visible = false; it.group.userData.moving = true;
     this.ghost = buildModel(it.type);
     this.ghost.traverse(o => { if (o.isMesh) { o.material = this.ghostMat; o.castShadow = false; } });
     this.scene.add(this.ghost);
@@ -248,7 +274,7 @@ export class BuildMode {
     const p = this.placing; if (!p || !this.ghost) return;
     const { w, d } = footprint(p.type, p.face);
     const c = tileToWorld(p.x + w / 2, p.z + d / 2);
-    this.ghost.position.copy(c); this.ghost.position.y = 0.01;
+    this.ghost.position.copy(c); this.ghost.position.y = this.level * LEVEL_H + 0.01;
     this.ghost.rotation.y = { S: 0, E: Math.PI / 2, N: Math.PI, W: -Math.PI / 2 }[p.face];
     const ok = this.world.canPlace(p.type, p.x, p.z, p.face, p.moving ? p.uid : null);
     this.ghostMat.color.set(ok ? GOOD : BAD);
@@ -258,7 +284,7 @@ export class BuildMode {
   confirmPlacing() {
     const p = this.placing; if (!p) return;
     if (!p.ok) { this.toast(CATALOG[p.type].opening ? 'Doors and windows go in a wall — tap the floor right next to one' : "There's something in the way"); return; }
-    const item = { uid: p.uid, type: p.type, x: p.x, z: p.z, face: p.face };
+    const item = { uid: p.uid, type: p.type, x: p.x, z: p.z, face: p.face, l: this.level };
     if (!p.moving && !this.pay(CATALOG[p.type].price, CATALOG[p.type].name)) return;
     const keepType = p.moving ? null : p.type;
     this.clearGhost();
@@ -268,7 +294,7 @@ export class BuildMode {
   }
   cancelPlacing() {
     const p = this.placing; if (!p) return;
-    if (p.moving) { const it = this.world.items.get(p.uid); if (it) it.group.visible = true; }
+    if (p.moving) { const it = this.world.items.get(p.uid); if (it) { it.group.visible = true; it.group.userData.moving = false; } }
     this.clearGhost();
     this.renderCtx();
   }
@@ -295,7 +321,7 @@ export class BuildMode {
     // keep it roughly centred where it was
     const x = Math.round(it.x + it.w / 2 - w / 2), z = Math.round(it.z + it.d / 2 - d / 2);
     if (!this.world.canPlace(it.type, x, z, face, it.uid)) { this.toast('No room to rotate here'); return; }
-    this.commit({ op: 'put', item: { uid: it.uid, type: it.type, x, z, face } });
+    this.commit({ op: 'put', item: { uid: it.uid, type: it.type, x, z, face, l: it.l || 0 } });
     this.select(it.uid);
   }
   deleteSelected() {
@@ -304,10 +330,12 @@ export class BuildMode {
     if (it?.def.junk && !this.pay(it.def.haul, 'The dumpster')) return;
     this.deselect();
     if (it && !it.def.junk) this.pay(-Math.round(it.def.price * REFUND));
-    this.commit({ op: 'del', uid });
+    this.commit({ op: 'del', uid, l: it?.l || 0 });
   }
   /** Called after any layout change (including from other players). */
   refresh() {
+    if (this.level) this.world.ensureLevel(this.level); // someone else's change can drop an empty floor
+    if (this.active) this.renderTabs();
     if (this.selected && !this.world.items.has(this.selected)) this.deselect();
     else if (this.selected) this.select(this.selected);
     if (this.placing) this.updateGhost();
@@ -377,7 +405,7 @@ export class BuildMode {
         const color = erase ? (sg.st === 'have' ? BAD : null) : { can: GOOD, have: '#d9c7a4', door: '#d9c7a4', bad: BAD }[sg.st];
         if (!color) continue;
         const h = sg.st === 'have' ? 0.86 : 0.8;
-        m.setMatrixAt(m.count, mtx.compose(v.set(c.x, h / 2, c.z), q, sc.set(r.horiz ? 1.02 : 0.2, h, r.horiz ? 0.2 : 1.02)));
+        m.setMatrixAt(m.count, mtx.compose(v.set(c.x, this.level * LEVEL_H + h / 2, c.z), q, sc.set(r.horiz ? 1.02 : 0.2, h, r.horiz ? 0.2 : 1.02)));
         m.setColorAt(m.count, col.set(color));
         m.count++;
       }
@@ -387,7 +415,7 @@ export class BuildMode {
     const s = this.drag?.moved ? this.drag.start : this.wallStart;
     if (s) {
       const c = tileToWorld(s[0], s[1]);
-      this.post.position.set(c.x, 0.5, c.z); this.post.visible = true;
+      this.post.position.set(c.x, this.level * LEVEL_H + 0.5, c.z); this.post.visible = true;
       this.post.material.color.set(this.wallMode === 'erase' ? BAD : GOOD);
     } else this.post.visible = false;
   }
@@ -396,7 +424,7 @@ export class BuildMode {
     if (!r?.n) return false;
     if (this.wallMode === 'erase') {
       if (!r.have) { this.toast('No wall there to knock down'); return false; }
-      this.commit({ ...r.op, on: 0 });
+      this.commit({ ...r.op, on: 0, l: this.level });
       return true;
     }
     if (!r.can) {
@@ -404,7 +432,7 @@ export class BuildMode {
       return false;
     }
     if (!this.pay(WALL_COST * r.can, 'A wall')) return false;
-    this.commit({ ...r.op, on: 1 });
+    this.commit({ ...r.op, on: 1, l: this.level });
     return true;
   }
   wallTap(p) {
@@ -454,15 +482,17 @@ export class BuildMode {
     this.post.visible = false; this.preview.count = 0; this.renderCtx();
   }
   paint([x, z]) {
-    const c = this.world.tileAt(x, z);
-    if (c === undefined) return;
-    if (c === 'o') { this.toast("You don't own this land — buy it in 🌳 Land"); return; }
-    if (c !== this.floorType && this.pay(FLOOR_COST, 'Flooring')) this.commit({ op: 'tile', x, z, c: this.floorType });
+    const l = this.level;
+    if (!this.world.owns(x, z)) { this.toast("You don't own this land — buy it in 🌳 Land"); return; }
+    const c = l < this.world.levels.length ? this.world.levels[l].tiles[z]?.[x] : '.';
+    if (c === undefined || c === this.floorType) return;
+    if (this.floorType === '.') { this.commit({ op: 'tile', x, z, c: '.', l }); return; } // pulling up floor is free
+    if (this.pay(FLOOR_COST, 'Flooring')) this.commit({ op: 'tile', x, z, c: this.floorType, l });
   }
 
   showFoot(x, z, w, d, color) {
     const c = tileToWorld(x + w / 2, z + d / 2);
-    this.foot.position.set(c.x, 0.025, c.z);
+    this.foot.position.set(c.x, this.level * LEVEL_H + 0.025, c.z);
     this.foot.scale.set(w, d, 1);
     this.footMat.color.set(color);
     this.foot.visible = true;

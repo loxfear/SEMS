@@ -82,7 +82,11 @@ export const CATEGORIES = [
   { id: 'decor', label: 'Decor', icon: '🪴' },
   { id: 'outdoor', label: 'Outdoor', icon: '🌳' },
   { id: 'openings', label: 'Doors & windows', icon: '🚪' },
+  { id: 'stairs', label: 'Stairs', icon: '🪜' },
 ];
+/** Houses can have up to this many floors (ground floor included); each floor is LEVEL_H higher than the last. */
+export const MAX_LEVELS = 3, LEVEL_H = 2.4;
+const UPPER_CHARS = new Set(['.', 'f', 't', 'w', 'p']); // '.' = no floor here
 
 const SIT_AROUND = [[0, 1], [-1, 0], [1, 0], [0, -1]];
 
@@ -182,6 +186,8 @@ export const CATALOG = {
   archway: { name: 'Open doorway', icon: '⛩️', cat: 'openings', opening: 'door', block: false },
   window: { name: 'Window', icon: '🪟', cat: 'openings', opening: 'window', block: false },
   bigwindow: { name: 'Picture window', icon: '🖼️', cat: 'openings', opening: 'window', block: false },
+  // Goes up one floor: you walk on at the front and come out on the floor above, behind the top step
+  stairs: { name: 'Stairs', icon: '🪜', cat: 'stairs', w: 1, d: 3, stairs: true, use: [[0, 3]] },
 };
 const PRICES_EARLY = {fridge: 300, stove: 250, ksink: 120, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, bed: 400, desk: 450};
 // ---------------------------------------------------------------------------
@@ -226,7 +232,7 @@ for (const [base, [name, fixLabel, extra]] of Object.entries(BROKEN)) {
     actions: [{ id: 'repair', label: `${fixLabel} · 🪙${cost}`, icon: '🔧', anim: 'use', dur: 14, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost }, ...(extra ? [extra] : [])],
   };
 }
-const PRICES = {fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140};
+const PRICES = {fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, stairs: 450};
 for (const [type, def] of Object.entries(CATALOG)) {
   def.price = PRICES[type];
   def.price ??= 50;
@@ -303,7 +309,20 @@ export function sanitizeItem(p) {
   if (x < 0 || z < 0 || x >= W || z >= H) return null;
   const uid = String(p.uid || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
   if (!uid) return null;
-  return { uid, type: p.type, x, z, face: p.face };
+  const l = Math.min(MAX_LEVELS - 1, Math.max(0, p.l | 0));
+  return l ? { uid, type: p.type, x, z, face: p.face, l } : { uid, type: p.type, x, z, face: p.face };
+}
+/** Upper floors from the network / database: up to MAX_LEVELS - 1 of { tiles, walls }. */
+function sanitizeFloors(f) {
+  if (!Array.isArray(f)) return [];
+  const out = [];
+  for (const fl of f.slice(0, MAX_LEVELS - 1)) {
+    const tiles = Array.isArray(fl?.tiles) ? fl.tiles.map(r => String(r)) : null;
+    if (!tiles || tiles.length !== H || tiles.some(r => r.length !== W || [...r].some(c => !UPPER_CHARS.has(c)))) break;
+    const walls = wallsFromStrings(fl.walls, W, H) || emptyWalls(W, H);
+    out.push({ tiles, walls: wallsToStrings(walls, W, H) });
+  }
+  return out;
 }
 
 /** Validate a layout from the network / database. Returns null if unusable. */
@@ -328,7 +347,8 @@ export function sanitizeLayout(l) {
     theme: String(m.theme || '').slice(0, 20), seed: String(m.seed || '').slice(0, 40),
     flips: Math.max(0, m.flips | 0), bought: Math.max(0, Math.round(+m.bought || 0)),
   } : null;
-  return { v: 2, rev: Number(l.rev) || 0, tiles, walls: wallsToStrings(walls, W, H), items, meta };
+  const floors = sanitizeFloors(l.floors);
+  return { v: 2, rev: Number(l.rev) || 0, tiles, walls: wallsToStrings(walls, W, H), items: items.filter(it => (it.l || 0) <= floors.length), meta, ...(floors.length ? { floors } : {}) };
 }
 
 export const isTileChar = (c) => TILE_CHARS.has(c);
@@ -655,6 +675,22 @@ Object.assign(BUILDERS, {
     openingCaps(g);
   },
   window(g) { windowModel(g, 0.85, 1.75); },
+  stairs(g) {
+    // 12 steps rising toward the back (-z) by one floor, a stringer each side and a handrail on one
+    const n = 12, run = 3 / n, rise = LEVEL_H / n;
+    for (let i = 0; i < n; i++) {
+      const top = (i + 1) * rise;
+      box(g, 0.86, 0.06, run + 0.02, i % 2 ? '#b98a5e' : '#c4956a', 0, top - 0.03, 1.5 - (i + 0.5) * run);
+      box(g, 0.8, top - 0.06, 0.03, '#a8774f', 0, (top - 0.06) / 2, 1.5 - i * run - 0.015);
+    }
+    for (const x of [-0.45, 0.45]) {
+      const s = box(g, 0.06, 0.3, Math.hypot(3, LEVEL_H), DARKWOOD, x, LEVEL_H / 2 - 0.1, 0);
+      s.rotation.x = Math.atan2(LEVEL_H, 3);
+    }
+    const rail = box(g, 0.05, 0.05, Math.hypot(3, LEVEL_H), WOOD, 0.45, LEVEL_H / 2 + 0.85, 0);
+    rail.rotation.x = Math.atan2(LEVEL_H, 3);
+    for (let i = 0; i <= 4; i++) { const z = 1.5 - i * 0.75, y = (i * 0.75) / 3 * LEVEL_H; box(g, 0.04, 0.85, 0.04, WOOD, 0.45, y + 0.42, z); }
+  },
   bigwindow(g) { windowModel(g, 0.3, 1.85); },
 });
 function windowModel(g, sill, top) {
@@ -731,17 +767,15 @@ const hitMat = noOutline(new THREE.MeshBasicMaterial({ transparent: true, opacit
 export class World {
   constructor(scene) {
     this.scene = scene;
-    this.tiles = BASE_LAYOUT.tiles.map(r => r.split(''));
-    this.walls = emptyWalls(W, H);
-    this.openings = new Map();       // 'h:x:z' -> { kind: 'door' | 'window', uid }
+    // One entry per floor (0 = ground). tiles/walls/openings/blocked below always mean the floor in
+    // this.lv, so everything that walks, places or builds works on whichever floor it's set to.
+    this.levels = [this._newLevel(BASE_LAYOUT.tiles.map(r => r.split('')))];
+    this.lv = 0;
     this.items = new Map();          // uid -> resolved item
-    this.blocked = new Uint8Array(W * H);
-    this.tileGroup = new THREE.Group();
-    scene.add(this.tileGroup);
+    this.tileGroup = this.levels[0].group;
     this.roofGroup = new THREE.Group();
     scene.add(this.roofGroup);
-    this.view = { cut: false, sx: 0, sz: 0 }; // walls/roof state (see setView)
-    this.wallParts = [];
+    this.view = { cut: false, sx: 0, sz: 0, level: 0 }; // walls/roof state (see setView)
     this.rev = 0;
     this.meta = null;
     this.isFree = (x, z) => x >= 0 && z >= 0 && x < W && z < H && !this.blocked[z * W + x];
@@ -755,25 +789,73 @@ export class World {
     };
   }
 
+  // ----- floors -----
+  get tiles() { return this.levels[this.lv].tiles; }
+  set tiles(v) { this.levels[this.lv].tiles = v; }
+  get walls() { return this.levels[this.lv].walls; }
+  set walls(v) { this.levels[this.lv].walls = v; }
+  get openings() { return this.levels[this.lv].openings; }
+  get blocked() { return this.levels[this.lv].blocked; }
+  _newLevel(tiles, walls) {
+    const group = new THREE.Group();
+    this.scene.add(group);
+    return { tiles: tiles || Array.from({ length: H }, () => Array(W).fill('.')), walls: walls || emptyWalls(W, H),
+      openings: new Map(), blocked: new Uint8Array(W * H), group, wallParts: [] };
+  }
+  /** Make sure floor l exists (an empty one: no floor tiles, no walls). */
+  ensureLevel(l) {
+    if (l < 0 || l >= MAX_LEVELS) return false;
+    while (this.levels.length <= l) this.levels.push(this._newLevel());
+    return true;
+  }
+  /** Run fn with this.lv set to floor l, then put it back. */
+  onLevel(l, fn) {
+    const prev = this.lv;
+    this.lv = Math.min(Math.max(0, l | 0), this.levels.length - 1);
+    try { return fn(); } finally { this.lv = prev; }
+  }
+  /** Which floor a world height is on. */
+  levelAt(y) { return Math.min(this.levels.length - 1, Math.max(0, Math.round(y / LEVEL_H))); }
+  /** Tiles above stairs on floor l - 1 have no floor (you'd hit your head). */
+  isHole(l, x, z) {
+    if (!l) return false;
+    for (const it of this.items.values()) if (it.def.stairs && (it.l || 0) === l - 1 && x >= it.x && x < it.x + it.w && z >= it.z && z < it.z + it.d) return true;
+    return false;
+  }
+  /** Is there floor to stand on at (x, z) on floor l? */
+  hasFloor(l, x, z) {
+    const c = this.levels[l]?.tiles[z]?.[x];
+    return c !== undefined && (l === 0 || (c !== '.' && !this.isHole(l, x, z)));
+  }
+
   // ----- layout -----
   setLayout(layout) {
     for (const uid of [...this.items.keys()]) this._removeGroup(uid);
     this.items.clear();
+    for (const lvl of this.levels.slice(1)) { this.scene.remove(lvl.group); }
+    this.levels.length = 1; this.lv = 0;
     this.tiles = layout.tiles.map(r => r.split(''));
     this.walls = wallsFromStrings(layout.walls, W, H) || emptyWalls(W, H);
+    for (const f of layout.floors || []) this.levels.push(this._newLevel(f.tiles.map(r => r.split('')), wallsFromStrings(f.walls, W, H) || emptyWalls(W, H)));
     this.rev = layout.rev || 0;
     this.meta = layout.meta || null;
     for (const p of layout.items) this._add(p);
     this._rebuildOpenings();
-    this.rebuildTiles();
     this.rebuildBlocking();
+    this.rebuildTiles();
   }
   getLayout() {
+    // trailing floors with nothing on them aren't worth saving
+    let top = this.levels.length - 1;
+    while (top > 0 && !this.levels[top].tiles.some(r => r.some(c => c !== '.')) && ![...this.levels[top].walls.h, ...this.levels[top].walls.v].some(Boolean)
+      && ![...this.items.values()].some(it => (it.l || 0) === top)) top--;
+    const g = this.levels[0];
     return {
       v: 2, rev: this.rev, meta: this.meta,
-      tiles: this.tiles.map(r => r.join('')),
-      walls: wallsToStrings(this.walls, W, H),
-      items: [...this.items.values()].map(({ uid, type, x, z, face }) => ({ uid, type, x, z, face })),
+      tiles: g.tiles.map(r => r.join('')),
+      walls: wallsToStrings(g.walls, W, H),
+      items: [...this.items.values()].map(({ uid, type, x, z, face, l }) => (l ? { uid, type, x, z, face, l } : { uid, type, x, z, face })),
+      ...(top > 0 ? { floors: this.levels.slice(1, top + 1).map(f => ({ tiles: f.tiles.map(r => r.join('')), walls: wallsToStrings(f.walls, W, H) })) } : {}),
     };
   }
 
@@ -783,7 +865,7 @@ export class World {
     if (this.items.has(p.uid)) this._removeGroup(p.uid);
     this._add(p);
     this.rebuildBlocking();
-    if (was || CATALOG[p.type].opening) { this._rebuildOpenings(); this.rebuildTiles(); }
+    if (was || CATALOG[p.type].opening || CATALOG[p.type].stairs) { this._rebuildOpenings(); this.rebuildTiles(); }
   }
   removeItem(uid) {
     const it = this.items.get(uid);
@@ -791,14 +873,14 @@ export class World {
     this._removeGroup(uid);
     this.items.delete(uid);
     this.rebuildBlocking();
-    if (it.def.opening) { this._rebuildOpenings(); this.rebuildTiles(); }
+    if (it.def.opening || it.def.stairs) { this._rebuildOpenings(); this.rebuildTiles(); }
   }
   _rebuildOpenings() {
-    this.openings.clear();
+    for (const lvl of this.levels) lvl.openings.clear();
     for (const it of this.items.values()) {
       if (!it.def.opening) continue;
       const [o, x, z] = openingEdge(it.x, it.z, it.face);
-      this.openings.set(`${o}:${x}:${z}`, { kind: it.def.opening, uid: it.uid });
+      this.levels[it.l || 0]?.openings.set(`${o}:${x}:${z}`, { kind: it.def.opening, uid: it.uid });
     }
   }
   openingAt(o, x, z) { return this.openings.get(`${o}:${x}:${z}`) || null; }
@@ -831,6 +913,7 @@ export class World {
     const [a, b] = this.wallSides(o, x, z);
     if (!this.owns(...a) && !this.owns(...b)) return false;
     for (const it of this.items.values()) {
+      if ((it.l || 0) !== this.lv) continue;
       const inside = ([tx, tz]) => tx >= it.x && tx < it.x + it.w && tz >= it.z && tz < it.z + it.d;
       if (inside(a) && inside(b)) return false;
     }
@@ -861,7 +944,7 @@ export class World {
   _occupied(ignoreUid) {
     const occ = new Uint8Array(W * H);
     for (const it of this.items.values()) {
-      if (it.uid === ignoreUid || !it.def.block) continue;
+      if (it.uid === ignoreUid || !it.def.block || (it.l || 0) !== this.lv) continue;
       for (let z = it.z; z < it.z + it.d; z++) for (let x = it.x; x < it.x + it.w; x++) occ[z * W + x] = 1;
     }
     return occ;
@@ -876,9 +959,10 @@ export class World {
       const there = this.openingAt(o, ex, ez);
       return this.owns(x, z) && this.hasWall(o, ex, ez) && (!there || there.uid === ignoreUid);
     }
+    if (def.stairs && this.lv >= MAX_LEVELS - 1) return false; // nowhere left to go up to
     const occ = def.block ? this._occupied(ignoreUid) : null;
     for (let zz = z; zz < z + d; zz++) for (let xx = x; xx < x + w; xx++) {
-      if (this.tiles[zz][xx] === 'o') return false;
+      if (this.tiles[zz][xx] === 'o' || !this.hasFloor(this.lv, xx, zz)) return false;
       if (occ && occ[zz * W + xx]) return false;
       // no walls running through the middle of it
       if (xx > x && this.wallBetween(xx - 1, zz, xx, zz)) return false;
@@ -891,18 +975,18 @@ export class World {
   buyChunk(x, z) {
     const c = this.chunkAt(x, z);
     if (!c.tiles.length) return false;
-    for (const [xx, zz] of c.tiles) this.tiles[zz][xx] = 'g';
+    for (const [xx, zz] of c.tiles) this.levels[0].tiles[zz][xx] = 'g';
     this.rebuildTiles(); this.rebuildBlocking();
     return true;
   }
-  owns(x, z) { const c = this.tiles[z]?.[x]; return c !== undefined && c !== 'o'; }
+  owns(x, z) { const c = this.levels[0].tiles[z]?.[x]; return c !== undefined && c !== 'o'; }
   /** The 4x4 chunk containing a tile, if you could buy it now: { x0, z0, tiles: [[x,z]…], price }. */
   chunkAt(x, z) {
     const x0 = Math.floor(x / CHUNK) * CHUNK, z0 = Math.floor(z / CHUNK) * CHUNK;
     const tiles = [];
     let touches = false;
     for (let zz = z0; zz < Math.min(H, z0 + CHUNK); zz++) for (let xx = x0; xx < Math.min(W, x0 + CHUNK); xx++) {
-      if (this.tiles[zz][xx] !== 'o') continue;
+      if (this.levels[0].tiles[zz][xx] !== 'o') continue;
       tiles.push([xx, zz]);
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (this.owns(xx + dx, zz + dz)) touches = true;
     }
@@ -931,6 +1015,10 @@ export class World {
     return best;
   }
   get groups() { return [...this.items.values()].map(it => it.group); }
+  /** Furniture you can tap right now: what's on the floor you're looking at. */
+  get tapGroups() { return [...this.items.values()].filter(it => (it.l || 0) === this.view.level).map(it => it.group); }
+  /** Stairs between floor l and the one above. */
+  stairsFrom(l) { return [...this.items.values()].filter(it => it.def.stairs && (it.l || 0) === l); }
   /** Lamps glow at night. Max 6 real lights so phones stay smooth. */
   setNight(n) {
     let i = 0;
@@ -945,15 +1033,21 @@ export class World {
   // ----- internals -----
   _add(p) {
     const def = CATALOG[p.type];
+    const l = p.l || 0, y0 = l * LEVEL_H;
     const { w, d } = footprint(p.type, p.face);
     const yaw = FACE_YAW[p.face];
-    const center = tileToWorld(p.x + w / 2, p.z + d / 2);
+    const center = tileToWorld(p.x + w / 2, p.z + d / 2, y0);
     const c = Math.cos(yaw), s = Math.sin(yaw);
-    const toWorld = (lx, lz, y = 0) => new THREE.Vector3(center.x + lx * c + lz * s, y, center.z - lx * s + lz * c);
+    const toWorld = (lx, lz, y = 0) => new THREE.Vector3(center.x + lx * c + lz * s, y0 + y, center.z - lx * s + lz * c);
     const useTiles = def.use.map(([ux, uz]) => worldToTile(toWorld(ux + 0.5 - def.w / 2, uz + 0.5 - def.d / 2)));
     const seat = def.seat ? {
       pos: toWorld(def.seat.p[0], def.seat.p[1], def.seat.y || 0),
       yaw: def.seat.face === 'back' ? yaw + Math.PI : yaw,
+    } : null;
+    // Stairs: on at the front tile, off at the tile behind the top step one floor up, and the way between
+    const stairs = def.stairs ? {
+      bottom: worldToTile(toWorld(0, def.d / 2 + 0.5)), top: worldToTile(toWorld(0, -def.d / 2 - 0.5)),
+      climb: [toWorld(0, def.d / 2 + 0.5), toWorld(0, def.d / 2 - 0.1), toWorld(0, -def.d / 2 + 0.1, LEVEL_H), toWorld(0, -def.d / 2 - 0.5, LEVEL_H)],
     } : null;
 
     const g = buildModel(p.type);
@@ -968,16 +1062,17 @@ export class World {
     g.userData.objId = p.uid;
     if (def.light) {
       // Warm lamp light, only switched on at night (see setNight)
-      const l = new THREE.PointLight('#ffc977', 0, 7, 1.6);
-      l.position.set(0, def.light, p.type === 'nightstand' ? -0.1 : 0);
-      g.add(l); g.userData.lamp = l;
+      const lt = new THREE.PointLight('#ffc977', 0, 7, 1.6);
+      lt.position.set(0, def.light, p.type === 'nightstand' ? -0.1 : 0);
+      g.add(lt); g.userData.lamp = lt;
     }
     this.scene.add(g);
 
     this.items.set(p.uid, {
-      uid: p.uid, type: p.type, x: p.x, z: p.z, face: p.face, w, d,
-      def, name: def.name, actions: def.actions, center, useTiles, seat, group: g,
+      uid: p.uid, type: p.type, x: p.x, z: p.z, face: p.face, w, d, l,
+      def, name: def.name, actions: def.actions, center, useTiles, seat, stairs, group: g,
     });
+    g.visible = !this.view.cut || l <= this.view.level;
   }
   _removeGroup(uid) {
     const it = this.items.get(uid);
@@ -987,29 +1082,40 @@ export class World {
   }
 
   rebuildBlocking() {
-    this.blocked.fill(0);
-    const occ = this._occupied();
-    for (let i = 0; i < occ.length; i++) if (occ[i]) this.blocked[i] = 1;
+    for (let l = 0; l < this.levels.length; l++) this.onLevel(l, () => {
+      const b = this.blocked;
+      b.fill(0);
+      const occ = this._occupied();
+      for (let i = 0; i < occ.length; i++) if (occ[i]) b[i] = 1;
+      if (l) for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (!this.hasFloor(l, x, z)) b[z * W + x] = 1;
+    });
   }
 
   rebuildTiles() {
-    for (const m of this.tileGroup.children) { m.material.dispose(); m.dispose?.(); }
-    this.tileGroup.clear();
+    for (let l = 0; l < this.levels.length; l++) this._buildLevel(l);
+    this._drawWalls();
+    this._buildRoofs();
+  }
+  _buildLevel(l) {
+    const lvl = this.levels[l], grp = lvl.group, y0 = l * LEVEL_H;
+    for (const m of grp.children) { m.material.dispose(); m.dispose?.(); }
+    grp.clear();
 
-    // Floor: one instanced mesh per floor type
+    // Floor: one instanced mesh per floor type (upper floors are thicker slabs, and only where there is floor)
     const counts = {};
-    for (const row of this.tiles) for (const c of row) counts[c] = (counts[c] || 0) + 1;
+    for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (this.hasFloor(l, x, z)) { const c = lvl.tiles[z][x]; counts[c] = (counts[c] || 0) + 1; }
     const meshes = {};
     for (const [c, n] of Object.entries(counts)) {
       const m = new THREE.InstancedMesh(floorGeo, noOutline(toon({ map: FLOOR_TEX[c] || null })), n);
-      m.receiveShadow = true; m.userData.i = 0; meshes[c] = m; this.tileGroup.add(m);
+      m.receiveShadow = true; m.castShadow = l > 0; m.userData.i = 0; meshes[c] = m; grp.add(m);
     }
-    const mtx = new THREE.Matrix4(), col = new THREE.Color();
+    const mtx = new THREE.Matrix4(), col = new THREE.Color(), q0 = new THREE.Quaternion(), slab = new THREE.Vector3(1, l ? 2 : 1, 1);
     for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
-      const c = this.tiles[z][x];
+      if (!this.hasFloor(l, x, z)) continue;
+      const c = lvl.tiles[z][x];
       const m = meshes[c];
       const p = tileCenter(x, z);
-      mtx.makeTranslation(p.x, -0.05, p.z);
+      mtx.compose(p.set(p.x, y0 - (l ? 0.1 : 0.05), p.z), q0, slab);
       m.setMatrixAt(m.userData.i, mtx);
       const pal = (painted[PAINT_TEX[c]] ? PAINT_TINT[c] : FLOOR_COLORS[c]) || ['#888'];
       const ci = c === 't' ? (x + z) % 2 : c === 'f' ? x % 2 : (x * 7 + z * 13) % pal.length;
@@ -1017,82 +1123,95 @@ export class World {
       m.userData.i++;
     }
 
-    // Walls: one segment per grid line edge ("cutaway" height), a bit longer so corners close up
-    const parts = this.wallParts = [];
-    for (let z = 0; z <= H; z++) for (let x = 0; x < W; x++) if (this.walls.h[z * W + x] && !this.openingAt('h', x, z)) {
+    // Walls: one segment per grid line edge, a bit longer so corners close up (heights set in _drawWalls)
+    const parts = lvl.wallParts = [];
+    for (let z = 0; z <= H; z++) for (let x = 0; x < W; x++) if (lvl.walls.h[z * W + x] && !lvl.openings.get(`h:${x}:${z}`)) {
       const c = tileToWorld(x + 0.5, z); parts.push({ x: c.x, z: c.z, sx: 1 + WALL_T, sz: WALL_T, o: 'h', ex: x, ez: z });
     }
-    for (let z = 0; z < H; z++) for (let x = 0; x <= W; x++) if (this.walls.v[z * (W + 1) + x] && !this.openingAt('v', x, z)) {
+    for (let z = 0; z < H; z++) for (let x = 0; x <= W; x++) if (lvl.walls.v[z * (W + 1) + x] && !lvl.openings.get(`v:${x}:${z}`)) {
       const c = tileToWorld(x, z + 0.5); parts.push({ x: c.x, z: c.z, sx: WALL_T, sz: 1 + WALL_T, o: 'v', ex: x, ez: z });
     }
-    this.wallMesh = this.capMesh = null;
+    lvl.wallMesh = lvl.capMesh = null;
     if (parts.length) {
-      this.wallMesh = new THREE.InstancedMesh(unitBox, panelled('#efe2c6'), parts.length);
-      this.capMesh = new THREE.InstancedMesh(unitBox, toon({ color: '#b5743f' }), parts.length);
-      this.wallMesh.castShadow = this.wallMesh.receiveShadow = true;
-      this.tileGroup.add(this.wallMesh, this.capMesh);
+      lvl.wallMesh = new THREE.InstancedMesh(unitBox, panelled('#efe2c6'), parts.length);
+      lvl.capMesh = new THREE.InstancedMesh(unitBox, toon({ color: '#b5743f' }), parts.length);
+      lvl.wallMesh.castShadow = lvl.wallMesh.receiveShadow = true;
+      grp.add(lvl.wallMesh, lvl.capMesh);
     }
-    this._drawWalls();
-    this._buildRoof();
   }
 
   /** Is this tile inside a house (gets a roof, and walls in front of it drop when you're in)? */
-  isIndoor(x, z) { return INDOOR.has(this.tiles[z]?.[x]); }
+  isIndoor(x, z, l = this.lv) { return this.hasFloor(l, x, z) && INDOOR.has(this.levels[l].tiles[z][x]); }
 
   /**
-   * Walls up and roof on (seen from outside), or the cutaway view: roof off, and every wall with
-   * indoor floor behind it (seen from the camera) drops to knee height so you can see in.
+   * Walls up and roof on (seen from outside), or the cutaway view of floor `level`: roof off, floors
+   * above it hidden, and every wall on it with indoor floor behind it (from the camera) down to knee height.
    */
-  setView(camPos, target, cut) {
+  setView(camPos, target, cut, level = 0) {
     const v = this.view, dx = camPos.x - target.x, dz = camPos.z - target.z;
+    level = Math.min(level, this.levels.length - 1);
     // only flip sides once the camera is clearly round the other side (no flicker when it's overhead)
     const sx = Math.abs(dx) < 1.5 && v.sx ? v.sx : Math.sign(dx) || 1, sz = Math.abs(dz) < 1.5 && v.sz ? v.sz : Math.sign(dz) || 1;
-    if (v.cut === cut && (!cut || (v.sx === sx && v.sz === sz))) return;
-    v.cut = cut; v.sx = sx; v.sz = sz;
+    if (v.cut === cut && v.level === level && (!cut || (v.sx === sx && v.sz === sz))) return;
+    v.cut = cut; v.sx = sx; v.sz = sz; v.level = level;
     this._drawWalls();
   }
-  _wallCut(o, x, z) {
+  _wallCut(l, o, x, z) {
     const v = this.view;
-    if (!v.cut) return false;
+    if (!v.cut || l !== v.level) return false;
     // the tile on the far side of this wall, looking from the camera
-    if (o === 'h') return this.isIndoor(x, v.sz > 0 ? z - 1 : z);
-    return this.isIndoor(v.sx > 0 ? x - 1 : x, z);
+    if (o === 'h') return this.isIndoor(x, v.sz > 0 ? z - 1 : z, l);
+    return this.isIndoor(v.sx > 0 ? x - 1 : x, z, l);
   }
   _drawWalls() {
-    this.roofGroup.visible = !this.view.cut;
-    if (this.wallMesh) {
-      const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
-      this.wallParts.forEach((p, i) => {
-        const h = this._wallCut(p.o, p.ex, p.ez) ? WALL_H : WALL_FULL;
-        this.wallMesh.setMatrixAt(i, mtx.compose(v.set(p.x, h / 2, p.z), q, sc.set(p.sx, h, p.sz)));
-        this.capMesh.setMatrixAt(i, mtx.compose(v.set(p.x, h + 0.03, p.z), q, sc.set(p.sx + 0.06, 0.06, p.sz + 0.06)));
+    const view = this.view;
+    this.roofGroup.visible = !view.cut;
+    const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+    this.levels.forEach((lvl, l) => {
+      lvl.group.visible = !view.cut || l <= view.level;
+      if (!lvl.wallMesh) return;
+      const y0 = l * LEVEL_H;
+      lvl.wallParts.forEach((p, i) => {
+        const h = this._wallCut(l, p.o, p.ex, p.ez) ? WALL_H : WALL_FULL;
+        lvl.wallMesh.setMatrixAt(i, mtx.compose(v.set(p.x, y0 + h / 2, p.z), q, sc.set(p.sx, h, p.sz)));
+        lvl.capMesh.setMatrixAt(i, mtx.compose(v.set(p.x, y0 + h + 0.03, p.z), q, sc.set(p.sx + 0.06, 0.06, p.sz + 0.06)));
       });
-      this.wallMesh.instanceMatrix.needsUpdate = this.capMesh.instanceMatrix.needsUpdate = true;
-      this.wallMesh.computeBoundingSphere(); this.capMesh.computeBoundingSphere();
-    }
-    for (const [key, op] of this.openings) {
-      const it = this.items.get(op.uid);
-      if (!it) continue;
-      const [o, x, z] = key.split(':');
-      const cut = this._wallCut(o, +x, +z);
+      lvl.wallMesh.instanceMatrix.needsUpdate = lvl.capMesh.instanceMatrix.needsUpdate = true;
+      lvl.wallMesh.computeBoundingSphere(); lvl.capMesh.computeBoundingSphere();
+    });
+    for (const it of this.items.values()) {
+      const l = it.l || 0;
+      it.group.visible = it.group.userData.moving ? false : !view.cut || l <= view.level;
+      if (!it.def.opening) continue;
+      const [o, x, z] = openingEdge(it.x, it.z, it.face);
+      const cut = this._wallCut(l, o, x, z);
       it.group.traverse(m => { if (m.userData.upper) m.visible = !cut; else if (m.userData.cutcap) m.visible = cut; });
     }
   }
 
-  /**
-   * A hip roof over every indoor tile, worked out from how far each corner is from the edge of the
-   * house (so any shape of house gets a sensible roof), with a little overhang at the eaves.
-   */
-  _buildRoof() {
+  /** Roofs: on every floor, over the indoor tiles that don't have another floor above them. */
+  _buildRoofs() {
     for (const m of this.roofGroup.children) m.geometry.dispose();
     this.roofGroup.clear();
+    this.levels.forEach((_, l) => {
+      const above = this.levels[l + 1];
+      // (a stairwell is still under the roof: go by the floor tiles, holes and all)
+      this._buildRoof(l, (x, z) => INDOOR.has(this.levels[l].tiles[z]?.[x]) && !(above && above.tiles[z]?.[x] !== '.' && above.tiles[z]?.[x] !== undefined));
+    });
+  }
+  /**
+   * A hip roof over the tiles `inside` says, worked out from how far each corner is from the edge
+   * (so any shape of house gets a sensible roof), with a little overhang at the eaves.
+   */
+  _buildRoof(l, inside) {
+    const base = l * LEVEL_H + WALL_FULL;
     let x0 = W, z0 = H, x1 = -1, z1 = -1;
-    for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (this.isIndoor(x, z)) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+    for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (inside(x, z)) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
     if (x1 < 0) return;
     // distance from each tile corner to the nearest outdoor tile (chebyshev: gives hips on rectangles)
     const cw = x1 - x0 + 2, ch = z1 - z0 + 2, dist = new Float32Array(cw * ch);
     const outs = [];
-    for (let z = z0 - 1; z <= z1 + 1; z++) for (let x = x0 - 1; x <= x1 + 1; x++) if (!this.isIndoor(x, z)) outs.push(x, z);
+    for (let z = z0 - 1; z <= z1 + 1; z++) for (let x = x0 - 1; x <= x1 + 1; x++) if (!inside(x, z)) outs.push(x, z);
     for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
       const px = x0 + i, pz = z0 + j;
       let d = 1e9;
@@ -1107,19 +1226,19 @@ export class World {
       let ox = 0, oz = 0;
       if (d === 0) { // on the edge: push out for the overhang, away from the indoor tiles around it
         let sx = 0, sz = 0, n = 0;
-        for (const [ax, az] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) if (this.isIndoor(px + ax, pz + az)) { sx += ax ? -1 : 1; sz += az ? -1 : 1; n++; }
+        for (const [ax, az] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) if (inside(px + ax, pz + az)) { sx += ax ? -1 : 1; sz += az ? -1 : 1; n++; }
         if (n) { ox = -Math.sign(sx) * EAVE; oz = -Math.sign(sz) * EAVE; }
       }
-      const y = WALL_FULL + Math.min(ROOF_MAX, d * ROOF_SLOPE) - (d === 0 ? EAVE * ROOF_SLOPE : 0);
+      const y = base + Math.min(ROOF_MAX, d * ROOF_SLOPE) - (d === 0 ? EAVE * ROOF_SLOPE : 0);
       return tileToWorld(px + ox, pz + oz, y);
     };
     const pos = [];
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
-      if (!this.isIndoor(x, z)) continue;
+      if (!inside(x, z)) continue;
       const i = x - x0, j = z - z0;
       const a = corner(i, j), b = corner(i + 1, j), c = corner(i + 1, j + 1), d = corner(i, j + 1);
       // split the square along the diagonal that follows the hip
-      const tris = Math.abs(a.y - c.y) <= Math.abs(b.y - d.y) ? [a, c, b, a, d, c] : [a, d, b, b, d, c];
+      const tris = Math.abs(a.y - c.y) >= Math.abs(b.y - d.y) ? [a, c, b, a, d, c] : [a, d, b, b, d, c];
       for (const v of tris) pos.push(v.x, v.y, v.z);
     }
     const geo = new THREE.BufferGeometry();

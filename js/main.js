@@ -7,7 +7,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { Cat } from './cat.js';
 import { World, CATALOG, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, ACTION_ICONS, W, H, OX, OZ, BASE_H,
-  tileCenter, worldToTile } from './world.js';
+  tileCenter, worldToTile, LEVEL_H, MAX_LEVELS } from './world.js';
 import { findPath } from './path.js';
 import { Avatar, PALETTE, HAIR_STYLES, DEFAULT_LOOK, ACCESSORIES, CLOTHES, sanitizeLook } from './avatar.js';
 import { BuildMode } from './build.js';
@@ -170,12 +170,19 @@ let room = 'main';
 // Movement & actions
 // ---------------------------------------------------------------------------
 const r2 = (v) => Math.round(v * 100) / 100;
-const isFree = world.isFree;
+const isFree = world.isFree; // on world.lv: the floor you're looking at, unless something sets another (world.onLevel)
 function myTile() { return worldToTile(me.avatar.root.position); }
+/** Which floor someone is on (sitting on a bed still counts as that floor). */
+const levelOf = (av) => world.levelAt(av.root.position.y);
+const myLevel = () => levelOf(me.avatar);
+/** The floor being shown: the one you're building on, or the one you're standing on. */
+const viewLevel = () => (build.active ? build.level : myLevel());
 function startTile() {
-  let [sx, sz] = myTile();
-  if (!isFree(sx, sz)) { const n = world.nearestFree(sx, sz, sx, sz); if (n) [sx, sz] = n; }
-  return [sx, sz];
+  return world.onLevel(myLevel(), () => {
+    let [sx, sz] = myTile();
+    if (!isFree(sx, sz)) { const n = world.nearestFree(sx, sz, sx, sz); if (n) [sx, sz] = n; }
+    return [sx, sz];
+  });
 }
 
 /** Can you walk in a straight line from a to b? (checks the tiles under you and walls, with some elbow room) */
@@ -204,29 +211,54 @@ function smoothPath(start, pts) {
   return out;
 }
 
-/** Walk to a tile; `exact` (a world point on that tile) ends the walk right there instead of the tile centre. */
-function walkTo(tx, tz, onArrive, exact = null) {
+/**
+ * The way from (sx, sz) on floor sl to (tx, tz) on floor tl, as world points (with heights), taking
+ * the stairs between floors; `from` is where you are now (for straightening the first bit). Null if there's no way.
+ */
+function planPath(sl, sx, sz, tl, tx, tz, from) {
+  if (sl === tl) return world.onLevel(sl, () => {
+    const tiles = findPath(isFree, W, H, sx, sz, tx, tz, world.canStep);
+    if (!tiles) return null;
+    let pts = (tiles.length ? tiles : [[sx, sz]]).map(([x, z]) => tileCenter(x, z).setY(sl * LEVEL_H));
+    if (from && isFree(...worldToTile(from))) pts = smoothPath(from, pts).map(v => v.setY(sl * LEVEL_H));
+    return pts;
+  });
+  // a different floor: try every staircase that goes the right way, keep the shortest
+  const up = tl > sl, next = sl + (up ? 1 : -1);
+  let best = null;
+  for (const st of world.stairsFrom(up ? sl : next)) {
+    const [on, off] = up ? [st.stairs.bottom, st.stairs.top] : [st.stairs.top, st.stairs.bottom];
+    const a = planPath(sl, sx, sz, sl, on[0], on[1], from);
+    if (!a) continue;
+    const climb = up ? st.stairs.climb : [...st.stairs.climb].reverse();
+    const b = planPath(next, off[0], off[1], tl, tx, tz, null);
+    if (!b) continue;
+    const pts = [...a, ...climb.slice(1).map(v => v.clone()), ...b];
+    if (!best || pts.length < best.length) best = pts;
+  }
+  return best;
+}
+
+/** Walk to a tile on floor tl (default: the one you're on); `exact` (a world point on that tile) ends the walk right there. */
+function walkTo(tx, tz, onArrive, exact = null, tl = myLevel()) {
   stopAction(false);
   const [sx, sz] = startTile();
-  const tiles = findPath(isFree, W, H, sx, sz, tx, tz, world.canStep);
-  if (!tiles) { toast("Can't get there"); return false; }
-  let pts = (tiles.length ? tiles : [[sx, sz]]).map(([x, z]) => tileCenter(x, z));
-  if (exact) pts[pts.length - 1] = new THREE.Vector3(exact.x, 0, exact.z);
   const here = me.avatar.root.position;
-  if (isFree(...worldToTile(here))) pts = smoothPath(here, pts);
-  const from = me.avatar.root.position;
+  const pts = planPath(myLevel(), sx, sz, tl, tx, tz, here);
+  if (!pts) { toast("Can't get there"); return false; }
+  if (exact) pts[pts.length - 1] = new THREE.Vector3(exact.x, tl * LEVEL_H, exact.z);
   me.avatar.setPath(pts, onArrive);
-  net.send('move', { from: [r2(from.x), r2(from.z)], path: pts.map(v => [r2(v.x), r2(v.z)]) });
+  net.send('move', { from: [r2(here.x), r2(here.z), r2(here.y)], path: pts.map(v => (v.y ? [r2(v.x), r2(v.z), r2(v.y)] : [r2(v.x), r2(v.z)])) });
   return true;
 }
 
 /** Pick the reachable use-tile with the shortest walk. */
 function bestUseTile(item) {
-  const [sx, sz] = startTile();
+  const [sx, sz] = startTile(), il = item.l || 0, ml = myLevel();
   let best = null, bestLen = Infinity;
   for (const [x, z] of item.useTiles) {
-    if (!isFree(x, z) || !world.canUseFrom(item, x, z)) continue;
-    const p = findPath(isFree, W, H, sx, sz, x, z, world.canStep);
+    if (!world.onLevel(il, () => isFree(x, z) && world.canUseFrom(item, x, z))) continue;
+    const p = planPath(ml, sx, sz, il, x, z, null);
     if (p && p.length < bestLen) { bestLen = p.length; best = [x, z]; }
   }
   return best;
@@ -489,7 +521,7 @@ function goToWork() {
     sendPose();
     $('workOverlay').hidden = false;
     $('workTitle').textContent = `${CAREERS[me.job.career].icon} At work: ${jobTitle(me.job)}`;
-  });
+  }, null, 0);
 }
 function finishWork(early = false) {
   if (!me.work) return;
@@ -543,7 +575,7 @@ function doObjectAction(item, def) {
   }
   const tile = bestUseTile(loc);
   if (!tile) { toast(`Can't reach the ${loc.name.toLowerCase()}`); return; }
-  walkTo(tile[0], tile[1], () => startAction(def, loc, item.center));
+  walkTo(tile[0], tile[1], () => startAction(def, loc, item.center), null, loc.l || 0);
 }
 
 function bumpRel(pid, name, d) {
@@ -576,6 +608,7 @@ function doSocial(remote, kind, accepted = false) {
     return;
   }
   const act = failed ? { ...def, id: 's_chat', icon: '😬', anim: 'chat', dur: 2.5, gain: {}, skill: {} } : def;
+  const rl = levelOf(remote.avatar);
   const go = (tx, tz, loc, face) => walkTo(tx, tz, () => {
     startAction(act, loc, face || remote.avatar.root.position);
     net.send('social', { to: remote.id, kind, fail: failed || undefined, bed: bed?.uid });
@@ -584,7 +617,7 @@ function doSocial(remote, kind, accepted = false) {
     if (failed) toast(`${name} ${def.fail.msg}`, 3500);
     else if (def.rel?.r > 0 || Math.abs(def.rel?.f || 0) >= 5) toast(`${def.icon} You & ${name}: ${relLabel(r)}`, 2500);
     saveProfile();
-  });
+  }, null, loc ? loc.l || 0 : rl);
   if (bed) {
     const tile = bestUseTile(bed);
     if (!tile) { toast("Can't reach the bed"); return; }
@@ -594,8 +627,8 @@ function doSocial(remote, kind, accepted = false) {
   const tp = remote.avatar.root.position;
   const [tx, tz] = worldToTile(tp);
   const [mx, mz] = myTile();
-  const spot = (Math.abs(tx - mx) <= 1 && Math.abs(tz - mz) <= 1 && isFree(mx, mz) && !(tx === mx && tz === mz))
-    ? [mx, mz] : world.nearestFree(tx, tz, mx, mz);
+  const spot = world.onLevel(rl, () => (rl === myLevel() && Math.abs(tx - mx) <= 1 && Math.abs(tz - mz) <= 1 && isFree(mx, mz) && !(tx === mx && tz === mz))
+    ? [mx, mz] : world.nearestFree(tx, tz, mx, mz));
   if (!spot) { toast("Can't reach them"); return; }
   go(spot[0], spot[1], null, null);
 }
@@ -635,7 +668,7 @@ function onSocial(r, m) {
     // lie down next to them
     const spot = { ...bed, seat: { pos: bed.seat.pos.clone().add(new THREE.Vector3(0.32, 0.04, 0)), yaw: bed.seat.yaw } };
     const tile = bestUseTile(bed);
-    if (tile) walkTo(tile[0], tile[1], () => startAction({ ...def, seat: true, gain: { fun: 6, social: 4, energy: -1, hygiene: -1 } }, spot, null));
+    if (tile) walkTo(tile[0], tile[1], () => startAction({ ...def, seat: true, gain: { fun: 6, social: 4, energy: -1, hygiene: -1 } }, spot, null), null, bed.l || 0);
     return;
   }
   if (!me.action && !me.avatar.moving) startAction({ ...def, ...(def.react || {}), gain: {}, skill: {} }, null, av.root.position);
@@ -702,13 +735,25 @@ let saveTimer = null, dbWarned = false;
 const lotKey = () => 'littlelives.lot.' + room;
 
 function applyOp(op) {
+  const l = Math.min(MAX_LEVELS - 1, Math.max(0, op?.l | 0));
+  if (l && op.op !== 'tile' && op.op !== 'walls' && op.op !== 'put' && op.op !== 'del') return false;
+  if (l && !world.levels[l]) { if (op.op === 'del' || !world.ensureLevel(l)) return false; }
+  const ok = world.onLevel(l, () => applyOpHere(op, l));
+  if (ok) afterLayoutChange();
+  return ok;
+}
+function applyOpHere(op, l) {
   switch (op?.op) {
-    case 'put': { const it = sanitizeItem(op.item); if (!it) return false; world.putItem(it); break; }
+    case 'put': { const it = sanitizeItem(op.item); if (!it) return false; world.putItem(it); break; } // (the item carries its floor)
     case 'del': world.removeItem(String(op.uid)); break;
     case 'tile': {
       const x = op.x | 0, z = op.z | 0;
-      if (!isTileChar(op.c) || x < 0 || z < 0 || x >= W || z >= H) return false;
+      if (x < 0 || z < 0 || x >= W || z >= H) return false;
+      if (l ? !['.', 'f', 't', 'w', 'p'].includes(op.c) || !world.owns(x, z) : !isTileChar(op.c)) return false; // upper floors: floor or '.' (none)
       if (op.c === 'o' || world.tileAt(x, z) === 'o') return false; // land is bought with 'land'
+      // no pulling the floor out from under furniture, or from the top of the stairs
+      if (op.c === '.' && [...world.items.values()].some(it => ((it.l || 0) === l && x >= it.x && x < it.x + it.w && z >= it.z && z < it.z + it.d)
+        || (it.def.stairs && (it.l || 0) === l - 1 && it.stairs.top[0] === x && it.stairs.top[1] === z))) return false;
       if (world.tileAt(x, z) === op.c) return false;
       world.setTile(x, z, op.c); break;
     }
@@ -729,7 +774,6 @@ function applyOp(op) {
     case 'reset': world.setLayout(world.meta ? generateWreck(world.meta.seed || room, world.meta.flips || 0) : defaultLayout()); break;
     default: return false;
   }
-  afterLayoutChange();
   return true;
 }
 
@@ -746,14 +790,15 @@ function afterLayoutChange() {
   // Stop an action whose furniture was moved or removed
   const loc = me.action?.loc;
   if (loc && world.items.get(loc.uid) !== loc) stopAction();
-  // Don't leave anyone standing inside a wall or a sofa
-  if (!me.action && !me.avatar.moving) {
+  // Don't leave anyone standing inside a wall or a sofa (or in mid-air where a floor was)
+  if (!me.action && !me.avatar.moving) world.onLevel(myLevel(), () => {
     const [x, z] = myTile();
     if (!isFree(x, z)) {
-      const n = world.nearestFree(x, z, x, z);
-      if (n) { me.avatar.setPose(tileCenter(n[0], n[1]), me.avatar.targetYaw, 'idle'); sendPose(); }
+      let l = myLevel(), n = world.nearestFree(x, z, x, z);
+      if (!n && l) { l = 0; n = world.onLevel(0, () => world.nearestFree(x, z, x, z)); } // fall back down to the ground
+      if (n) { me.avatar.setPose(tileCenter(n[0], n[1]).setY(l * LEVEL_H), me.avatar.targetYaw, 'idle'); sendPose(); }
     }
-  }
+  });
 }
 
 function cacheLayout() {
@@ -819,6 +864,7 @@ function castFrom(x, y) {
   raycaster.setFromCamera(ndc, camera);
 }
 function groundTile() {
+  groundPlane.constant = -viewLevel() * LEVEL_H;
   const p = new THREE.Vector3();
   if (!raycaster.ray.intersectPlane(groundPlane, p)) return null;
   const [tx, tz] = worldToTile(p);
@@ -829,9 +875,10 @@ const findTag = (o, key) => { while (o && o.userData[key] === undefined) o = o.p
 /** For build mode: which item (if any) and which ground tile is under the finger. */
 function pick(x, y) {
   castFrom(x, y);
-  const hit = raycaster.intersectObjects(world.groups, true)[0];
+  const hit = raycaster.intersectObjects(world.tapGroups, true)[0];
+  const tile = groundTile(); // (sets the ground plane to the floor being built on)
   const point = raycaster.ray.intersectPlane(groundPlane, new THREE.Vector3());
-  return { uid: hit ? findTag(hit.object, 'objId') : null, tile: groundTile(), point };
+  return { uid: hit ? findTag(hit.object, 'objId') : null, tile, point };
 }
 
 function handleTap(x, y) {
@@ -839,7 +886,7 @@ function handleTap(x, y) {
   if (creatorOpen || me.work) return;
   if (build.active) { build.onTap(x, y); return; }
   castFrom(x, y);
-  const targets = [...world.groups, cat.root, me.avatar.root, ...[...remotes.values()].map(r => r.avatar.root)];
+  const targets = [...world.tapGroups, ...(cat.root.visible ? [cat.root] : []), me.avatar.root, ...[...remotes.values()].filter(r => r.avatar.root.visible).map(r => r.avatar.root)];
   for (const h of raycaster.intersectObjects(targets, true)) {
     if (findTag(h.object, 'cat')) return openCatMenu(x, y);
     const avatarId = findTag(h.object, 'avatarId');
@@ -853,6 +900,8 @@ function handleTap(x, y) {
   let tile = groundTile();
   if (!tile) return;
   let [tx, tz] = tile;
+  const tl = viewLevel();
+  world.lv = tl;
   // walk to exactly where you tapped (kept a little away from walls and furniture)
   let exact = raycaster.ray.intersectPlane(groundPlane, new THREE.Vector3());
   if (!isFree(tx, tz)) { const [mx, mz] = myTile(); const n = world.nearestFree(tx, tz, mx, mz); if (!n) return; [tx, tz] = n; exact = null; }
@@ -864,8 +913,8 @@ function handleTap(x, y) {
       if (Math.abs(d) > lim && (!isFree(...side) || world.wallBetween(tx, tz, ...side))) exact[k] = c[k] + Math.sign(d) * lim;
     }
   }
-  if (walkTo(tx, tz, null, exact)) {
-    marker.position.copy(exact || tileCenter(tx, tz)); marker.position.y = 0.02;
+  if (walkTo(tx, tz, null, exact, tl)) {
+    marker.position.copy(exact || tileCenter(tx, tz)); marker.position.y = tl * LEVEL_H + 0.02;
     marker.material.opacity = 0.9; marker.scale.setScalar(1);
   }
 }
@@ -924,7 +973,7 @@ function openCatMenu(x, y) {
 function catAction(kind) {
   closeMenu();
   const [cx, cz] = cat.tile, [mx, mz] = myTile();
-  const spot = Math.hypot(cx - mx, cz - mz) <= 1.5 ? [mx, mz] : world.nearestFree(cx, cz, mx, mz);
+  const spot = world.onLevel(0, () => (myLevel() === 0 && Math.hypot(cx - mx, cz - mz) <= 1.5 ? [mx, mz] : world.nearestFree(cx, cz, mx, mz)));
   if (!spot) { toast("Can't reach the cat. It knows."); return; }
   walkTo(spot[0], spot[1], () => {
     if (kind === 'pet') {
@@ -935,7 +984,7 @@ function catAction(kind) {
       startAction(CAT_ACTS.stare, null, cat.root.position);
       setTimeout(() => think(pickOne(['It blinked first. I win.', 'We understand each other.', "It's plotting something."])), 6000);
     }
-  });
+  }, null, 0);
 }
 function openSelfMenu(x, y) {
   const items = SELF_ACTIONS.map(a => ({ icon: a.icon, label: a.label, run: () => doSelf(a) }));
@@ -1358,7 +1407,7 @@ const build = new BuildMode({
   world, scene, controls, pick, commit: commitBuild, toast, pay,
   centerTile: () => { castFrom(innerWidth / 2, innerHeight * 0.45); return groundTile() || myTile(); },
 });
-$('buildBtn').addEventListener('click', () => { closeMenu(); build.enter(); zoomTo(innerWidth < innerHeight ? 22 : 15); });
+$('buildBtn').addEventListener('click', () => { closeMenu(); build.enter(myLevel()); zoomTo(innerWidth < innerHeight ? 22 : 15); });
 
 // ---------------------------------------------------------------------------
 // Character creator
@@ -1522,7 +1571,7 @@ function myState() {
   const a = me.avatar, p = a.root.position;
   return {
     pos: [r2(p.x), r2(p.y), r2(p.z)], yaw: r2(a.targetYaw), anim: a.anim, act: a.act,
-    path: a.path.map(v => [r2(v.x), r2(v.z)]),
+    path: a.path.map(v => (v.y ? [r2(v.x), r2(v.z), r2(v.y)] : [r2(v.x), r2(v.z)])),
   };
 }
 
@@ -1538,7 +1587,7 @@ function addRemote(id, name, look) {
 const pending = new Map();
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
 const vec = (a) => new THREE.Vector3(num(a?.[0]), num(a?.[1]), num(a?.[2]));
-const path2 = (arr) => (Array.isArray(arr) ? arr.slice(0, 200).map(p => new THREE.Vector3(num(p?.[0]), 0, num(p?.[1]))) : []);
+const path2 = (arr) => (Array.isArray(arr) ? arr.slice(0, 200).map(p => new THREE.Vector3(num(p?.[0]), Math.min(20, Math.max(0, num(p?.[2]))), num(p?.[1]))) : []);
 const ANIMS = new Set(['idle', 'walk', 'run', 'away', 'sit', 'sitwork', 'sleep', 'use', 'read', 'dance', 'shower', 'wave', 'chat', 'hug',
   'twerk', 'fart', 'slap', 'kiss', 'woohoo', 'cry', 'flex']);
 const safeAnim = (a) => (ANIMS.has(a) ? a : 'idle');
@@ -1549,7 +1598,7 @@ function applyState(r, s) {
   const av = r.avatar;
   const pts = path2(s.path);
   if (pts.length) {
-    av.root.position.copy(vec([s.pos?.[0], 0, s.pos?.[2]]));
+    av.root.position.copy(vec(s.pos));
     av.setPath(pts);
   } else {
     const act = safeAct(s.act);
@@ -1570,7 +1619,7 @@ function onMessage(ev, m) {
   const av = r.avatar;
   switch (ev) {
     case 'move': {
-      const from = new THREE.Vector3(num(m.from?.[0]), 0, num(m.from?.[1]));
+      const from = new THREE.Vector3(num(m.from?.[0]), Math.min(20, Math.max(0, num(m.from?.[2]))), num(m.from?.[1]));
       if (from.distanceTo(av.root.position) > 1.2) av.root.position.copy(from);
       av.setPath(path2(m.path));
       break;
@@ -1700,7 +1749,7 @@ function updateCamera(dt) {
     t.add(delta); camera.position.add(delta);
   } else {
     const p = me.avatar.root.position;
-    followTarget.set(p.x, creatorOpen ? 0.85 : 0.5, p.z);
+    followTarget.set(p.x, myLevel() * LEVEL_H + (creatorOpen ? 0.85 : 0.5), p.z);
     const delta = followTarget.clone().sub(controls.target).multiplyScalar(1 - Math.exp(-dt * 6));
     controls.target.add(delta); camera.position.add(delta);
   }
@@ -1751,7 +1800,7 @@ function frame() {
   }
   me.avatar.update(dt);
   avatarSounds(me.avatar, 'me', dt);
-  cat.update(dt, me.avatar.root.visible ? me.avatar : null);
+  world.onLevel(0, () => cat.update(dt, me.avatar.root.visible && myLevel() === 0 ? me.avatar : null)); // the cat doesn't do stairs
   let tvOn = me.avatar.act === 'tv_watch';
   for (const r of remotes.values()) { r.avatar.update(dt); avatarSounds(r.avatar, r.id, dt); if (r.avatar.act === 'tv_watch') tvOn = true; }
 
@@ -1764,8 +1813,17 @@ function frame() {
   if (marker.material.opacity > 0) { marker.material.opacity = Math.max(0, marker.material.opacity - dt * 1.5); marker.scale.multiplyScalar(1 + dt * 0.6); }
 
   updateCamera(dt);
-  // Outside you see the house whole, roof and all; step in (or build) and the roof lifts off and the walls in the way drop
-  world.setView(camera.position, controls.target, build.active || world.isIndoor(...worldToTile(me.avatar.root.position)));
+  // Outside you see the house whole, roof and all; step in (or build, or go upstairs) and the roof lifts off,
+  // floors above you disappear and the walls in the way drop
+  const vl = Math.min(viewLevel(), world.levels.length - 1);
+  world.lv = vl;
+  const cut = build.active || vl > 0 || world.isIndoor(...worldToTile(me.avatar.root.position), vl);
+  world.setView(camera.position, controls.target, cut, vl);
+  for (const r of remotes.values()) {
+    if (r.avatar.anim === 'away') continue;
+    const show = !cut || levelOf(r.avatar) <= vl, a = r.avatar;
+    if (a.root.visible !== show) { a.root.visible = show; a.label.visible = a.bubble.visible = show; }
+  }
   uiTimer -= dt;
   if (uiTimer <= 0) {
     uiTimer = 0.25;
@@ -1816,5 +1874,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else if (me.name) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { cat, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
+window.__game = { walkTo, myLevel, cat, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
 frame();

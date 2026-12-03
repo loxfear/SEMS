@@ -148,6 +148,27 @@
     </form>
   </div>
 
-  <script type="module" src="js/main.js"></script>
+  <script type="module">
+    // Updates: an iPhone home-screen app keeps old copies of the game's files for a while. version.json
+    // (written on every commit by tools/stamp.sh) has a fingerprint of each file; fetch it fresh, re-download
+    // only the files that changed since last time, and reload once so the page runs the new ones.
+    const KEY = 'll.files';
+    try {
+      const now = await (await fetch('version.json', { cache: 'no-store' })).json();
+      const had = JSON.parse(localStorage.getItem(KEY) || '{}');
+      const changed = Object.keys(now).filter(f => now[f] !== had[f]);
+      localStorage.setItem(KEY, JSON.stringify(now));
+      if (changed.length && !sessionStorage.getItem('ll.updated')) {
+        // (the page itself is cached under the address it was opened with, not as index.html)
+        const urls = changed.flatMap(f => f === 'index.html' ? [f, './', location.href] : [f]);
+        await Promise.all(urls.map(u => fetch(u, { cache: 'reload' }).catch(() => {})));
+        sessionStorage.setItem('ll.updated', '1'); // only once, in case a file is still old on the server
+        location.reload();
+        await new Promise(() => {});
+      }
+    } catch { /* offline or no version.json: just start */ }
+    sessionStorage.removeItem('ll.updated');
+    import('./js/main.js');
+  </script>
 </body>
 </html>

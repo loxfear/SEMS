@@ -83,6 +83,10 @@ Then open http://localhost:5173.
 2. Repo → **Settings → Pages** → Source: *Deploy from a branch* → `main` / `(root)` → Save.
 3. After ~1 minute the game is live at `https://<you>.github.io/<repo>/`.
 
+Before each commit run `sh tools/stamp.sh`: it writes `version.json`, a fingerprint of every game file. On
+startup `index.html` fetches it fresh, re-downloads only the files that changed and reloads once, so phones
+(especially home-screen apps, which keep old copies for a while) get updates the next time the game opens.
+
 ## Files
 | File | What it does |
 |---|---|

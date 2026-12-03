@@ -1152,7 +1152,7 @@ export class World {
     for (let z = 0; z <= H; z++) for (let x = 0; x < W; x++) if (lvl.walls.h[z * W + x] && !lvl.openings.get(`h:${x}:${z}`)) {
       const c = tileToWorld(x + 0.5, z); parts.push({ x: c.x, z: c.z, sx: 1 + WALL_T, sz: WALL_T, o: 'h', ex: x, ez: z });
     }
-    for (let z = 0; z < H; z++) for (let x = 0; x <= W; x++) if (lvl.walls.v[z * (W + 1) + x] && !lvl.openings.get(`v:${x}:${z}`)) {
+    for (let x = 0; x <= W; x++) for (let z = 0; z < H; z++) if (lvl.walls.v[z * (W + 1) + x] && !lvl.openings.get(`v:${x}:${z}`)) { // along each line, so runs are next to each other
       const c = tileToWorld(x, z + 0.5); parts.push({ x: c.x, z: c.z, sx: WALL_T, sz: 1 + WALL_T, o: 'v', ex: x, ez: z });
     }
     // a painted band round the edge of an upper floor's slab, so the floors read from outside
@@ -1216,11 +1216,23 @@ export class World {
       lvl.group.visible = !view.cut || l <= view.level;
       if (!lvl.wallMesh) return;
       const y0 = l * LEVEL_H;
-      lvl.wallParts.forEach((p, i) => {
-        const h = this._wallCut(l, p.o, p.ex, p.ez) ? WALL_H : WALL_FULL;
-        lvl.wallMesh.setMatrixAt(i, mtx.compose(v.set(p.x, y0 + h / 2, p.z), q, sc.set(p.sx, h, p.sz)));
-        lvl.capMesh.setMatrixAt(i, mtx.compose(v.set(p.x, y0 + h + 0.03, p.z), q, sc.set(p.sx + 0.06, 0.06, p.sz + 0.06)));
-      });
+      // Straight runs of the same height become one long box, so the outline only shows at real corners
+      // and ends, not at every tile. Instances left over are squashed to nothing.
+      const parts = lvl.wallParts, hs = parts.map(p => this._wallCut(l, p.o, p.ex, p.ez) ? WALL_H : WALL_FULL);
+      let n = 0;
+      for (let i = 0; i < parts.length;) {
+        const a = parts[i], h = hs[i];
+        let j = i + 1;
+        while (j < parts.length && hs[j] === h && parts[j].o === a.o &&
+          (a.o === 'h' ? parts[j].ez === a.ez && parts[j].ex === a.ex + (j - i) : parts[j].ex === a.ex && parts[j].ez === a.ez + (j - i))) j++;
+        const b = parts[j - 1], len = j - i;
+        const cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2;
+        const sx = a.o === 'h' ? len + WALL_T : WALL_T, sz = a.o === 'h' ? WALL_T : len + WALL_T;
+        lvl.wallMesh.setMatrixAt(n, mtx.compose(v.set(cx, y0 + h / 2, cz), q, sc.set(sx, h, sz)));
+        lvl.capMesh.setMatrixAt(n, mtx.compose(v.set(cx, y0 + h + 0.03, cz), q, sc.set(sx + 0.06, 0.06, sz + 0.06)));
+        n++; i = j;
+      }
+      lvl.wallMesh.count = lvl.capMesh.count = n;
       lvl.wallMesh.instanceMatrix.needsUpdate = lvl.capMesh.instanceMatrix.needsUpdate = true;
       lvl.wallMesh.computeBoundingSphere(); lvl.capMesh.computeBoundingSphere();
     });

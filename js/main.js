@@ -476,7 +476,7 @@ function openFlipMenu() {
   if (!mine) items.push({ icon: '🚫', label: "Not your house — only the owner can sell", run: closeMenu });
   else if (!t.done) items.push({ icon: '🙅', label: 'No buyer wants it until everything is fixed', run: closeMenu });
   else items.push({ icon: '💰', label: `SELL IT — you pocket the profit: 🪙${Math.max(300, value - bought).toLocaleString()}`, run: sellHouse });
-  openMenu(`${theme?.icon || '🏠'} Worth 🪙${value.toLocaleString()} · was 🪙${bought.toLocaleString()}`, items, vw() / 2, vh() * 0.55);
+  openMenu(`${theme?.icon || '🏠'} Worth 🪙${value.toLocaleString()} · was 🪙${bought.toLocaleString()}`, items, innerWidth / 2, innerHeight * 0.55);
 }
 function sellHouse() {
   closeMenu();
@@ -536,7 +536,7 @@ function openJobPicker() {
     },
   }));
   if (me.job) items.push({ icon: '🚪', label: `Quit (${jobTitle(me.job)})`, run: () => { me.job = null; closeMenu(); stopAction(); saveProfile(); toast('You quit your job'); } });
-  openMenu('Job listings', items, vw() / 2, vh() * 0.55);
+  openMenu('Job listings', items, innerWidth / 2, innerHeight * 0.55);
 }
 
 function canWork() {
@@ -681,7 +681,7 @@ function onAsk(r, kind) {
   openMenu(`${r.avatar.name} ${def.askText}`, [
     { icon: '✅', label: def.yes, run: () => answer(true) },
     { icon: '🙅', label: def.no, run: () => answer(false) },
-  ], vw() / 2, vh() * 0.5);
+  ], innerWidth / 2, innerHeight * 0.5);
 }
 
 /** Do the receiving half of a social action. */
@@ -939,7 +939,9 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 });
 
 function castFrom(x, y) {
-  ndc.set((x / vw()) * 2 - 1, -(y / vh()) * 2 + 1);
+  // measured from where the canvas really is (in the home-screen app it can reach past the page area)
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
 }
 function groundTile() {
@@ -1029,9 +1031,9 @@ function openMenu(title, items, x, y) {
   m.hidden = false;
   sound.play('tick');
   const r = m.getBoundingClientRect();
-  const left = Math.max(8, Math.min(vw() - r.width - 8, x - r.width / 2));
+  const left = Math.max(8, Math.min(innerWidth - r.width - 8, x - r.width / 2));
   let top = y - r.height - 18;
-  if (top < 60) top = Math.min(vh() - r.height - 8, y + 18);
+  if (top < 60) top = Math.min(innerHeight - r.height - 8, y + 18);
   m.style.left = left + 'px'; m.style.top = top + 'px';
 }
 function closeMenu() { $('menu').hidden = true; }
@@ -1360,7 +1362,7 @@ function onFriendMsg(m) {
     openMenu(`🤝 ${name} wants to be friends`, [
       { icon: '✅', label: 'Sure, why not', run: () => answer(true) },
       { icon: '🙅', label: 'Hell no', run: () => answer(false) },
-    ], vw() / 2, vh() * 0.5);
+    ], innerWidth / 2, innerHeight * 0.5);
   } else if (m.kind === 'yes') {
     addFriend(m.from, name);
     sound.play('ding');
@@ -1552,7 +1554,7 @@ $('mePanel').addEventListener('click', (e) => { if (e.target.id === 'mePanel') $
 // Build mode
 const build = new BuildMode({
   world, scene, controls, pick, commit: commitBuild, toast, pay,
-  centerTile: () => { castFrom(vw() / 2, vh() * 0.45); return groundTile() || myTile(); },
+  centerTile: () => { castFrom(innerWidth / 2, innerHeight * 0.45); return groundTile() || myTile(); },
 });
 $('buildBtn').addEventListener('click', () => { closeMenu(); build.enter(myLevel()); zoomTo(vw() < vh() ? 22 : 15); });
 

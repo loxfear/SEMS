@@ -1,17 +1,27 @@
-// The size of the game view: the #game element's (CSS keeps it filling the window), so everything measures
-// the same box the canvas is drawn in.
+// The size of the 3D view: the #game element's, so everything that draws into or picks from the canvas
+// measures the same box the canvas is drawn in.
 const el = () => document.getElementById('game');
 export const vw = () => el()?.clientWidth || innerWidth;
 export const vh = () => el()?.clientHeight || innerHeight;
 
-// iPhone home-screen app: after the phone is turned, iOS can leave the app's view a status bar short, with
-// an undrawn strip below it (painted in the page's background colour). html.app gives that strip a dark
-// colour so it reads as a bezel rather than a light blue bar, and after each turn we scroll the page back
-// to the top, which is what usually lets iOS re-fit the view.
+// iPhone home-screen app (iOS 26): in portrait, iOS keeps the page out of the strip at the bottom of the
+// screen (behind the home bar), though the app's window does reach it. So only the 3D view is stretched to
+// the screen's full height (html.app #game in style.css); the buttons stay in the page area iOS hands us,
+// taps on the 3D view are measured from where the canvas really is (main.js castFrom), and if iOS scrolls
+// the page to show the stretched part, it's put straight back. If iOS clips it, the strip just stays dark.
 const isApp = navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+function fitApp() {
+  const land = matchMedia('(orientation: landscape)').matches;
+  const s = land ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+  document.documentElement.style.setProperty('--app-h', Math.max(innerHeight, s) + 'px');
+}
 if (isApp) {
-  document.documentElement.classList.add('app');
-  const refit = () => setTimeout(() => { scrollTo(0, 0); document.scrollingElement && (document.scrollingElement.scrollTop = 0); }, 400);
-  addEventListener('orientationchange', refit);
-  addEventListener('resize', refit);
+  const html = document.documentElement;
+  html.classList.add('app');
+  fitApp();
+  const unscroll = () => { if (scrollY || document.scrollingElement?.scrollTop) scrollTo(0, 0); };
+  addEventListener('scroll', unscroll, { passive: true });
+  visualViewport?.addEventListener('scroll', unscroll);
+  addEventListener('resize', () => { fitApp(); setTimeout(unscroll, 300); });
+  addEventListener('orientationchange', () => setTimeout(() => { fitApp(); unscroll(); }, 400));
 }

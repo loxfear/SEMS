@@ -305,6 +305,8 @@ button { cursor: pointer; }
 .floor-pick .tab:disabled { opacity: .35; }
 .floor-label { font-weight: 800; min-width: 58px; text-align: center; font-size: 14px; }
 
-/* iPhone home-screen app: iOS can leave a strip below the app's view undrawn (after turning the phone), filled
-   with the page background. Make that dark, like a bezel, instead of light blue (see js/viewport.js). */
+/* iPhone home-screen app: in portrait iOS keeps the page out of the strip behind the home bar. The 3D view is
+   stretched over it (js/viewport.js sets --app-h to the screen height); the buttons stay in the page area. If iOS
+   clips the view anyway, the strip shows the page background: dark, like a bezel, rather than light blue. */
 html.app, html.app body { background: #1e231d; }
+html.app #game { bottom: auto; height: var(--app-h, 100%); }

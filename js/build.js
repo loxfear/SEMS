@@ -153,7 +153,9 @@ export class BuildMode {
     };
     const hint = (t) => { const s = document.createElement('span'); s.className = 'hint'; s.textContent = t; el.appendChild(s); };
     if (this.placing) {
-      hint(this.placing.moving ? 'Tap the floor to move it' : `Tap the floor to move it · 🪙${CATALOG[this.placing.type].price}`);
+      const op = CATALOG[this.placing.type].opening;
+      hint(op ? `Tap the floor next to a wall${this.placing.moving ? '' : ` · 🪙${CATALOG[this.placing.type].price}`}`
+        : this.placing.moving ? 'Tap the floor to move it' : `Tap the floor to move it · 🪙${CATALOG[this.placing.type].price}`);
       btn('⟳ Rotate', () => this.rotatePlacing());
       btn('✓ Place', () => this.confirmPlacing(), 'go');
       btn('✕', () => this.cancelPlacing());
@@ -222,6 +224,13 @@ export class BuildMode {
   }
   moveGhostTo([tx, tz]) {
     const p = this.placing;
+    if (CATALOG[p.type].opening) {
+      // doors and windows snap into whichever wall around the tapped tile has room
+      p.x = tx; p.z = tz;
+      const faces = [p.face, ...FACES.filter(f => f !== p.face)];
+      p.face = faces.find(f => this.world.canPlace(p.type, tx, tz, f, p.moving ? p.uid : null)) || p.face;
+      this.updateGhost(); return;
+    }
     const { w, d } = footprint(p.type, p.face);
     p.x = tx - Math.floor((w - 1) / 2);
     p.z = tz - Math.floor((d - 1) / 2);
@@ -230,6 +239,9 @@ export class BuildMode {
   rotatePlacing() {
     const p = this.placing; if (!p) return;
     p.face = FACES[(FACES.indexOf(p.face) + 1) % 4];
+    if (CATALOG[p.type].opening) { // spin to the next wall around this tile that fits
+      for (let i = 0; i < 3 && !this.world.canPlace(p.type, p.x, p.z, p.face, p.moving ? p.uid : null); i++) p.face = FACES[(FACES.indexOf(p.face) + 1) % 4];
+    }
     this.updateGhost();
   }
   updateGhost() {
@@ -245,7 +257,7 @@ export class BuildMode {
   }
   confirmPlacing() {
     const p = this.placing; if (!p) return;
-    if (!p.ok) { this.toast("There's something in the way"); return; }
+    if (!p.ok) { this.toast(CATALOG[p.type].opening ? 'Doors and windows go in a wall — tap the floor right next to one' : "There's something in the way"); return; }
     const item = { uid: p.uid, type: p.type, x: p.x, z: p.z, face: p.face };
     if (!p.moving && !this.pay(CATALOG[p.type].price, CATALOG[p.type].name)) return;
     const keepType = p.moving ? null : p.type;
@@ -335,7 +347,8 @@ export class BuildMode {
     const segs = []; let have = 0, can = 0;
     for (let i = 0; i < n; i++) {
       const x = horiz ? from + i : s[0], z = horiz ? s[1] : from + i;
-      const st = this.world.hasWall(o, x, z) ? 'have' : this.world.canSetWall(o, x, z) ? 'can' : 'bad';
+      const st = this.world.hasWall(o, x, z) ? (this.wallMode === 'erase' && this.world.openingAt(o, x, z) ? 'door' : 'have')
+        : this.world.canSetWall(o, x, z) ? 'can' : 'bad';
       if (st === 'have') have++; else if (st === 'can') can++;
       segs.push({ x, z, st });
     }
@@ -361,7 +374,7 @@ export class BuildMode {
       const erase = this.wallMode === 'erase';
       for (const sg of r.segs) {
         const c = r.horiz ? tileToWorld(sg.x + 0.5, sg.z) : tileToWorld(sg.x, sg.z + 0.5);
-        const color = erase ? (sg.st === 'have' ? BAD : null) : { can: GOOD, have: '#d9c7a4', bad: BAD }[sg.st];
+        const color = erase ? (sg.st === 'have' ? BAD : null) : { can: GOOD, have: '#d9c7a4', door: '#d9c7a4', bad: BAD }[sg.st];
         if (!color) continue;
         const h = sg.st === 'have' ? 0.86 : 0.8;
         m.setMatrixAt(m.count, mtx.compose(v.set(c.x, h / 2, c.z), q, sc.set(r.horiz ? 1.02 : 0.2, h, r.horiz ? 0.2 : 1.02)));

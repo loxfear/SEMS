@@ -81,6 +81,7 @@ export const CATEGORIES = [
   { id: 'hobby', label: 'Hobbies', icon: '🎨' },
   { id: 'decor', label: 'Decor', icon: '🪴' },
   { id: 'outdoor', label: 'Outdoor', icon: '🌳' },
+  { id: 'openings', label: 'Doors & windows', icon: '🚪' },
 ];
 
 const SIT_AROUND = [[0, 1], [-1, 0], [1, 0], [0, -1]];
@@ -93,7 +94,12 @@ export const CATALOG = {
   stove: { name: 'Stove', icon: '🔥', cat: 'kitchen', actions: [
     { id: 'cook', label: 'Cook something (probably edible)', icon: '🍳', anim: 'use', dur: 12, gain: { hunger: 7, fun: 1 }, skill: { cooking: 0.08 } },
   ] },
-  counter: { name: 'Counter', icon: '🟫', cat: 'kitchen' },
+  counter: { name: 'Counter', icon: '🟫', cat: 'kitchen', actions: [
+    { id: 'coffee', label: 'Make instant coffee (sad)', icon: '☕', anim: 'use', dur: 6, gain: { energy: 1.5 }, mug: true },
+  ] },
+  coffeemaker: { name: 'Coffee machine', icon: '☕', cat: 'kitchen', actions: [
+    { id: 'coffee', label: "Make real coffee (it's not a personality, it's survival)", icon: '☕', anim: 'use', dur: 8, gain: { energy: 2.5, fun: 0.5 }, mug: true },
+  ] },
   ksink: { name: 'Kitchen sink', icon: '🚰', cat: 'kitchen' },
   table: { name: 'Dining table', icon: '🍽️', cat: 'kitchen', w: 2 },
   chair: { name: 'Chair', icon: '🪑', cat: 'kitchen', use: SIT_AROUND, seat: { p: [0, 0], y: 0, face: 'front' }, actions: [
@@ -161,6 +167,7 @@ export const CATALOG = {
   mailbox: { name: 'Mailbox', icon: '📫', cat: 'outdoor', actions: [
     { id: 'work', label: 'Go to work (ugh)', icon: '🚌', work: true },
     { id: 'flip', label: 'House value / sell it 💰', icon: '💰', flip: true },
+    { id: 'bills', label: 'Pay the bills', icon: '🧾', bills: true },
   ] },
   easel: { name: 'Easel', icon: '🖼️', cat: 'hobby', actions: [
     { id: 'paint', label: 'Paint some pretentious crap', icon: '🎨', anim: 'use', dur: 20, gain: { fun: 3 }, skill: { creativity: 0.08 }, sell: true },
@@ -169,6 +176,11 @@ export const CATALOG = {
     seat: { p: [0, 0], y: 0.14, face: 'front' }, actions: [
     { id: 'workout', label: 'Sweat like a pig', icon: '🏃', anim: 'run', seat: true, dur: 15, gain: { energy: -1.5, hygiene: -1, fun: 1 }, skill: { fitness: 0.08 } },
   ] },
+  // Doors and windows go into a wall: they sit on the edge behind the tile they're placed on
+  door: { name: 'Door', icon: '🚪', cat: 'openings', opening: 'door', block: false },
+  archway: { name: 'Open doorway', icon: '⛩️', cat: 'openings', opening: 'door', block: false },
+  window: { name: 'Window', icon: '🪟', cat: 'openings', opening: 'window', block: false },
+  bigwindow: { name: 'Picture window', icon: '🖼️', cat: 'openings', opening: 'window', block: false },
 };
 const PRICES_EARLY = {fridge: 300, stove: 250, ksink: 120, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, bed: 400, desk: 450};
 // ---------------------------------------------------------------------------
@@ -213,7 +225,7 @@ for (const [base, [name, fixLabel, extra]] of Object.entries(BROKEN)) {
     actions: [{ id: 'repair', label: `${fixLabel} · 🪙${cost}`, icon: '🔧', anim: 'use', dur: 14, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost }, ...(extra ? [extra] : [])],
   };
 }
-const PRICES = {fridge: 300, stove: 250, counter: 80, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350};
+const PRICES = {fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140};
 for (const [type, def] of Object.entries(CATALOG)) {
   def.price = PRICES[type];
   def.price ??= 50;
@@ -376,6 +388,13 @@ const BUILDERS = {
     box(g, 0.08, 0.12, 0.01, '#2e86ab', 0.0, 1.25, 0.285);
   },
   counter(g) { counterBase(g); },
+  coffeemaker(g) {
+    counterBase(g);
+    box(g, 0.3, 0.36, 0.28, '#2f2f33', 0.05, 1.06, -0.2);
+    box(g, 0.3, 0.06, 0.12, '#2f2f33', 0.05, 1.2, -0.02);
+    cyl(g, 0.07, 0.06, 0.12, '#cfe3ea', 0.05, 0.95, -0.04, 12);
+    cyl(g, 0.04, 0.035, 0.08, '#f1ebe0', -0.25, 0.92, 0.05, 10);
+  },
   stove(g) {
     box(g, 0.98, 0.82, 0.75, '#e3e6e8', 0, 0.41, -0.1);
     box(g, 1.0, 0.06, 0.8, '#2b2b2b', 0, 0.85, -0.1);
@@ -589,6 +608,43 @@ Object.assign(BUILDERS, {
     }
   },
 });
+// Doors and windows: drawn on the item's back edge (z = -0.5), where the wall is. They replace that bit of wall.
+const WALL_CREAM = '#efe2c6', CAP = '#b5743f';
+function wallPiece(g, y0, y1) {
+  const m = new THREE.Mesh(unitBoxGeo, panelled(WALL_CREAM));
+  m.scale.set(1 + WALL_T, y1 - y0, WALL_T); m.position.set(0, (y0 + y1) / 2, -0.5);
+  m.castShadow = m.receiveShadow = true; g.add(m); return m;
+}
+const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+Object.assign(BUILDERS, {
+  door(g) {
+    for (const x of [-0.46, 0.46]) box(g, 0.08, WALL_H + 0.06, WALL_T + 0.06, CAP, x, (WALL_H + 0.06) / 2, -0.5);
+    // the door itself, left ajar into the room
+    const leaf = new THREE.Group(); leaf.position.set(-0.42, 0, -0.5); leaf.rotation.y = -1.25; g.add(leaf);
+    box(leaf, 0.84, WALL_H - 0.02, 0.05, '#9a6a44', 0.42, (WALL_H - 0.02) / 2, 0);
+    box(leaf, 0.7, 0.26, 0.015, '#8a5c3a', 0.42, 0.52, 0.03);
+    box(leaf, 0.7, 0.26, 0.015, '#8a5c3a', 0.42, 0.2, 0.03);
+    blob(leaf, 0.025, '#d9b45a', 0.76, 0.4, 0.05);
+  },
+  archway(g) {
+    for (const x of [-0.46, 0.46]) box(g, 0.08, WALL_H + 0.06, WALL_T + 0.06, CAP, x, (WALL_H + 0.06) / 2, -0.5);
+  },
+  window(g) {
+    wallPiece(g, 0, 0.42);
+    box(g, 1 + WALL_T + 0.06, 0.05, WALL_T + 0.08, CAP, 0, 0.44, -0.5); // sill
+    for (const x of [-0.46, 0.46]) box(g, 0.07, WALL_H - 0.44, WALL_T + 0.02, CAP, x, (WALL_H + 0.44) / 2, -0.5);
+    box(g, 0.04, WALL_H - 0.46, 0.04, CAP, 0, (WALL_H + 0.46) / 2, -0.5);
+    box(g, 0.86, WALL_H - 0.46, 0.02, '#cfe8f2', 0, (WALL_H + 0.46) / 2, -0.5, { unique: true, mat: { transparent: true, opacity: 0.45 } });
+    box(g, 1 + WALL_T + 0.06, 0.06, WALL_T + 0.06, CAP, 0, WALL_H + 0.03, -0.5); // top cap, like the wall's
+  },
+  bigwindow(g) {
+    wallPiece(g, 0, 0.16);
+    box(g, 1 + WALL_T + 0.06, 0.05, WALL_T + 0.08, CAP, 0, 0.18, -0.5);
+    for (const x of [-0.46, 0.46]) box(g, 0.07, WALL_H - 0.18, WALL_T + 0.02, CAP, x, (WALL_H + 0.18) / 2, -0.5);
+    box(g, 0.86, WALL_H - 0.2, 0.02, '#cfe8f2', 0, (WALL_H + 0.2) / 2, -0.5, { unique: true, mat: { transparent: true, opacity: 0.4 } });
+    box(g, 1 + WALL_T + 0.06, 0.06, WALL_T + 0.06, CAP, 0, WALL_H + 0.03, -0.5);
+  },
+});
 /** Broken furniture: the real model, grimy and slightly wonky. */
 const GRIME = new THREE.Color('#4a3b2a');
 for (const type of Object.keys(CATALOG)) {
@@ -610,6 +666,11 @@ export function buildModel(type) {
   const g = new THREE.Group();
   BUILDERS[type]?.(g, CATALOG[type]);
   return g;
+}
+
+/** The wall edge a door/window sits in: the edge behind its tile (it faces out of the wall, like furniture against one). */
+export function openingEdge(x, z, face) {
+  return { S: ['h', x, z], N: ['h', x, z + 1], E: ['v', x, z], W: ['v', x + 1, z] }[face];
 }
 
 /** World footprint size of a type for a facing. */
@@ -647,6 +708,7 @@ export class World {
     this.scene = scene;
     this.tiles = BASE_LAYOUT.tiles.map(r => r.split(''));
     this.walls = emptyWalls(W, H);
+    this.openings = new Map();       // 'h:x:z' -> { kind: 'door' | 'window', uid }
     this.items = new Map();          // uid -> resolved item
     this.blocked = new Uint8Array(W * H);
     this.tileGroup = new THREE.Group();
@@ -673,6 +735,7 @@ export class World {
     this.rev = layout.rev || 0;
     this.meta = layout.meta || null;
     for (const p of layout.items) this._add(p);
+    this._rebuildOpenings();
     this.rebuildTiles();
     this.rebuildBlocking();
   }
@@ -687,16 +750,29 @@ export class World {
 
   /** Add or replace an item. */
   putItem(p) {
+    const was = this.items.get(p.uid)?.def.opening;
     if (this.items.has(p.uid)) this._removeGroup(p.uid);
     this._add(p);
     this.rebuildBlocking();
+    if (was || CATALOG[p.type].opening) { this._rebuildOpenings(); this.rebuildTiles(); }
   }
   removeItem(uid) {
-    if (!this.items.has(uid)) return;
+    const it = this.items.get(uid);
+    if (!it) return;
     this._removeGroup(uid);
     this.items.delete(uid);
     this.rebuildBlocking();
+    if (it.def.opening) { this._rebuildOpenings(); this.rebuildTiles(); }
   }
+  _rebuildOpenings() {
+    this.openings.clear();
+    for (const it of this.items.values()) {
+      if (!it.def.opening) continue;
+      const [o, x, z] = openingEdge(it.x, it.z, it.face);
+      this.openings.set(`${o}:${x}:${z}`, { kind: it.def.opening, uid: it.uid });
+    }
+  }
+  openingAt(o, x, z) { return this.openings.get(`${o}:${x}:${z}`) || null; }
   tileAt(x, z) { return this.tiles[z]?.[x]; }
   setTile(x, z, c) {
     if (!this.tiles[z] || this.tiles[z][x] === undefined) return;
@@ -711,7 +787,13 @@ export class World {
     if (o === 'h') return x >= 0 && x < W && z >= 0 && z <= H && !!this.walls.h[z * W + x];
     return x >= 0 && x <= W && z >= 0 && z < H && !!this.walls.v[z * (W + 1) + x];
   }
-  wallBetween(ax, az, bx, bz) { return wallBetween(this.walls, W, H, ax, az, bx, bz); }
+  /** Is there a wall in the way between two neighbouring tiles? (A door isn't in the way.) */
+  wallBetween(ax, az, bx, bz) {
+    if (!wallBetween(this.walls, W, H, ax, az, bx, bz)) return false;
+    if (!this.openings.size) return true;
+    const e = ax === bx ? ['h', ax, Math.max(az, bz)] : ['v', Math.max(ax, bx), az];
+    return this.openingAt(...e)?.kind !== 'door';
+  }
   /** The two tiles a wall segment separates. */
   wallSides(o, x, z) { return o === 'h' ? [[x, z - 1], [x, z]] : [[x - 1, z], [x, z]]; }
   /** You can build a wall next to land you own, but not through the middle of a piece of furniture. */
@@ -732,10 +814,10 @@ export class World {
   nearWall(wx, wz, r) {
     const fx = wx + W / 2, fz = wz + H / 2, cx = Math.floor(fx), cz = Math.floor(fz), rr = r + WALL_T / 2;
     for (let z = cz - 1; z <= cz + 2; z++) for (let x = cx - 1; x <= cx + 1; x++) {
-      if (this.hasWall('h', x, z) && Math.abs(fz - z) < rr && fx > x - rr && fx < x + 1 + rr) return true;
+      if (this.hasWall('h', x, z) && this.openingAt('h', x, z)?.kind !== 'door' && Math.abs(fz - z) < rr && fx > x - rr && fx < x + 1 + rr) return true;
     }
     for (let z = cz - 1; z <= cz + 1; z++) for (let x = cx - 1; x <= cx + 2; x++) {
-      if (this.hasWall('v', x, z) && Math.abs(fx - x) < rr && fz > z - rr && fz < z + 1 + rr) return true;
+      if (this.hasWall('v', x, z) && this.openingAt('v', x, z)?.kind !== 'door' && Math.abs(fx - x) < rr && fz > z - rr && fz < z + 1 + rr) return true;
     }
     return false;
   }
@@ -759,6 +841,12 @@ export class World {
     const { w, d } = footprint(type, face);
     const def = CATALOG[type];
     if (x < 0 || z < 0 || x + w > W || z + d > H) return false;
+    if (def.opening) {
+      // needs a wall behind it that doesn't already have a door or window in it
+      const [o, ex, ez] = openingEdge(x, z, face);
+      const there = this.openingAt(o, ex, ez);
+      return this.owns(x, z) && this.hasWall(o, ex, ez) && (!there || there.uid === ignoreUid);
+    }
     const occ = def.block ? this._occupied(ignoreUid) : null;
     for (let zz = z; zz < z + d; zz++) for (let xx = x; xx < x + w; xx++) {
       if (this.tiles[zz][xx] === 'o') return false;
@@ -842,8 +930,10 @@ export class World {
     const g = buildModel(p.type);
     g.position.copy(center);
     g.rotation.y = yaw;
-    const hit = new THREE.Mesh(new THREE.BoxGeometry(def.w * 0.95, def.block ? 1.3 : 0.1, def.d * 0.95), hitMat);
-    hit.position.y = def.block ? 0.65 : 0.05;
+    const hit = def.opening ? new THREE.Mesh(new THREE.BoxGeometry(0.95, WALL_H, 0.3), hitMat)
+      : new THREE.Mesh(new THREE.BoxGeometry(def.w * 0.95, def.block ? 1.3 : 0.1, def.d * 0.95), hitMat);
+    if (def.opening) hit.position.set(0, WALL_H / 2, -0.5);
+    else hit.position.y = def.block ? 0.65 : 0.05;
     hit.visible = false; // tap target only: still raycastable, never drawn (or shaded by AO)
     g.add(hit);
     g.userData.objId = p.uid;
@@ -900,10 +990,10 @@ export class World {
 
     // Walls: one segment per grid line edge ("cutaway" height), a bit longer so corners close up
     const parts = [];
-    for (let z = 0; z <= H; z++) for (let x = 0; x < W; x++) if (this.walls.h[z * W + x]) {
+    for (let z = 0; z <= H; z++) for (let x = 0; x < W; x++) if (this.walls.h[z * W + x] && !this.openingAt('h', x, z)) {
       const c = tileToWorld(x + 0.5, z); parts.push([c.x, c.z, 1 + WALL_T, WALL_T]);
     }
-    for (let z = 0; z < H; z++) for (let x = 0; x <= W; x++) if (this.walls.v[z * (W + 1) + x]) {
+    for (let z = 0; z < H; z++) for (let x = 0; x <= W; x++) if (this.walls.v[z * (W + 1) + x] && !this.openingAt('v', x, z)) {
       const c = tileToWorld(x, z + 0.5); parts.push([c.x, c.z, WALL_T, 1 + WALL_T]);
     }
     if (parts.length) {

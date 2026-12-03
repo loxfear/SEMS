@@ -89,15 +89,26 @@ export class Avatar {
     const hm = new THREE.Mesh(new THREE.SphereGeometry(0.19, 24, 18), this.m.skin);
     hm.position.y = 0.17; hm.scale.set(0.93, 1.12, 0.95); this.head.add(hm); // a bit of an egg
     // Small cartoon eyes: white with a dot pupil, under heavy, tired eyelids
+    this.eyes = [];
     for (const x of [-0.062, 0.062]) {
       const e = new THREE.Mesh(EYE_GEO, EYE_WHITE); e.position.set(x, 0.168, 0.172); e.scale.set(1, 1.1, 0.6); this.head.add(e);
       const p = new THREE.Mesh(PUPIL_GEO, this.m.dark); p.position.set(x, 0.161, 0.186); this.head.add(p);
+      this.eyes.push(e, p);
       const lid = new THREE.Mesh(LID_GEO, this.m.skin); lid.position.set(x, 0.168, 0.172); lid.scale.set(1.08, 1.15, 0.8); lid.rotation.x = 0.18; this.head.add(lid);
     }
     // deadpan: a short, flat, unimpressed line
     const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.012, 0.02), this.m.dark); mouth.position.set(0.012, 0.072, 0.17); this.head.add(mouth);
     this.hairGroup = new THREE.Group(); this.head.add(this.hairGroup);
     this.gear = new THREE.Group(); this.head.add(this.gear);
+
+    // A coffee mug, for carrying around looking tired
+    this.mug = new THREE.Group(); this.mug.position.set(0.01, -0.5, 0.045); this.mug.visible = false; this.armR.add(this.mug);
+    const mugMat = toon({ color: '#f1ebe0' });
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.034, 0.085, 12), mugMat); this.mug.add(cup);
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.007, 4, 10), mugMat); handle.position.set(0.04, 0, 0); this.mug.add(handle);
+    const brew = new THREE.Mesh(new THREE.CircleGeometry(0.032, 10), toon({ color: '#4a2c1a' })); brew.rotation.x = -Math.PI / 2; brew.position.y = 0.036; this.mug.add(brew);
+    this.holding = null; this.holdLeft = 0;
+    this.blinkAt = 2 + Math.random() * 3; this.sighAt = 12 + Math.random() * 10; this.sighT = -1; this.sipAt = 5;
 
     this.root.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
 
@@ -123,6 +134,12 @@ export class Avatar {
   }
 
   get moving() { return this.path.length > 0; }
+
+  /** Carry something (just 'mug' for now) for a while, or null to put it down. */
+  hold(kind, seconds = 120) {
+    this.holding = kind; this.holdLeft = kind ? seconds : 0;
+    this.mug.visible = kind === 'mug';
+  }
 
   setName(name) { this.name = name; this.nameEl.textContent = name; }
 
@@ -158,7 +175,13 @@ export class Avatar {
     };
     switch (L.hat) {
       case 1: add(new THREE.CylinderGeometry(0.2, 0.215, 0.12, 14), '#d64545', 0, 0.36, 0); add(new THREE.BoxGeometry(0.24, 0.025, 0.18), '#d64545', 0, 0.31, 0.19); break;
-      case 2: add(new THREE.SphereGeometry(0.218, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), '#3b5fc4', 0, 0.2, 0).scale.y = 1.15; add(new THREE.SphereGeometry(0.06, 8, 6), '#f3f3f3', 0, 0.46, 0); break;
+      case 2: { // slouchy knit beanie with a rolled cuff, worn far back like it's been on for three days
+        const top = add(new THREE.SphereGeometry(0.218, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), '#5d6b62', 0, 0.21, -0.02);
+        top.scale.set(1, 1.2, 1.05); top.rotation.x = -0.25;
+        add(new THREE.CylinderGeometry(0.212, 0.216, 0.075, 18, 1, true), '#4e5a52', 0, 0.225, -0.005, { rx: -0.12 });
+        for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; add(new THREE.BoxGeometry(0.012, 0.07, 0.01), '#44503f', Math.sin(a) * 0.218, 0.225, Math.cos(a) * 0.218 - 0.005, { rx: -0.12 }).rotation.y = a; }
+        break;
+      }
       case 3: add(new THREE.CylinderGeometry(0.38, 0.38, 0.025, 20), '#8a5a2b', 0, 0.33, 0); add(new THREE.CylinderGeometry(0.15, 0.19, 0.2, 12), '#8a5a2b', 0, 0.44, 0); break;
       case 4: add(new THREE.ConeGeometry(0.12, 0.32, 12), '#ff5da2', 0, 0.5, 0, { rx: -0.15 }); add(new THREE.SphereGeometry(0.04, 6, 4), '#ffd23f', 0, 0.67, -0.03); break;
       case 5: add(new THREE.ConeGeometry(0.21, 0.26, 7), '#c9ced6', 0, 0.48, 0, { metal: 0.9, rough: 0.25 }); break;
@@ -282,6 +305,35 @@ export class Avatar {
       case 'cry': aL = aR = -2.3; aLz = 0.6; aRz = -0.6; headX = 0.45; bob = Math.sin(t * 14) * 0.01; break;
       case 'flex': aL = aR = -1.55; aLz = -1.5; aRz = 1.5; bob = Math.sin(t * 3) * 0.01; headX = -0.15; break;
     }
+    // Little deadpan habits, only when standing around: slow blinks, the occasional big sigh, zoning out
+    const idle = this.anim === 'idle' && !this.path.length;
+    this.blinkAt -= dt;
+    const blinking = this.blinkAt < 0;
+    if (this.blinkAt < -0.16) this.blinkAt = 2.5 + Math.random() * 4;
+    for (const e of this.eyes) e.scale.y = blinking ? 0.12 : (e.geometry === EYE_GEO ? 1.1 : 1);
+    if (idle) {
+      this.sighAt -= dt;
+      if (this.sighAt < 0) { this.sighAt = 14 + Math.random() * 16; this.sighT = 0; }
+    }
+    if (this.sighT >= 0) {
+      this.sighT += dt;
+      const st = this.sighT;
+      if (st < 0.7) { lean = 0.02; headX = -0.3; bob += st * 0.03; aLz = -0.2; aRz = 0.2; } // breathe in...
+      else if (st < 1.8) { lean = 0.3; headX = 0.35; aL = aR = 0.12; }                        // ...and deflate
+      if (st > 1.8 || !idle) this.sighT = -1;
+    } else if (idle && Math.sin(t * 0.21) > 0.93) { spin = 0; headX = -0.02; }               // staring into the middle distance
+
+    // Holding a coffee: arm bent, the odd sip
+    if (this.holding) {
+      this.holdLeft -= dt;
+      if (this.holdLeft <= 0 || ['sleep', 'shower', 'woohoo', 'dance', 'twerk', 'run', 'away'].includes(this.anim)) this.hold(null);
+    }
+    if (this.holding === 'mug' && ['idle', 'walk', 'chat', 'sit'].includes(this.anim)) {
+      aR = -0.75; aRz = 0.05;
+      this.sipAt -= dt;
+      if (this.sipAt < 0) { aR = -2.05; aRz = 0.45; headX = -0.25; if (this.sipAt < -1.1) this.sipAt = 5 + Math.random() * 5; }
+    }
+
     const k = 1 - Math.exp(-dt * 14);
     const lerp = (o, prop, v) => { o.rotation[prop] += (v - o.rotation[prop]) * k; };
     lerp(this.legL, 'x', lL); lerp(this.legR, 'x', lR);

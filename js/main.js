@@ -5,6 +5,7 @@ import { Graphics } from './graphics.js';
 import { loadPainted } from './textures.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
+import { Cat } from './cat.js';
 import { World, CATALOG, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, ACTION_ICONS, W, H, OX, OZ, BASE_H,
   tileCenter, worldToTile } from './world.js';
 import { findPath } from './path.js';
@@ -89,6 +90,14 @@ const scenery = new Scenery(scene);
 loadPainted(() => { world.rebuildTiles(); scenery.refreshPainted(); }); // painted textures, if any
 world.setLayout(defaultLayout());
 let tvScreens = world.tvScreens;
+// The house cat (everyone's game runs its own)
+const cat = new Cat(scene, world, { onEvent: (kind, it) => {
+  if (kind !== 'knock' || creatorOpen || me.work) return;
+  if (cat.root.position.distanceTo(me.avatar.root.position) > 9) return; // didn't see it, didn't happen
+  sound.play('tick');
+  toast(`😼 The cat just knocked something off the ${it.name.toLowerCase()}. It's looking right at you.`, 3500);
+} });
+ACTION_ICONS.petcat = '🐈'; ACTION_ICONS.stareback = '😐';
 
 // Tap marker
 const marker = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.32, 24),
@@ -115,7 +124,12 @@ const me = {
   goals: sanitizeGoals(saved?.goals),
   owned: sanitizeOwned(saved?.owned),
   friends: sanitizeFriends(saved?.friends), // public id -> { n: name }
+  bills: sanitizeBills(saved?.bills),       // { day: last day billed, due: 🪙 owed, late: days ignored }
 };
+function sanitizeBills(b) {
+  const n = (v, max) => Math.max(0, Math.min(max, Math.round(+v) || 0));
+  return b && typeof b === 'object' ? { day: n(b.day, 1e6), due: n(b.due, 1e5), late: n(b.late, 99) } : { day: 0, due: 0, late: 0 };
+}
 function sanitizeFriends(f) {
   const out = {};
   if (!f || typeof f !== 'object') return out;
@@ -135,7 +149,7 @@ me.code = /^[A-Z0-9]{12}$/.test(saved?.code || '') ? saved.code : newCode();
 function clampNeed(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
 function profileData() {
   return { code: me.code, pid: me.pid, name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job,
-    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends };
+    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills };
 }
 function saveProfile() {
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profileData())); } catch { /* private mode */ }
@@ -237,7 +251,7 @@ function avatarSounds(av, key, dt) {
 
 function sendPose() {
   const a = me.avatar, p = a.root.position;
-  net.send('pose', { pos: [r2(p.x), r2(p.y), r2(p.z)], yaw: r2(a.targetYaw), anim: a.anim, act: a.act });
+  net.send('pose', { pos: [r2(p.x), r2(p.y), r2(p.z)], yaw: r2(a.targetYaw), anim: a.anim, act: a.act, hold: a.holding || null });
 }
 
 function startAction(def, loc, faceTarget) {
@@ -285,6 +299,7 @@ function updateAction(dt) {
   if ((d.dur && act.t >= d.dur) || full) {
     if (d.clean && act.loc) finishCleaning(act.loc);
     if (d.fix && act.loc) finishRepair(act.loc, d);
+    if (d.mug) me.avatar.hold('mug', 120); // carry the coffee around for a while
     if (d.sell) {
       const price = 8 + 12 * skillLevel(me.skills, 'creativity') + Math.round(Math.random() * 10);
       addMoney(price, `Someone paid 🪙${price} for your pretentious crap 🎨`);
@@ -304,7 +319,8 @@ function addMoney(n, msg, fromGoal = false) {
 }
 function renderMoney(delta = 0) {
   const el = $('money');
-  el.textContent = `🪙 ${me.money.toLocaleString()}`;
+  el.textContent = `🪙 ${me.money.toLocaleString()}` + (me.bills.due ? ` · 🧾 ${me.bills.due}` : '');
+  el.title = me.bills.due ? `Bills due: 🪙${me.bills.due} — pay them at the mailbox` : '';
   if (delta) { el.classList.remove('flash-up', 'flash-down'); void el.offsetWidth; el.classList.add(delta > 0 ? 'flash-up' : 'flash-down'); }
 }
 /** Build mode pays through this. Returns false if you can't afford it. */
@@ -316,6 +332,33 @@ function pay(cost, what) {
 
 // ----- house flipping -----
 const homeLot = () => 'home-' + me.pid;
+
+// ----- bills: every game day the house costs money; ignore them for two days and the power goes off -----
+const POWERED = new Set(['tv_watch', 'games', 'freelance', 'docs', 'browse', 'dance', 'twerk', 'cook', 'workout']);
+const powerOut = () => room === homeLot() && me.bills.late >= 2;
+function dailyBill() { return Math.min(250, 30 + Math.round(houseValue(world.getLayout()) * 0.004)); }
+function billsTick(day) {
+  if (room !== homeLot() || creatorOpen) return; // the bills find you when you get home
+  if (!me.bills.day) { me.bills.day = day; return; }
+  if (day <= me.bills.day) return;
+  const days = Math.min(3, day - me.bills.day), amount = days * dailyBill(), wasOut = powerOut();
+  if (me.bills.due) me.bills.late += days;
+  me.bills.day = day; me.bills.due += amount;
+  renderMoney(); saveProfile();
+  sound.play('cash');
+  if (powerOut() && !wasOut) toast(`🔌 The power's been cut. You owe 🪙${me.bills.due}. Pay at the 📫 mailbox to get it back.`, 6000);
+  else toast(`🧾 The bills came: 🪙${amount}. Pay them at the 📫 mailbox${me.bills.late ? ' — before they cut the power' : ''}.`, 5000);
+}
+function payBills() {
+  const due = me.bills.due;
+  if (!due) { toast('🧾 Nothing due. Suspicious, but fine.'); return; }
+  if (due > me.money) { toast(`🧾 You owe 🪙${due} and have 🪙${me.money}. Time to take a shift 🚌`, 3500); return; }
+  const wasOut = powerOut();
+  me.bills.due = 0; me.bills.late = 0;
+  addMoney(-due, wasOut ? `💡 Bills paid (🪙${due}). The power's back on.` : `🧾 Bills paid: 🪙${due}. Adulting!`);
+  saveProfile();
+  goalEvent('act:paybills');
+}
 const LOOT = [
   [0.35, null],
   [0.2, () => { const n = 5 + Math.floor(Math.random() * 36); addMoney(n, `Found 🪙${n} in the junk. Finders keepers!`); }],
@@ -484,6 +527,8 @@ function doObjectAction(item, def) {
   closeMenu();
   if (def.work) { goToWork(); return; }
   if (def.flip) { openFlipMenu(); return; }
+  if (def.bills) { payBills(); return; }
+  if (powerOut() && POWERED.has(def.id)) { toast(`🔌 No power. Pay the bills (🪙${me.bills.due}) at the 📫 mailbox.`, 3500); think('Living off-grid. Not by choice.'); return; }
   if (def.fix && me.money < def.cost) { toast(`You can't afford the parts (🪙${def.cost}). Go earn some cash 💸`, 3500); return; }
   if (def.fix || def.clean) {
     // handier people work faster
@@ -621,7 +666,8 @@ function bestObjectFor(key) {
   let best = null, score = 0;
   const p = me.avatar.root.position;
   for (const item of world.items.values()) for (const def of item.actions) {
-    if (def.work || def.jobs || def.outfit || def.earn || def.sell || def.clean || def.fix || def.flip) continue;
+    if (def.work || def.jobs || def.outfit || def.earn || def.sell || def.clean || def.fix || def.flip || def.bills) continue;
+    if (powerOut() && POWERED.has(def.id)) continue;
     const g = def.gain?.[key] || 0; if (g <= 0) continue;
     const s = g * Math.min(def.dur || 10, 20) / (1 + item.center.distanceTo(p) * 0.12) * (0.8 + Math.random() * 0.4);
     if (s > score) { score = s; best = { item, def }; }
@@ -673,7 +719,7 @@ function applyOp(op) {
       let changed = false;
       for (let i = 0; i < n; i++) {
         const x = (op.x | 0) + (o === 'h' ? i : 0), z = (op.z | 0) + (o === 'v' ? i : 0);
-        if (op.on ? !world.canSetWall(o, x, z) : !world.hasWall(o, x, z)) continue;
+        if (op.on ? !world.canSetWall(o, x, z) : !world.hasWall(o, x, z) || world.openingAt(o, x, z)) continue; // doors/windows keep their wall
         world.setWall(o, x, z, !!op.on); changed = true;
       }
       if (!changed) return false;
@@ -736,8 +782,15 @@ async function loadHouse() {
   const { data, error } = await net.loadLot(room);
   if (error) { if (error !== 'offline') console.warn('Could not load house:', error); }
   const l = sanitizeLayout(data);
-  if (l) { found = true; if (l.rev > world.rev) { world.setLayout(l); afterLayoutChange(); cacheLayout(); } }
+  if (l) {
+    found = true;
+    if (l.rev > world.rev) {
+      world.setLayout(l); afterLayoutChange(); cacheLayout();
+      if (data.v !== 2) scheduleSave(); // a house saved in an older format: store it in the new one, once
+    }
+  }
   if (!found && !error) { world.rev = Date.now(); scheduleSave(); }
+  cat.placeSomewhere();
   welcomeHome();
 }
 
@@ -786,8 +839,9 @@ function handleTap(x, y) {
   if (creatorOpen || me.work) return;
   if (build.active) { build.onTap(x, y); return; }
   castFrom(x, y);
-  const targets = [...world.groups, me.avatar.root, ...[...remotes.values()].map(r => r.avatar.root)];
+  const targets = [...world.groups, cat.root, me.avatar.root, ...[...remotes.values()].map(r => r.avatar.root)];
   for (const h of raycaster.intersectObjects(targets, true)) {
+    if (findTag(h.object, 'cat')) return openCatMenu(x, y);
     const avatarId = findTag(h.object, 'avatarId');
     if (avatarId === myId) return openSelfMenu(x, y);
     if (avatarId) { const r = remotes.get(avatarId); if (r) return openSocialMenu(r, x, y); }
@@ -853,6 +907,35 @@ function openSocialMenu(r, x, y) {
   if (me.friends[r.pid]) items.unshift({ icon: '🏠', label: `Go to ${r.avatar.name}'s house`, run: () => { closeMenu(); visitLot('home-' + r.pid); } });
   else items.unshift({ icon: '🤝', label: 'Add as friend', run: () => { closeMenu(); sendFriendRequest(r.pid, r.avatar.name); } });
   openMenu(`${r.avatar.name}${me.friends[r.pid] ? ' 🤝' : ''} · ${relLabel(rel)} · 💛${Math.round(rel.f)} ❤️${Math.round(rel.r)}`, items, x, y);
+}
+// ----- the cat -----
+const CAT_ACTS = {
+  pet: { id: 'petcat', label: 'Pet the cat', icon: '🐈', anim: 'use', dur: 5, gain: { fun: 3, social: 1.5 } },
+  hissed: { id: 'petcat', label: 'Get hissed at', icon: '🙀', anim: 'idle', dur: 1.5, gain: { fun: -3 } },
+  stare: { id: 'stareback', label: 'Stare back', icon: '😐', anim: 'idle', dur: 8, gain: { fun: 0.6 } },
+};
+function openCatMenu(x, y) {
+  const napping = cat.state === 'nap';
+  openMenu(napping ? 'The cat (asleep, judging you in its dreams)' : 'The cat', [
+    { icon: '🐈', label: napping ? 'Pet it anyway' : 'Pet the cat', run: () => catAction('pet') },
+    { icon: '😐', label: 'Stare back', run: () => catAction('stare') },
+  ], x, y);
+}
+function catAction(kind) {
+  closeMenu();
+  const [cx, cz] = cat.tile, [mx, mz] = myTile();
+  const spot = Math.hypot(cx - mx, cz - mz) <= 1.5 ? [mx, mz] : world.nearestFree(cx, cz, mx, mz);
+  if (!spot) { toast("Can't reach the cat. It knows."); return; }
+  walkTo(spot[0], spot[1], () => {
+    if (kind === 'pet') {
+      const how = cat.pet(me.avatar);
+      startAction(how === 'hiss' ? CAT_ACTS.hissed : CAT_ACTS.pet, null, cat.root.position);
+      if (how === 'hiss') think(pickOne(['Rude.', "Fine. I didn't want to anyway.", 'We had something special.', 'Cool. Cool cool cool.']));
+    } else {
+      startAction(CAT_ACTS.stare, null, cat.root.position);
+      setTimeout(() => think(pickOne(['It blinked first. I win.', 'We understand each other.', "It's plotting something."])), 6000);
+    }
+  });
 }
 function openSelfMenu(x, y) {
   const items = SELF_ACTIONS.map(a => ({ icon: a.icon, label: a.label, run: () => doSelf(a) }));
@@ -1452,6 +1535,7 @@ function onMessage(ev, m) {
     case 'pose': {
       const act = safeAct(m.act);
       av.setPose(vec(m.pos), num(m.yaw), safeAnim(m.anim), act, act ? ACTION_ICONS[act] : null);
+      av.hold(m.hold === 'mug' ? 'mug' : null, 120);
       break;
     }
     case 'state': {
@@ -1618,6 +1702,7 @@ function frame() {
   }
   me.avatar.update(dt);
   avatarSounds(me.avatar, 'me', dt);
+  cat.update(dt, me.avatar.root.visible ? me.avatar : null);
   let tvOn = me.avatar.act === 'tv_watch';
   for (const r of remotes.values()) { r.avatar.update(dt); avatarSounds(r.avatar, r.id, dt); if (r.avatar.act === 'tv_watch') tvOn = true; }
 
@@ -1636,7 +1721,8 @@ function frame() {
     renderNeeds();
     clock = gameTime();
     const night = sky.update(clock.hour, controls.target);
-    world.setNight(night);
+    world.setNight(powerOut() ? 0 : night);
+    billsTick(clock.day);
     scenery.setNight(night > 0.5);
     sound.setNight(night > 0.5);
     gfx.setNight(night);
@@ -1679,5 +1765,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   if (travel && me.name && !pc) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
+window.__game = { cat, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
 frame();

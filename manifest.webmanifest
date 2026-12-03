@@ -2,7 +2,7 @@
   "name": "Little Lives",
   "short_name": "Little Lives",
   "start_url": "./",
-  "display": "fullscreen",
+  "display": "standalone",
   "orientation": "any",
   "background_color": "#9fd3ee",
   "theme_color": "#7cc4e8",

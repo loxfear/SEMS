@@ -23,11 +23,10 @@ export function panelled(color, ink = 'xz', corners = false) {
   // edge (poking through the wall it joins when zoomed out). So walls get no outline: the shader inks the
   // box edges along the axes in `ink` instead ('xz' = the vertical ends of a run, 'y' = top/bottom edges).
   const m = noOutline(toon({ color }));
-  const usePaint = painted.wall ? 1 : 0; // painted panelling from assets/textures/wall.jpg, if it loaded
-  const top = m.color.clone();           // tops are plain paint in the wall's own colour
-  if (usePaint) m.color.set('#ffffff');
   m.onBeforeCompile = s => {
-    s.uniforms.uWall = { value: TEX.wall }; s.uniforms.uPaint = { value: usePaint }; s.uniforms.uTop = { value: top };
+    // painted panelling from assets/textures/wall.jpg once it has loaded. Read every frame, so walls (and door and
+    // window pieces) made before it arrived switch over too, instead of keeping the drawn grooves.
+    s.uniforms.uWall = WALL_TEX; s.uniforms.uPaint = WALL_PAINT;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nvarying vec3 vEdge;\nvarying vec3 vHalf;\nvarying vec3 vAx;' + (corners ? '\nattribute vec4 aInk;\nvarying vec4 vInk;' : ''))
       .replace('#include <project_vertex>', `#include <project_vertex>${corners ? '\n        vInk = aInk;' : ''}
@@ -41,10 +40,10 @@ export function panelled(color, ink = 'xz', corners = false) {
         vEdge = position * sc; vHalf = 0.5 * sc; // box-local position and half size, in metres
         vAx = abs(normal);`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nvarying vec3 vEdge;\nvarying vec3 vHalf;\nvarying vec3 vAx;\nuniform sampler2D uWall;\nuniform float uPaint;\nuniform vec3 uTop;' + (corners ? '\nvarying vec4 vInk;' : ''))
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nvarying vec3 vEdge;\nvarying vec3 vHalf;\nvarying vec3 vAx;\nuniform sampler2D uWall;\nuniform float uPaint;' + (corners ? '\nvarying vec4 vInk;' : ''))
       .replace('#include <color_fragment>', `#include <color_fragment>
-        if (vAx.y > 0.5) diffuseColor.rgb = uTop; // top (and bottom) faces: plain paint, no panelling stretched across them
-        else if (uPaint > 0.5) diffuseColor.rgb *= texture2D(uWall, vec2((vWP.x + vWP.z) * 0.75, vWP.y / 0.8)).rgb;
+        if (vAx.y > 0.5) {} // top (and bottom) faces: plain paint in the wall's colour, no panelling stretched across them
+        else if (uPaint > 0.5) diffuseColor.rgb = texture2D(uWall, vec2((vWP.x + vWP.z) * 0.75, vWP.y / 0.8)).rgb;
         else {
           float u = (vWP.x + vWP.z) * 6.0;
           float d = abs(fract(u) - 0.5);
@@ -58,9 +57,10 @@ export function panelled(color, ink = 'xz', corners = false) {
         ${ink.includes('z') ? 'if (vAx.z < 0.5) e = min(e, (vHalf.z - abs(vEdge.z)) / max(fwidth(vEdge.z), 1e-5));' : ''}`}
         diffuseColor.rgb = mix(vec3(0.04, 0.02, 0.009), diffuseColor.rgb, smoothstep(1.2, 2.2, e));`);
   };
-  m.customProgramCacheKey = () => 'panelled' + usePaint + ink + corners;
+  m.customProgramCacheKey = () => 'panelled' + ink + corners;
   return m;
 }
+const WALL_TEX = { get value() { return TEX.wall; } }, WALL_PAINT = { get value() { return painted.wall ? 1 : 0; } };
 
 // Ink for wall runs (see `corners` above). Sides and ends: their vertical edges, only at the corners flagged in vInk.
 // Tops: the end edge if either corner there is inked, the long edges except over the square shared with a wall

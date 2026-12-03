@@ -101,6 +101,7 @@ const cat = new Cat(scene, world, { onEvent: (kind, it) => {
 ACTION_ICONS.petcat = '🐈'; ACTION_ICONS.stareback = '😐';
 // The neighbours walking past on the street (everyone's game runs its own, like the cat)
 const neighbors = new Neighbors(scene, {
+  mayBark: (gap) => mayBark(gap),
   house: () => todo(world.getLayout()),
   mailbox: () => { const m = [...world.items.values()].find(it => it.type === 'mailbox' && !(it.l || 0)); return m ? tileCenter(m.x, m.z) : null; },
 });
@@ -690,11 +691,18 @@ function think(text, ms = 4500) {
   me.avatar.showBubble(text, ms, true);
   net.send('think', { text });
 }
-let nextQuip = performance.now() + 30000;
+let nextQuip = performance.now() + 60000;
+// Unprompted chatter (idle thoughts, free will muttering, passers-by) shares one cooldown, so the street
+// isn't a wall of bubbles. Replies to something you did don't count and always show.
+let lastBark = -Infinity;
+function mayBark(gap = 30000) {
+  if (performance.now() - lastBark < gap) return false;
+  lastBark = performance.now(); return true;
+}
 function maybeQuip() {
   if (performance.now() < nextQuip || creatorOpen || me.work) return;
-  nextQuip = performance.now() + 40000 + Math.random() * 50000;
-  if (!me.avatar.moving && performance.now() > me.avatar.bubbleUntil) think(pickOne(IDLE_THOUGHTS));
+  nextQuip = performance.now() + 90000 + Math.random() * 90000;
+  if (!me.avatar.moving && performance.now() > me.avatar.bubbleUntil && mayBark()) think(pickOne(IDLE_THOUGHTS));
 }
 
 // ----- free will: when you leave them alone, they look after themselves -----
@@ -722,10 +730,10 @@ function freeWill() {
     if (v > 55) break;
     if (key === 'social' && remotes.size) {
       const rs = [...remotes.values()].filter(r => r.avatar.root.visible);
-      if (rs.length) { think(pickOne(NEED_THOUGHTS.social)); doSocial(pickOne(rs), Math.random() < 0.3 ? 'joke' : 'chat'); return; }
+      if (rs.length) { if (Math.random() < 0.4 && mayBark()) think(pickOne(NEED_THOUGHTS.social)); doSocial(pickOne(rs), Math.random() < 0.3 ? 'joke' : 'chat'); return; }
     }
     const c = bestObjectFor(key);
-    if (c) { think(pickOne(NEED_THOUGHTS[key])); doObjectAction(c.item, c.def); return; }
+    if (c) { if (Math.random() < 0.4 && mayBark()) think(pickOne(NEED_THOUGHTS[key])); doObjectAction(c.item, c.def); return; }
   }
   // Nothing urgent: occasionally do something for fun
   if (Math.random() < 0.15) {

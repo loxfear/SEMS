@@ -126,7 +126,7 @@ export class Neighbors {
       if (w.state === 'walk' && w.stopAt != null && Math.abs(p.x - w.stopAt) < 0.3) {
         w.stopAt = null; av.path = []; av.anim = 'idle';
         av.faceTowards(new THREE.Vector3(p.x, 0, 0));
-        av.showBubble(verdict(this.opts.house?.()) || pick(w.def.lines), 4500, true);
+        if (this.opts.mayBark?.(15000) ?? true) av.showBubble(verdict(this.opts.house?.()) || pick(w.def.lines), 4500, true);
         w.state = 'pause'; w.until = now + 5000;
       }
       if (w.postie && w.state === 'done' && !w.postie.done) {
@@ -145,7 +145,8 @@ export class Neighbors {
       else if (w.state === 'done' && w.postie?.done && Math.abs(p.x) >= END - 0.1) this.remove(w);
       // say hi to the player when passing close by
       if (player && !w.greeted && w.state === 'walk' && p.distanceTo(player.root.position) < 3.5) {
-        w.greeted = true; av.showBubble(pick(w.def.lines), 3500, true);
+        w.greeted = true;
+        if (Math.random() < 0.35 && (this.opts.mayBark?.() ?? true)) av.showBubble(pick(w.def.lines), 3500, true);
       }
     }
   }

@@ -205,3 +205,19 @@ button { cursor: pointer; }
 .chip.locked { opacity: .8; border-style: dashed; }
 
 .wide { width: 100%; }
+
+/* Neighborhood map */
+#mapPanel { position: fixed; inset: 0; display: flex; align-items: flex-end; justify-content: center; z-index: 12; background: rgba(12, 20, 35, 0.3); }
+#mapPanel .sheet { max-height: 85vh; }
+#mapView { margin: 8px 0; }
+.map-svg { display: block; }
+.map-house { cursor: pointer; }
+.map-house:hover > rect:first-child, .map-house:focus > rect:first-child { stroke: #fff; stroke-width: 3; }
+.map-house.here > rect:first-child { stroke: #ff8a3d; stroke-width: 3; }
+.map-name { font: 600 12px system-ui, sans-serif; fill: #1d2433; paint-order: stroke; stroke: rgba(255,255,255,.85); stroke-width: 3px; }
+.map-pin { font-size: 16px; }
+.friend { display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line, rgba(0,0,0,.08)); font-size: 14px; }
+.friend .who { font-weight: 600; }
+.friend .tag { font-size: 13px; opacity: .8; }
+.friend button { padding: 6px 10px; }
+#myFriendCode { flex: 1; font-size: 15px; }

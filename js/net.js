@@ -67,7 +67,34 @@ export class Net {
     this.channel.send({ type: 'broadcast', event, payload: { ...payload, id: this.id } });
   }
 
-  retrack() { if (this.online) this.channel.track(this.profile()); }
+  retrack() { if (this.online) this.channel.track(this.profile()); this.townTrack(); }
+
+  // ----- town: one channel for everybody, so friends can find each other in any house -----
+  joinTown({ url, key, id, me, on }) {
+    if (!url || !key || this.town) return;
+    this.ensureClient(url, key);
+    this.townMe = me; this.townOn = on; this.townId = id;
+    const ch = this.client.channel('town', { config: { broadcast: { self: false }, presence: { key: id } } });
+    ch.on('broadcast', { event: 'friend' }, ({ payload }) => { if (payload && typeof payload.from === 'string') on.friend(payload); });
+    ch.on('presence', { event: 'sync' }, () => {
+      const list = [];
+      for (const [k, metas] of Object.entries(ch.presenceState())) {
+        if (k === id || !metas.length) continue;
+        const m = metas[metas.length - 1];
+        list.push({ pid: m.pid, name: m.name, room: m.room });
+      }
+      on.sync(list);
+    });
+    ch.subscribe(async (status) => { if (status === 'SUBSCRIBED') { this.townOnline = true; await ch.track(me()); } });
+    this.town = ch;
+  }
+  townTrack() { if (this.townOnline) this.town.track(this.townMe()); }
+  /** Friend requests and answers: { to, from, name, kind: 'req' | 'yes' | 'no' | 'bye' } */
+  townSend(payload) {
+    if (!this.townOnline) return false;
+    this.town.send({ type: 'broadcast', event: 'friend', payload });
+    return true;
+  }
 
   // ----- house storage (table `lots`, see supabase/setup.sql) -----
   async loadLot(code) {

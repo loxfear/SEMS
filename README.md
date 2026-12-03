@@ -15,6 +15,9 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
   makes you faster), paint over rotten floors and wall up the holes in build mode. When it's spotless, sell it at
   the 📫 mailbox, pocket the profit and get a fresh wreck.
 - Friends can visit (and help, or make things worse) by opening your 🔗 Invite link or entering your house code.
+- **🤝 Friends & 🗺️ map**: tap someone and pick *Add as friend*, or swap friend codes in the 🗺️ map. Once they say
+  yes, their house shows up on your neighborhood map with a 🟢 when they're online and where they're hanging out.
+  Tap a house to go there.
 - **🔨 Build**: place, move, rotate and delete furniture, paint floors, add or remove walls.
   In build mode one-finger drag pans the camera; two fingers rotate and zoom (desktop: left-drag pans,
   right-drag rotates, `R` rotates, `Delete` removes). Changes show up live for everyone in the neighborhood.

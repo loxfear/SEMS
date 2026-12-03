@@ -108,7 +108,14 @@ const me = {
   autonomy: saved?.autonomy !== false,
   goals: sanitizeGoals(saved?.goals),
   owned: sanitizeOwned(saved?.owned),
+  friends: sanitizeFriends(saved?.friends), // public id -> { n: name }
 };
+function sanitizeFriends(f) {
+  const out = {};
+  if (!f || typeof f !== 'object') return out;
+  for (const [pid, v] of Object.entries(f).slice(0, 60)) if (/^[a-z0-9]{6,16}$/.test(pid)) out[pid] = { n: String(v?.n || 'Friend').slice(0, 16) };
+  return out;
+}
 function sanitizeOwned(a) { return Array.isArray(a) ? [...new Set(a.filter(x => /^(hat|glasses|face)\d$/.test(x)))] : []; }
 // Public id (shared with others, unlike the secret code) so relationships survive reconnects
 const PID_RE = /^[a-z0-9]{6,16}$/;
@@ -122,7 +129,7 @@ me.code = /^[A-Z0-9]{12}$/.test(saved?.code || '') ? saved.code : newCode();
 function clampNeed(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
 function profileData() {
   return { code: me.code, pid: me.pid, name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job,
-    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned };
+    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends };
 }
 function saveProfile() {
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profileData())); } catch { /* private mode */ }
@@ -821,7 +828,9 @@ function openSocialMenu(r, x, y) {
     const locked = s.need && !meetsNeed(rel, s.need) && !s.fail;
     return { icon: locked ? '🔒' : s.icon, label: s.label + (s.ask ? ' (asks first)' : ''), run: () => doSocial(r, k) };
   });
-  openMenu(`${r.avatar.name} · ${relLabel(rel)} · 💛${Math.round(rel.f)} ❤️${Math.round(rel.r)}`, items, x, y);
+  if (me.friends[r.pid]) items.unshift({ icon: '🏠', label: `Go to ${r.avatar.name}'s house`, run: () => { closeMenu(); visitLot('home-' + r.pid); } });
+  else items.unshift({ icon: '🤝', label: 'Add as friend', run: () => { closeMenu(); sendFriendRequest(r.pid, r.avatar.name); } });
+  openMenu(`${r.avatar.name}${me.friends[r.pid] ? ' 🤝' : ''} · ${relLabel(rel)} · 💛${Math.round(rel.f)} ❤️${Math.round(rel.r)}`, items, x, y);
 }
 function openSelfMenu(x, y) {
   const items = SELF_ACTIONS.map(a => ({ icon: a.icon, label: a.label, run: () => doSelf(a) }));
@@ -974,7 +983,7 @@ function renderHouse() {
   }
   if (!mine) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'secondary wide'; b.textContent = '🏠 Go to my own house';
-    b.addEventListener('click', () => { location.href = `${location.pathname}?lot=${homeLot()}`; });
+    b.addEventListener('click', () => visitLot(homeLot()));
     el.appendChild(b);
   }
 }
@@ -1011,6 +1020,164 @@ function renderRels() {
     row.append(who, tag, bars); el.appendChild(row);
   }
 }
+// ---------------------------------------------------------------------------
+// Friends & the neighborhood map
+// ---------------------------------------------------------------------------
+let townList = []; // everyone online anywhere: { pid, name, room }
+const lastReq = new Map();
+function visitLot(lot) {
+  saveProfile(); cloudSave();
+  try { sessionStorage.setItem('littlelives.travel', '1'); } catch { /* ignore */ }
+  location.href = `${location.pathname}?lot=${encodeURIComponent(lot)}`; }
+function addFriend(pid, name) {
+  if (!PID_RE.test(pid) || pid === me.pid) return;
+  me.friends[pid] = { n: String(name || 'Friend').slice(0, 16) };
+  saveProfile(); cloudSave();
+  if (!$('mapPanel').hidden) renderMap();
+}
+function sendFriendRequest(pid, name) {
+  if (pid === me.pid) { toast("You can't befriend yourself. Well, you can, but not here."); return; }
+  if (me.friends[pid]) { toast(`You and ${name || 'them'} are already friends 🤝`); return; }
+  const online = townList.some(p => p.pid === pid);
+  if (!online || !net.townSend({ to: pid, from: me.pid, name: me.name, kind: 'req' })) {
+    toast("They're not online right now — they have to be around to say yes", 3500); return;
+  }
+  toast(`🤝 Friend request sent${name ? ' to ' + name : ''}`);
+}
+function onFriendMsg(m) {
+  if (m.to !== me.pid || !PID_RE.test(m.from || '') || m.from === me.pid) return;
+  const name = String(m.name || 'Someone').slice(0, 16);
+  if (m.kind === 'req') {
+    if (me.friends[m.from]) { addFriend(m.from, name); net.townSend({ to: m.from, from: me.pid, name: me.name, kind: 'yes' }); return; }
+    const now = Date.now();
+    if (now - (lastReq.get(m.from) || 0) < 20000) return; // no request spam
+    lastReq.set(m.from, now);
+    const answer = (yes) => {
+      closeMenu();
+      net.townSend({ to: m.from, from: me.pid, name: me.name, kind: yes ? 'yes' : 'no' });
+      if (yes) { addFriend(m.from, name); toast(`🤝 You and ${name} are friends now. Visit each other from the 🗺️ map!`, 3500); }
+    };
+    if (creatorOpen) { answer(false); return; }
+    sound.play('ding');
+    openMenu(`🤝 ${name} wants to be friends`, [
+      { icon: '✅', label: 'Sure, why not', run: () => answer(true) },
+      { icon: '🙅', label: 'Hell no', run: () => answer(false) },
+    ], innerWidth / 2, innerHeight * 0.5);
+  } else if (m.kind === 'yes') {
+    addFriend(m.from, name);
+    sound.play('ding');
+    toast(`🤝 ${name} accepted! Their house is on your 🗺️ map now.`, 3500);
+  } else if (m.kind === 'no') {
+    toast(`🙅 ${name} turned down your friend request. Ouch.`, 3000);
+  } else if (m.kind === 'bye' && me.friends[m.from]) {
+    delete me.friends[m.from]; saveProfile(); cloudSave();
+    if (!$('mapPanel').hidden) renderMap();
+  }
+}
+function whereIs(pid) {
+  const p = townList.find(t => t.pid === pid);
+  if (!p) return null;
+  const r = String(p.room || '');
+  if (r === 'home-' + pid) return 'at home';
+  if (r === homeLot()) return 'at your place';
+  const host = r.startsWith('home-') && me.friends[r.slice(5)];
+  return host ? `at ${host.n}'s` : 'out somewhere';
+}
+const SVGNS = 'http://www.w3.org/2000/svg';
+function svg(tag, attrs, parent) {
+  const el = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  parent?.appendChild(el);
+  return el;
+}
+function hueOf(pid) { let h = 0; for (const c of pid) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 360; }
+function renderMap() {
+  const box = $('mapView'); box.replaceChildren();
+  const homes = [{ pid: me.pid, n: me.name || 'You', mine: true },
+    ...Object.entries(me.friends).map(([pid, f]) => ({ pid, n: f.n }))
+      .sort((a, b) => (whereIs(b.pid) ? 1 : 0) - (whereIs(a.pid) ? 1 : 0) || a.n.localeCompare(b.n))];
+  // Houses on both sides of each street, alternating, like a real block
+  const PER = 3, SLOT = 112, BLOCK = 240, ROAD0 = 112;
+  const blocks = Math.ceil(homes.length / (PER * 2));
+  const W2 = PER * SLOT + 12, H2 = blocks * BLOCK + 10;
+  const root = svg('svg', { viewBox: `0 0 ${W2} ${H2}`, width: '100%', class: 'map-svg' }, box);
+  svg('rect', { x: 0, y: 0, width: W2, height: H2, rx: 14, fill: '#a9cf86' }, root);
+  for (let b = 0; b < blocks; b++) {
+    const ry = b * BLOCK + ROAD0;
+    svg('rect', { x: 0, y: ry, width: W2, height: 22, fill: '#6b6e75' }, root);
+    svg('line', { x1: 6, y1: ry + 11, x2: W2 - 6, y2: ry + 11, stroke: '#f1d55a', 'stroke-width': 2, 'stroke-dasharray': '10 8' }, root);
+  }
+  homes.forEach((h, i) => {
+    const b = Math.floor(i / (PER * 2)), k = i % (PER * 2), top = k % 2 === 0;
+    const x = 6 + Math.floor(k / 2) * SLOT + SLOT / 2, ry = b * BLOCK + ROAD0;
+    const baseY = top ? ry - 22 : ry + 22 + 92;
+    const g = svg('g', { class: 'map-house' + (room === 'home-' + h.pid ? ' here' : ''), tabindex: 0, role: 'button' }, root);
+    const hue = hueOf(h.pid);
+    svg('rect', { x: x - 34, y: baseY - 52, width: 68, height: 18 + 34, rx: 3, fill: `hsl(${hue} 45% 82%)`, stroke: 'rgba(0,0,0,.25)' }, g);
+    svg('polygon', { points: `${x - 42},${baseY - 50} ${x},${baseY - 78} ${x + 42},${baseY - 50}`, fill: `hsl(${hue} 40% 42%)` }, g);
+    svg('rect', { x: x - 6, y: baseY - 20, width: 12, height: 20, fill: '#7b4f33' }, g);
+    svg('rect', { x: x + 12, y: baseY - 40, width: 12, height: 10, fill: '#bfe3f2' }, g);
+    svg('rect', { x: x - 24, y: baseY - 40, width: 12, height: 10, fill: '#bfe3f2' }, g);
+    const label = svg('text', { x, y: baseY + 15, 'text-anchor': 'middle', class: 'map-name' }, g);
+    label.textContent = h.mine ? `${h.n} (you)` : h.n;
+    const where = h.mine ? null : whereIs(h.pid);
+    if (!h.mine) svg('circle', { cx: x + 32, cy: baseY - 56, r: 6, fill: where ? '#4cd964' : '#9aa0a6', stroke: '#fff', 'stroke-width': 2 }, g);
+    if (room === 'home-' + h.pid) { const pin = svg('text', { x, y: baseY - 82, 'text-anchor': 'middle', class: 'map-pin' }, g); pin.textContent = '📍'; }
+    const title = svg('title', {}, g);
+    title.textContent = h.mine ? 'Your house' : `${h.n} · ${where || 'offline'}`;
+    const go = () => {
+      if (room === 'home-' + h.pid) { toast("You're already here"); return; }
+      visitLot('home-' + h.pid);
+    };
+    g.addEventListener('click', go);
+    g.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+  });
+
+  // Friend list with status + unfriend
+  const list = $('mapFriends'); list.replaceChildren();
+  const fr = Object.entries(me.friends);
+  if (!fr.length) {
+    const h = document.createElement('div'); h.className = 'hint';
+    h.textContent = 'No friends yet, loser. Tap someone and pick 🤝 Add as friend, or swap friend codes below.';
+    list.appendChild(h);
+  }
+  for (const [pid, f] of fr.sort((a, b) => a[1].n.localeCompare(b[1].n))) {
+    const row = document.createElement('div'); row.className = 'friend';
+    const where = whereIs(pid);
+    const nm = document.createElement('span'); nm.className = 'who'; nm.textContent = (where ? '🟢 ' : '⚪ ') + f.n;
+    const st = document.createElement('span'); st.className = 'tag'; st.textContent = where || 'offline';
+    const visit = document.createElement('button'); visit.type = 'button'; visit.className = 'secondary'; visit.textContent = '🏠 Visit';
+    visit.addEventListener('click', () => visitLot('home-' + pid));
+    const bye = document.createElement('button'); bye.type = 'button'; bye.className = 'secondary'; bye.textContent = '✕'; bye.title = 'Unfriend';
+    bye.addEventListener('click', () => {
+      if (!confirm(`Unfriend ${f.n}?`)) return;
+      delete me.friends[pid]; saveProfile(); cloudSave();
+      net.townSend({ to: pid, from: me.pid, name: me.name, kind: 'bye' });
+      renderMap();
+    });
+    row.append(nm, st, visit, bye); list.appendChild(row);
+  }
+  $('myFriendCode').textContent = me.pid;
+}
+function openMap() {
+  closeMenu(); $('mePanel').hidden = true;
+  renderMap();
+  $('mapPanel').hidden = false;
+}
+$('mapBtn').addEventListener('click', openMap);
+$('mapClose').addEventListener('click', () => { $('mapPanel').hidden = true; });
+$('mapPanel').addEventListener('click', (e) => { if (e.target.id === 'mapPanel') $('mapPanel').hidden = true; });
+$('copyFriendCode').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(me.pid); toast('Friend code copied'); } catch { prompt('Your friend code:', me.pid); }
+});
+$('addFriendBtn').addEventListener('click', () => {
+  const code = $('addFriendInput').value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!PID_RE.test(code)) { toast("That doesn't look like a friend code"); return; }
+  const p = townList.find(t => t.pid === code);
+  sendFriendRequest(code, p?.name);
+  $('addFriendInput').value = '';
+});
+
 function renderSoundBtn() { $('soundBtn').textContent = `${sound.icon} ${sound.label}`; }
 $('soundBtn').addEventListener('click', () => { sound.unlock(); sound.cycle(); renderSoundBtn(); sound.play('pop'); });
 $('autoToggle').addEventListener('change', (e) => { me.autonomy = e.target.checked; saveProfile(); toast(me.autonomy ? '🧠 Free will on' : '🎮 Free will off — you control everything'); });
@@ -1037,6 +1204,7 @@ async function loadCharacter(code) {
   me.autonomy = data.autonomy !== false;
   me.goals = sanitizeGoals(data.goals);
   me.owned = sanitizeOwned(data.owned);
+  me.friends = sanitizeFriends(data.friends);
   buildShop();
   me.avatar.setName(me.name || 'You');
   applyLook(); renderMoney(); saveProfile();
@@ -1328,6 +1496,19 @@ function onPresence(list) {
 }
 
 function startNetwork() {
+  net.joinTown({
+    url: SUPABASE_URL, key: SUPABASE_KEY, id: myId,
+    me: () => ({ pid: me.pid, name: me.name, room }),
+    on: {
+      sync: (list) => {
+        townList = list.filter(p => PID_RE.test(p.pid || '')).map(p => ({ pid: p.pid, name: String(p.name || '').slice(0, 16), room: String(p.room || '').slice(0, 24) }));
+        // keep friends' names fresh
+        for (const p of townList) if (me.friends[p.pid] && p.name && me.friends[p.pid].n !== p.name) me.friends[p.pid].n = p.name;
+        if (!$('mapPanel').hidden) renderMap();
+      },
+      friend: onFriendMsg,
+    },
+  });
   net.connect({
     url: SUPABASE_URL, key: SUPABASE_KEY, room, id: myId,
     profile: () => ({ name: me.name, look: me.look, pid: me.pid }),
@@ -1466,6 +1647,10 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
 {
   const pc = new URLSearchParams(location.search).get('player');
   if (pc) loadCharacter(pc);
+  // Travelling between houses (map, "go home") skips the character screen
+  let travel = false;
+  try { travel = sessionStorage.getItem('littlelives.travel') === '1'; sessionStorage.removeItem('littlelives.travel'); } catch { /* ignore */ }
+  if (travel && me.name && !pc) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
 window.__game = { sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console

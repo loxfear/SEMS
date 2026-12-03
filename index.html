@@ -35,6 +35,7 @@
       <div id="clock" class="pill">☀️ 8:00 AM</div>
       <div id="status" class="pill">👤 Solo</div>
       <button id="buildBtn" class="pill" type="button" title="Build mode">🔨</button>
+      <button id="mapBtn" class="pill" type="button" title="Neighborhood map: friends' houses">🗺️</button>
       <button id="meBtn" class="pill" type="button" title="Me: job, skills, invite">☰</button>
     </div>
     <div id="actionChip" hidden><span id="actionLabel"></span><button id="actionCancel" type="button" aria-label="Stop">✕</button></div>
@@ -67,6 +68,21 @@
       <div class="bar big"><div id="workBar" class="fill"></div></div>
       <div id="workLeft" class="hint">Home in 2:00</div>
       <button id="workHome" type="button" class="secondary">🏠 Come home early</button>
+    </div>
+  </div>
+
+  <div id="mapPanel" hidden>
+    <div class="sheet">
+      <div class="sheet-head"><h1>🗺️ Neighborhood</h1><button id="mapClose" type="button" class="secondary" aria-label="Close">✕</button></div>
+      <div class="hint">Tap a house to go there. 🟢 = online right now.</div>
+      <div id="mapView"></div>
+      <div class="me-block"><div class="me-label">Friends</div><div id="mapFriends"></div></div>
+      <div class="me-block">
+        <div class="me-label">Add a friend</div>
+        <div class="hint">Swap friend codes, or tap someone in the game and pick 🤝 Add as friend. They have to be online to say yes.</div>
+        <div class="row2"><span class="code" id="myFriendCode"></span><button id="copyFriendCode" type="button" class="secondary">📋 Copy my code</button></div>
+        <div class="row2"><input id="addFriendInput" placeholder="Their friend code" autocapitalize="off" maxlength="20"><button id="addFriendBtn" type="button" class="secondary">🤝 Send request</button></div>
+      </div>
     </div>
   </div>
 

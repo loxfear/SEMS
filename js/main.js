@@ -83,7 +83,7 @@ controls.minDistance = 2.5;
 controls.maxDistance = 26;
 controls.minPolarAngle = 0.3;
 controls.maxPolarAngle = 1.2;
-controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
+controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }; // two fingers only pinch to zoom (no accidental twisting)
 
 const sky = new Sky(scene, sun, hemi);
 const world = new World(scene);
@@ -200,7 +200,7 @@ function renderFloors() {
   };
   mk('🎯', follow ? 'Camera follows you (tap to look around freely)' : 'Free camera: drag to look around (tap to follow you again)', follow, () => {
     follow = !follow; localStorage.setItem('ll.follow', follow ? '1' : '0');
-    toast(follow ? '🎯 Camera follows you' : '🎯 Free camera: drag to move around, pinch to zoom', 2200);
+    toast(follow ? '🎯 Camera follows you' : '🎯 Free camera: drag two fingers to move around', 2200);
     renderFloors();
   }).classList.add('follow');
   mk('🏠', 'Whole house, roof on', roofView, () => { roofView = true; pickedFloor = null; localStorage.setItem('ll.roofView', '1'); renderFloors(); });
@@ -1872,10 +1872,10 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { sav
 let zoomGoal = null;
 function zoomTo(d) { zoomGoal = d; }
 const followTarget = new THREE.Vector3();
-/** Free camera: one finger / left mouse pans, two fingers pinch and turn. Following: one finger turns. */
+/** One finger turns the camera, two fingers pinch to zoom (and move it, when the camera is free). Mouse: left drag pans when free. */
 function setPlayControls(free) {
   controls.enablePan = free; controls.screenSpacePanning = false;
-  controls.touches = free ? { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE } : { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
+  controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }; // one finger turns, two pinch (and move, when free)
   controls.mouseButtons = free ? { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }
     : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
 }

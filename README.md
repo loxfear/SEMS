@@ -24,7 +24,7 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **Walls, roofs and floors**: houses have full-height walls and a roof. The buttons on the right pick the view: 🏠 shows the whole
   house with its roof on, a floor number cuts the house away at that floor (floors above hidden, walls in the way dropped,
   Sims-style). The cutaway follows you up and down the stairs.
-  🎯 toggles the camera between following you and a free camera (drag to move around, pinch to zoom).
+  🎯 toggles the camera between following you and a free camera (drag two fingers to move around). One finger turns the camera, two fingers pinch to zoom.
   Build up to 3 floors: pick the floor with ▲/▼ in build mode, paint floor tiles up there, then put 🪜 Stairs
   on the floor below with their top step reaching the new floor. Floors above you hide while you're downstairs.
   Paint Stone floor upstairs (no roof over it) for a balcony or roof terrace (edges without walls get a railing), and kit it out

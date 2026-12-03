@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
-import { World, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, ACTION_ICONS, W, H,
+import { World, CATALOG, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, ACTION_ICONS, W, H,
   tileCenter, worldToTile } from './world.js';
 import { findPath } from './path.js';
 import { Avatar, PALETTE, HAIR_STYLES, DEFAULT_LOOK, ACCESSORIES, sanitizeLook } from './avatar.js';
@@ -13,6 +13,7 @@ import { Net } from './net.js';
 import { SOCIAL, SELF_ACTIONS, relOf, changeRel, relLabel, sanitizeRels, meetsNeed,
   NEED_THOUGHTS, IDLE_THOUGHTS, pick as pickOne } from './social.js';
 import { goalsForDay, sanitizeGoals } from './goals.js';
+import { generateWreck, houseValue, todo, THEMES } from './flip.js';
 import { Sound, ACT_LOOP, ACT_START, ACT_END } from './audio.js';
 
 const sound = new Sound();
@@ -236,6 +237,8 @@ function updateAction(dt) {
   if (d.outfit || d.jobs) return; // these end when their panel closes
   const full = d.untilFull && me.needs[d.untilFull] >= 100;
   if ((d.dur && act.t >= d.dur) || full) {
+    if (d.clean && act.loc) finishCleaning(act.loc);
+    if (d.fix && act.loc) finishRepair(act.loc, d);
     if (d.sell) {
       const price = 8 + 12 * skillLevel(me.skills, 'creativity') + Math.round(Math.random() * 10);
       addMoney(price, `Someone paid 🪙${price} for your pretentious crap 🎨`);
@@ -263,6 +266,83 @@ function pay(cost, what) {
   if (cost > me.money) { toast(`Not enough money — ${what} costs 🪙${cost}`); return false; }
   addMoney(-cost);
   return true;
+}
+
+// ----- house flipping -----
+const homeLot = () => 'home-' + me.pid;
+const LOOT = [
+  [0.35, null],
+  [0.2, () => { const n = 5 + Math.floor(Math.random() * 36); addMoney(n, `Found 🪙${n} in the junk. Finders keepers!`); }],
+  [0.1, () => { me.needs.hunger = clampNeed(me.needs.hunger + 10); me.needs.hygiene = clampNeed(me.needs.hygiene - 8); toast('Found a half-eaten sandwich. You ate it. Why did you eat it? 🥪', 3500); }],
+  [0.1, () => toast("Found a used… nope. Not touching that. 🙅", 3000)],
+  [0.08, () => { me.needs.hygiene = clampNeed(me.needs.hygiene - 10); toast('Found a raccoon. It found you first. 🦝', 3000); }],
+  [0.08, () => toast("Found grandma's dentures. Creepy. 🦷", 3000)],
+  [0.07, () => { me.needs.fun = clampNeed(me.needs.fun + 15); toast('Found an old porn mag from 1994. Educational. 📖', 3000); }],
+  [0.02, () => addMoney(250, 'Found a winning scratch card! 🪙250 🎉')],
+];
+function finishCleaning(item) {
+  if (!world.items.has(item.uid)) return;
+  commitBuild({ op: 'del', uid: item.uid });
+  goalEvent('cleaned');
+  let r = Math.random();
+  for (const [p, fn] of LOOT) { if ((r -= p) < 0) { fn?.(); break; } }
+  checkFlipDone();
+}
+function finishRepair(item, d) {
+  const def = item.def;
+  if (!world.items.has(item.uid) || !def.fixTo) return;
+  if (!pay(d.cost, 'The parts')) return;
+  commitBuild({ op: 'put', item: { uid: item.uid, type: def.fixTo, x: item.x, z: item.z, face: item.face } });
+  goalEvent('repaired');
+  sound.play('jingle');
+  toast(`🔧 Fixed! The ${def.name.toLowerCase()} is now a working ${CATALOG[def.fixTo].name.toLowerCase()}.`, 3500);
+  checkFlipDone();
+}
+let announcedDone = false;
+function checkFlipDone() {
+  if (room !== homeLot() || !world.meta || announcedDone) return;
+  if (todo(world.getLayout()).done) { announcedDone = true; sound.play('jingle'); toast('🏡 The house is fixed up! Sell it at the 📫 mailbox, or keep it — your call.', 5000); }
+}
+function houseReport() {
+  const l = world.getLayout(), t = todo(l), value = houseValue(l);
+  const theme = THEMES[world.meta?.theme];
+  return { l, t, value, theme, bought: world.meta?.bought || value };
+}
+function openFlipMenu() {
+  if (!world.meta) { toast("This house can't be sold — it's a shared hangout 🏘️", 3500); return; }
+  const { t, value, theme, bought } = houseReport();
+  const mine = room === homeLot();
+  const left = [t.junk && `${t.junk} junk`, t.broken && `${t.broken} broken`, t.rot && `${t.rot} rotten floor tiles`].filter(Boolean).join(', ');
+  const items = [{ icon: '📋', label: left ? `Still to fix: ${left}` : 'Spotless. Buyers are drooling.', run: closeMenu }];
+  if (!mine) items.push({ icon: '🚫', label: "Not your house — only the owner can sell", run: closeMenu });
+  else if (!t.done) items.push({ icon: '🙅', label: 'No buyer wants it until everything is fixed', run: closeMenu });
+  else items.push({ icon: '💰', label: `SELL IT — you pocket the profit: 🪙${Math.max(300, value - bought).toLocaleString()}`, run: sellHouse });
+  openMenu(`${theme?.icon || '🏠'} Worth 🪙${value.toLocaleString()} · was 🪙${bought.toLocaleString()}`, items, innerWidth / 2, innerHeight * 0.55);
+}
+function sellHouse() {
+  closeMenu();
+  const { t, value, bought } = houseReport();
+  if (room !== homeLot() || !t.done) return;
+  const profit = Math.max(300, value - bought);
+  stopAction(false);
+  const next = generateWreck(room, (world.meta.flips || 0) + 1);
+  next.rev = Date.now();
+  world.setLayout(next); afterLayoutChange();
+  net.send('layout', { layout: world.getLayout() });
+  scheduleSave();
+  announcedDone = false;
+  addMoney(profit, null);
+  sound.play('jingle');
+  const th = THEMES[next.meta.theme];
+  toast(`💰 SOLD! You made 🪙${profit.toLocaleString()}. Your next project: ${th.name} ${th.icon}. ${th.intro}`, 7000);
+  saveProfile();
+}
+function welcomeHome() {
+  const th = THEMES[world.meta?.theme];
+  if (!th || room !== homeLot()) return;
+  const t = todo(world.getLayout());
+  if (t.done) toast(`🏡 Home sweet home. It's fixed up and worth 🪙${houseValue(world.getLayout()).toLocaleString()}.`, 4000);
+  else toast(`${th.icon} Welcome to your new home: ${th.name}. ${th.intro}`, 7000);
 }
 
 // ----- daily goals -----
@@ -357,6 +437,13 @@ function moodScore() { return NEEDS.reduce((a, n) => a + me.needs[n.key], 0) / N
 function doObjectAction(item, def) {
   closeMenu();
   if (def.work) { goToWork(); return; }
+  if (def.flip) { openFlipMenu(); return; }
+  if (def.fix && me.money < def.cost) { toast(`You can't afford the parts (🪙${def.cost}). Go earn some cash 💸`, 3500); return; }
+  if (def.fix || def.clean) {
+    // handier people work faster
+    const speed = 1 + skillLevel(me.skills, 'handy') * 0.15;
+    def = { ...def, dur: def.dur / speed };
+  }
   let loc = item;
   if (def.via) {
     const seat = world.nearestOfType(def.via, item.center);
@@ -488,7 +575,7 @@ function bestObjectFor(key) {
   let best = null, score = 0;
   const p = me.avatar.root.position;
   for (const item of world.items.values()) for (const def of item.actions) {
-    if (def.work || def.jobs || def.outfit || def.earn || def.sell) continue;
+    if (def.work || def.jobs || def.outfit || def.earn || def.sell || def.clean || def.fix || def.flip) continue;
     const g = def.gain?.[key] || 0; if (g <= 0) continue;
     const s = g * Math.min(def.dur || 10, 20) / (1 + item.center.distanceTo(p) * 0.12) * (0.8 + Math.random() * 0.4);
     if (s > score) { score = s; best = { item, def }; }
@@ -531,7 +618,7 @@ function applyOp(op) {
       if (!isTileChar(op.c) || x < 0 || z < 0 || x >= W || z >= H) return false;
       world.setTile(x, z, op.c); break;
     }
-    case 'reset': world.setLayout(defaultLayout()); break;
+    case 'reset': world.setLayout(world.meta ? generateWreck(world.meta.seed || room, world.meta.flips || 0) : defaultLayout()); break;
     default: return false;
   }
   afterLayoutChange();
@@ -577,14 +664,19 @@ function scheduleSave() {
   }, 1200);
 }
 async function loadHouse() {
+  // Brand-new lots start as a wreck (the same one for everybody, it's seeded by the lot code)
+  world.setLayout(generateWreck(room, 0)); afterLayoutChange();
+  let found = false;
   try {
     const cached = sanitizeLayout(JSON.parse(localStorage.getItem(lotKey())));
-    if (cached && cached.rev > world.rev) { world.setLayout(cached); afterLayoutChange(); }
+    if (cached) { found = true; if (cached.rev > world.rev) { world.setLayout(cached); afterLayoutChange(); } }
   } catch { /* ignore */ }
   const { data, error } = await net.loadLot(room);
-  if (error) { if (error !== 'offline') console.warn('Could not load house:', error); return; }
+  if (error) { if (error !== 'offline') console.warn('Could not load house:', error); }
   const l = sanitizeLayout(data);
-  if (l && l.rev > world.rev) { world.setLayout(l); afterLayoutChange(); cacheLayout(); }
+  if (l) { found = true; if (l.rev > world.rev) { world.setLayout(l); afterLayoutChange(); cacheLayout(); } }
+  if (!found && !error) { world.rev = Date.now(); scheduleSave(); }
+  welcomeHome();
 }
 
 // ---------------------------------------------------------------------------
@@ -815,12 +907,32 @@ function openMe() {
     const lv = document.createElement('span'); lv.className = 'lvl'; lv.textContent = Math.floor(v);
     row.append(ic, nm, bar, lv); sk.appendChild(row);
   }
+  renderHouse();
   renderGoals();
   renderRels();
   $('autoToggle').checked = me.autonomy;
   renderSoundBtn();
   renderDevicePanel();
   $('mePanel').hidden = false;
+}
+function renderHouse() {
+  const el = $('meHouse'); el.replaceChildren();
+  const lab = document.createElement('div'); lab.className = 'me-label'; el.appendChild(lab);
+  const hint = (t) => { const h = document.createElement('div'); h.className = 'hint'; h.textContent = t; el.appendChild(h); };
+  const mine = room === homeLot();
+  lab.textContent = mine ? 'Your house' : 'Visiting';
+  if (!world.meta) { hint(mine ? 'A normal house.' : "A shared hangout — it can't be sold."); }
+  else {
+    const { t, value, theme, bought } = houseReport();
+    const left = [t.junk && `${t.junk} junk`, t.broken && `${t.broken} broken`, t.rot && `${t.rot} rotten floor`].filter(Boolean).join(' · ');
+    hint(`${theme?.icon || '🏠'} ${theme ? theme.name[0].toUpperCase() + theme.name.slice(1) : 'House'} · worth 🪙${value.toLocaleString()} (was 🪙${bought.toLocaleString()})`);
+    hint(left ? `To do: ${left}. Tap junk to clean it, broken stuff to fix it (🔧), paint over rotten floors and wall up the holes in 🔨 build mode.` : (mine ? 'All fixed up! Sell it at the 📫 mailbox for a new wreck to flip.' : 'All fixed up!'));
+  }
+  if (!mine) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'secondary wide'; b.textContent = '🏠 Go to my own house';
+    b.addEventListener('click', () => { location.href = `${location.pathname}?lot=${homeLot()}`; });
+    el.appendChild(b);
+  }
 }
 function renderGoals() {
   const el = $('meGoals'); el.replaceChildren();
@@ -1028,7 +1140,7 @@ $('creatorForm').addEventListener('submit', (e) => {
   closeCreator();
   if (wasJoin) {
     me.avatar.targetYaw = Math.PI; // turn toward the house
-    room = ($('roomInput').value || 'main').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24) || 'main';
+    room = ($('roomInput').value || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24) || homeLot();
     history.replaceState(null, '', `?lot=${encodeURIComponent(room)}`);
     startNetwork();
     loadHouse();
@@ -1296,7 +1408,8 @@ addEventListener('resize', () => {
 
 // Boot
 const urlRoom = new URLSearchParams(location.search).get('lot');
-$('roomInput').value = (urlRoom || 'main').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24);
+$('roomInput').value = (urlRoom || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24);
+if (urlRoom === homeLot()) $('roomInput').value = '';
 setStatus('solo');
 controls.target.copy(me.avatar.root.position);
 camera.position.copy(me.avatar.root.position).add(new THREE.Vector3(2, 7, 9));
@@ -1310,5 +1423,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   if (pc) loadCharacter(pc);
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { sound, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
+window.__game = { sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
 frame();

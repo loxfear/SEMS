@@ -22,6 +22,8 @@ export const GOALS = [
   { id: 'bush', text: 'Pee in a bush like an animal 🌿', on: 'act:peebush', n: 1, pay: 50 },
   { id: 'docs', text: 'Watch some "documentaries" 🫣', on: 'act:docs', n: 1, pay: 50 },
   { id: 'scream', text: 'Scream into the void 😱', on: 'act:solo_scream', n: 1, pay: 40 },
+  { id: 'clean', text: 'Haul out 3 piles of junk 🧹', on: 'cleaned', n: 3, pay: 90 },
+  { id: 'repair', text: 'Fix something broken 🔧', on: 'repaired', n: 1, pay: 100 },
 ];
 
 /** Same three goals for a given player and day, even after a reload. */

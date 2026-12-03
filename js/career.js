@@ -10,6 +10,7 @@ export const SKILLS = [
   { key: 'creativity', label: 'Creativity', icon: '🎨' },
   { key: 'fitness', label: 'Fitness', icon: '💪' },
   { key: 'charisma', label: 'Charisma', icon: '😎' },
+  { key: 'handy', label: 'Handiness', icon: '🔧' },
 ];
 export const MAX_SKILL = 10;
 

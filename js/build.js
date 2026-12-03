@@ -116,7 +116,7 @@ export class BuildMode {
       hint(it ? `${it.def.icon} ${it.name}` : '');
       btn('✥ Move', () => this.startMoving());
       btn('⟳ Rotate', () => this.rotateSelected());
-      btn(`🗑 Sell 🪙${it ? Math.round(it.def.price * REFUND) : 0}`, () => this.deleteSelected(), 'bad');
+      btn(it?.def.junk ? `🗑 Dumpster 🪙${it.def.haul}` : `🗑 Sell 🪙${it ? Math.round(it.def.price * REFUND) : 0}`, () => this.deleteSelected(), 'bad');
       btn('✕', () => this.deselect());
     } else if (this.tab === 'walls' || this.tab === 'floors') {
       hint(this.tab === 'walls' ? '🧱 Wall tool' : '🎨 Paint tool');
@@ -226,8 +226,9 @@ export class BuildMode {
   deleteSelected() {
     const uid = this.selected; if (!uid) return;
     const it = this.world.items.get(uid);
+    if (it?.def.junk && !this.pay(it.def.haul, 'The dumpster')) return;
     this.deselect();
-    if (it) this.pay(-Math.round(it.def.price * REFUND));
+    if (it && !it.def.junk) this.pay(-Math.round(it.def.price * REFUND));
     this.commit({ op: 'del', uid });
   }
   /** Called after any layout change (including from other players). */

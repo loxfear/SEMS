@@ -39,7 +39,7 @@ export const FLOOR_TYPES = {
   p: { name: 'Stone', color: '#d8c9a8' },
   g: { name: 'Grass', color: '#7fbf5c' },
 };
-const TILE_CHARS = new Set(['g', 'p', 'f', 't', 'w', '#']);
+const TILE_CHARS = new Set(['g', 'p', 'f', 't', 'w', '#', 'x']); // x = rotten floorboards (paint over them to fix)
 
 /** Tile-space floats -> world. Tile (x,z) spans [x, x+1). */
 export function tileToWorld(tx, tz, y = 0) { return new THREE.Vector3(tx - W / 2, y, tz - H / 2); }
@@ -140,6 +140,7 @@ export const CATALOG = {
   ] },
   mailbox: { name: 'Mailbox', icon: '📫', cat: 'outdoor', actions: [
     { id: 'work', label: 'Go to work (ugh)', icon: '🚌', work: true },
+    { id: 'flip', label: 'House value / sell it 💰', icon: '💰', flip: true },
   ] },
   easel: { name: 'Easel', icon: '🖼️', cat: 'hobby', actions: [
     { id: 'paint', label: 'Paint some pretentious crap', icon: '🎨', anim: 'use', dur: 20, gain: { fun: 3 }, skill: { creativity: 0.08 }, sell: true },
@@ -149,6 +150,49 @@ export const CATALOG = {
     { id: 'workout', label: 'Sweat like a pig', icon: '🏃', anim: 'run', seat: true, dur: 15, gain: { energy: -1.5, hygiene: -1, fun: 1 }, skill: { fitness: 0.08 } },
   ] },
 };
+const PRICES_EARLY = {fridge: 300, stove: 250, ksink: 120, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, bed: 400, desk: 450};
+// ---------------------------------------------------------------------------
+// Junk and broken stuff found in run-down houses. Not for sale in build mode
+// (cat 'junk'); hauling it away in build mode costs a dumpster fee.
+// ---------------------------------------------------------------------------
+const clean = (label, dur, gain) => ({ id: 'clean', label, icon: '🧹', anim: 'use', dur, gain: gain || { hygiene: -2, fun: -0.5 }, skill: { handy: 0.05 }, clean: true });
+const junk = (name, icon, extra) => ({ name, icon, cat: 'junk', junk: true, haul: 40, price: 0, use: SIT_AROUND, ...extra });
+Object.assign(CATALOG, {
+  trash: junk('Pile of trash bags', '🗑️', { actions: [clean('Haul this shit out', 8)] }),
+  pizzaboxes: junk('Tower of pizza boxes', '🍕', { actions: [clean('Throw out the pizza boxes', 7),
+    { id: 'oldpizza', label: 'Check for leftover pizza', icon: '🍕', anim: 'use', dur: 4, gain: { hunger: 4, hygiene: -2 } }] }),
+  newspapers: junk('Hoarded newspapers', '📰', { actions: [clean('Haul out 30 years of newspapers', 10),
+    { id: 'oldnews', label: 'Read a newspaper from 1987', icon: '📰', anim: 'read', dur: 8, gain: { fun: 2 }, skill: { logic: 0.02 } }] }),
+  bottles: junk('Empty bottle graveyard', '🍾', { actions: [clean('Bag up the bottles', 6)] }),
+  stain: junk('Suspicious stain', '🟤', { block: false, haul: 20, actions: [clean("Scrub it (don't ask what it is)", 7, { hygiene: -3 })] }),
+  raccoons: junk('Raccoon nest', '🦝', { actions: [clean('Evict the raccoons', 9, { hygiene: -3, fun: 1 }),
+    { id: 'petraccoon', label: 'Pet a raccoon (bad idea)', icon: '🦝', anim: 'use', dur: 3, gain: { fun: 4, hygiene: -4 } }] }),
+  mattress: junk('Sketchy mattress', '🛏️', { d: 2, use: [[1, 0], [1, 1], [-1, 0], [-1, 1]], seat: { p: [0, 0], y: 0.16, face: 'front' }, actions: [
+    clean('Drag it to the curb', 8),
+    { id: 'sketchsleep', label: 'Sleep on it (risky)', icon: '😬', anim: 'sleep', seat: true, dur: 30, gain: { energy: 4, hygiene: -0.6 } }] }),
+});
+/** Broken versions of real furniture: same size, grimy, fixable for a fraction of the price. */
+const BROKEN = {
+  toilet: ['Clogged toilet', 'Unclog it (bring a snorkel)', { id: 'toilet_gross', label: 'Use it anyway', icon: '🤢', anim: 'sit', seat: true, dur: 8, untilFull: 'bladder', gain: { bladder: 20, hygiene: -1.5 } }],
+  fridge: ['Fridge from hell', 'Fix the fridge', { id: 'fridge_gross', label: 'Eat the mystery leftovers', icon: '🤢', anim: 'use', dur: 5, gain: { hunger: 5, hygiene: -1, fun: -1 } }],
+  stove: ['Grease-fire stove', 'Scrape off 10 years of grease'],
+  shower: ['Moldy shower', 'Scrub the mold', { id: 'shower_gross', label: "Shower anyway (the water's brown)", icon: '🤢', anim: 'shower', seat: true, dur: 10, gain: { hygiene: 5, fun: -1 } }],
+  sofa: ['Ratty couch', 'Reupholster it', { id: 'sofa_gross', label: "Sit (it's damp)", icon: '🤢', anim: 'sit', seat: true, dur: 12, gain: { energy: 2, hygiene: -0.5 } }],
+  tv: ['Busted TV', 'Rewire it', { id: 'tv_hit', label: 'Smack it', icon: '👊', anim: 'slap', dur: 2, gain: { fun: 1 } }],
+  bed: ['Bedbug bed', 'Fumigate it', { id: 'bed_gross', label: 'Sleep with the bedbugs', icon: '🐛', anim: 'sleep', seat: true, dur: 30, gain: { energy: 4, hygiene: -0.8 } }],
+  desk: ['Smashed computer', 'Replace the screen'],
+  bsink: ['Leaky sink', 'Fix the leak'],
+  ksink: ['Rusty kitchen sink', 'Replace the pipes'],
+};
+export const REPAIR_SHARE = 0.35; // repairs cost this much of the new price
+for (const [base, [name, fixLabel, extra]] of Object.entries(BROKEN)) {
+  const b = CATALOG[base];
+  const cost = Math.round(PRICES_EARLY[base] * REPAIR_SHARE);
+  CATALOG['broken_' + base] = {
+    ...b, name, cat: 'junk', junk: true, haul: 40, price: 0, fixTo: base, fixCost: cost,
+    actions: [{ id: 'repair', label: `${fixLabel} · 🪙${cost}`, icon: '🔧', anim: 'use', dur: 14, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost }, ...(extra ? [extra] : [])],
+  };
+}
 const PRICES = {fridge: 300, stove: 250, counter: 80, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350};
 for (const [type, def] of Object.entries(CATALOG)) {
   def.price = PRICES[type];
@@ -160,7 +204,7 @@ for (const [type, def] of Object.entries(CATALOG)) {
 export const ACTION_ICONS = {};
 for (const def of Object.values(CATALOG)) for (const a of def.actions) ACTION_ICONS[a.id] = a.icon;
 
-const DEFAULT_ITEMS = [
+export const DEFAULT_ITEMS = [
   ['fridge', 3, 3, 'S'], ['counter', 4, 3, 'S'], ['stove', 5, 3, 'S'], ['counter', 6, 3, 'S'],
   ['ksink', 7, 3, 'S'], ['counter', 8, 3, 'S'], ['plant', 8, 6, 'S'],
   ['table', 11, 4, 'S'], ['chair', 11, 3, 'S'], ['chair', 12, 3, 'S'], ['chair', 11, 5, 'N'], ['chair', 12, 5, 'N'],
@@ -199,7 +243,12 @@ export function sanitizeLayout(l) {
   const tiles = l.tiles.map(r => String(r));
   if (tiles.some(r => r.length !== W || [...r].some(c => !TILE_CHARS.has(c)))) return null;
   const items = l.items.slice(0, 400).map(sanitizeItem).filter(Boolean);
-  return { v: 1, rev: Number(l.rev) || 0, tiles, items };
+  const m = l.meta;
+  const meta = m && typeof m === 'object' ? {
+    theme: String(m.theme || '').slice(0, 20), seed: String(m.seed || '').slice(0, 40),
+    flips: Math.max(0, m.flips | 0), bought: Math.max(0, Math.round(+m.bought || 0)),
+  } : null;
+  return { v: 1, rev: Number(l.rev) || 0, tiles, items, meta };
 }
 
 export const isTileChar = (c) => TILE_CHARS.has(c);
@@ -416,6 +465,66 @@ const BUILDERS = {
     box(g, 0.03, 0.14, 0.06, '#e4572e', 0.14, 1.1, -0.05);
   },
 };
+// ----- junk -----
+Object.assign(BUILDERS, {
+  trash(g) {
+    for (const [x, z, r] of [[-0.2, -0.1, 0.24], [0.18, -0.15, 0.22], [0.0, 0.18, 0.2], [0.12, 0.05, 0.17]]) {
+      const b = blob(g, r, '#1f1f22', x, r * 0.85, z, 1); b.scale.y = 1.15;
+      cyl(g, 0.03, 0.05, 0.08, '#f3c623', x, r * 1.9, z, 6);
+    }
+    box(g, 0.12, 0.02, 0.1, '#c9b38f', -0.3, 0.01, 0.3).rotation.y = 0.5;
+  },
+  pizzaboxes(g) {
+    for (let i = 0; i < 7; i++) { const b = box(g, 0.5, 0.06, 0.5, i % 3 ? '#d9b27c' : '#c79d63', (i % 2) * 0.04 - 0.02, 0.03 + i * 0.065, (i % 3) * 0.03 - 0.03); b.rotation.y = (i * 0.37) % 0.5 - 0.25; }
+    box(g, 0.5, 0.06, 0.5, '#d9b27c', 0.25, 0.03, 0.25).rotation.y = 0.9;
+  },
+  newspapers(g) {
+    for (const [x, z, n] of [[-0.22, -0.2, 9], [0.2, -0.18, 12], [-0.15, 0.2, 6], [0.22, 0.2, 8]]) {
+      for (let i = 0; i < n; i++) box(g, 0.34, 0.06, 0.26, i % 2 ? '#e8e4d8' : '#cfc9b8', x + ((i * 13) % 5 - 2) * 0.008, 0.03 + i * 0.062, z);
+    }
+  },
+  bottles(g) {
+    const cols = ['#2f6b2f', '#6b3e1f', '#2f6b2f', '#9bbf9b', '#6b3e1f', '#2f6b2f'];
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4, r = 0.1 + (i % 3) * 0.12;
+      const c = cyl(g, 0.035, 0.045, 0.26, cols[i % cols.length], Math.sin(a) * r, i % 4 === 0 ? 0.045 : 0.13, Math.cos(a) * r, 7);
+      if (i % 4 === 0) c.rotation.z = Math.PI / 2;
+    }
+  },
+  stain(g) {
+    for (const [x, z, r] of [[0, 0, 0.32], [0.2, 0.14, 0.18], [-0.18, -0.12, 0.15]]) {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(r, 10), mat('#5a4a2c', { transparent: true, opacity: 0.8 }));
+      m.rotation.x = -Math.PI / 2; m.position.set(x, 0.012, z); m.receiveShadow = true; g.add(m);
+    }
+  },
+  raccoons(g) {
+    for (let i = 0; i < 8; i++) box(g, 0.6, 0.04, 0.04, '#6b4f3a', 0, 0.05 + (i % 3) * 0.04, 0).rotation.y = i * 0.7;
+    const body = blob(g, 0.17, '#7d7f86', 0.05, 0.25, 0.05, 1); body.scale.set(1.2, 0.9, 1);
+    blob(g, 0.11, '#8d9097', 0.05, 0.42, 0.2, 1);
+    box(g, 0.2, 0.05, 0.02, '#1d1d1f', 0.05, 0.44, 0.3);
+    for (let i = 0; i < 4; i++) cyl(g, 0.05, 0.05, 0.07, i % 2 ? '#1d1d1f' : '#9a9da4', -0.18 - i * 0.05, 0.2 + i * 0.03, -0.05, 6).rotation.z = 1.1;
+  },
+  mattress(g) {
+    box(g, 0.9, 0.16, 1.85, '#e6dcc0', 0, 0.08, 0);
+    for (const [x, z, r] of [[-0.2, -0.4, 0.22], [0.25, 0.3, 0.16], [-0.1, 0.55, 0.12]]) {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(r, 9), mat('#b39252'));
+      m.rotation.x = -Math.PI / 2; m.position.set(x, 0.165, z); g.add(m);
+    }
+  },
+});
+/** Broken furniture: the real model, grimy and slightly wonky. */
+const GRIME = new THREE.Color('#4a3b2a');
+for (const type of Object.keys(CATALOG)) {
+  const base = CATALOG[type].fixTo;
+  if (!base) continue;
+  BUILDERS[type] = (g) => {
+    BUILDERS[base](g, CATALOG[base]);
+    g.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.lerp(GRIME, 0.5); if (o.material.emissive) o.material.emissive.set('#000'); } });
+    g.rotation.z = 0.04; g.position.y = -0.01;
+    BUILDERS.stain(g);
+    delete g.userData.screen;
+  };
+}
 BUILDERS.rug_blue = BUILDERS.rug;
 BUILDERS.rug_lilac = BUILDERS.rug;
 
@@ -443,6 +552,7 @@ const FLOOR_COLORS = {
   t: ['#eef1f3', '#d7dee4'],
   w: ['#a99ccf', '#a294c9'],
   '#': ['#cfc4b2'],
+  x: ['#7a6650', '#6b5844', '#837058'],
 };
 const WALL_H = 0.8, WALL_T = 0.16;
 const floorGeo = new THREE.BoxGeometry(1, 0.1, 1);
@@ -458,6 +568,7 @@ export class World {
     this.tileGroup = new THREE.Group();
     scene.add(this.tileGroup);
     this.rev = 0;
+    this.meta = null;
     this.isFree = (x, z) => x >= 0 && z >= 0 && x < W && z < H && !this.blocked[z * W + x];
   }
 
@@ -467,13 +578,14 @@ export class World {
     this.items.clear();
     this.tiles = layout.tiles.map(r => r.split(''));
     this.rev = layout.rev || 0;
+    this.meta = layout.meta || null;
     for (const p of layout.items) this._add(p);
     this.rebuildTiles();
     this.rebuildBlocking();
   }
   getLayout() {
     return {
-      v: 1, rev: this.rev,
+      v: 1, rev: this.rev, meta: this.meta,
       tiles: this.tiles.map(r => r.join('')),
       items: [...this.items.values()].map(({ uid, type, x, z, face }) => ({ uid, type, x, z, face })),
     };

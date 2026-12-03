@@ -9,7 +9,12 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **Tap another player** to chat, wave, hug or dance together. **Tap yourself** for solo actions.
 - **Drag** to rotate the camera, **pinch / scroll** to zoom.
 - Keep your six needs up: hunger, energy, bladder, hygiene, fun, social.
-- Friends who enter the same **neighborhood code** (or open your 🔗 Invite link) share the house.
+- **Flip your house 🏚️→🏡**: every new player gets their own randomly wrecked house — a former crackhouse, a
+  hoarder's paradise, an abandoned frat house, a foreclosed money pit or a raccoon-infested dump. Tap junk to haul
+  it out (you might find cash… or a raccoon), fix broken stuff for a fraction of the new price (🔧 Handiness
+  makes you faster), paint over rotten floors and wall up the holes in build mode. When it's spotless, sell it at
+  the 📫 mailbox, pocket the profit and get a fresh wreck.
+- Friends can visit (and help, or make things worse) by opening your 🔗 Invite link or entering your house code.
 - **🔨 Build**: place, move, rotate and delete furniture, paint floors, add or remove walls.
   In build mode one-finger drag pans the camera; two fingers rotate and zoom (desktop: left-drag pans,
   right-drag rotates, `R` rotates, `Delete` removes). Changes show up live for everyone in the neighborhood.
@@ -68,6 +73,7 @@ Then open http://localhost:5173.
 | `js/career.js` | Skills, careers, pay and promotion rules |
 | `js/social.js` | Social actions, relationships, self actions, thoughts |
 | `js/goals.js` | Daily goals |
+| `js/flip.js` | Wrecked-house generator, house value, what's left to fix |
 | `js/audio.js` | Synthesized music and sound effects (Web Audio, no files) |
 | `js/sky.js` | Shared game clock, sky colours, sun/moon, stars |
 | `js/config.js` | Supabase URL + publishable key (public by design — never put the secret key here) |

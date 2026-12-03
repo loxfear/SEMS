@@ -1988,9 +1988,9 @@ function startGlide() {
   grab.glide.set(moves.reduce((n, m) => n + m.x, 0) / span, 0, moves.reduce((n, m) => n + m.z, 0) / span);
   const v = grab.glide.length();
   if (v < 1.5) { grab.glide.set(0, 0, 0); return; } // (a slow drag just stops)
-  grab.ease = Math.max(5, v / GLIDE_MAX); // faster flicks brake harder, so none goes further than GLIDE_MAX
+  grab.ease = Math.max(3.5, v / GLIDE_MAX); // faster flicks brake harder, so none goes further than GLIDE_MAX
 }
-const GLIDE_MAX = 3; // metres
+const GLIDE_MAX = 4.5; // metres
 /** Each frame: the glide, its speed fading smoothly to nothing (the same at any frame rate). */
 function updateGlide(dt) {
   if (!grab.glide.lengthSq()) return;

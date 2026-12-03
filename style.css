@@ -71,7 +71,11 @@ button { cursor: pointer; }
 #money.flash-up { animation: up 1s; } #money.flash-down { animation: down 1s; }
 @keyframes up { 0% { color: #1f8f3a; transform: scale(1.12); } 100% { transform: none; } }
 @keyframes down { 0% { color: #c0392b; transform: scale(0.94); } 100% { transform: none; } }
-@media (max-width: 480px) { #topbar { gap: 5px; } #topbar .pill { padding: 6px 8px; font-size: 13px; } #mood { font-size: 18px; } }
+@media (max-width: 480px) { #topbar { gap: 4px; left: calc(8px + var(--safe-l)); right: calc(8px + var(--safe-r)); }
+  #topbar .pill { padding: 6px 7px; font-size: 13px; } #mood { font-size: 18px; } }
+/* never wider than the screen: the money/time pills give way (squeezing their text) before the buttons do */
+#topbar > * { flex-shrink: 0; }
+#topbar > .pill:not(button) { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 400px) {
   #topbar { gap: 3px; left: calc(6px + var(--safe-l)); right: calc(6px + var(--safe-r)); }
   #topbar .pill { padding: 5px 6px; font-size: 12px; letter-spacing: -0.2px; } #mood { font-size: 16px; }

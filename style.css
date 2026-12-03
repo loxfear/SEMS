@@ -193,3 +193,13 @@ button { cursor: pointer; }
 .toggle input { width: 20px; height: 20px; margin: 0; flex: none; }
 .adult { margin: 4px 0 0; font-size: 12px; opacity: .75; text-align: center; }
 .bubble.text { max-width: 180px; white-space: normal; }
+
+/* goals */
+.goal { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; padding: 5px 0; font-size: 14px; }
+.goal .pay { font-size: 13px; opacity: .8; }
+.goal .bar { grid-column: 1 / -1; height: 6px; }
+.goal.done .txt { text-decoration: line-through; opacity: .6; }
+
+/* wardrobe shop */
+.chip .price { font-size: 11px; opacity: .75; margin-left: 4px; }
+.chip.locked { opacity: .8; border-style: dashed; }

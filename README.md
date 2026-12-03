@@ -1,6 +1,7 @@
 # Little Lives
 
-A small multiplayer life-sim that runs in the browser — phone or desktop.
+A small multiplayer life-sim for adults that runs in the browser — phone or desktop.
+🔞 Crude humor, swearing and (cartoon, fade-to-hearts) WooHoo.
 Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supabase.com/docs/guides/realtime). No build step.
 
 ## Play
@@ -20,7 +21,15 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
   in a good mood) and the career's skill. Skills (Cooking, Logic, Creativity, Fitness, Charisma) grow from
   cooking, reading, painting, working out, practicing speeches, chatting…
 - **Building costs money**: selling furniture gives 50% back. Walls 🪙20, floor tiles 🪙5.
-- **☰ Me**: your job, skills, invite link and your **character code** to continue on another device.
+- **☰ Me**: your job, daily goals, skills, relationships, free-will switch, invite link and your **character code**
+  to continue on another device.
+- **Relationships**: friendship 💛 and romance ❤️ with every player, saved with your character. Chat, tell dirty
+  jokes, flirt (too early is creepy), make out and WooHoo on a bed — those two ask the other player first.
+  Or insult their mom, slap them, or fart in their face.
+- **Free will**: leave your character alone for 15 seconds and they look after their own needs. They also think
+  out loud (everyone sees the bubbles).
+- **Daily goals 🎯**: three silly goals per game day, each pays out 🪙.
+- **Wardrobe shop**: buy hats, glasses and facial hair in the character screen (wardrobe → Change outfit).
 
 ## Saving houses (one-time Supabase setup)
 Run [`supabase/setup.sql`](supabase/setup.sql) once in Supabase → **SQL Editor**. It creates the `lots`
@@ -55,5 +64,7 @@ Then open http://localhost:5173.
 | `js/main.js` | Game loop, needs, tapping, menus, chat, character creator |
 | `js/net.js` | Supabase Realtime (presence + broadcast), house + character storage |
 | `js/career.js` | Skills, careers, pay and promotion rules |
+| `js/social.js` | Social actions, relationships, self actions, thoughts |
+| `js/goals.js` | Daily goals |
 | `js/sky.js` | Shared game clock, sky colours, sun/moon, stars |
 | `js/config.js` | Supabase URL + publishable key (public by design — never put the secret key here) |

@@ -8,7 +8,17 @@ export const PALETTE = {
   pants: ['#2b2d42', '#3c6e91', '#6b4f3a', '#7d8491', '#1f6f50', '#c9b18a'],
 };
 export const HAIR_STYLES = ['Short', 'Long', 'Bun', 'Curly'];
-export const DEFAULT_LOOK = { skin: 1, hair: 1, shirt: 3, pants: 0, style: 0 };
+export const DEFAULT_LOOK = { skin: 1, hair: 1, shirt: 3, pants: 0, style: 0, hat: 0, glasses: 0, face: 0 };
+/** Accessories you buy in the wardrobe shop. Index 0 is always "none" (free). */
+export const ACCESSORIES = {
+  hat: [
+    { name: 'No hat', price: 0 }, { name: 'Trucker cap', price: 60 }, { name: 'Beanie', price: 50 },
+    { name: 'Cowboy hat', price: 120 }, { name: 'Party hat', price: 40 }, { name: 'Tinfoil hat', price: 30 },
+    { name: 'Crown', price: 800 },
+  ],
+  glasses: [{ name: 'No glasses', price: 0 }, { name: 'Shades', price: 80 }, { name: 'Nerd glasses', price: 60 }],
+  face: [{ name: 'Clean shaven', price: 0 }, { name: 'Porn-stache', price: 70 }, { name: 'Lumberjack beard', price: 90 }],
+};
 
 /** Clamp a look coming from the network/storage to valid indexes. */
 export function sanitizeLook(l) {
@@ -18,6 +28,7 @@ export function sanitizeLook(l) {
     const v = l[k] | 0; if (v >= 0 && v < PALETTE[k].length) out[k] = v;
   }
   const s = l.style | 0; if (s >= 0 && s < HAIR_STYLES.length) out.style = s;
+  for (const k of Object.keys(ACCESSORIES)) { const v = l[k] | 0; if (v >= 0 && v < ACCESSORIES[k].length) out[k] = v; }
   return out;
 }
 
@@ -68,6 +79,7 @@ export class Avatar {
     for (const x of [-0.065, 0.065]) { const e = new THREE.Mesh(eyeGeo, this.m.dark); e.position.set(x, 0.19, 0.175); this.head.add(e); }
     const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.015, 0.02), this.m.dark); mouth.position.set(0, 0.1, 0.18); this.head.add(mouth);
     this.hairGroup = new THREE.Group(); this.head.add(this.hairGroup);
+    this.gear = new THREE.Group(); this.head.add(this.gear);
 
     this.root.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
 
@@ -102,6 +114,7 @@ export class Avatar {
     this.m.hair.color.set(PALETTE.hair[this.look.hair]);
     this.m.shirt.color.set(PALETTE.shirt[this.look.shirt]);
     this.m.pants.color.set(PALETTE.pants[this.look.pants]);
+    this.buildGear();
     this.hairGroup.clear();
     const add = (geo, x, y, z) => { const m = new THREE.Mesh(geo, this.m.hair); m.position.set(x, y, z); m.castShadow = true; this.hairGroup.add(m); return m; };
     const dome = new THREE.SphereGeometry(0.205, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5);
@@ -113,6 +126,37 @@ export class Avatar {
         const a = (i / 9) * Math.PI * 2;
         add(new THREE.IcosahedronGeometry(0.085, 0), Math.sin(a) * 0.15, 0.3 + (i % 2) * 0.04, Math.cos(a) * 0.12 - 0.04);
       } add(new THREE.IcosahedronGeometry(0.1, 0), 0, 0.37, -0.03); break;
+    }
+  }
+
+  buildGear() {
+    this.gear.clear();
+    const L = this.look;
+    const lift = L.hat ? 0.18 : 0;
+    if (this.label) { this.label.position.y = 1.45 + lift; this.bubble.position.y = 1.72 + lift; }
+    const add = (geo, color, x, y, z, opts = {}) => {
+      const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: opts.rough ?? 0.7, metalness: opts.metal ?? 0, flatShading: true, transparent: !!opts.opacity, opacity: opts.opacity ?? 1 }));
+      m.position.set(x, y, z); if (opts.rx) m.rotation.x = opts.rx; m.castShadow = true; this.gear.add(m); return m;
+    };
+    switch (L.hat) {
+      case 1: add(new THREE.CylinderGeometry(0.2, 0.215, 0.12, 14), '#d64545', 0, 0.36, 0); add(new THREE.BoxGeometry(0.24, 0.025, 0.18), '#d64545', 0, 0.31, 0.19); break;
+      case 2: add(new THREE.SphereGeometry(0.218, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), '#3b5fc4', 0, 0.2, 0).scale.y = 1.15; add(new THREE.SphereGeometry(0.06, 8, 6), '#f3f3f3', 0, 0.46, 0); break;
+      case 3: add(new THREE.CylinderGeometry(0.38, 0.38, 0.025, 20), '#8a5a2b', 0, 0.33, 0); add(new THREE.CylinderGeometry(0.15, 0.19, 0.2, 12), '#8a5a2b', 0, 0.44, 0); break;
+      case 4: add(new THREE.ConeGeometry(0.12, 0.32, 12), '#ff5da2', 0, 0.5, 0, { rx: -0.15 }); add(new THREE.SphereGeometry(0.04, 6, 4), '#ffd23f', 0, 0.67, -0.03); break;
+      case 5: add(new THREE.ConeGeometry(0.21, 0.26, 7), '#c9ced6', 0, 0.48, 0, { metal: 0.9, rough: 0.25 }); break;
+      case 6: add(new THREE.CylinderGeometry(0.17, 0.17, 0.1, 10, 1, true), '#f2c230', 0, 0.42, 0, { metal: 0.8, rough: 0.3 });
+        for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; add(new THREE.ConeGeometry(0.035, 0.08, 4), '#f2c230', Math.sin(a) * 0.16, 0.5, Math.cos(a) * 0.16, { metal: 0.8, rough: 0.3 }); }
+        break;
+    }
+    switch (L.glasses) {
+      case 1: add(new THREE.BoxGeometry(0.3, 0.07, 0.02), '#111', 0, 0.195, 0.185, { rough: 0.2 }); break;
+      case 2: for (const x of [-0.065, 0.065]) add(new THREE.BoxGeometry(0.1, 0.08, 0.015), '#dfefff', x, 0.19, 0.19, { opacity: 0.55 });
+        add(new THREE.BoxGeometry(0.24, 0.015, 0.02), '#222', 0, 0.23, 0.19); break;
+    }
+    const hair = PALETTE.hair[L.hair];
+    switch (L.face) {
+      case 1: add(new THREE.BoxGeometry(0.15, 0.035, 0.03), hair, 0, 0.128, 0.185); break;
+      case 2: add(new THREE.BoxGeometry(0.27, 0.16, 0.12), hair, 0, 0.07, 0.11); break;
     }
   }
 

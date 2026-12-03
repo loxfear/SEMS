@@ -19,9 +19,9 @@ export const SOCIAL = {
             askText: 'wants to make out with you 💋', yes: 'Pucker up 💋', no: 'Ew, no' },
   woohoo: { id: 's_woohoo', label: 'WooHoo', icon: '🔥', anim: 'woohoo', dur: 18, gain: { fun: 6, social: 4, energy: -1, hygiene: -1 }, recv: { fun: 6, social: 4 }, rel: { r: 10, f: 3 }, need: { r: 50 }, ask: true, bed: true, seat: true, verb: 'is WooHoo-ing with',
             askText: 'wants to WooHoo 😏🔥', yes: 'Hell yes 🔥', no: 'Not tonight, I have a headache' },
-  insult: { id: 's_insult', label: 'Insult their mom', icon: '🤬', anim: 'chat', dur: 4, gain: { fun: 3, social: 2 }, recv: { fun: -6, social: -4 }, rel: { f: -8, r: -3 }, verb: 'insulted the mother of' },
-  fart:   { id: 's_fart', label: 'Fart in their face', icon: '💨', anim: 'fart', dur: 3, gain: { fun: 6 }, recv: { hygiene: -12, fun: -4 }, rel: { f: -5, r: -4 }, verb: 'farted right in the face of' },
-  slap:   { id: 's_slap', label: 'Slap', icon: '🖐️', anim: 'slap', dur: 2, gain: { fun: 2 }, recv: { fun: -8, social: -2 }, rel: { f: -12, r: -6 }, verb: 'slapped' },
+  insult: { id: 's_insult', label: 'Insult their mom', icon: '🤬', anim: 'chat', dur: 4, gain: { fun: 3, social: 2 }, recv: { fun: -6, social: -4 }, rel: { f: -8, r: -3 }, verb: 'insulted the mother of', react: { id: 'solo_talk', anim: 'chat', icon: '😤', dur: 3 } },
+  fart:   { id: 's_fart', label: 'Fart in their face', icon: '💨', anim: 'fart', dur: 3, gain: { fun: 6 }, recv: { hygiene: -12, fun: -4 }, rel: { f: -5, r: -4 }, verb: 'farted right in the face of', react: { id: 'solo_wave', anim: 'wave', icon: '🤢', dur: 3 } },
+  slap:   { id: 's_slap', label: 'Slap', icon: '🖐️', anim: 'slap', dur: 2, gain: { fun: 2 }, recv: { fun: -8, social: -2 }, rel: { f: -12, r: -6 }, verb: 'slapped', react: { id: 'solo_cry', anim: 'cry', icon: '😢', dur: 4 } },
 };
 
 /** Things you do on your own (tap yourself). aoe: nearby players notice. */

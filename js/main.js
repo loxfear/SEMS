@@ -4,7 +4,7 @@ import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { World, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, ACTION_ICONS, W, H,
   tileCenter, worldToTile } from './world.js';
 import { findPath } from './path.js';
-import { Avatar, PALETTE, HAIR_STYLES, DEFAULT_LOOK, sanitizeLook } from './avatar.js';
+import { Avatar, PALETTE, HAIR_STYLES, DEFAULT_LOOK, ACCESSORIES, sanitizeLook } from './avatar.js';
 import { BuildMode } from './build.js';
 import { Sky, gameTime, formatClock } from './sky.js';
 import { SKILLS, CAREERS, PAY, PROMO_SKILL, SHIFT_MS, SHIFT_HOURS, addSkill, skillLevel,
@@ -12,6 +12,7 @@ import { SKILLS, CAREERS, PAY, PROMO_SKILL, SHIFT_MS, SHIFT_HOURS, addSkill, ski
 import { Net } from './net.js';
 import { SOCIAL, SELF_ACTIONS, relOf, changeRel, relLabel, sanitizeRels, meetsNeed,
   NEED_THOUGHTS, IDLE_THOUGHTS, pick as pickOne } from './social.js';
+import { goalsForDay, sanitizeGoals } from './goals.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
 const $ = (id) => document.getElementById(id);
@@ -98,7 +99,10 @@ const me = {
   ...sanitizeCareerState(saved), // money, skills, job
   rels: sanitizeRels(saved?.rels), // public id -> { n: name, f: friendship, r: romance }
   autonomy: saved?.autonomy !== false,
+  goals: sanitizeGoals(saved?.goals),
+  owned: sanitizeOwned(saved?.owned),
 };
+function sanitizeOwned(a) { return Array.isArray(a) ? [...new Set(a.filter(x => /^(hat|glasses|face)\d$/.test(x)))] : []; }
 // Public id (shared with others, unlike the secret code) so relationships survive reconnects
 const PID_RE = /^[a-z0-9]{6,16}$/;
 me.pid = PID_RE.test(saved?.pid || '') ? saved.pid : Math.random().toString(36).slice(2, 12).padEnd(10, '0');
@@ -111,7 +115,7 @@ me.code = /^[A-Z0-9]{12}$/.test(saved?.code || '') ? saved.code : newCode();
 function clampNeed(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
 function profileData() {
   return { code: me.code, pid: me.pid, name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job,
-    rels: me.rels, autonomy: me.autonomy };
+    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned };
 }
 function saveProfile() {
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profileData())); } catch { /* private mode */ }
@@ -170,6 +174,7 @@ function sendPose() {
 
 function startAction(def, loc, faceTarget) {
   const a = me.avatar;
+  goalEvent('act:' + def.id);
   const standPos = a.root.position.clone();
   me.action = { def, loc, t: 0, standPos };
   if (def.seat && loc?.seat) {
@@ -212,15 +217,17 @@ function updateAction(dt) {
   if ((d.dur && act.t >= d.dur) || full) {
     if (d.sell) {
       const price = 8 + 12 * skillLevel(me.skills, 'creativity') + Math.round(Math.random() * 10);
-      addMoney(price, `Sold your painting for 🪙${price}`);
+      addMoney(price, `Someone paid 🪙${price} for your pretentious crap 🎨`);
+      goalEvent('sell');
     }
     stopAction();
   }
 }
 
 // ----- money -----
-function addMoney(n, msg) {
+function addMoney(n, msg, fromGoal = false) {
   me.money = Math.max(0, Math.round(me.money + n));
+  if (n > 0 && !fromGoal) goalEvent('earn', n);
   renderMoney(n);
   if (msg) toast(msg, 2800);
 }
@@ -234,6 +241,25 @@ function pay(cost, what) {
   if (cost > me.money) { toast(`Not enough money — ${what} costs 🪙${cost}`); return false; }
   addMoney(-cost);
   return true;
+}
+
+// ----- daily goals -----
+function todaysGoals() {
+  if (me.goals.day !== clock.day) me.goals = { day: clock.day, prog: {}, done: [] };
+  return goalsForDay(clock.day, me.pid);
+}
+function goalEvent(ev, amount = 1) {
+  if (!me.name) return;
+  for (const g of todaysGoals()) {
+    if (g.on !== ev || me.goals.done.includes(g.id)) continue;
+    const v = Math.min(g.n, (me.goals.prog[g.id] || 0) + amount);
+    me.goals.prog[g.id] = v;
+    if (v >= g.n) {
+      me.goals.done.push(g.id);
+      addMoney(g.pay, null, true);
+      setTimeout(() => toast(`🎯 Goal done: ${g.text} · +🪙${g.pay}` + (me.goals.done.length === 3 ? ' — all done today, you legend!' : ''), 4000), 900);
+    }
+  }
 }
 
 // ----- jobs -----
@@ -283,6 +309,7 @@ function finishWork(early = false) {
   sendPose();
   if (!job) return;
   job.lastShiftDay = clock.day;
+  if (frac > 0.5) goalEvent('work');
   const mood = moodScore();
   const pay = Math.round(PAY[job.level] * frac * (early ? 0.8 : 1));
   addMoney(pay);
@@ -318,6 +345,12 @@ function doObjectAction(item, def) {
   walkTo(tile[0], tile[1], () => startAction(def, loc, item.center));
 }
 
+function bumpRel(pid, name, d) {
+  const before = relOf(me.rels, pid).f;
+  const r = changeRel(me.rels, pid, name, d);
+  if (before < 25 && r.f >= 25) goalEvent('friend');
+  return r;
+}
 function relWith(remote) { return relOf(me.rels, remote.pid); }
 function needText(def) {
   if (def.need?.r) return `You two aren't close enough for that yet (romance ${def.need.r}+ needed). Flirt more 😏`;
@@ -346,7 +379,7 @@ function doSocial(remote, kind, accepted = false) {
     startAction(act, loc, face || remote.avatar.root.position);
     net.send('social', { to: remote.id, kind, fail: failed || undefined, bed: bed?.uid });
     remote.avatar.showBubble(failed ? '😬' : def.icon, 2500);
-    const r = changeRel(me.rels, remote.pid, name, failed ? def.fail.rel : def.rel);
+    const r = bumpRel(remote.pid, name, failed ? def.fail.rel : def.rel);
     if (failed) toast(`${name} ${def.fail.msg}`, 3500);
     else if (def.rel?.r > 0 || Math.abs(def.rel?.f || 0) >= 5) toast(`${def.icon} You & ${name}: ${relLabel(r)}`, 2500);
     saveProfile();
@@ -385,12 +418,12 @@ function onSocial(r, m) {
   av.showBubble(m.fail ? '😬' : def.icon, 2500);
   if (m.to !== myId) { remotes.get(m.to)?.avatar.showBubble(def.icon, 2500); return; }
   if (m.fail) {
-    changeRel(me.rels, r.pid, av.name, def.fail.rel);
+    bumpRel(r.pid, av.name, def.fail.rel);
     toast(`${av.name} ${def.fail.verb} you 😬`, 3000);
     return;
   }
   for (const [k, v] of Object.entries(def.recv)) me.needs[k] = clampNeed(me.needs[k] + v);
-  const rel = changeRel(me.rels, r.pid, av.name, def.rel);
+  const rel = bumpRel(r.pid, av.name, def.rel);
   me.avatar.showBubble(def.icon, 2500);
   toast(`${av.name} ${def.verb} you ${def.icon} · ${relLabel(rel)}`, 3000);
   saveProfile();
@@ -403,7 +436,7 @@ function onSocial(r, m) {
     if (tile) walkTo(tile[0], tile[1], () => startAction({ ...def, seat: true, gain: { fun: 6, social: 4, energy: -1, hygiene: -1 } }, spot, null));
     return;
   }
-  if (!me.action && !me.avatar.moving) startAction({ ...def, gain: {}, skill: {} }, null, av.root.position);
+  if (!me.action && !me.avatar.moving) startAction({ ...def, ...(def.react || {}), gain: {}, skill: {} }, null, av.root.position);
 }
 
 function doSelf(def) {
@@ -756,10 +789,24 @@ function openMe() {
     const lv = document.createElement('span'); lv.className = 'lvl'; lv.textContent = Math.floor(v);
     row.append(ic, nm, bar, lv); sk.appendChild(row);
   }
+  renderGoals();
   renderRels();
   $('autoToggle').checked = me.autonomy;
   renderDevicePanel();
   $('mePanel').hidden = false;
+}
+function renderGoals() {
+  const el = $('meGoals'); el.replaceChildren();
+  for (const g of todaysGoals()) {
+    const done = me.goals.done.includes(g.id);
+    const v = done ? g.n : (me.goals.prog[g.id] || 0);
+    const row = document.createElement('div'); row.className = 'goal' + (done ? ' done' : '');
+    const txt = document.createElement('span'); txt.className = 'txt'; txt.textContent = (done ? '✅ ' : '') + g.text;
+    const pay = document.createElement('span'); pay.className = 'pay'; pay.textContent = g.n > 1 ? `${Math.floor(v)}/${g.n} · 🪙${g.pay}` : `🪙${g.pay}`;
+    const bar = document.createElement('div'); bar.className = 'bar';
+    const f = document.createElement('div'); f.className = 'fill'; f.style.width = (v / g.n * 100) + '%'; f.style.background = done ? '#5cc46a' : 'var(--accent)';
+    bar.appendChild(f); row.append(txt, pay, bar); el.appendChild(row);
+  }
 }
 function renderRels() {
   const el = $('meRels'); el.replaceChildren();
@@ -803,6 +850,9 @@ async function loadCharacter(code) {
   if (PID_RE.test(data.pid || '')) me.pid = data.pid;
   me.rels = sanitizeRels(data.rels);
   me.autonomy = data.autonomy !== false;
+  me.goals = sanitizeGoals(data.goals);
+  me.owned = sanitizeOwned(data.owned);
+  buildShop();
   me.avatar.setName(me.name || 'You');
   applyLook(); renderMoney(); saveProfile();
   $('nameInput').value = me.name;
@@ -871,9 +921,34 @@ function buildStyles() {
     el.appendChild(b);
   });
 }
+const ownsGear = (key, i) => i === 0 || me.owned.includes(key + i);
+function buildShop() {
+  for (const key of Object.keys(ACCESSORIES)) {
+    const el = $(key + 'Row'); el.replaceChildren();
+    ACCESSORIES[key].forEach((it, i) => {
+      const b = document.createElement('button'); b.type = 'button';
+      const owned = ownsGear(key, i);
+      b.className = 'chip' + (owned ? '' : ' locked');
+      b.textContent = it.name;
+      if (!owned) { const p = document.createElement('span'); p.className = 'price'; p.textContent = '🪙' + it.price; b.appendChild(p); }
+      b.addEventListener('click', () => {
+        if (!ownsGear(key, i)) {
+          if (me.money < it.price) { toast(`You're too broke for the ${it.name.toLowerCase()} (🪙${it.price}) 💸`); return; }
+          addMoney(-it.price, `Bought the ${it.name.toLowerCase()}. Looking fly 😎`);
+          me.owned.push(key + i);
+          buildShop();
+        }
+        me.look[key] = i; applyLook(); saveProfile();
+      });
+      el.appendChild(b);
+    });
+  }
+  $('shopMoney').textContent = `(you have 🪙${me.money.toLocaleString()})`;
+  applyLook();
+}
 function applyLook() {
   me.avatar.setLook(me.look);
-  for (const [id, key] of [['skinRow', 'skin'], ['hairRow', 'hair'], ['shirtRow', 'shirt'], ['pantsRow', 'pants'], ['styleRow', 'style']]) {
+  for (const [id, key] of [['skinRow', 'skin'], ['hairRow', 'hair'], ['shirtRow', 'shirt'], ['pantsRow', 'pants'], ['styleRow', 'style'], ['hatRow', 'hat'], ['glassesRow', 'glasses'], ['faceRow', 'face']]) {
     [...$(id).children].forEach((b, i) => b.classList.toggle('sel', me.look[key] === i));
   }
 }
@@ -882,13 +957,14 @@ buildSwatches('hairRow', 'hair', PALETTE.hair);
 buildSwatches('shirtRow', 'shirt', PALETTE.shirt);
 buildSwatches('pantsRow', 'pants', PALETTE.pants);
 buildStyles();
+buildShop();
 $('codeBtn').addEventListener('click', async () => {
   const c = prompt('Enter your character code (e.g. ABCD-EFGH-JKLM):');
   if (c) await loadCharacter(c);
 });
 $('randomBtn').addEventListener('click', () => {
   const r = (n) => Math.floor(Math.random() * n);
-  me.look = { skin: r(PALETTE.skin.length), hair: r(PALETTE.hair.length), shirt: r(PALETTE.shirt.length), pants: r(PALETTE.pants.length), style: r(HAIR_STYLES.length) };
+  me.look = { ...me.look, skin: r(PALETTE.skin.length), hair: r(PALETTE.hair.length), shirt: r(PALETTE.shirt.length), pants: r(PALETTE.pants.length), style: r(HAIR_STYLES.length) };
   applyLook();
 });
 $('nameInput').addEventListener('input', (e) => { me.avatar.setName(e.target.value.trim().slice(0, 16) || 'You'); });
@@ -903,7 +979,7 @@ function openCreator(mode) {
   $('creatorTitle').textContent = mode === 'join' ? 'Create your character' : 'Change outfit';
   $('goBtn').textContent = mode === 'join' ? (me.name ? `Move in as ${me.name}` : 'Move in') : 'Done';
   $('nameInput').value = me.name;
-  applyLook();
+  buildShop();
   zoomTo(3.6);
 }
 function closeCreator() {
@@ -1023,7 +1099,7 @@ function onMessage(ev, m) {
       if (m.to !== myId) break;
       const def = SOCIAL[m.kind]; if (!def?.ask) break;
       if (m.yes) doSocial(r, m.kind, true);
-      else { changeRel(me.rels, r.pid, av.name, { r: -2 }); toast(`${av.name}: "${def.no}" 💔`, 3500); av.showBubble('🙅', 2500); }
+      else { bumpRel(r.pid, av.name, { r: -2 }); toast(`${av.name}: "${def.no}" 💔`, 3500); av.showBubble('🙅', 2500); }
       break;
     }
     case 'think': {

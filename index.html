@@ -74,6 +74,7 @@
     <div class="sheet">
       <div class="sheet-head"><h1 id="meName">Me</h1><button id="meClose" type="button" class="secondary" aria-label="Close">✕</button></div>
       <div id="meJob" class="me-block"></div>
+      <div class="me-block"><div class="me-label">Today's goals 🎯</div><div id="meGoals"></div></div>
       <div class="me-block"><div class="me-label">Skills</div><div id="meSkills"></div></div>
       <div class="me-block"><div class="me-label">Relationships</div><div id="meRels"></div></div>
       <label class="me-block toggle"><input type="checkbox" id="autoToggle"> <span>🧠 Free will — when you leave your character alone, they eat, piss and party on their own</span></label>
@@ -97,6 +98,8 @@
       <div class="field"><span>Hair</span><div class="row" id="hairRow"></div><div class="row" id="styleRow"></div></div>
       <div class="field"><span>Shirt</span><div class="row" id="shirtRow"></div></div>
       <div class="field"><span>Pants</span><div class="row" id="pantsRow"></div></div>
+      <div class="field"><span>Shop 🪙 <small id="shopMoney"></small></span>
+        <div class="row" id="hatRow"></div><div class="row" id="glassesRow"></div><div class="row" id="faceRow"></div></div>
       <label class="field" id="roomField">Neighborhood code
         <input id="roomInput" maxlength="24" placeholder="main" autocapitalize="off">
         <small>Friends with the same code share a house.</small>

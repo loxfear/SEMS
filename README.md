@@ -31,6 +31,8 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **🌳 Land**: your lot sits in a bigger plot of wild land. In build mode's Land tab, tap a 4×4 chunk next to
   your land to buy it (🪙12 per tile) and build further out. More land also raises the house's sale value.
 
+- **Neighbours**: locals walk (or jog, or stagger) past on the pavement and tell you what they think of your house.
+  Tap one for small talk, gossip, to borrow cash or to moon them. The postie drops by the mailbox mid-morning.
 - **Day & night**: everyone shares one clock (1 game hour = 1 real minute). Lamps glow at night.
 - **Money 🪙, skills and careers**: start with 🪙1000. Earn by freelancing on the computer, selling paintings
   from the easel, or getting a job (computer → *Look for a job*) and taking the 🚌 from the mailbox once per
@@ -89,6 +91,7 @@ Then open http://localhost:5173.
 | `js/graphics.js` | Graphics quality (Auto/High/Low): ambient occlusion, night glow, multisampling, shadow resolution |
 | `js/walls.js` | Walls on grid lines between tiles: storage, saving, and converting houses from when walls were tiles |
 | `js/textures.js` | Floor, wall and grass textures: painted JPGs from `assets/textures/` (made with Codex), canvas-drawn fallbacks |
+| `js/neighbors.js` | Neighbours walking past on the street, the postie, and what they say |
 | `js/cat.js` | The house cat: wanders, naps on furniture, judges you, knocks things off counters |
 | `assets/models/body.glb` | The character body made in Blender: one skinned mesh with Female / Heavy / Thin shape keys |
 | `tools/blender/make_character.py` | Rebuilds the body in Blender: `blender --background --python tools/blender/make_character.py -- --render` (also writes `body.blend` to open and tweak, and a `preview.png`) |

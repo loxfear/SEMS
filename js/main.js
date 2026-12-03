@@ -6,6 +6,7 @@ import { loadPainted } from './textures.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { Cat } from './cat.js';
+import { Neighbors } from './neighbors.js';
 import { World, CATALOG, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, ACTION_ICONS, W, H, OX, OZ, BASE_H,
   tileCenter, worldToTile, LEVEL_H, MAX_LEVELS } from './world.js';
 import { findPath } from './path.js';
@@ -98,6 +99,11 @@ const cat = new Cat(scene, world, { onEvent: (kind, it) => {
   toast(`😼 The cat just knocked something off the ${it.name.toLowerCase()}. It's looking right at you.`, 3500);
 } });
 ACTION_ICONS.petcat = '🐈'; ACTION_ICONS.stareback = '😐';
+// The neighbours walking past on the street (everyone's game runs its own, like the cat)
+const neighbors = new Neighbors(scene, {
+  house: () => todo(world.getLayout()),
+  mailbox: () => { const m = [...world.items.values()].find(it => it.type === 'mailbox' && !(it.l || 0)); return m ? tileCenter(m.x, m.z) : null; },
+});
 
 // Tap marker
 const marker = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.32, 24),
@@ -696,16 +702,16 @@ let lastInput = performance.now();
 for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, () => { lastInput = performance.now(); }, { passive: true, capture: true });
 const IDLE_BEFORE_FREE_WILL = 15000;
 function bestObjectFor(key) {
-  let best = null, score = 0;
-  const p = me.avatar.root.position;
+  const p = me.avatar.root.position, all = [];
   for (const item of world.items.values()) for (const def of item.actions) {
     if (def.work || def.jobs || def.outfit || def.earn || def.sell || def.clean || def.fix || def.flip || def.bills) continue;
     if (powerOut() && POWERED.has(def.id)) continue;
     const g = def.gain?.[key] || 0; if (g <= 0) continue;
-    const s = g * Math.min(def.dur || 10, 20) / (1 + item.center.distanceTo(p) * 0.12) * (0.8 + Math.random() * 0.4);
-    if (s > score) { score = s; best = { item, def }; }
+    all.push({ item, def, s: g * Math.min(def.dur || 10, 20) / (1 + item.center.distanceTo(p) * 0.12) * (0.8 + Math.random() * 0.4) });
   }
-  return best;
+  // the best one you can actually get to (a hot tub on a balcony with no stairs doesn't count)
+  all.sort((a, b) => b.s - a.s);
+  return all.slice(0, 6).find(c => bestUseTile(c.item)) || null;
 }
 function freeWill() {
   if (!me.autonomy || creatorOpen || build.active || me.work || me.action || me.avatar.moving) return;
@@ -887,9 +893,11 @@ function handleTap(x, y) {
   if (creatorOpen || me.work) return;
   if (build.active) { build.onTap(x, y); return; }
   castFrom(x, y);
-  const targets = [...world.tapGroups, ...(cat.root.visible ? [cat.root] : []), me.avatar.root, ...[...remotes.values()].filter(r => r.avatar.root.visible).map(r => r.avatar.root)];
+  const targets = [...world.tapGroups, ...neighbors.roots, ...(cat.root.visible ? [cat.root] : []), me.avatar.root, ...[...remotes.values()].filter(r => r.avatar.root.visible).map(r => r.avatar.root)];
   for (const h of raycaster.intersectObjects(targets, true)) {
     if (findTag(h.object, 'cat')) return openCatMenu(x, y);
+    const npc = findTag(h.object, 'npc');
+    if (npc) return openNeighborMenu(npc, x, y);
     const avatarId = findTag(h.object, 'avatarId');
     if (avatarId === myId) return openSelfMenu(x, y);
     if (avatarId) { const r = remotes.get(avatarId); if (r) return openSocialMenu(r, x, y); }
@@ -985,6 +993,54 @@ function catAction(kind) {
       startAction(CAT_ACTS.stare, null, cat.root.position);
       setTimeout(() => think(pickOne(['It blinked first. I win.', 'We understand each other.', "It's plotting something."])), 6000);
     }
+  }, null, 0);
+}
+// ----- the neighbours -----
+const NPC_ACTS = {
+  chat: { id: 'npcchat', label: 'Small talk', icon: '💬', anim: 'chat', dur: 8, gain: { social: 4, fun: 1 }, skill: { charisma: 0.04 } },
+  gossip: { id: 'npcgossip', label: 'Gossip about the other neighbours', icon: '🤫', anim: 'chat', dur: 8, gain: { social: 3, fun: 3 } },
+  borrow: { id: 'npcborrow', label: 'Ask to borrow some cash', icon: '🪙', anim: 'chat', dur: 4, gain: { social: 1 } },
+  moon: { id: 'npcmoon', label: 'Moon them', icon: '🍑', anim: 'twerk', dur: 4, gain: { fun: 5, social: -1 } },
+};
+const NPC_REPLIES = {
+  chat: ['Weather, huh?', 'Did you see the game? Me neither.', "So... you're the new one.", 'My cousin had a house like yours. It burned down.'],
+  gossip: ['Karen reported me for my BINS.', "Gary's lawn is fake. Plastic. I checked.", 'Dave sleeps in the bus shelter on Tuesdays.', 'Jen runs from her problems. Literally.'],
+  moon: ['MY EYES.', "I'm calling the police. And my mother.", 'Is that... a tattoo?', 'Honestly? Seen worse.'],
+  borrowNo: ['Get a job.', 'Ha. No.', 'I would, but I hate you.', 'Sure! Psych.'],
+  borrowYes: ["Fine. Pay me back. You won't, but fine.", "Here. Don't spend it on crack."],
+};
+for (const d of Object.values(NPC_ACTS)) ACTION_ICONS[d.id] = d.icon;
+const borrowed = new Set(); // one try per neighbour per game day
+function openNeighborMenu(id, x, y) {
+  const w = neighbors.get(id); if (!w) return;
+  const key = id + ':' + clock.day;
+  openMenu(w.def.name, [
+    { icon: '💬', label: 'Small talk', run: () => neighborAction(id, 'chat') },
+    { icon: '🤫', label: 'Gossip about the other neighbours', run: () => neighborAction(id, 'gossip') },
+    ...(borrowed.has(key) ? [] : [{ icon: '🪙', label: 'Ask to borrow some cash', run: () => neighborAction(id, 'borrow') }]),
+    { icon: '🍑', label: 'Moon them', run: () => neighborAction(id, 'moon') },
+  ], x, y);
+}
+function neighborAction(id, kind) {
+  closeMenu();
+  const w = neighbors.hold(id); if (!w) return;
+  const p = w.av.root.position;
+  const [nx] = worldToTile(p), tz = H - 1;
+  const spot = world.onLevel(0, () => world.nearestFree(Math.min(W - 1, Math.max(0, nx)), tz, ...myTile()));
+  if (!spot) { neighbors.release(id); toast("Can't get to them from here."); return; }
+  walkTo(spot[0], spot[1], () => {
+    const w2 = neighbors.get(id); if (!w2) return;
+    w2.av.faceTowards(me.avatar.root.position);
+    w2.av.anim = kind === 'moon' ? 'idle' : 'chat';
+    startAction(NPC_ACTS[kind], null, w2.av.root.position);
+    setTimeout(() => {
+      if (kind === 'borrow') {
+        borrowed.add(id + ':' + clock.day);
+        if (Math.random() < 0.35) { const n = 20 + Math.floor(Math.random() * 4) * 10; w2.av.showBubble(pickOne(NPC_REPLIES.borrowYes), 4000, true); addMoney(n, `🪙 ${w2.def.name} lent you 🪙${n}. Awkward.`); }
+        else w2.av.showBubble(pickOne(NPC_REPLIES.borrowNo), 4000, true);
+      } else w2.av.showBubble(pickOne(NPC_REPLIES[kind]), 4000, true);
+      neighbors.release(id, 3000);
+    }, kind === 'borrow' ? 1500 : 2500);
   }, null, 0);
 }
 function openSelfMenu(x, y) {
@@ -1802,6 +1858,7 @@ function frame() {
   me.avatar.update(dt);
   avatarSounds(me.avatar, 'me', dt);
   world.onLevel(0, () => cat.update(dt, me.avatar.root.visible && myLevel() === 0 ? me.avatar : null)); // the cat doesn't do stairs
+  neighbors.update(dt, clock.hour, clock.day, me.avatar.root.visible ? me.avatar : null);
   let tvOn = me.avatar.act === 'tv_watch';
   for (const r of remotes.values()) { r.avatar.update(dt); avatarSounds(r.avatar, r.id, dt); if (r.avatar.act === 'tv_watch') tvOn = true; }
 
@@ -1875,5 +1932,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else if (me.name) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { sky, scenery, walkTo, myLevel, cat, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
+window.__game = { sky, scenery, walkTo, myLevel, cat, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
 frame();

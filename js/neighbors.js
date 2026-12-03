@@ -1,0 +1,154 @@
+// The neighbours: locals who walk (or jog, or stagger) past on the pavement in front of your lot, stop to
+// pass judgement on your house, and can be talked to. Every player's game runs its own (like the cat),
+// so they're just there to make the street feel lived in when nobody else is online.
+import * as THREE from 'three';
+import { Avatar, sanitizeLook } from './avatar.js';
+import { W, H } from './world.js';
+
+const SIDEWALK_Z = H / 2 + 0.3;  // the pavement on our side of the street (see scenery.js)
+const END = 34;                  // they appear / disappear this far along the street
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+
+/** Who lives round here. `hours` = when they're out; `gait` = walk / run / stagger. */
+export const LOCALS = [
+  { id: 'gary', name: 'Gary', gait: 'walk', speed: 1.3, hours: [7, 21],
+    look: { skin: 1, hair: 5, shirt: 3, pants: 1, style: 5, face: 1, build: 2, top: 0 },
+    lines: ['Morning. Mowed my lawn twice today.', "That's a lot of house for one person.", 'You hear the raccoons last night?'] },
+  { id: 'jen', name: 'Jogging Jen', gait: 'run', speed: 3.4, hours: [6, 11],
+    look: { skin: 3, hair: 3, shirt: 6, pants: 2, style: 4, form: 1, build: -1, height: 1 },
+    lines: ['On my fourteenth mile!', "Can't stop, heart rate zone!", 'You should run. You look like you should run.'] },
+  { id: 'karen', name: 'Karen from #7', gait: 'walk', speed: 1.1, hours: [9, 19],
+    look: { skin: 0, hair: 3, shirt: 1, pants: 5, style: 2, form: 1, glasses: 1, top: 1 },
+    lines: ["I'll be speaking to the HOA about that.", 'Is that a permitted colour?', 'Some of us have property values.'] },
+  { id: 'pickles', name: 'Old Mr. Pickles', gait: 'walk', speed: 0.55, hours: [8, 17],
+    look: { skin: 2, hair: 5, shirt: 5, pants: 0, style: 5, hat: 2, build: -1, height: -2, top: 1 },
+    lines: ['Back in my day this was all swamp.', 'Have you seen my glasses?', 'I knew the guy who died in there.'] },
+  { id: 'dave', name: 'Drunk Dave', gait: 'stagger', speed: 0.9, hours: [21, 4],
+    look: { skin: 4, hair: 0, shirt: 4, pants: 3, style: 0, hat: 1, face: 3, build: 1, top: 2 },
+    lines: ['Is this my house? This is not my house.', "I love you, man. I don't know you, but I love you.", 'Where... where did the street go'] },
+];
+/** The postie brings the mail to your mailbox once a game day, mid-morning. */
+const POSTIE = { id: 'postie', name: 'The Postie', gait: 'walk', speed: 1.6, look: { skin: 2, hair: 1, shirt: 7, pants: 1, style: 0, hat: 1, top: 0 },
+  lines: ['Bills. Lots of bills.', 'Nice dog. Oh, it\'s a cat. Even worse.', 'Sign here. Just kidding, nobody signs anymore.'] };
+
+/** What a passer-by thinks of the house, from what's still left to fix. */
+function verdict(t) {
+  if (!t) return null;
+  if (t.junk > 8) return pick(['Is that... a crackhouse?', 'Smells like regret from here.', 'Somebody call the council.']);
+  if (t.junk + t.broken > 3) return pick(['Bold choice, leaving the trash out.', "Love what you're *going* to do with the place.", 'Fixer-upper, huh?']);
+  if (t.rot) return pick(['Mind the floorboards.', 'Almost decent. Almost.']);
+  return pick(['Nice place. Not as nice as mine.', 'Ooh, that roof is very this-year.', "Looking good! What's that worth now?"]);
+}
+
+export class Neighbors {
+  /** opts: hour() → game hour, house() → todo() of the lot, mailbox() → Vector3 or null, near(pos) → is the player close */
+  constructor(scene, opts) {
+    this.scene = scene; this.opts = opts;
+    this.walkers = new Map();     // id -> { def, av, state, until, dir }
+    this.next = performance.now() + 4000;
+    this.lastMailDay = -1;
+  }
+  out(def, h) { const [a, b] = def.hours; return a < b ? h >= a && h < b : h >= a || h < b; }
+
+  spawn(def, from, path, onDone) {
+    const av = new Avatar('npc-' + def.id, def.name, sanitizeLook(def.look));
+    av.root.userData.npc = def.id;
+    av.root.position.copy(from);
+    av.speed = def.speed;
+    this.scene.add(av.root);
+    const w = { def, av, state: 'walk', until: 0, onDone, stopped: false, chatted: false };
+    this.walkers.set(def.id, w);
+    this.go(w, path);
+    return w;
+  }
+  go(w, path) {
+    w.state = 'walk';
+    w.av.setPath(path, () => { w.state = 'done'; });
+    if (w.def.gait === 'run') w.av.anim = 'run';
+  }
+  remove(w) {
+    this.scene.remove(w.av.root);
+    w.av.root.traverse(o => o.isMesh && o.geometry?.dispose?.());
+    w.av.label?.element?.remove(); w.av.bubble?.element?.remove();
+    this.walkers.delete(w.def.id);
+    w.onDone?.();
+  }
+
+  /** Someone new along the pavement, now and then (fewer at night). */
+  maybeSpawn(h) {
+    if (performance.now() < this.next) return;
+    this.next = performance.now() + 18000 + Math.random() * 30000;
+    if ([...this.walkers.values()].filter(w => w.def !== POSTIE).length >= 2) return;
+    const who = LOCALS.filter(d => this.out(d, h) && !this.walkers.has(d.id));
+    if (!who.length) return;
+    const def = pick(who), dir = Math.random() < 0.5 ? 1 : -1;
+    const z = SIDEWALK_Z + (Math.random() - 0.5) * 0.5;
+    const w = this.spawn(def, new THREE.Vector3(-dir * END, 0, z), [new THREE.Vector3(dir * END, 0, z)]);
+    w.stopAt = def.gait === 'run' ? null : (Math.random() - 0.5) * (W - 10); // where they stop to look at the house
+    w.dir = dir;
+  }
+
+  /** The postie walks up to your mailbox once a game day, between 9 and 11. */
+  maybePostie(h, day) {
+    if (h < 9 || h >= 11 || this.lastMailDay === day || this.walkers.has('postie')) return;
+    const box = this.opts.mailbox?.(); if (!box) return;
+    this.lastMailDay = day;
+    const z = SIDEWALK_Z, front = box.clone().add(new THREE.Vector3(0, 0, 0.75)).setY(0);
+    const start = new THREE.Vector3(-END, 0, z);
+    const w = this.spawn(POSTIE, start, [new THREE.Vector3(front.x, 0, z), front]);
+    w.postie = { box, back: [new THREE.Vector3(front.x, 0, z), new THREE.Vector3(END, 0, z)] };
+  }
+
+  /** Stop and wait for the player (they tapped us). */
+  hold(id) {
+    const w = this.walkers.get(id); if (!w) return null;
+    w.av.path = []; w.av.anim = 'idle'; w.state = 'held'; w.until = performance.now() + 20000; w.greeted = true;
+    return w;
+  }
+  /** Carry on along the street. */
+  release(id, after = 0) {
+    const w = this.walkers.get(id); if (!w) return;
+    w.state = 'pause'; w.until = performance.now() + after;
+  }
+
+  update(dt, h, day, player) {
+    this.maybeSpawn(h);
+    this.maybePostie(h, day);
+    const now = performance.now();
+    for (const w of [...this.walkers.values()]) {
+      const av = w.av, p = av.root.position;
+      av.update(dt);
+      if (w.def.gait === 'stagger' && av.path.length) { // a gentle zigzag
+        av.root.position.z = SIDEWALK_Z + Math.sin(av.t * 1.7) * 0.45;
+        av.root.rotation.z = Math.sin(av.t * 2.3) * 0.12;
+      }
+      // stop in front of the house and have an opinion about it
+      if (w.state === 'walk' && w.stopAt != null && Math.abs(p.x - w.stopAt) < 0.3) {
+        w.stopAt = null; av.path = []; av.anim = 'idle';
+        av.faceTowards(new THREE.Vector3(p.x, 0, 0));
+        av.showBubble(verdict(this.opts.house?.()) || pick(w.def.lines), 4500, true);
+        w.state = 'pause'; w.until = now + 5000;
+      }
+      if (w.postie && w.state === 'done' && !w.postie.done) {
+        w.postie.done = true; av.anim = 'use'; av.faceTowards(w.postie.box);
+        av.showBubble(pick(POSTIE.lines), 4000, true);
+        w.state = 'pause'; w.until = now + 3500; w.resume = w.postie.back;
+      }
+      if (w.state === 'held' && now > w.until) w.state = 'pause';
+      if (w.state === 'pause' && now > w.until) {
+        av.root.rotation.z = 0;
+        const path = w.resume || [new THREE.Vector3(w.dir ? w.dir * END : END, 0, SIDEWALK_Z)];
+        w.resume = null;
+        this.go(w, path);
+      }
+      if (w.state === 'done' && !w.postie) this.remove(w);
+      else if (w.state === 'done' && w.postie?.done && Math.abs(p.x) >= END - 0.1) this.remove(w);
+      // say hi to the player when passing close by
+      if (player && !w.greeted && w.state === 'walk' && p.distanceTo(player.root.position) < 3.5) {
+        w.greeted = true; av.showBubble(pick(w.def.lines), 3500, true);
+      }
+    }
+  }
+  get roots() { return [...this.walkers.values()].map(w => w.av.root); }
+  get(id) { return this.walkers.get(id); }
+}

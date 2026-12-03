@@ -1,3 +1,4 @@
+import { lastErrors } from './errors.js'; // (first, so it catches errors while everything else loads)
 import { Scenery } from './scenery.js';
 import { vw, vh } from './viewport.js';
 import * as THREE from 'three';
@@ -1519,7 +1520,9 @@ function statsTick(cpuMs) {
   $('stats').textContent = `${Math.round(stats.frames * 1000 / span)} fps · ${(stats.cpu / stats.frames).toFixed(1)} ms · worst gap ${Math.round(stats.gap)} ms
 ` +
     `${i.calls} draws · ${k(i.triangles)} tris
-${gfx.label} · ${cap} · ${renderer.domElement.width}×${renderer.domElement.height}`;
+${gfx.label} · ${cap} · ${renderer.domElement.width}×${renderer.domElement.height}` +
+    (lastErrors.length ? `
+⚠️ ${lastErrors[0].slice(0, 80)}` : '');
   stats.frames = 0; stats.cpu = 0; stats.gap = 0; stats.since = now;
 }
 $('soundBtn').addEventListener('click', () => { sound.unlock(); sound.cycle(); renderSoundBtn(); sound.play('pop'); });

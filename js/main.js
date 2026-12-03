@@ -26,6 +26,7 @@ import { MOODS, MOOD_AFTER, sanitizeMoods, addMood, moodSum } from './moods.js';
 import { EVENTS, pickEvent, oddsOf } from './events.js';
 import { planShift, SHIFT_AT } from './shifts.js';
 import { TROPHIES, trophyTitle, sanitizeTrophies, countTrophies } from './trophies.js';
+import { STEPS, sanitizeStep } from './steps.js';
 import { generateWreck, houseValue, todo, THEMES } from './flip.js';
 import { Sound, ACT_LOOP, ACT_START, ACT_END } from './audio.js';
 
@@ -177,6 +178,7 @@ const me = {
   goals: sanitizeGoals(saved?.goals),
   owned: sanitizeOwned(saved?.owned),
   friends: sanitizeFriends(saved?.friends), // public id -> { n: name }
+  step: sanitizeStep(saved?.step, !saved?.name), // first steps for new players (see steps.js)
   trophies: sanitizeTrophies(saved?.trophies),
   partyDay: saved?.partyDay | 0,            // the last game day you threw a party
   moods: sanitizeMoods(saved?.moods),       // [{ id, until }]: how you're feeling, see moods.js
@@ -205,7 +207,7 @@ me.code = /^[A-Z0-9]{12}$/.test(saved?.code || '') ? saved.code : newCode();
 function clampNeed(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
 function profileData() {
   return { code: me.code, pid: me.pid, name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job,
-    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, trophies: me.trophies };
+    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, trophies: me.trophies, step: me.step };
 }
 function saveProfile() {
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profileData())); } catch { /* private mode */ }
@@ -575,6 +577,24 @@ function dropMess(type, x, z, l = 0) {
   return true;
 }
 
+// ----- first steps for new players (see steps.js) -----
+function renderStep() {
+  const s = STEPS[me.step], b = $('step');
+  // (someone who already has a job doesn't need to go looking for one)
+  if (s?.on === 'act:findjob' && me.job) { me.step++; return; }
+  b.hidden = !s || room !== homeLot() || party.on || !!event;
+  const label = s ? `👉 ${s.text} · 🪙${s.pay}` : '';
+  if (b.textContent !== label) b.textContent = label;
+}
+$('step').addEventListener('click', () => {
+  const s = STEPS[me.step], r = $('step').getBoundingClientRect(); if (!s) return;
+  openMenu(`${s.icon} ${s.text}`, [
+    { icon: '👍', label: 'Got it', run: closeMenu },
+    { icon: '⏭️', label: 'Skip this one', run: () => { closeMenu(); me.step++; saveProfile(); } },
+    { icon: '🙉', label: 'Stop telling me what to do', run: () => { closeMenu(); me.step = STEPS.length; saveProfile(); } },
+  ], innerWidth / 2, r.top, s.how);
+});
+
 // ----- house parties -----
 const PARTY_ACTS = {
   dance: { id: 'partydance', label: 'Dance with them', icon: '🕺', anim: 'dance', dur: 7, gain: { fun: 4, social: 3, energy: -0.6 }, skill: { fitness: 0.03 } },
@@ -877,6 +897,11 @@ function todaysGoals() {
 }
 function goalEvent(ev, amount = 1) {
   if (!me.name) return;
+  if (STEPS[me.step]?.on === ev) {
+    const s = STEPS[me.step++], next = STEPS[me.step];
+    addMoney(s.pay, null, true);
+    setTimeout(() => { sound.play('jingle'); toast(`✅ ${s.text}: +🪙${s.pay}.${next ? ` Next: ${next.text.toLowerCase()} ${next.icon}` : " That's everything I know. Go and ruin your life your own way."}`, 5000); }, 3200);
+  }
   for (const t of countTrophies(me.trophies, ev, amount)) {
     addMoney(t.pay, null, true);
     setTimeout(() => { sound.play('jingle'); toast(`🏆 ${t.icon} "${t.title}": ${t.text.toLowerCase()}. +🪙${t.pay}, and a title to wear (☰ → Trophies)`, 6000); }, 2500);
@@ -2005,6 +2030,7 @@ async function loadCharacter(code) {
   me.owned = sanitizeOwned(data.owned);
   me.friends = sanitizeFriends(data.friends);
   me.bills = sanitizeBills(data.bills); me.moods = sanitizeMoods(data.moods); me.partyDay = data.partyDay | 0;
+  me.step = sanitizeStep(data.step, false);
   me.trophies = sanitizeTrophies(data.trophies); me.avatar.setTitle(trophyTitle(me.trophies.title));
   buildShop();
   me.avatar.setName(me.name || 'You');
@@ -2669,7 +2695,7 @@ function frame(now = performance.now()) {
   uiTimer -= dt;
   if (uiTimer <= 0) {
     uiTimer = 0.25;
-    boozeTick(0.25); bodyTick(); eventTick(); partyTick(0.25); renderNeeds(); renderMoods();
+    renderStep(); boozeTick(0.25); bodyTick(); eventTick(); partyTick(0.25); renderNeeds(); renderMoods();
     clock = gameTime();
     const night = sky.update(clock.hour, controls.target);
     world.setNight(powerOut() ? 0 : night);

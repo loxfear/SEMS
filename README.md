@@ -40,6 +40,7 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **Neighbours**: locals walk (or jog, or stagger) past on the pavement and tell you what they think of your house.
   Tap one for small talk, gossip, flirting, to borrow cash or to moon them. They remember how you treat them: get on well and you
   can invite them in, have them help clean up, or end up in bed. The postie drops by the mailbox mid-morning.
+- **First steps**: new players get one small thing to do at a time (the 👉 pill), with a bit of pay for each. Tap it for how, or to skip.
 - **Moods**: what happens to you sticks for a while (the round icons under your needs; tap one for details) and changes
   how fast you learn, what work pays and how soon you're promoted. Let a need hit zero and your body takes over.
 - **Life events**: every few minutes at home something happens. Tap the blue pill and choose what to do; skills improve your odds.
@@ -117,6 +118,7 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/party.js` | House parties: the guests, what they get up to, and the verdicts |
 | `js/shifts.js` | What happens during work shifts, per career |
 | `js/trophies.js` | Trophies, their rewards and titles |
+| `js/steps.js` | First steps for new players |
 | `js/cat.js` | The house cat: wanders, naps on furniture, judges you, knocks things off counters |
 | `assets/models/body.glb` | The character body made in Blender: one skinned mesh with Female / Heavy / Thin shape keys |
 | `tools/blender/make_character.py` | Rebuilds the body in Blender: `blender --background --python tools/blender/make_character.py -- --render` (also writes `body.blend` to open and tweak, and a `preview.png`) |

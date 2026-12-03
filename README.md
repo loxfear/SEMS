@@ -44,6 +44,9 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **Life events**: every few minutes at home something happens. Tap the blue pill and choose what to do; skills improve your odds.
 - **House parties 🎉**: start one at the stereo (🪙100, once per game day, needs power). Dance, pour drinks and talk to the
   guests to keep the mood up. The better it was, the more they leave behind, in cash and on your floor. Visiting friends see it too.
+- **Work shifts**: three situations per shift to deal with. They change your pay and performance, and your career's skill improves your odds.
+- **Trophies 🏆** (☰ Me): things you've done far too often. Each pays out once and gives you a title to wear under your name.
+- **Drinking 🍺**: a few make everything better. After that you sway, slur your chat, and it comes back up. Coffee helps.
 - **Day & night**: everyone shares one clock (1 game hour = 1 real minute). Lamps glow at night.
 - **Money 🪙, skills and careers**: start with 🪙1000. Earn by freelancing on the computer, selling paintings
   from the easel, or getting a job (computer → *Look for a job*) and taking the 🚌 from the mailbox once per
@@ -111,6 +114,8 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/moods.js` | Moods: what they are, what causes them, how much they matter |
 | `js/events.js` | Life events: the situations, choices, odds and outcomes |
 | `js/party.js` | House parties: the guests, what they get up to, and the verdicts |
+| `js/shifts.js` | What happens during work shifts, per career |
+| `js/trophies.js` | Trophies, their rewards and titles |
 | `js/cat.js` | The house cat: wanders, naps on furniture, judges you, knocks things off counters |
 | `assets/models/body.glb` | The character body made in Blender: one skinned mesh with Female / Heavy / Thin shape keys |
 | `tools/blender/make_character.py` | Rebuilds the body in Blender: `blender --background --python tools/blender/make_character.py -- --render` (also writes `body.blend` to open and tweak, and a `preview.png`) |

@@ -87,7 +87,7 @@ export class Party {
     const m = anyMove();
     g.state = 'act'; g.until = performance.now() + (m.sec[0] + Math.random() * (m.sec[1] - m.sec[0])) * 1000;
     g.av.anim = m.anim;
-    if (m.drink) g.av.hold('mug', 20);
+    if (m.drink) { g.av.hold('mug', 20); g.av.drunk = Math.min(1, (g.av.drunk || 0.2) + 0.2); }
     const others = [...this.guests.values()].filter(o => o !== g && o.state === 'act');
     if (m.face && others.length) g.av.faceTowards(pick(others).av.root.position);
     else g.av.targetYaw = Math.random() * Math.PI * 2;

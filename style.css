@@ -41,6 +41,9 @@ button { cursor: pointer; }
 /* Name tags & bubbles above avatars */
 .nametag { font-size: 12px; font-weight: 600; padding: 2px 7px; border-radius: 999px;
   background: rgba(20, 30, 40, 0.55); color: #fff; white-space: nowrap; }
+.nametag { text-align: center; }
+.nametag small { display: block; font-size: 10px; font-weight: 500; opacity: .8; text-align: center; }
+.nametag:has(small) { border-radius: 10px; }
 .nametag.me { background: rgba(46, 134, 171, 0.85); }
 .bubble { padding: 4px 8px; border-radius: 12px; background: #fff; color: #23303b; font-size: 18px;
   box-shadow: var(--shadow); transform: translateY(-4px); transition: opacity .2s; }
@@ -238,6 +241,10 @@ button { cursor: pointer; }
 .goal { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; padding: 5px 0; font-size: 14px; }
 .goal .pay { font-size: 13px; opacity: .8; }
 .goal .bar { grid-column: 1 / -1; height: 6px; }
+#meTrophies .goal.done .txt { text-decoration: none; opacity: 1; }
+#meTrophies button { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; }
+#meTrophies button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+#meTrophies summary { padding: 8px 0; font-size: 14px; font-weight: 600; }
 .goal.done .txt { text-decoration: line-through; opacity: .6; }
 
 /* wardrobe shop */

@@ -25,6 +25,7 @@ import { goalsForDay, sanitizeGoals } from './goals.js';
 import { MOODS, MOOD_AFTER, sanitizeMoods, addMood, moodSum } from './moods.js';
 import { EVENTS, pickEvent, oddsOf } from './events.js';
 import { planShift, SHIFT_AT } from './shifts.js';
+import { TROPHIES, trophyTitle, sanitizeTrophies, countTrophies } from './trophies.js';
 import { generateWreck, houseValue, todo, THEMES } from './flip.js';
 import { Sound, ACT_LOOP, ACT_START, ACT_END } from './audio.js';
 
@@ -166,6 +167,7 @@ const me = {
   goals: sanitizeGoals(saved?.goals),
   owned: sanitizeOwned(saved?.owned),
   friends: sanitizeFriends(saved?.friends), // public id -> { n: name }
+  trophies: sanitizeTrophies(saved?.trophies),
   partyDay: saved?.partyDay | 0,            // the last game day you threw a party
   moods: sanitizeMoods(saved?.moods),       // [{ id, until }]: how you're feeling, see moods.js
   bills: sanitizeBills(saved?.bills),       // { day: last day billed, due: 🪙 owed, late: days ignored }
@@ -193,7 +195,7 @@ me.code = /^[A-Z0-9]{12}$/.test(saved?.code || '') ? saved.code : newCode();
 function clampNeed(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
 function profileData() {
   return { code: me.code, pid: me.pid, name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job,
-    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay };
+    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, trophies: me.trophies };
 }
 function saveProfile() {
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profileData())); } catch { /* private mode */ }
@@ -204,6 +206,7 @@ const BUS = [OX + 6, OZ + BASE_H - 1]; // where you catch the bus to work
 const sp = spawnTiles[Math.floor(Math.random() * spawnTiles.length)];
 me.avatar = new Avatar(myId, me.name || 'You', me.look, true);
 me.avatar.root.position.copy(tileCenter(sp[0], sp[1]));
+me.avatar.setTitle(trophyTitle(me.trophies.title));
 scene.add(me.avatar.root);
 
 const remotes = new Map(); // id -> { avatar, lastState }
@@ -355,7 +358,7 @@ function avatarSounds(av, key, dt) {
 
 function sendPose() {
   const a = me.avatar, p = a.root.position;
-  net.send('pose', { pos: [r2(p.x), r2(p.y), r2(p.z)], yaw: r2(a.targetYaw), anim: a.anim, act: a.act, hold: a.holding || null });
+  net.send('pose', { pos: [r2(p.x), r2(p.y), r2(p.z)], yaw: r2(a.targetYaw), anim: a.anim, act: a.act, hold: a.holding || null, dr: r2(a.drunk || 0) });
 }
 
 function startAction(def, loc, faceTarget) {
@@ -411,6 +414,7 @@ function updateAction(dt) {
   if ((d.dur && act.t >= d.dur) || full) {
     if (d.clean && act.loc) finishCleaning(act.loc);
     if (d.fix && act.loc) finishRepair(act.loc, d);
+    if (DRINKS[d.id]) drinkUp(DRINKS[d.id]);
     if (d.mug) me.avatar.hold('mug', 120); // carry the coffee around for a while
     if (d.sell) {
       const price = 8 + 12 * skillLevel(me.skills, 'creativity') + Math.round(Math.random() * 10);
@@ -423,7 +427,7 @@ function updateAction(dt) {
 }
 
 // ----- moods: what happens to you sticks for a while (see moods.js) -----
-function feel(id) { me.moods = addMood(me.moods, id); renderMoods(); }
+function feel(id) { goalEvent('mood:' + id); me.moods = addMood(me.moods, id); renderMoods(); }
 const learnRate = () => 1 + moodSum(me.moods) / 60;  // half speed .. one and a half
 const payRate = () => 1 + moodSum(me.moods) / 200;   // 15% less .. 15% more
 let moodKey = '';
@@ -442,6 +446,35 @@ function renderMoods() {
     });
     box.append(b);
   }
+}
+// ----- drinking: a few make everything better, then they don't -----
+const DRINKS = { beer: 24, partydrink: 10, coffee: -25 }; // how much each one does (0 = sober, 100 = it's coming back up)
+let booze = 0, peakBooze = 0;
+function drinkUp(n) {
+  booze = Math.max(0, booze + n); peakBooze = Math.max(peakBooze, booze);
+  if (booze >= 100) {
+    booze = 50;
+    me.needs.hunger = clampNeed(me.needs.hunger - 25); me.needs.hygiene = clampNeed(me.needs.hygiene - 20);
+    if (!dropMess('puke', ...myTile(), myLevel())) sound.play('burp');
+    feel('queasy'); goalEvent('puked');
+    toast('🤮 It all came back up. Some of it was from Tuesday.', 4000);
+    think(pickOne(['Better out than in.', "I'm never drinking again. Today.", 'I can see... carrots?']));
+  } else if (n > 0 && booze > 60) feel('hammered');
+  else if (n > 0 && booze > 20) feel('tipsy');
+  me.avatar.drunk = Math.max(0, Math.min(1, (booze - 15) / 70));
+}
+function boozeTick(dt) {
+  if (!booze && !peakBooze) return;
+  drinkUp(-0.3 * dt);
+  if (booze > 0) return;
+  if (peakBooze > 60) { feel('hungover'); toast('🤯 And here comes the hangover.', 3500); }
+  peakBooze = 0;
+}
+/** What you say after a few too many. */
+function slur(text) {
+  if (booze < 45) return text;
+  return text.replace(/s(?!h)/gi, m => (m === 'S' ? 'Sh' : 'sh')).replace(/[aeou](?=\w)/gi, v => (Math.random() < 0.25 ? v + v : v))
+    .replace(/ /g, () => (Math.random() < 0.12 ? ' *hic* ' : ' ')).slice(0, 120);
 }
 const PASSOUT = { id: 'passout', label: 'Passed out cold', icon: '😵', anim: 'sleep', dur: 15, gain: { energy: 2 } };
 ACTION_ICONS.passout = PASSOUT.icon;
@@ -500,7 +533,7 @@ $('event').addEventListener('click', () => {
 function chooseEvent(def, c, odds) {
   if (event?.def !== def) { closeMenu(); return; }
   if (c.cost && !pay(c.cost, 'That')) return;
-  closeMenu(); endEvent();
+  closeMenu(); endEvent(); goalEvent('event');
   const won = Math.random() < odds, r = won ? c.win : c.lose;
   if (r.money) addMoney(r.money);
   for (const [k, v] of Object.entries(r.needs || {})) me.needs[k] = clampNeed(me.needs[k] + v);
@@ -599,7 +632,7 @@ $('party').addEventListener('click', () => {
     if (performance.now() < nextRound) { toast('Let them swallow the last round first.'); return; }
     if (!party.on || !pay(shots, 'A round')) return;
     nextRound = performance.now() + 25000;
-    party.cheer(14); sound.play('crack');
+    party.cheer(14); sound.play('crack'); drinkUp(18);
     for (const g of party.guests.values()) if (g.state === 'act' || g.state === 'walk') g.av.hold('mug', 15);
     think(pickOne(['SHOTS! SHOTS! SHOTS!', 'To bad decisions!', "Drink up, it's going off!"]));
   } }];
@@ -754,7 +787,7 @@ function sellHouse() {
   scheduleSave();
   announcedDone = false;
   addMoney(profit, null);
-  sound.play('jingle');
+  sound.play('jingle'); goalEvent('sold');
   const th = THEMES[next.meta.theme];
   toast(`💰 SOLD! You made 🪙${profit.toLocaleString()}. Your next project: ${th.name} ${th.icon}. ${th.intro}`, 7000);
   saveProfile();
@@ -774,6 +807,10 @@ function todaysGoals() {
 }
 function goalEvent(ev, amount = 1) {
   if (!me.name) return;
+  for (const t of countTrophies(me.trophies, ev, amount)) {
+    addMoney(t.pay, null, true);
+    setTimeout(() => { sound.play('jingle'); toast(`🏆 ${t.icon} "${t.title}": ${t.text.toLowerCase()}. +🪙${t.pay}, and a title to wear (☰ → Trophies)`, 6000); }, 2500);
+  }
   for (const g of todaysGoals()) {
     if (g.on !== ev || me.goals.done.includes(g.id)) continue;
     const v = Math.min(g.n, (me.goals.prog[g.id] || 0) + amount);
@@ -1520,7 +1557,7 @@ function addChatLine(name, text, mine = false) {
 $('chatBar').addEventListener('submit', (e) => {
   e.preventDefault();
   const input = $('chatInput');
-  const text = input.value.trim().slice(0, 120);
+  const text = slur(input.value.trim().slice(0, 120));
   if (!text) return;
   input.value = '';
   me.avatar.showBubble(text, 6000, true);
@@ -1580,6 +1617,7 @@ function openMe() {
   }
   renderHouse();
   renderGoals();
+  renderTrophies();
   renderRels();
   $('autoToggle').checked = me.autonomy;
   renderSoundBtn();
@@ -1617,6 +1655,34 @@ function renderGoals() {
     const bar = document.createElement('div'); bar.className = 'bar';
     const f = document.createElement('div'); f.className = 'fill'; f.style.width = (v / g.n * 100) + '%'; f.style.background = done ? '#5cc46a' : 'var(--accent)';
     bar.appendChild(f); row.append(txt, pay, bar); el.appendChild(row);
+  }
+}
+function renderTrophies() {
+  const el = $('meTrophies'); el.replaceChildren();
+  const s = me.trophies, got = TROPHIES.filter(t => s.done.includes(t.id));
+  const rest = TROPHIES.filter(t => !s.done.includes(t.id)).sort((a, b) => (s.p[b.id] || 0) / b.n - (s.p[a.id] || 0) / a.n);
+  $('trophyLabel').textContent = `Trophies 🏆 ${got.length}/${TROPHIES.length}`;
+  const row = (t, done) => {
+    const r = document.createElement('div'); r.className = 'goal' + (done ? ' done' : '');
+    const txt = document.createElement('span'); txt.className = 'txt'; txt.textContent = done ? `${t.icon} ${t.title}` : `${t.icon} ${t.text}`;
+    r.append(txt);
+    if (done) {
+      const b = document.createElement('button'), on = s.title === t.id;
+      b.type = 'button'; b.textContent = on ? 'Wearing' : 'Wear'; b.className = on ? 'on' : '';
+      b.addEventListener('click', () => { s.title = on ? '' : t.id; me.avatar.setTitle(trophyTitle(s.title)); net.retrack(); saveProfile(); renderTrophies(); });
+      r.append(b);
+      return r;
+    }
+    const v = Math.floor(s.p[t.id] || 0), pay = document.createElement('span'); pay.className = 'pay'; pay.textContent = `${v.toLocaleString()}/${t.n.toLocaleString()} · 🪙${t.pay}`;
+    const bar = document.createElement('div'); bar.className = 'bar';
+    const f = document.createElement('div'); f.className = 'fill'; f.style.width = (v / t.n * 100) + '%'; f.style.background = 'var(--accent)';
+    bar.append(f); r.append(pay, bar);
+    return r;
+  };
+  el.append(...got.map(t => row(t, true)), ...rest.slice(0, 3).map(t => row(t)));
+  if (rest.length > 3) {
+    const d = document.createElement('details'), sum = document.createElement('summary');
+    sum.textContent = `${rest.length - 3} more`; d.append(sum, ...rest.slice(3).map(t => row(t))); el.append(d);
   }
 }
 function renderRels() {
@@ -1852,6 +1918,7 @@ async function loadCharacter(code) {
   me.owned = sanitizeOwned(data.owned);
   me.friends = sanitizeFriends(data.friends);
   me.bills = sanitizeBills(data.bills); me.moods = sanitizeMoods(data.moods); me.partyDay = data.partyDay | 0;
+  me.trophies = sanitizeTrophies(data.trophies); me.avatar.setTitle(trophyTitle(me.trophies.title));
   buildShop();
   me.avatar.setName(me.name || 'You');
   applyLook(); renderMoney(); saveProfile();
@@ -2074,7 +2141,7 @@ $('creatorForm').addEventListener('submit', (e) => {
 function myState() {
   const a = me.avatar, p = a.root.position;
   return {
-    pos: [r2(p.x), r2(p.y), r2(p.z)], yaw: r2(a.targetYaw), anim: a.anim, act: a.act,
+    pos: [r2(p.x), r2(p.y), r2(p.z)], yaw: r2(a.targetYaw), anim: a.anim, act: a.act, dr: r2(a.drunk || 0),
     path: a.path.map(v => (v.y ? [r2(v.x), r2(v.z), r2(v.y)] : [r2(v.x), r2(v.z)])),
   };
 }
@@ -2132,9 +2199,11 @@ function onMessage(ev, m) {
       const act = safeAct(m.act);
       av.setPose(vec(m.pos), num(m.yaw), safeAnim(m.anim), act, act ? ACTION_ICONS[act] : null);
       av.hold(m.hold === 'mug' ? 'mug' : null, 120);
+      av.drunk = Math.min(1, Math.max(0, num(m.dr)));
       break;
     }
     case 'state': {
+      av.drunk = Math.min(1, Math.max(0, num(m.dr)));
       if (av.moving && !(m.path?.length)) {
         if (vec(m.pos).distanceTo(av.root.position) > 2) applyState(r, m);
       } else if (!av.moving) {
@@ -2195,10 +2264,12 @@ function onPresence(list) {
     if (!r) {
       const nr = addRemote(p.id, p.name, p.look);
       if (PID_RE.test(p.pid || '')) nr.pid = p.pid;
+      nr.avatar.setTitle(trophyTitle(p.title));
       const rel = relOf(me.rels, nr.pid);
       addChatLine('🏠', `${nr.avatar.name} is here` + (me.rels[nr.pid] ? ` (${relLabel(rel)})` : ''));
     } else {
       if (PID_RE.test(p.pid || '')) r.pid = p.pid;
+      r.avatar.setTitle(trophyTitle(p.title));
       const nm = String(p.name || 'Neighbor').slice(0, 16);
       if (nm !== r.avatar.name) r.avatar.setName(nm);
       if (JSON.stringify(sanitizeLook(p.look)) !== JSON.stringify(r.avatar.look)) r.avatar.setLook(p.look);
@@ -2223,7 +2294,7 @@ function startNetwork() {
   });
   net.connect({
     url: SUPABASE_URL, key: SUPABASE_KEY, room, id: myId,
-    profile: () => ({ name: me.name, look: me.look, pid: me.pid }),
+    profile: () => ({ name: me.name, look: me.look, pid: me.pid, title: me.trophies.title }),
     on: {
       status: (s) => {
         netState = s; setStatus(s);
@@ -2511,7 +2582,7 @@ function frame(now = performance.now()) {
   uiTimer -= dt;
   if (uiTimer <= 0) {
     uiTimer = 0.25;
-    bodyTick(); eventTick(); partyTick(0.25); renderNeeds(); renderMoods();
+    boozeTick(0.25); bodyTick(); eventTick(); partyTick(0.25); renderNeeds(); renderMoods();
     clock = gameTime();
     const night = sky.update(clock.hour, controls.target);
     world.setNight(powerOut() ? 0 : night);
@@ -2563,5 +2634,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else if (me.name) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
+window.__game = { drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
 frame();

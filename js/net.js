@@ -40,7 +40,7 @@ export class Net {
         for (const [k, metas] of Object.entries(ch.presenceState())) {
           if (k === id || !metas.length) continue;
           const m = metas[metas.length - 1];
-          list.push({ id: k, name: m.name, look: m.look, pid: m.pid });
+          list.push({ id: k, name: m.name, look: m.look, pid: m.pid, title: m.title });
         }
         on.presence(list);
       });

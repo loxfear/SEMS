@@ -219,7 +219,20 @@ export class Avatar {
     this.mug.visible = kind === 'mug';
   }
 
-  setName(name) { this.name = name; this.nameEl.textContent = name; }
+  setName(name) { this.name = name; this.drawName(); }
+  /** A title worn under the name (see trophies.js). */
+  setTitle(title) { if (title !== this.title) { this.title = title; this.drawName(); } }
+  placeLabels() {
+    if (!this.label) return;
+    this.label.position.y = LABEL_Y + (this.lift || 0) + (this.title ? 0.05 : 0);
+    this.bubble.position.y = LABEL_Y + 0.27 + (this.lift || 0) + (this.title ? 0.05 : 0);
+    this.bubbleEl.style.translate = this.title ? '0 -16px' : ''; // clear of the second line, however far away you are
+  }
+  drawName() {
+    this.placeLabels();
+    this.nameEl.textContent = this.name;
+    if (this.title) { const t = document.createElement('small'); t.textContent = this.title; this.nameEl.append(t); }
+  }
 
   setLook(look) {
     this.look = sanitizeLook(look);
@@ -315,7 +328,7 @@ export class Avatar {
     this.gear.clear();
     const L = this.look;
     const lift = L.hat ? 0.18 : 0;
-    if (this.label) { this.label.position.y = LABEL_Y + lift * HEAD; this.bubble.position.y = LABEL_Y + 0.27 + lift * HEAD; }
+    this.lift = lift * HEAD; this.placeLabels();
     const add = (geo, color, x, y, z, opts = {}) => {
       const m = new THREE.Mesh(geo, toon({ color, roughness: opts.rough ?? 0.7, metalness: opts.metal ?? 0, flatShading: true, transparent: !!opts.opacity, opacity: opts.opacity ?? 1 }));
       m.position.set(x, y, z); if (opts.rx) m.rotation.x = opts.rx; m.castShadow = true; this.gear.add(m); return m;
@@ -516,6 +529,10 @@ export class Avatar {
     lerp(this.armL, 'z', aLz); lerp(this.armR, 'z', aRz);
     lerp(this.head, 'x', headX); lerp(this.pose, 'x', lie); lerp(this.pose, 'y', spin); lerp(this.torso, 'x', lean);
     this.pose.position.y += (bob - this.pose.position.y) * k;
+    // a few drinks in: swaying, and no longer walking in straight lines
+    const w = ['idle', 'walk', 'run', 'chat', 'wave'].includes(this.anim) ? this.drunk || 0 : 0;
+    lerp(this.pose, 'z', Math.sin(t * 2.1) * 0.2 * w);
+    this.pose.position.x += (Math.sin(t * 1.6) * (this.path.length ? 0.22 : 0.05) * w - this.pose.position.x) * k;
     if (this.bones) for (const b of this.bones) b.bone.quaternion.copy(b.parentInv).multiply(_q.copy(b.group.quaternion)).multiply(b.rest);
   }
 }

@@ -36,7 +36,7 @@ const GRADE = {
       c = (c - 0.5) * 1.06 + 0.5;                 // a little contrast
       c *= vec3(1.03, 1.0, 0.94);                 // warm
       vec2 d = vUv - 0.5;
-      c *= 1.0 - smoothstep(0.35, 0.85, length(d * vec2(1.0, 0.8))) * 0.35; // vignette
+      c *= 1.0 - smoothstep(0.45, 0.9, length(d * vec2(1.0, 0.8))) * 0.18; // soft vignette
       gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
     }`,
 };

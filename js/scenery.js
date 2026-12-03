@@ -134,7 +134,7 @@ export class Scenery {
     if (!painted.grass || this.grassTex.userData.painted) return;
     const t = TEX.grass.clone(); t.repeat.set(320, 320); t.userData.painted = true;
     this.grassTex.dispose(); this.grassTex = this.ground.material.map = t;
-    this.ground.material.color.set('#e2e5cc'); // a touch more olive, like the concept
+    this.ground.material.color.set('#fbfdf0');
   }
 
   /** Neighbors turn their lights on at night. */

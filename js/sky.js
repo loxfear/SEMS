@@ -27,16 +27,17 @@ export function nightFactor(h) {
 
 // hour, sky colour, sun colour, sun intensity, ambient intensity
 const KEYS = [
-  // Warm, earthy light with real shadow contrast (low ambient), golden hour in the late afternoon.
-  [0, '#121c3c', '#8ea4ff', 0.75, 0.42],
-  [5, '#1c2750', '#8ea4ff', 0.75, 0.45],
-  [6.5, '#e8a27c', '#ffb37a', 1.6, 0.7],
-  [8.5, '#b5d3df', '#ffeccc', 2.6, 1.0],
-  [15.5, '#b5d3df', '#ffeccc', 2.6, 1.0],
-  [17.5, '#e9bd8a', '#ffc98a', 2.6, 0.9],
-  [18.7, '#e8935e', '#ff9e5a', 2.0, 0.75],
-  [20, '#2a2f5e', '#8ea4ff', 0.8, 0.5],
-  [24, '#121c3c', '#8ea4ff', 0.75, 0.42],
+  // Warm, sunny illustration light: soft golden sun, plenty of fill so shadows stay mid-brown, not black.
+  // Golden hour tints things warm but never turns the grass to mud.
+  [0, '#121c3c', '#8ea4ff', 0.75, 0.5],
+  [5, '#1c2750', '#8ea4ff', 0.75, 0.55],
+  [6.5, '#efc4a0', '#ffd2a8', 1.8, 0.95],
+  [8.5, '#bcd8e2', '#fff1dc', 2.3, 1.3],
+  [15.5, '#bcd8e2', '#fff1dc', 2.3, 1.3],
+  [17.5, '#eed2a8', '#ffe2b4', 2.3, 1.25],
+  [18.8, '#f0b68a', '#ffcf98', 2.1, 1.1],
+  [20, '#2a2f5e', '#8ea4ff', 0.8, 0.6],
+  [24, '#121c3c', '#8ea4ff', 0.75, 0.5],
 ].map(([h, sky, sun, si, hi]) => ({ h, sky: new THREE.Color(sky), sun: new THREE.Color(sun), si, hi }));
 
 export class Sky {
@@ -72,7 +73,7 @@ export class Sky {
     // Sun travels east → west; at night the "sun" light becomes the moon on the other side.
     let ang = ((hour - 6) / 24) * Math.PI * 2;
     if (Math.sin(ang) < 0.05) ang += Math.PI;
-    const y = Math.max(0.35, Math.sin(ang));
+    const y = Math.max(0.55, Math.sin(ang)); // never too low: flat ground would go dark
     this.sun.position.set(focus.x + Math.cos(ang) * 14, y * 18, focus.z + 7);
     this.sun.target.position.set(focus.x, 0, focus.z);
     this.sun.target.updateMatrixWorld();

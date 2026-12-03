@@ -634,7 +634,7 @@ const FLOOR_COLORS = {
 // Tints for painted textures (they carry their own colour): mostly white, with a little variation
 const PAINT_TEX = { g: 'grass', o: 'grass', f: 'wood', x: 'wood', t: 'tile', p: 'path', w: 'carpet' };
 const PAINT_TINT = {
-  g: ['#e2e5cc'], o: ['#d6cfa8'], f: ['#f2e6dc', '#ebdfd4'],
+  g: ['#fbfdf0'], o: ['#ece6c4'], f: ['#f2e6dc', '#ebdfd4'],
   x: ['#8f7d6c', '#7d6d5f', '#988573'], t: ['#ffffff', '#a89a8d'], p: ['#ffffff', '#f6f2ea'], w: ['#ffffff', '#f7f4fa'],
 };
 const WALL_H = 0.8, WALL_T = 0.16;

@@ -69,10 +69,6 @@ export class Graphics {
     const f = localStorage.getItem(FPS_KEY);
     this.fps = f === null ? 0 : +f || 0; // 0 = as fast as the screen goes (the default: the saver is opt-in)
     this.outline = new OutlineEffect(renderer, OUTLINE);
-    // The sun's shadow map is a whole extra drawing of the scene: redraw it at most 20 times a second instead
-    // of every frame (the sun barely moves; a walking shadow a frame behind isn't visible)
-    renderer.shadowMap.autoUpdate = false;
-    this.lastShadow = 0;
     this.resetCheck();
     this.apply();
   }
@@ -136,8 +132,6 @@ export class Graphics {
   setNight() { /* (no night glow: it didn't suit the flat cartoon look) */ }
 
   render(dt) {
-    const now = performance.now();
-    if (now - this.lastShadow >= 50) { this.renderer.shadowMap.needsUpdate = true; this.lastShadow = now; }
     if (this.high && this.composer) this.composer.render(dt);
     else this.outline.render(this.scene, this.camera);
     // Auto: watch how long frames take once things have settled, and step down a tier at a time if it's slow

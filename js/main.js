@@ -1951,6 +1951,69 @@ function setPlayControls(free) {
 const twist = { pts: new Map(), last: null, sum: 0 };
 const twistAngle = () => { const [a, b] = [...twist.pts.values()]; return Math.atan2(b.y - a.y, b.x - a.x); };
 function twistOn() { return !build.active && !creatorOpen && !me.work; }
+const freeCam = () => !follow && !build.active && !creatorOpen && !me.work;
+
+// Free camera, by hand (like a map): the spot of ground you put a finger on stays under that finger. Two fingers
+// pinch, twist and move around the point between them. (OrbitControls only does this loosely, so it's switched
+// off for these drags; it still does the follow camera, build mode and the mouse wheel / right button.)
+const grab = { pts: new Map(), plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0) };
+function groundAt(x, y) {
+  castFrom(x, y);
+  const p = raycaster.ray.intersectPlane(grab.plane, new THREE.Vector3());
+  return p && p.distanceTo(camera.position) < 80 ? p : null; // (not out at the horizon)
+}
+function syncCam() { camera.lookAt(controls.target); camera.updateMatrixWorld(); }
+function grabMove(prev, now) {
+  const h = viewLevel() * LEVEL_H; // the floor you're looking at
+  grab.plane.constant = -h;
+  syncCam();
+  // Ground points under the fingers before (A) and now (B), with the camera as it is. Moving the whole camera
+  // by the turn + zoom + shift of the ground that takes B to A puts A under the fingers exactly (it maps the
+  // ground to itself, so rays and where they land move together). Worked out as complex numbers x + iz.
+  const A = prev.map(p => groundAt(p.x, p.y)), B = now.map(p => groundAt(p.x, p.y));
+  if (A.some(v => !v) || B.some(v => !v)) return;
+  let ar = 1, ai = 0; // a: turn and zoom (1 = none)
+  if (now.length === 2) {
+    const ux = A[1].x - A[0].x, uz = A[1].z - A[0].z, vx = B[1].x - B[0].x, vz = B[1].z - B[0].z, vv = vx * vx + vz * vz;
+    if (vv < 0.01) return;
+    ar = (ux * vx + uz * vz) / vv; ai = (uz * vx - ux * vz) / vv; // a = (A1 - A0) / (B1 - B0)
+    // keep the zoom within limits (the camera is |a| times as far after)
+    const m = Math.hypot(ar, ai), dist = camera.position.distanceTo(controls.target);
+    const k = THREE.MathUtils.clamp(dist * m, controls.minDistance, controls.maxDistance) / (dist * m);
+    ar *= k; ai *= k;
+  }
+  // b = A - a·B, about the middle of the fingers (exact for one finger, and for two when the zoom wasn't capped)
+  const n = now.length, bx0 = B.reduce((t, v) => t + v.x, 0) / n, bz0 = B.reduce((t, v) => t + v.z, 0) / n;
+  const ax0 = A.reduce((t, v) => t + v.x, 0) / n, az0 = A.reduce((t, v) => t + v.z, 0) / n;
+  const bx = ax0 - (ar * bx0 - ai * bz0), bz = az0 - (ar * bz0 + ai * bx0), m = Math.hypot(ar, ai);
+  for (const v of [camera.position, controls.target]) {
+    const x = v.x, z = v.z;
+    v.set(ar * x - ai * z + bx, h + (v.y - h) * m, ar * z + ai * x + bz);
+  }
+  // put the point the camera orbits back at its usual height by sliding it along the line of sight (which
+  // changes nothing on screen, so nothing eases afterwards and drifts under the fingers)
+  const dir = controls.target.clone().sub(camera.position);
+  if (dir.y < -1e-3) controls.target.copy(camera.position).addScaledVector(dir, (h + 0.5 - camera.position.y) / dir.y);
+  syncCam();
+}
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (!freeCam() || !(e.pointerType === 'touch' || e.button === 0)) return;
+  grab.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  try { renderer.domElement.setPointerCapture(e.pointerId); } catch { /* ignore */ } // (still ours if it slides onto a button)
+  controls.enabled = false;
+}, true);
+renderer.domElement.addEventListener('pointermove', (e) => {
+  const p = grab.pts.get(e.pointerId); if (!p) return;
+  const ids = [...grab.pts.keys()].slice(0, 2);
+  const prev = ids.map(id => ({ ...grab.pts.get(id) }));
+  p.x = e.clientX; p.y = e.clientY;
+  if (freeCam()) grabMove(prev, ids.map(id => grab.pts.get(id)));
+}, true);
+for (const ev of ['pointerup', 'pointercancel']) renderer.domElement.addEventListener(ev, (e) => {
+  if (!grab.pts.delete(e.pointerId)) return;
+  if (!grab.pts.size) controls.enabled = true;
+}, true);
+
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (e.pointerType !== 'touch') return;
   twist.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1959,7 +2022,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 renderer.domElement.addEventListener('pointermove', (e) => {
   const p = twist.pts.get(e.pointerId); if (!p) return;
   p.x = e.clientX; p.y = e.clientY;
-  if (twist.pts.size !== 2 || twist.last === null) return;
+  if (twist.pts.size !== 2 || twist.last === null || grab.pts.size) return; // (the free camera twists by hand above)
   const a = twistAngle();
   let d = a - twist.last; d = Math.atan2(Math.sin(d), Math.cos(d)); // wrap to -π..π
   twist.last = a;

@@ -164,6 +164,10 @@ button { cursor: pointer; }
 .bar { flex: 1; height: 8px; background: rgba(0,0,0,0.1); border-radius: 99px; overflow: hidden; min-width: 30px; }
 .fill { height: 100%; width: 50%; border-radius: 99px; transition: width .25s, background .5s; }
 @media (min-width: 700px) { .need-label { display: inline; } }
+#moods { grid-column: 1 / -1; display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+#moods[hidden] { display: none; }
+#moods button { flex: none; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; font-size: 16px; line-height: 30px; background: rgba(92, 196, 106, .28); }
+#moods button.down { background: rgba(229, 83, 61, .28); }
 
 #chatBar { display: flex; gap: 6px; max-width: 520px; }
 #chatInput { flex: 1; min-width: 0; border: 0; border-radius: 999px; padding: 10px 14px; background: var(--panel);

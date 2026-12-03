@@ -21,6 +21,7 @@ import { Net } from './net.js';
 import { SOCIAL, SELF_ACTIONS, relOf, changeRel, relLabel, sanitizeRels, meetsNeed,
   NEED_THOUGHTS, IDLE_THOUGHTS, ACTION_THOUGHTS, pick as pickOne } from './social.js';
 import { goalsForDay, sanitizeGoals } from './goals.js';
+import { MOODS, MOOD_AFTER, sanitizeMoods, addMood, moodSum } from './moods.js';
 import { generateWreck, houseValue, todo, THEMES } from './flip.js';
 import { Sound, ACT_LOOP, ACT_START, ACT_END } from './audio.js';
 
@@ -135,6 +136,7 @@ const me = {
   goals: sanitizeGoals(saved?.goals),
   owned: sanitizeOwned(saved?.owned),
   friends: sanitizeFriends(saved?.friends), // public id -> { n: name }
+  moods: sanitizeMoods(saved?.moods),       // [{ id, until }]: how you're feeling, see moods.js
   bills: sanitizeBills(saved?.bills),       // { day: last day billed, due: 🪙 owed, late: days ignored }
 };
 function sanitizeBills(b) {
@@ -160,7 +162,7 @@ me.code = /^[A-Z0-9]{12}$/.test(saved?.code || '') ? saved.code : newCode();
 function clampNeed(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
 function profileData() {
   return { code: me.code, pid: me.pid, name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job,
-    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills };
+    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods };
 }
 function saveProfile() {
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profileData())); } catch { /* private mode */ }
@@ -363,7 +365,7 @@ function updateAction(dt) {
   const d = act.def;
   for (const [k, v] of Object.entries(d.gain || {})) me.needs[k] = clampNeed(me.needs[k] + v * dt);
   for (const [k, v] of Object.entries(d.skill || {})) {
-    const up = addSkill(me.skills, k, v * dt);
+    const up = addSkill(me.skills, k, v * dt * learnRate());
     if (up) { const sk = SKILLS.find(x => x.key === k); sound.play('jingle'); toast(`📈 ${sk.icon} ${sk.label} is now level ${up}!`, 3000); }
   }
   if (d.earn) act.earned = (act.earned || 0) + (d.earn.base + d.earn.per * skillLevel(me.skills, d.earn.skill)) * dt;
@@ -384,8 +386,51 @@ function updateAction(dt) {
       addMoney(price, `Someone paid 🪙${price} for your pretentious crap 🎨`);
       goalEvent('sell');
     }
+    if (MOOD_AFTER[d.id] && act.t >= 4) feel(MOOD_AFTER[d.id]); // (not for a two second shower)
     stopAction();
   }
+}
+
+// ----- moods: what happens to you sticks for a while (see moods.js) -----
+function feel(id) { me.moods = addMood(me.moods, id); renderMoods(); }
+const learnRate = () => 1 + moodSum(me.moods) / 60;  // half speed .. one and a half
+const payRate = () => 1 + moodSum(me.moods) / 200;   // 15% less .. 15% more
+let moodKey = '';
+function renderMoods() {
+  const now = Date.now();
+  if (me.moods.some(m => m.until <= now)) me.moods = me.moods.filter(m => m.until > now);
+  const key = me.moods.map(m => m.id).join(); if (key === moodKey) return;
+  moodKey = key;
+  const box = $('moods'); box.replaceChildren(); box.hidden = !me.moods.length;
+  for (const m of me.moods) {
+    const d = MOODS[m.id], b = document.createElement('button');
+    b.type = 'button'; b.className = d.v > 0 ? 'up' : 'down'; b.textContent = d.icon; b.title = d.label;
+    b.addEventListener('click', () => {
+      const left = Math.max(1, Math.round((m.until - Date.now()) / 60000)), pct = Math.round((learnRate() - 1) * 100);
+      toast(`${d.icon} ${d.label} · ${left} min left. ${pct ? `All in all you're learning ${Math.abs(pct)}% ${pct > 0 ? 'faster' : 'slower'}.` : ''}`, 4000);
+    });
+    box.append(b);
+  }
+}
+const PASSOUT = { id: 'passout', label: 'Passed out cold', icon: '😵', anim: 'sleep', dur: 15, gain: { energy: 2 } };
+ACTION_ICONS.passout = PASSOUT.icon;
+/** Let a need run all the way down and your body takes over. */
+function bodyTick(grace = 60000) {
+  if (performance.now() < grace) return; // just got here: a minute to find the toilet first
+  if (creatorOpen || build.active || me.work || $('hud').hidden) return;
+  if (me.needs.bladder <= 0 && !(me.action?.def.gain?.bladder > 0)) {
+    const inBed = me.action?.def.anim === 'sleep' && me.action.loc;
+    me.needs.bladder = 70; me.needs.hygiene = clampNeed(me.needs.hygiene - 45);
+    feel('peed'); sound.play('pee');
+    toast(inBed ? '💦 You wet the bed. As an adult.' : '💦 You pissed yourself. Everyone saw. Even the cat.', 4500);
+    think(pickOne(['This never happened.', "It's sweat. It's SWEAT.", 'Warm. Then cold. Then shame.', 'I spilled a drink. In my lap. A warm drink.']));
+  }
+  if (me.needs.energy <= 0 && !(me.action?.def.gain?.energy > 0)) {
+    me.needs.energy = 4;
+    stopAction(false); startAction(PASSOUT, null, null);
+    toast('😵 You passed out where you stood.', 4000);
+  }
+  if (me.needs.hunger <= 0 && !me.moods.some(m => m.id === 'starving')) feel('starving');
 }
 
 // ----- money -----
@@ -582,7 +627,7 @@ function finishWork(early = false) {
   job.lastShiftDay = clock.day;
   if (frac > 0.5) goalEvent('work');
   const mood = moodScore();
-  const pay = Math.round(PAY[job.level] * frac * (early ? 0.8 : 1));
+  const pay = Math.round(PAY[job.level] * frac * (early ? 0.8 : 1) * payRate());
   addMoney(pay);
   job.perf = Math.min(100, job.perf + (early ? 5 : 20 + mood * 0.4) * frac);
   const c = CAREERS[job.career];
@@ -600,7 +645,8 @@ function finishWork(early = false) {
   toast(msg, 5000);
   saveProfile();
 }
-function moodScore() { return NEEDS.reduce((a, n) => a + me.needs[n.key], 0) / NEEDS.length; }
+/** How good life is right now (0-100): your needs, plus whatever mood you're in. */
+function moodScore() { return clampNeed(NEEDS.reduce((a, n) => a + me.needs[n.key], 0) / NEEDS.length + moodSum(me.moods)); }
 
 function doObjectAction(item, def) {
   closeMenu();
@@ -693,6 +739,7 @@ function onAsk(r, kind) {
   ], innerWidth / 2, innerHeight * 0.5);
 }
 
+const RECV_MOODS = { slap: 'slapped', insult: 'insulted' };
 /** Do the receiving half of a social action. */
 function onSocial(r, m) {
   const def = SOCIAL[m.kind]; if (!def) return;
@@ -706,6 +753,7 @@ function onSocial(r, m) {
   }
   for (const [k, v] of Object.entries(def.recv)) me.needs[k] = clampNeed(me.needs[k] + v);
   const rel = bumpRel(r.pid, av.name, def.rel);
+  if (RECV_MOODS[m.kind]) feel(RECV_MOODS[m.kind]);
   me.avatar.showBubble(def.icon, 2500);
   toast(`${av.name} ${def.verb} you ${def.icon} · ${relLabel(rel)}`, 3000);
   saveProfile();
@@ -1177,17 +1225,17 @@ for (const n of NEEDS) {
   row.append(ic, lbl, bar); needsEl.appendChild(row);
   needBars[n.key] = fill;
 }
+{ const row = document.createElement('div'); row.id = 'moods'; row.hidden = true; needsEl.appendChild(row); }
 function renderNeeds() {
-  let sum = 0;
   for (const n of NEEDS) {
-    const v = me.needs[n.key]; sum += v;
+    const v = me.needs[n.key];
     const f = needBars[n.key];
     f.style.width = v + '%';
     f.style.background = v > 60 ? '#5cc46a' : v > 30 ? '#f3b33d' : '#e5533d';
     if (v < 15 && !me.warned[n.key]) { me.warned[n.key] = true; toast(n.icon + ' ' + n.low, 4000); if (!creatorOpen) think(pickOne(NEED_THOUGHTS[n.key])); }
     if (v > 30) me.warned[n.key] = false;
   }
-  const avg = sum / NEEDS.length;
+  const avg = moodScore();
   $('mood').textContent = avg > 75 ? '😄' : avg > 55 ? '🙂' : avg > 35 ? '😐' : avg > 18 ? '😟' : '😫';
 }
 $('mood').addEventListener('click', () => document.body.classList.toggle('needs-collapsed'));
@@ -1557,6 +1605,7 @@ async function loadCharacter(code) {
   me.goals = sanitizeGoals(data.goals);
   me.owned = sanitizeOwned(data.owned);
   me.friends = sanitizeFriends(data.friends);
+  me.bills = sanitizeBills(data.bills); me.moods = sanitizeMoods(data.moods);
   buildShop();
   me.avatar.setName(me.name || 'You');
   applyLook(); renderMoney(); saveProfile();
@@ -2202,7 +2251,7 @@ function frame(now = performance.now()) {
   uiTimer -= dt;
   if (uiTimer <= 0) {
     uiTimer = 0.25;
-    renderNeeds();
+    bodyTick(); renderNeeds(); renderMoods();
     clock = gameTime();
     const night = sky.update(clock.hour, controls.target);
     world.setNight(powerOut() ? 0 : night);
@@ -2254,5 +2303,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else if (me.name) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { enqueue, queue, sky, scenery, walkTo, myLevel, cat, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
+window.__game = { feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
 frame();

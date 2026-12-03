@@ -58,7 +58,7 @@ const TIER_NAMES = ['low', 'medium', 'high'];
 const PHONE = matchMedia('(pointer: coarse)').matches;
 const START_TIER = PHONE ? 1 : 2;
 // Battery saver: draw at most 30 frames a second (half the work of 60, and the game is slow-paced anyway).
-// On by default on phones, where the GPU running flat out is what makes them warm.
+// Off by default (it felt choppy); turn it on in ☰ to save battery.
 const FPS_KEY = 'littlelives.fps';
 
 export class Graphics {
@@ -68,7 +68,7 @@ export class Graphics {
     this.tier = this.mode === 'low' ? 0 : this.mode === 'high' ? 2 : START_TIER;
     this.composer = null;
     const f = localStorage.getItem(FPS_KEY);
-    this.fps = f === null ? (PHONE ? 30 : 0) : +f || 0; // 0 = as fast as the screen goes
+    this.fps = f === null ? 0 : +f || 0; // 0 = as fast as the screen goes (the default: the saver is opt-in)
     this.outline = new OutlineEffect(renderer, OUTLINE);
     // The sun's shadow map is a whole extra drawing of the scene: redraw it at most 20 times a second instead
     // of every frame (the sun barely moves; a walking shadow a frame behind isn't visible)

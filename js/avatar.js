@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { toon, noOutline } from './toon.js';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 
 export const PALETTE = {
@@ -32,8 +33,11 @@ export function sanitizeLook(l) {
   return out;
 }
 
-const std = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, flatShading: true });
+const std = (color) => toon({ color, roughness: 0.75, flatShading: true });
 const PUFF_GEO = new THREE.IcosahedronGeometry(0.09, 0);
+const EYE_GEO = new THREE.SphereGeometry(0.058, 14, 10);
+const PUPIL_GEO = new THREE.SphereGeometry(0.016, 8, 6);
+const EYE_WHITE = toon({ color: '#ffffff' });
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Avatar {
@@ -75,8 +79,11 @@ export class Avatar {
     this.head = new THREE.Group(); this.head.position.y = 0.44; this.torso.add(this.head);
     const hm = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 10), this.m.skin);
     hm.position.y = 0.17; this.head.add(hm);
-    const eyeGeo = new THREE.BoxGeometry(0.035, 0.055, 0.02);
-    for (const x of [-0.065, 0.065]) { const e = new THREE.Mesh(eyeGeo, this.m.dark); e.position.set(x, 0.19, 0.175); this.head.add(e); }
+    // Big cartoon eyes: white balls with tiny, slightly cross-eyed pupils
+    for (const x of [-0.068, 0.068]) {
+      const e = new THREE.Mesh(EYE_GEO, EYE_WHITE); e.position.set(x, 0.2, 0.145); e.scale.set(1, 1.15, 0.8); this.head.add(e);
+      const p = new THREE.Mesh(PUPIL_GEO, this.m.dark); p.position.set(x * 0.82, 0.205, 0.198); this.head.add(p);
+    }
     const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.015, 0.02), this.m.dark); mouth.position.set(0, 0.1, 0.18); this.head.add(mouth);
     this.hairGroup = new THREE.Group(); this.head.add(this.hairGroup);
     this.gear = new THREE.Group(); this.head.add(this.gear);
@@ -85,7 +92,7 @@ export class Avatar {
 
     // Big invisible tap target
     const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.4, 8),
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+      noOutline(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })));
     hit.position.y = 0.7; this.root.add(hit);
 
     // Labels
@@ -135,7 +142,7 @@ export class Avatar {
     const lift = L.hat ? 0.18 : 0;
     if (this.label) { this.label.position.y = 1.45 + lift; this.bubble.position.y = 1.72 + lift; }
     const add = (geo, color, x, y, z, opts = {}) => {
-      const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: opts.rough ?? 0.7, metalness: opts.metal ?? 0, flatShading: true, transparent: !!opts.opacity, opacity: opts.opacity ?? 1 }));
+      const m = new THREE.Mesh(geo, toon({ color, roughness: opts.rough ?? 0.7, metalness: opts.metal ?? 0, flatShading: true, transparent: !!opts.opacity, opacity: opts.opacity ?? 1 }));
       m.position.set(x, y, z); if (opts.rx) m.rotation.x = opts.rx; m.castShadow = true; this.gear.add(m); return m;
     };
     switch (L.hat) {
@@ -220,7 +227,7 @@ export class Avatar {
     this.puffTimer -= dt;
     if (emit && this.root.visible && this.puffTimer <= 0) {
       this.puffTimer = emit[1];
-      const m = new THREE.Mesh(PUFF_GEO, new THREE.MeshBasicMaterial({ color: emit[0], transparent: true, opacity: 0.75, depthWrite: false }));
+      const m = new THREE.Mesh(PUFF_GEO, noOutline(new THREE.MeshBasicMaterial({ color: emit[0], transparent: true, opacity: 0.75, depthWrite: false })));
       const back = this.anim === 'fart' ? -0.25 : 0.1;
       m.position.set((Math.random() - 0.5) * 0.25, emit[2] + Math.random() * 0.1, back);
       m.scale.setScalar(this.anim === 'fart' ? 0.6 + Math.random() * 0.6 : 0.35);

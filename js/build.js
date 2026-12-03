@@ -25,7 +25,9 @@ export class BuildMode {
     this.selected = null;  // uid
 
     this.ghostMat = new THREE.MeshBasicMaterial({ color: GOOD, transparent: true, opacity: 0.55, depthWrite: false });
+    this.ghostMat.userData.outlineParameters = { visible: false };
     this.footMat = new THREE.MeshBasicMaterial({ color: GOOD, transparent: true, opacity: 0.35, depthWrite: false });
+    this.footMat.userData.outlineParameters = { visible: false };
     this.foot = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.footMat);
     this.foot.rotation.x = -Math.PI / 2; this.foot.position.y = 0.025; this.foot.visible = false; this.foot.renderOrder = 2;
     scene.add(this.foot);

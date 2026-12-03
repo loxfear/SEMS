@@ -2,6 +2,7 @@
 // so the map never just ends in a drop into the void. Purely decoration (not tappable),
 // and the same for everyone because it uses a fixed seed.
 import * as THREE from 'three';
+import { toon, noOutline } from './toon.js';
 import { W, H } from './world.js';
 
 const HALF_W = W / 2, HALF_H = H / 2;
@@ -16,7 +17,7 @@ function rng(seed) {
   };
 }
 
-const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...extra });
+const mat = (color, extra = {}) => toon({ color, roughness: 0.9, ...extra });
 
 const WALLS = ['#f4e2c4', '#d8e6ef', '#f2cfc4', '#e3edd2', '#efe3a8', '#d9d0ea', '#c9b8a2'];
 const ROOFS = ['#a8524a', '#5d6a7a', '#7a5a46', '#3f5d4a', '#8c6d9e'];
@@ -54,20 +55,20 @@ export class Scenery {
     const R = rng(1337);
 
     // Endless grass (fog hides where it stops). Sits just under the lot's floor tiles.
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(160, 48), mat('#b0b981'));
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(160, 48), noOutline(mat('#b0b981')));
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.015; ground.receiveShadow = true;
     this.group.add(ground);
 
     // A street along the front of the lot (where the bus stops)
     const roadZ = HALF_H + 3.2;
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(320, 4.4), mat('#5b5d63'));
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(320, 4.4), noOutline(mat('#5b5d63')));
     road.rotation.x = -Math.PI / 2; road.position.set(0, -0.01, roadZ); road.receiveShadow = true;
     this.group.add(road);
     for (const s of [-1, 1]) {
       const walk = new THREE.Mesh(new THREE.BoxGeometry(320, 0.08, 1.4), mat('#cfc8bb'));
       walk.position.set(0, 0.02, roadZ + s * 2.9); walk.receiveShadow = true; this.group.add(walk);
     }
-    const dashGeo = new THREE.PlaneGeometry(1.4, 0.16), dashMat = mat('#f1d55a');
+    const dashGeo = new THREE.PlaneGeometry(1.4, 0.16), dashMat = noOutline(mat('#f1d55a'));
     const dashes = new THREE.InstancedMesh(dashGeo, dashMat, 100);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
     for (let i = 0; i < 100; i++) dashes.setMatrixAt(i, m4.compose(new THREE.Vector3(-150 + i * 3, -0.005, roadZ), q, new THREE.Vector3(1, 1, 1)));

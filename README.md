@@ -78,6 +78,7 @@ Then open http://localhost:5173.
 | `js/career.js` | Skills, careers, pay and promotion rules |
 | `js/social.js` | Social actions, relationships, self actions, thoughts |
 | `js/goals.js` | Daily goals |
+| `js/toon.js` | Cartoon look: cel-shaded materials (outlines are drawn by OutlineEffect in main.js) |
 | `js/scenery.js` | The world outside the lot: street, neighbors' houses, trees, endless grass |
 | `js/flip.js` | Wrecked-house generator, house value, what's left to fix |
 | `js/audio.js` | Synthesized music and sound effects (Web Audio, no files) |

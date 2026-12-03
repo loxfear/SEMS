@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { toon, noOutline } from './toon.js';
 
 // ---------------------------------------------------------------------------
 // Lot layout. g=grass p=path f=wood t=tile w=carpet #=wall
@@ -289,12 +290,12 @@ const matCache = new Map();
 function mat(color, opts = {}) {
   const key = color + JSON.stringify(opts);
   if (!matCache.has(key)) {
-    matCache.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...opts }));
+    matCache.set(key, toon({ color, roughness: 0.8, flatShading: true, ...opts }));
   }
   return matCache.get(key);
 }
 function box(g, w, h, d, color, x, y, z, opts) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), opts?.unique ? new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...opts.mat }) : mat(color, opts));
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), opts?.unique ? toon({ color, roughness: 0.6, ...opts.mat }) : mat(color, opts));
   m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
   g.add(m); return m;
 }
@@ -426,14 +427,14 @@ const BUILDERS = {
     box(g, 0.5, 0.5, 0.45, WOOD, 0, 0.25, -0.1);
     cyl(g, 0.06, 0.08, 0.25, '#e9e4da', 0, 0.62, -0.1, 8);
     const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.17, 0.18, 10, 1, true),
-      new THREE.MeshStandardMaterial({ color: '#fff3cf', emissive: '#ffcf70', emissiveIntensity: 0.6, side: THREE.DoubleSide }));
+      toon({ color: '#fff3cf', emissive: '#ffcf70', emissiveIntensity: 0.6, side: THREE.DoubleSide }));
     shade.position.set(0, 0.82, -0.1); g.add(shade);
   },
   floorlamp(g) {
     cyl(g, 0.14, 0.16, 0.04, '#333', 0, 0.02, 0, 10);
     cyl(g, 0.02, 0.02, 1.4, '#333', 0, 0.72, 0, 6);
     const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 0.25, 10, 1, true),
-      new THREE.MeshStandardMaterial({ color: '#fff3cf', emissive: '#ffcf70', emissiveIntensity: 0.6, side: THREE.DoubleSide }));
+      toon({ color: '#fff3cf', emissive: '#ffcf70', emissiveIntensity: 0.6, side: THREE.DoubleSide }));
     shade.position.set(0, 1.45, 0); g.add(shade);
   },
   desk(g) {
@@ -777,7 +778,7 @@ export class World {
     for (const row of this.tiles) for (const c of row) counts[c] = (counts[c] || 0) + 1;
     const meshes = {};
     for (const [c, n] of Object.entries(counts)) {
-      const m = new THREE.InstancedMesh(floorGeo, new THREE.MeshStandardMaterial({ roughness: 0.95 }), n);
+      const m = new THREE.InstancedMesh(floorGeo, noOutline(toon({})), n);
       m.receiveShadow = true; m.userData.i = 0; meshes[c] = m; this.tileGroup.add(m);
     }
     const mtx = new THREE.Matrix4(), col = new THREE.Color();
@@ -806,8 +807,8 @@ export class World {
       if (isWall(x, z - 1)) parts.push([c.x, c.z - 0.29, WALL_T, 0.42]);
     }
     if (parts.length) {
-      const wallMesh = new THREE.InstancedMesh(unitBox, new THREE.MeshStandardMaterial({ color: '#f1e6d2', roughness: 0.9 }), parts.length);
-      const capMesh = new THREE.InstancedMesh(unitBox, new THREE.MeshStandardMaterial({ color: '#b98e6a', roughness: 0.9 }), parts.length);
+      const wallMesh = new THREE.InstancedMesh(unitBox, toon({ color: '#f1e6d2', roughness: 0.9 }), parts.length);
+      const capMesh = new THREE.InstancedMesh(unitBox, toon({ color: '#b98e6a', roughness: 0.9 }), parts.length);
       const q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
       parts.forEach(([x, z, sx, sz], i) => {
         wallMesh.setMatrixAt(i, mtx.compose(v.set(x, WALL_H / 2, z), q, sc.set(sx, WALL_H, sz)));

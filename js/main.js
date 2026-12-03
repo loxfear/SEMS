@@ -1,5 +1,7 @@
 import { Scenery } from './scenery.js';
 import * as THREE from 'three';
+import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
+import { toon, noOutline } from './toon.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { World, CATALOG, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, ACTION_ICONS, W, H, OX, OZ, BASE_H,
@@ -47,6 +49,8 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 container.appendChild(renderer.domElement);
+// Thick black cartoon outlines around everything
+const outline = new OutlineEffect(renderer, { defaultThickness: 0.011, defaultColor: [0, 0, 0], defaultAlpha: 1 });
 
 const labels = new CSS2DRenderer();
 labels.setSize(innerWidth, innerHeight);
@@ -86,7 +90,7 @@ let tvScreens = world.tvScreens;
 
 // Tap marker
 const marker = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.32, 24),
-  new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false }));
+  noOutline(new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false })));
 marker.rotation.x = -Math.PI / 2; marker.position.y = 0.02; scene.add(marker);
 
 // ---------------------------------------------------------------------------
@@ -1622,7 +1626,7 @@ function frame() {
     if (freeWillTimer <= 0) { freeWillTimer = 2; freeWill(); }
   }
 
-  renderer.render(scene, camera);
+  outline.render(scene, camera);
   labels.render(scene, camera);
   requestAnimationFrame(frame);
 }

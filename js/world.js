@@ -67,57 +67,62 @@ const SIT_AROUND = [[0, 1], [-1, 0], [1, 0], [0, -1]];
 
 export const CATALOG = {
   fridge: { name: 'Fridge', icon: '🧊', cat: 'kitchen', actions: [
-    { id: 'snack', label: 'Grab a snack', icon: '🥪', anim: 'use', dur: 5, gain: { hunger: 6 } },
-    { id: 'juice', label: 'Drink juice', icon: '🧃', anim: 'use', dur: 3, gain: { hunger: 2, fun: 2, bladder: -3 } },
+    { id: 'snack', label: 'Raid the fridge', icon: '🥪', anim: 'use', dur: 5, gain: { hunger: 6 } },
+    { id: 'beer', label: 'Crack open a cold one', icon: '🍺', anim: 'use', dur: 5, gain: { hunger: 1, fun: 3, bladder: -4 } },
   ] },
   stove: { name: 'Stove', icon: '🔥', cat: 'kitchen', actions: [
-    { id: 'cook', label: 'Cook a meal', icon: '🍳', anim: 'use', dur: 12, gain: { hunger: 7, fun: 1 }, skill: { cooking: 0.08 } },
+    { id: 'cook', label: 'Cook something (probably edible)', icon: '🍳', anim: 'use', dur: 12, gain: { hunger: 7, fun: 1 }, skill: { cooking: 0.08 } },
   ] },
   counter: { name: 'Counter', icon: '🟫', cat: 'kitchen' },
   ksink: { name: 'Kitchen sink', icon: '🚰', cat: 'kitchen' },
   table: { name: 'Dining table', icon: '🍽️', cat: 'kitchen', w: 2 },
   chair: { name: 'Chair', icon: '🪑', cat: 'kitchen', use: SIT_AROUND, seat: { p: [0, 0], y: 0, face: 'front' }, actions: [
-    { id: 'chair_sit', label: 'Sit down', icon: '🪑', anim: 'sit', seat: true, dur: 10, gain: { energy: 1 } },
+    { id: 'chair_sit', label: 'Sit and stare into space', icon: '🪑', anim: 'sit', seat: true, dur: 10, gain: { energy: 1 } },
   ] },
   shower: { name: 'Shower', icon: '🚿', cat: 'bath', seat: { p: [0, 0], y: 0.08, face: 'front' }, actions: [
-    { id: 'shower', label: 'Take a shower', icon: '🚿', anim: 'shower', seat: true, dur: 12, untilFull: 'hygiene', gain: { hygiene: 10 } },
+    { id: 'shower', label: 'Shower (sing badly)', icon: '🚿', anim: 'shower', seat: true, dur: 12, untilFull: 'hygiene', gain: { hygiene: 10, fun: 0.3 } },
+    { id: 'showercry', label: 'Cry in the shower', icon: '😭', anim: 'shower', seat: true, dur: 12, gain: { hygiene: 7, fun: 1.2 } },
   ] },
   toilet: { name: 'Toilet', icon: '🚽', cat: 'bath', seat: { p: [0, 0.1], y: 0, face: 'front' }, actions: [
-    { id: 'toilet', label: 'Use the toilet', icon: '🚽', anim: 'sit', seat: true, dur: 8, untilFull: 'bladder', gain: { bladder: 20 } },
+    { id: 'toilet', label: 'Take a piss', icon: '🚽', anim: 'sit', seat: true, dur: 6, untilFull: 'bladder', gain: { bladder: 25 } },
+    { id: 'dump', label: 'Take a massive dump', icon: '💩', anim: 'sit', seat: true, dur: 16, gain: { bladder: 12, fun: 1, hygiene: -0.5 } },
   ] },
   bsink: { name: 'Sink', icon: '🧼', cat: 'bath', actions: [
-    { id: 'wash', label: 'Wash up', icon: '🧼', anim: 'use', dur: 4, gain: { hygiene: 5 } },
-    { id: 'mirror', label: 'Practice a speech', icon: '🗣️', anim: 'chat', dur: 12, gain: { fun: 0.5 }, skill: { charisma: 0.08 } },
+    { id: 'wash', label: 'Wash your filthy hands', icon: '🧼', anim: 'use', dur: 4, gain: { hygiene: 5 } },
+    { id: 'mirror', label: 'Hype yourself up in the mirror', icon: '🗣️', anim: 'chat', dur: 12, gain: { fun: 0.5 }, skill: { charisma: 0.08 } },
   ] },
   sofa: { name: 'Sofa', icon: '🛋️', cat: 'living', w: 3, use: [[1, 1], [0, 1], [2, 1]], seat: { p: [0, -0.05], y: 0, face: 'front' }, actions: [
-    { id: 'tv_watch', label: 'Watch TV', icon: '📺', anim: 'sit', seat: true, dur: 20, gain: { fun: 5 } },
-    { id: 'relax', label: 'Sit & relax', icon: '🛋️', anim: 'sit', seat: true, dur: 15, gain: { energy: 2, fun: 2 } },
-    { id: 'doze', label: 'Doze off', icon: '💤', anim: 'sit', seat: true, dur: 20, gain: { energy: 4 } },
+    { id: 'tv_watch', label: 'Watch trashy TV', icon: '📺', anim: 'sit', seat: true, dur: 20, gain: { fun: 5 } },
+    { id: 'relax', label: 'Rot on the couch', icon: '🛋️', anim: 'sit', seat: true, dur: 15, gain: { energy: 2, fun: 2 } },
+    { id: 'doze', label: 'Pass out', icon: '💤', anim: 'sit', seat: true, dur: 20, gain: { energy: 4 } },
   ] },
   tv: { name: 'TV', icon: '📺', cat: 'living', actions: [
     // via: sit on the nearest sofa if there is one, otherwise stand in front
-    { id: 'tv_watch', label: 'Watch TV', icon: '📺', anim: 'sit', via: 'sofa', seat: true, dur: 20, gain: { fun: 5 } },
+    { id: 'tv_watch', label: 'Watch trashy TV', icon: '📺', anim: 'sit', via: 'sofa', seat: true, dur: 20, gain: { fun: 5 } },
   ] },
   coffeetable: { name: 'Coffee table', icon: '☕', cat: 'living' },
   bookshelf: { name: 'Bookshelf', icon: '📚', cat: 'living', actions: [
-    { id: 'read', label: 'Read a book', icon: '📖', anim: 'read', dur: 15, gain: { fun: 3 }, skill: { logic: 0.05 } },
+    { id: 'read', label: 'Read a book like a nerd', icon: '📖', anim: 'read', dur: 15, gain: { fun: 3 }, skill: { logic: 0.05 } },
     { id: 'cookbook', label: 'Study recipes', icon: '📕', anim: 'read', dur: 15, gain: { fun: 1 }, skill: { cooking: 0.06 } },
+    { id: 'sexbook', label: 'Read a steamy romance novel', icon: '📙', anim: 'read', dur: 15, gain: { fun: 4 }, skill: { charisma: 0.04 } },
   ] },
   stereo: { name: 'Stereo', icon: '🎵', cat: 'living', actions: [
-    { id: 'dance', label: 'Dance', icon: '💃', anim: 'dance', dur: 12, gain: { fun: 6, energy: -1, hygiene: -0.5 }, skill: { fitness: 0.03, charisma: 0.02 } },
+    { id: 'dance', label: "Dance like nobody's watching", icon: '💃', anim: 'dance', dur: 12, gain: { fun: 6, energy: -1, hygiene: -0.5 }, skill: { fitness: 0.03, charisma: 0.02 } },
+    { id: 'twerk', label: 'Twerk', icon: '🍑', anim: 'twerk', dur: 10, gain: { fun: 7, energy: -1.2 }, skill: { fitness: 0.04 } },
   ] },
   floorlamp: { name: 'Floor lamp', icon: '💡', cat: 'living', light: 1.45 },
   bed: { name: 'Bed', icon: '🛏️', cat: 'bedroom', w: 2, d: 2,
     use: [[0, 2], [1, 2], [-1, 1], [2, 1], [-1, 0], [2, 0]], seat: { p: [0, 0.8], y: 0.72, face: 'front' }, actions: [
-    { id: 'sleep', label: 'Sleep', icon: '😴', anim: 'sleep', seat: true, dur: 45, untilFull: 'energy', gain: { energy: 6 } },
-    { id: 'nap', label: 'Quick nap', icon: '💤', anim: 'sleep', seat: true, dur: 10, gain: { energy: 5 } },
+    { id: 'sleep', label: 'Sleep like the dead', icon: '😴', anim: 'sleep', seat: true, dur: 45, untilFull: 'energy', gain: { energy: 6 } },
+    { id: 'nap', label: 'Power nap', icon: '💤', anim: 'sleep', seat: true, dur: 10, gain: { energy: 5 } },
   ] },
   nightstand: { name: 'Nightstand', icon: '🕯️', cat: 'bedroom', light: 0.85 },
   desk: { name: 'Computer desk', icon: '💻', cat: 'bedroom', seat: { p: [0, 1], y: 0, face: 'back' }, actions: [
-    { id: 'games', label: 'Play video games', icon: '🎮', anim: 'sitwork', seat: true, dur: 15, gain: { fun: 6, energy: -0.5 } },
-    { id: 'freelance', label: 'Freelance coding', icon: '⌨️', anim: 'sitwork', seat: true, dur: 20, gain: { energy: -1.2, fun: -0.5 }, skill: { logic: 0.06 }, earn: { base: 0.8, per: 0.4, skill: 'logic' } },
+    { id: 'games', label: 'Rage at video games', icon: '🎮', anim: 'sitwork', seat: true, dur: 15, gain: { fun: 6, energy: -0.5 } },
+    { id: 'freelance', label: 'Freelance coding (soul-crushing)', icon: '⌨️', anim: 'sitwork', seat: true, dur: 20, gain: { energy: -1.2, fun: -0.5 }, skill: { logic: 0.06 }, earn: { base: 0.8, per: 0.4, skill: 'logic' } },
     { id: 'findjob', label: 'Look for a job', icon: '💼', anim: 'sitwork', seat: true, dur: 0, jobs: true },
-    { id: 'browse', label: 'Chat online', icon: '💻', anim: 'sitwork', seat: true, dur: 10, gain: { social: 4 } },
+    { id: 'browse', label: 'Doomscroll', icon: '📱', anim: 'sitwork', seat: true, dur: 10, gain: { social: 4, fun: 1 } },
+    { id: 'docs', label: 'Watch "documentaries" 😏', icon: '🫣', anim: 'sitwork', seat: true, dur: 12, gain: { fun: 6, energy: -0.5, hygiene: -0.3 } },
   ] },
   wardrobe: { name: 'Wardrobe', icon: '👕', cat: 'bedroom', actions: [
     { id: 'outfit', label: 'Change outfit', icon: '👕', anim: 'idle', outfit: true, dur: 0 },
@@ -127,19 +132,21 @@ export const CATALOG = {
   rug_blue: { name: 'Bath mat', icon: '🟦', cat: 'decor', w: 2, d: 1, block: false, color: '#8fc1d4' },
   rug_lilac: { name: 'Square rug', icon: '🟪', cat: 'decor', w: 2, d: 2, block: false, color: '#b9a3d9' },
   tree: { name: 'Tree', icon: '🌳', cat: 'outdoor' },
-  bush: { name: 'Bush', icon: '🌿', cat: 'outdoor' },
+  bush: { name: 'Bush', icon: '🌿', cat: 'outdoor', actions: [
+    { id: 'peebush', label: 'Pee in the bush', icon: '🌿', anim: 'use', dur: 5, gain: { bladder: 20, hygiene: -2, fun: 1 } },
+  ] },
   bench: { name: 'Bench', icon: '🪵', cat: 'outdoor', w: 2, use: [[0, 1], [1, 1]], seat: { p: [0, -0.05], y: 0, face: 'front' }, actions: [
-    { id: 'sun', label: 'Sit in the sun', icon: '☀️', anim: 'sit', seat: true, dur: 12, gain: { fun: 2, energy: 1 } },
+    { id: 'sun', label: 'Sit and judge people', icon: '☀️', anim: 'sit', seat: true, dur: 12, gain: { fun: 2, energy: 1 } },
   ] },
   mailbox: { name: 'Mailbox', icon: '📫', cat: 'outdoor', actions: [
-    { id: 'work', label: 'Go to work', icon: '🚌', work: true },
+    { id: 'work', label: 'Go to work (ugh)', icon: '🚌', work: true },
   ] },
   easel: { name: 'Easel', icon: '🖼️', cat: 'hobby', actions: [
-    { id: 'paint', label: 'Paint a picture', icon: '🎨', anim: 'use', dur: 20, gain: { fun: 3 }, skill: { creativity: 0.08 }, sell: true },
+    { id: 'paint', label: 'Paint some pretentious crap', icon: '🎨', anim: 'use', dur: 20, gain: { fun: 3 }, skill: { creativity: 0.08 }, sell: true },
   ] },
   treadmill: { name: 'Treadmill', icon: '🏃', cat: 'hobby', d: 2, use: [[1, 0], [1, 1], [-1, 0], [-1, 1], [0, 2]],
     seat: { p: [0, 0], y: 0.14, face: 'front' }, actions: [
-    { id: 'workout', label: 'Work out', icon: '🏃', anim: 'run', seat: true, dur: 15, gain: { energy: -1.5, hygiene: -1, fun: 1 }, skill: { fitness: 0.08 } },
+    { id: 'workout', label: 'Sweat like a pig', icon: '🏃', anim: 'run', seat: true, dur: 15, gain: { energy: -1.5, hygiene: -1, fun: 1 }, skill: { fitness: 0.08 } },
   ] },
 };
 const PRICES = {fridge: 300, stove: 250, counter: 80, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350};

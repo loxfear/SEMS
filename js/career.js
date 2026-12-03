@@ -15,15 +15,15 @@ export const MAX_SKILL = 10;
 
 export const CAREERS = {
   chef: { name: 'Culinary', icon: '👩‍🍳', skill: 'cooking',
-    titles: ['Dishwasher', 'Line Cook', 'Sous Chef', 'Head Chef', 'Celebrity Chef'] },
+    titles: ['Dish Pig', 'Fry Cook', 'Sous Chef', 'Head Chef', 'Celebrity Chef With Anger Issues'] },
   tech: { name: 'Tech', icon: '👩‍💻', skill: 'logic',
-    titles: ['Intern', 'Junior Developer', 'Developer', 'Senior Developer', 'Tech Lead'] },
+    titles: ['Unpaid Intern', 'Code Monkey', 'Developer', 'Senior Stack Overflow Copier', 'Tech Bro Overlord'] },
   art: { name: 'Art', icon: '🧑‍🎨', skill: 'creativity',
-    titles: ['Doodler', 'Illustrator', 'Painter', 'Gallery Artist', 'Master Artist'] },
+    titles: ['Starving Artist', 'Sellout', 'Painter', 'Pretentious Gallery Artist', 'Misunderstood Genius'] },
   sport: { name: 'Athletics', icon: '🏃', skill: 'fitness',
-    titles: ['Benchwarmer', 'Rookie', 'Starter', 'All-Star', 'Champion'] },
+    titles: ['Water Boy', 'Benchwarmer', 'Starter', 'All-Star', 'Steroid-Free Champion (Allegedly)'] },
   media: { name: 'Media', icon: '🎤', skill: 'charisma',
-    titles: ['Lurker', 'Poster', 'Creator', 'Star', 'Icon'] },
+    titles: ['Reply Guy', 'Shitposter', 'Influencer', 'Clout Goblin', 'Cult Leader'] },
 };
 export const PAY = [120, 200, 320, 500, 800];
 /** Skill level needed to be promoted *out of* career level i. */

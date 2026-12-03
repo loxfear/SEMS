@@ -22,6 +22,7 @@ export function sanitizeLook(l) {
 }
 
 const std = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, flatShading: true });
+const PUFF_GEO = new THREE.IcosahedronGeometry(0.09, 0);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Avatar {
@@ -82,6 +83,9 @@ export class Avatar {
     this.bubbleEl = document.createElement('div');
     this.bubbleEl.className = 'bubble hidden';
     this.bubble = new CSS2DObject(this.bubbleEl); this.bubble.position.y = 1.72; this.root.add(this.bubble);
+
+    // Little puffs (fart clouds, hearts) that float up and fade
+    this.puffs = []; this.puffTimer = 0;
 
     this.path = []; this.speed = 2.6; this.anim = 'idle'; this.act = null; this.activity = null;
     this.targetYaw = 0; this.onArrive = null; this.bubbleUntil = 0; this.t = Math.random() * 10;
@@ -167,8 +171,28 @@ export class Avatar {
     else if (this.activity) { this.bubbleEl.textContent = this.activity; this.bubbleEl.className = 'bubble activity'; }
     else if (!this.bubbleEl.classList.contains('hidden')) this.bubbleEl.className = 'bubble hidden';
 
+    // Particles: green clouds while farting, hearts while WooHoo-ing, tears while crying
+    const emit = { fart: ['#9bc53d', 0.07, 0.35], woohoo: ['#ff5d8f', 0.12, 1.0], kiss: ['#ff8fb1', 0.3, 1.5], cry: ['#6fb7ff', 0.12, 1.25] }[this.anim];
+    this.puffTimer -= dt;
+    if (emit && this.root.visible && this.puffTimer <= 0) {
+      this.puffTimer = emit[1];
+      const m = new THREE.Mesh(PUFF_GEO, new THREE.MeshBasicMaterial({ color: emit[0], transparent: true, opacity: 0.75, depthWrite: false }));
+      const back = this.anim === 'fart' ? -0.25 : 0.1;
+      m.position.set((Math.random() - 0.5) * 0.25, emit[2] + Math.random() * 0.1, back);
+      m.scale.setScalar(this.anim === 'fart' ? 0.6 + Math.random() * 0.6 : 0.35);
+      m.userData.v = this.anim === 'fart' ? -0.35 : 0;
+      this.root.add(m); this.puffs.push(m);
+    }
+    for (let i = this.puffs.length - 1; i >= 0; i--) {
+      const m = this.puffs[i];
+      m.position.y += dt * (this.anim === 'cry' ? -0.5 : 0.45); m.position.z += dt * m.userData.v;
+      m.scale.multiplyScalar(1 + dt * 0.8);
+      m.material.opacity -= dt * 0.6;
+      if (m.material.opacity <= 0) { this.root.remove(m); m.material.dispose(); this.puffs.splice(i, 1); }
+    }
+
     // Procedural animation
-    let lL = 0, lR = 0, aL = 0, aR = 0, aLz = -0.08, aRz = 0.08, bob = 0, lie = 0, headX = 0, spin = 0;
+    let lL = 0, lR = 0, aL = 0, aR = 0, aLz = -0.08, aRz = 0.08, bob = 0, lie = 0, headX = 0, spin = 0, lean = 0;
     const s = Math.sin(t * 10);
     switch (this.anim) {
       case 'run': { const r = Math.sin(t * 16); lL = r * 0.8; lR = -r * 0.8; aL = -r * 0.7 - 0.3; aR = r * 0.7 - 0.3; bob = Math.abs(Math.cos(t * 16)) * 0.06; break; }
@@ -187,13 +211,20 @@ export class Avatar {
       case 'wave': aRz = 2.6 + Math.sin(t * 12) * 0.35; break;
       case 'chat': aL = -0.5 + Math.sin(t * 4) * 0.3; aR = -0.3 + Math.sin(t * 5 + 1) * 0.4; headX = Math.sin(t * 3) * 0.1; break;
       case 'hug': aL = aR = -1.45; aLz = 0.45; aRz = -0.45; break;
+      case 'twerk': { const w = Math.sin(t * 18); lean = 0.55; lL = lR = 0.35; aL = aR = -1.2; bob = Math.abs(w) * 0.07; spin = Math.PI + w * 0.12; break; }
+      case 'fart': lean = 0.6; aL = aR = -0.4; lL = -0.25 + Math.sin(t * 20) * 0.05; break;
+      case 'slap': aR = -1.6; aRz = 1.4 * (0.5 + 0.5 * Math.sin(t * 9)); break;
+      case 'kiss': lean = 0.22; aL = aR = -1.3; aLz = 0.5; aRz = -0.5; headX = 0.15; break;
+      case 'woohoo': lie = -Math.PI / 2; bob = Math.abs(Math.sin(t * 9)) * 0.08; aLz = -0.6; aRz = 0.6; break;
+      case 'cry': aL = aR = -2.3; aLz = 0.6; aRz = -0.6; headX = 0.45; bob = Math.sin(t * 14) * 0.01; break;
+      case 'flex': aL = aR = -1.55; aLz = -1.5; aRz = 1.5; bob = Math.sin(t * 3) * 0.01; headX = -0.15; break;
     }
     const k = 1 - Math.exp(-dt * 14);
     const lerp = (o, prop, v) => { o.rotation[prop] += (v - o.rotation[prop]) * k; };
     lerp(this.legL, 'x', lL); lerp(this.legR, 'x', lR);
     lerp(this.armL, 'x', aL); lerp(this.armR, 'x', aR);
     lerp(this.armL, 'z', aLz); lerp(this.armR, 'z', aRz);
-    lerp(this.head, 'x', headX); lerp(this.pose, 'x', lie); lerp(this.pose, 'y', spin);
+    lerp(this.head, 'x', headX); lerp(this.pose, 'x', lie); lerp(this.pose, 'y', spin); lerp(this.torso, 'x', lean);
     this.pose.position.y += (bob - this.pose.position.y) * k;
   }
 }

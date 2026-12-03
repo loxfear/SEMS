@@ -10,6 +10,8 @@ import { Sky, gameTime, formatClock } from './sky.js';
 import { SKILLS, CAREERS, PAY, PROMO_SKILL, SHIFT_MS, SHIFT_HOURS, addSkill, skillLevel,
   sanitizeCareerState, jobTitle } from './career.js';
 import { Net } from './net.js';
+import { SOCIAL, SELF_ACTIONS, relOf, changeRel, relLabel, sanitizeRels, meetsNeed,
+  NEED_THOUGHTS, IDLE_THOUGHTS, pick as pickOne } from './social.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
 const $ = (id) => document.getElementById(id);
@@ -18,22 +20,12 @@ const $ = (id) => document.getElementById(id);
 // Needs & social definitions
 // ---------------------------------------------------------------------------
 const NEEDS = [
-  { key: 'hunger', icon: '🍔', label: 'Hunger', decay: 0.14, low: "You're starving! Visit the fridge or stove." },
-  { key: 'energy', icon: '⚡', label: 'Energy', decay: 0.09, low: "You're exhausted. Time for bed!" },
-  { key: 'bladder', icon: '🚽', label: 'Bladder', decay: 0.17, low: 'You really need the bathroom!' },
-  { key: 'hygiene', icon: '🧼', label: 'Hygiene', decay: 0.08, low: 'You could use a shower…' },
-  { key: 'fun', icon: '🎉', label: 'Fun', decay: 0.12, low: "You're bored. Watch TV, dance or play games!" },
-  { key: 'social', icon: '💬', label: 'Social', decay: 0.1, low: "You're lonely. Chat with someone!" },
-];
-const SOCIAL = {
-  chat:  { id: 's_chat', label: 'Chat', icon: '💬', anim: 'chat', dur: 6, gain: { social: 5 }, skill: { charisma: 0.05 }, recv: { social: 20 }, verb: 'is chatting with' },
-  wave:  { id: 's_wave', label: 'Wave', icon: '👋', anim: 'wave', dur: 2.5, gain: { social: 3 }, recv: { social: 6 }, verb: 'waved at' },
-  hug:   { id: 's_hug', label: 'Hug', icon: '🤗', anim: 'hug', dur: 3, gain: { social: 7 }, skill: { charisma: 0.03 }, recv: { social: 18 }, verb: 'hugged' },
-  dance: { id: 's_dance', label: 'Dance together', icon: '💃', anim: 'dance', dur: 8, gain: { fun: 4, social: 3 }, skill: { charisma: 0.03, fitness: 0.02 }, recv: { fun: 12, social: 15 }, verb: 'is dancing with' },
-};
-const SELF_ACTIONS = [
-  { id: 'solo_dance', label: 'Dance', icon: '💃', anim: 'dance', dur: 8, gain: { fun: 3, energy: -0.5 } },
-  { id: 'solo_wave', label: 'Wave', icon: '👋', anim: 'wave', dur: 2.5, gain: {} },
+  { key: 'hunger', icon: '🍔', label: 'Hunger', decay: 0.14, low: "You're so hungry you'd eat ass. Hit the fridge!" },
+  { key: 'energy', icon: '⚡', label: 'Energy', decay: 0.09, low: "You're fucking exhausted. Go to bed." },
+  { key: 'bladder', icon: '🚽', label: 'Bladder', decay: 0.17, low: "You're about to piss yourself. Bathroom. NOW." },
+  { key: 'hygiene', icon: '🧼', label: 'Hygiene', decay: 0.08, low: 'You smell like a hot dumpster. Shower, please.' },
+  { key: 'fun', icon: '🎉', label: 'Fun', decay: 0.12, low: "You're bored as shit. Do something fun!" },
+  { key: 'social', icon: '💬', label: 'Social', decay: 0.1, low: "You're lonely as hell. Go bother someone!" },
 ];
 for (const s of Object.values(SOCIAL)) ACTION_ICONS[s.id] = s.icon;
 for (const s of SELF_ACTIONS) ACTION_ICONS[s.id] = s.icon;
@@ -104,7 +96,12 @@ const me = {
   warned: {},
   work: null,       // { start, end } while at a job shift
   ...sanitizeCareerState(saved), // money, skills, job
+  rels: sanitizeRels(saved?.rels), // public id -> { n: name, f: friendship, r: romance }
+  autonomy: saved?.autonomy !== false,
 };
+// Public id (shared with others, unlike the secret code) so relationships survive reconnects
+const PID_RE = /^[a-z0-9]{6,16}$/;
+me.pid = PID_RE.test(saved?.pid || '') ? saved.pid : Math.random().toString(36).slice(2, 12).padEnd(10, '0');
 // Secret character code: lets you load this character on another device
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function newCode() { const a = new Uint8Array(12); crypto.getRandomValues(a); return [...a].map(b => CODE_CHARS[b % CODE_CHARS.length]).join(''); }
@@ -113,7 +110,8 @@ const fmtCode = (c) => c.match(/.{4}/g).join('-');
 me.code = /^[A-Z0-9]{12}$/.test(saved?.code || '') ? saved.code : newCode();
 function clampNeed(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
 function profileData() {
-  return { code: me.code, name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job };
+  return { code: me.code, pid: me.pid, name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job,
+    rels: me.rels, autonomy: me.autonomy };
 }
 function saveProfile() {
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profileData())); } catch { /* private mode */ }
@@ -320,23 +318,146 @@ function doObjectAction(item, def) {
   walkTo(tile[0], tile[1], () => startAction(def, loc, item.center));
 }
 
-function doSocial(remote, kind) {
+function relWith(remote) { return relOf(me.rels, remote.pid); }
+function needText(def) {
+  if (def.need?.r) return `You two aren't close enough for that yet (romance ${def.need.r}+ needed). Flirt more 😏`;
+  return `You need to be friends first (friendship ${def.need.f}+). Chat them up!`;
+}
+function doSocial(remote, kind, accepted = false) {
   closeMenu();
   const def = SOCIAL[kind];
+  if (!def || !remotes.has(remote.id)) return;
+  const name = remote.avatar.name;
+  const rel = relWith(remote);
+  const failed = !accepted && def.need && !meetsNeed(rel, def.need);
+  if (failed && !def.fail) { toast(needText(def), 3500); return; }
+  let bed = null;
+  if (def.bed) {
+    bed = world.nearestOfType('bed', remote.avatar.root.position, Infinity);
+    if (!bed) { toast('You need a bed for that, you animal 🛏️'); return; }
+  }
+  if (def.ask && !accepted) {
+    net.send('ask', { to: remote.id, kind });
+    toast(`Asking ${name}… 🤞`, 2500);
+    return;
+  }
+  const act = failed ? { ...def, id: 's_chat', icon: '😬', anim: 'chat', dur: 2.5, gain: {}, skill: {} } : def;
+  const go = (tx, tz, loc, face) => walkTo(tx, tz, () => {
+    startAction(act, loc, face || remote.avatar.root.position);
+    net.send('social', { to: remote.id, kind, fail: failed || undefined, bed: bed?.uid });
+    remote.avatar.showBubble(failed ? '😬' : def.icon, 2500);
+    const r = changeRel(me.rels, remote.pid, name, failed ? def.fail.rel : def.rel);
+    if (failed) toast(`${name} ${def.fail.msg}`, 3500);
+    else if (def.rel?.r > 0 || Math.abs(def.rel?.f || 0) >= 5) toast(`${def.icon} You & ${name}: ${relLabel(r)}`, 2500);
+    saveProfile();
+  });
+  if (bed) {
+    const tile = bestUseTile(bed);
+    if (!tile) { toast("Can't reach the bed"); return; }
+    go(tile[0], tile[1], bed, null);
+    return;
+  }
   const tp = remote.avatar.root.position;
   const [tx, tz] = worldToTile(tp);
   const [mx, mz] = myTile();
   const spot = (Math.abs(tx - mx) <= 1 && Math.abs(tz - mz) <= 1 && isFree(mx, mz) && !(tx === mx && tz === mz))
     ? [mx, mz] : world.nearestFree(tx, tz, mx, mz);
   if (!spot) { toast("Can't reach them"); return; }
-  walkTo(spot[0], spot[1], () => {
-    startAction(def, null, remote.avatar.root.position);
-    net.send('social', { to: remote.id, kind });
-    remote.avatar.showBubble(def.icon, 2500);
-  });
+  go(spot[0], spot[1], null, null);
 }
 
-function doSelf(def) { closeMenu(); stopAction(false); startAction(def, null, null); }
+/** Someone asked me for something that needs consent (kiss, WooHoo). */
+function onAsk(r, kind) {
+  const def = SOCIAL[kind]; if (!def?.ask) return;
+  const answer = (yes) => { closeMenu(); net.send('answer', { to: r.id, kind, yes }); };
+  if (creatorOpen || build.active || me.work) { answer(false); return; }
+  r.avatar.showBubble(def.icon, 4000);
+  openMenu(`${r.avatar.name} ${def.askText}`, [
+    { icon: '✅', label: def.yes, run: () => answer(true) },
+    { icon: '🙅', label: def.no, run: () => answer(false) },
+  ], innerWidth / 2, innerHeight * 0.5);
+}
+
+/** Do the receiving half of a social action. */
+function onSocial(r, m) {
+  const def = SOCIAL[m.kind]; if (!def) return;
+  const av = r.avatar;
+  av.showBubble(m.fail ? '😬' : def.icon, 2500);
+  if (m.to !== myId) { remotes.get(m.to)?.avatar.showBubble(def.icon, 2500); return; }
+  if (m.fail) {
+    changeRel(me.rels, r.pid, av.name, def.fail.rel);
+    toast(`${av.name} ${def.fail.verb} you 😬`, 3000);
+    return;
+  }
+  for (const [k, v] of Object.entries(def.recv)) me.needs[k] = clampNeed(me.needs[k] + v);
+  const rel = changeRel(me.rels, r.pid, av.name, def.rel);
+  me.avatar.showBubble(def.icon, 2500);
+  toast(`${av.name} ${def.verb} you ${def.icon} · ${relLabel(rel)}`, 3000);
+  saveProfile();
+  if (build.active || me.work || creatorOpen) return;
+  const bed = m.bed && world.items.get(m.bed);
+  if (def.bed && bed?.seat) {
+    // lie down next to them
+    const spot = { ...bed, seat: { pos: bed.seat.pos.clone().add(new THREE.Vector3(0.32, 0.04, 0)), yaw: bed.seat.yaw } };
+    const tile = bestUseTile(bed);
+    if (tile) walkTo(tile[0], tile[1], () => startAction({ ...def, seat: true, gain: { fun: 6, social: 4, energy: -1, hygiene: -1 } }, spot, null));
+    return;
+  }
+  if (!me.action && !me.avatar.moving) startAction({ ...def, gain: {}, skill: {} }, null, av.root.position);
+}
+
+function doSelf(def) {
+  closeMenu(); stopAction(false); startAction(def, null, null);
+  if (def.aoe) net.send('aoe', { kind: def.id });
+}
+
+// ----- inner monologue -----
+function think(text, ms = 4500) {
+  me.avatar.showBubble(text, ms, true);
+  net.send('think', { text });
+}
+let nextQuip = performance.now() + 30000;
+function maybeQuip() {
+  if (performance.now() < nextQuip || creatorOpen || me.work) return;
+  nextQuip = performance.now() + 40000 + Math.random() * 50000;
+  if (!me.avatar.moving && performance.now() > me.avatar.bubbleUntil) think(pickOne(IDLE_THOUGHTS));
+}
+
+// ----- free will: when you leave them alone, they look after themselves -----
+let lastInput = performance.now();
+for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, () => { lastInput = performance.now(); }, { passive: true, capture: true });
+const IDLE_BEFORE_FREE_WILL = 15000;
+function bestObjectFor(key) {
+  let best = null, score = 0;
+  const p = me.avatar.root.position;
+  for (const item of world.items.values()) for (const def of item.actions) {
+    if (def.work || def.jobs || def.outfit || def.earn || def.sell) continue;
+    const g = def.gain?.[key] || 0; if (g <= 0) continue;
+    const s = g * Math.min(def.dur || 10, 20) / (1 + item.center.distanceTo(p) * 0.12) * (0.8 + Math.random() * 0.4);
+    if (s > score) { score = s; best = { item, def }; }
+  }
+  return best;
+}
+function freeWill() {
+  if (!me.autonomy || creatorOpen || build.active || me.work || me.action || me.avatar.moving) return;
+  if (!$('menu').hidden || !$('mePanel').hidden) return;
+  if (performance.now() - lastInput < IDLE_BEFORE_FREE_WILL) return;
+  const order = NEEDS.map(n => [n.key, me.needs[n.key]]).sort((a, b) => a[1] - b[1]);
+  for (const [key, v] of order) {
+    if (v > 55) break;
+    if (key === 'social' && remotes.size) {
+      const rs = [...remotes.values()].filter(r => r.avatar.root.visible);
+      if (rs.length) { think(pickOne(NEED_THOUGHTS.social)); doSocial(pickOne(rs), Math.random() < 0.3 ? 'joke' : 'chat'); return; }
+    }
+    const c = bestObjectFor(key);
+    if (c) { think(pickOne(NEED_THOUGHTS[key])); doObjectAction(c.item, c.def); return; }
+  }
+  // Nothing urgent: occasionally do something for fun
+  if (Math.random() < 0.15) {
+    if (Math.random() < 0.25) { const d = pickOne(SELF_ACTIONS.slice(0, 6)); doSelf(d); return; }
+    const c = bestObjectFor('fun'); if (c) doObjectAction(c.item, c.def);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Building: every change goes through commitBuild → applyOp
@@ -501,7 +622,12 @@ function openObjectMenu(item, x, y) {
   openMenu(item.name, item.actions.map(a => ({ icon: a.icon, label: a.label, run: () => doObjectAction(item, a) })), x, y);
 }
 function openSocialMenu(r, x, y) {
-  openMenu(r.avatar.name, Object.entries(SOCIAL).map(([k, s]) => ({ icon: s.icon, label: s.label, run: () => doSocial(r, k) })), x, y);
+  const rel = relWith(r);
+  const items = Object.entries(SOCIAL).map(([k, s]) => {
+    const locked = s.need && !meetsNeed(rel, s.need) && !s.fail;
+    return { icon: locked ? '🔒' : s.icon, label: s.label + (s.ask ? ' (asks first)' : ''), run: () => doSocial(r, k) };
+  });
+  openMenu(`${r.avatar.name} · ${relLabel(rel)} · 💛${Math.round(rel.f)} ❤️${Math.round(rel.r)}`, items, x, y);
 }
 function openSelfMenu(x, y) {
   const items = SELF_ACTIONS.map(a => ({ icon: a.icon, label: a.label, run: () => doSelf(a) }));
@@ -535,7 +661,7 @@ function renderNeeds() {
     const f = needBars[n.key];
     f.style.width = v + '%';
     f.style.background = v > 60 ? '#5cc46a' : v > 30 ? '#f3b33d' : '#e5533d';
-    if (v < 15 && !me.warned[n.key]) { me.warned[n.key] = true; toast(n.icon + ' ' + n.low, 4000); }
+    if (v < 15 && !me.warned[n.key]) { me.warned[n.key] = true; toast(n.icon + ' ' + n.low, 4000); if (!creatorOpen) think(pickOne(NEED_THOUGHTS[n.key])); }
     if (v > 30) me.warned[n.key] = false;
   }
   const avg = sum / NEEDS.length;
@@ -630,9 +756,32 @@ function openMe() {
     const lv = document.createElement('span'); lv.className = 'lvl'; lv.textContent = Math.floor(v);
     row.append(ic, nm, bar, lv); sk.appendChild(row);
   }
+  renderRels();
+  $('autoToggle').checked = me.autonomy;
   renderDevicePanel();
   $('mePanel').hidden = false;
 }
+function renderRels() {
+  const el = $('meRels'); el.replaceChildren();
+  const list = Object.entries(me.rels).sort((a, b) => (b[1].f + b[1].r * 2) - (a[1].f + a[1].r * 2));
+  if (!list.length) { const h = document.createElement('div'); h.className = 'hint'; h.textContent = "No one yet. Go chat someone up, or insult their mom — your call."; el.appendChild(h); return; }
+  for (const [, rel] of list.slice(0, 12)) {
+    const row = document.createElement('div'); row.className = 'rel';
+    const who = document.createElement('span'); who.className = 'who'; who.textContent = rel.n || 'Someone';
+    const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = relLabel(rel);
+    const bars = document.createElement('div'); bars.className = 'bars';
+    const mk = (icon, v, color) => {
+      const ic = document.createElement('span'); ic.textContent = icon;
+      const bar = document.createElement('div'); bar.className = 'bar';
+      const f = document.createElement('div'); f.className = 'fill'; f.style.width = Math.abs(v) + '%'; f.style.background = color;
+      bar.appendChild(f); bars.append(ic, bar);
+    };
+    mk(rel.f < 0 ? '🖕' : '💛', rel.f, rel.f < 0 ? '#e5533d' : '#f3b33d');
+    mk('❤️', rel.r, '#ff5d8f');
+    row.append(who, tag, bars); el.appendChild(row);
+  }
+}
+$('autoToggle').addEventListener('change', (e) => { me.autonomy = e.target.checked; saveProfile(); toast(me.autonomy ? '🧠 Free will on' : '🎮 Free will off — you control everything'); });
 let cloud = 'unknown'; // 'ok' once a cloud save worked, 'missing' if the server isn't set up
 async function cloudSave() {
   if (!me.name) return;
@@ -651,6 +800,9 @@ async function loadCharacter(code) {
   me.look = sanitizeLook(data.look);
   for (const n of NEEDS) me.needs[n.key] = clampNeed(data.needs?.[n.key] ?? 80);
   Object.assign(me, sanitizeCareerState(data));
+  if (PID_RE.test(data.pid || '')) me.pid = data.pid;
+  me.rels = sanitizeRels(data.rels);
+  me.autonomy = data.autonomy !== false;
   me.avatar.setName(me.name || 'You');
   applyLook(); renderMoney(); saveProfile();
   $('nameInput').value = me.name;
@@ -798,7 +950,7 @@ function addRemote(id, name, look) {
   const av = new Avatar(id, String(name || 'Neighbor').slice(0, 16), look);
   av.root.position.copy(tileCenter(6, 17));
   scene.add(av.root);
-  const r = { id, avatar: av, lastState: null };
+  const r = { id, avatar: av, lastState: null, pid: 'x' + id.replace(/[^a-z0-9]/g, '').slice(0, 14) };
   remotes.set(id, r);
   if (pending.has(id)) { applyState(r, pending.get(id)); pending.delete(id); }
   return r;
@@ -807,7 +959,8 @@ const pending = new Map();
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
 const vec = (a) => new THREE.Vector3(num(a?.[0]), num(a?.[1]), num(a?.[2]));
 const path2 = (arr) => (Array.isArray(arr) ? arr.slice(0, 200).map(p => new THREE.Vector3(num(p?.[0]), 0, num(p?.[1]))) : []);
-const ANIMS = new Set(['idle', 'walk', 'run', 'away', 'sit', 'sitwork', 'sleep', 'use', 'read', 'dance', 'shower', 'wave', 'chat', 'hug']);
+const ANIMS = new Set(['idle', 'walk', 'run', 'away', 'sit', 'sitwork', 'sleep', 'use', 'read', 'dance', 'shower', 'wave', 'chat', 'hug',
+  'twerk', 'fart', 'slap', 'kiss', 'woohoo', 'cry', 'flex']);
 const safeAnim = (a) => (ANIMS.has(a) ? a : 'idle');
 ACTION_ICONS.work = '💼';
 const safeAct = (a) => (typeof a === 'string' && ACTION_ICONS[a] ? a : null);
@@ -864,16 +1017,26 @@ function onMessage(ev, m) {
       if (av.root.position.distanceTo(me.avatar.root.position) < 6) me.needs.social = clampNeed(me.needs.social + 2);
       break;
     }
-    case 'social': {
-      const def = SOCIAL[m.kind]; if (!def) return;
+    case 'social': onSocial(r, m); break;
+    case 'ask': if (m.to === myId) onAsk(r, m.kind); break;
+    case 'answer': {
+      if (m.to !== myId) break;
+      const def = SOCIAL[m.kind]; if (!def?.ask) break;
+      if (m.yes) doSocial(r, m.kind, true);
+      else { changeRel(me.rels, r.pid, av.name, { r: -2 }); toast(`${av.name}: "${def.no}" 💔`, 3500); av.showBubble('🙅', 2500); }
+      break;
+    }
+    case 'think': {
+      const text = String(m.text || '').slice(0, 90);
+      if (text) av.showBubble(text, 4500, true);
+      break;
+    }
+    case 'aoe': {
+      const def = SELF_ACTIONS.find(a => a.id === m.kind && a.aoe); if (!def) break;
       av.showBubble(def.icon, 2500);
-      if (m.to === myId) {
-        for (const [k, v] of Object.entries(def.recv)) me.needs[k] = clampNeed(me.needs[k] + v);
-        me.avatar.showBubble(def.icon, 2500);
-        toast(`${av.name} ${def.verb} you ${def.icon}`);
-        if (!me.action && !me.avatar.moving && !build.active) startAction({ ...def, gain: {} }, null, av.root.position);
-      } else {
-        remotes.get(m.to)?.avatar.showBubble(def.icon, 2500);
+      if (av.root.position.distanceTo(me.avatar.root.position) < 4.5 && !me.work) {
+        for (const [k, v] of Object.entries(def.aoe.recv)) me.needs[k] = clampNeed(me.needs[k] + v);
+        toast(`${av.name} ${def.aoe.msg}`, 3000);
       }
       break;
     }
@@ -887,8 +1050,13 @@ function onPresence(list) {
   }
   for (const p of list) {
     const r = remotes.get(p.id);
-    if (!r) { const nr = addRemote(p.id, p.name, p.look); addChatLine('🏠', `${nr.avatar.name} is here`); }
-    else {
+    if (!r) {
+      const nr = addRemote(p.id, p.name, p.look);
+      if (PID_RE.test(p.pid || '')) nr.pid = p.pid;
+      const rel = relOf(me.rels, nr.pid);
+      addChatLine('🏠', `${nr.avatar.name} is here` + (me.rels[nr.pid] ? ` (${relLabel(rel)})` : ''));
+    } else {
+      if (PID_RE.test(p.pid || '')) r.pid = p.pid;
       const nm = String(p.name || 'Neighbor').slice(0, 16);
       if (nm !== r.avatar.name) r.avatar.setName(nm);
       if (JSON.stringify(sanitizeLook(p.look)) !== JSON.stringify(r.avatar.look)) r.avatar.setLook(p.look);
@@ -900,7 +1068,7 @@ function onPresence(list) {
 function startNetwork() {
   net.connect({
     url: SUPABASE_URL, key: SUPABASE_KEY, room, id: myId,
-    profile: () => ({ name: me.name, look: me.look }),
+    profile: () => ({ name: me.name, look: me.look, pid: me.pid }),
     on: {
       status: (s) => {
         netState = s; setStatus(s);
@@ -960,7 +1128,7 @@ function updateCamera(dt) {
 // Main loop
 // ---------------------------------------------------------------------------
 const frameClock = new THREE.Clock();
-let uiTimer = 0;
+let uiTimer = 0, freeWillTimer = 2;
 let clock = gameTime();
 let tick = () => {
   if (!me.work) return;
@@ -1003,6 +1171,9 @@ function frame() {
     $('clock').textContent = `${night > 0.5 ? '🌙' : '☀️'} ${formatClock(clock.hour)}`;
     $('clock').title = `Day ${clock.day}`;
     tick?.();
+    maybeQuip();
+    freeWillTimer -= 0.25;
+    if (freeWillTimer <= 0) { freeWillTimer = 2; freeWill(); }
   }
 
   renderer.render(scene, camera);
@@ -1031,5 +1202,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   if (pc) loadCharacter(pc);
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction }; // handy for debugging in the console
+window.__game = { me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
 frame();

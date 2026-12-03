@@ -31,7 +31,8 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
   with a ♨️ hot tub, 🏖️ sun lounger, 🔭 telescope or 🍖 BBQ. Build mode's 🏠 Roof tab switches between hip, gable
   and flat roofs in six colours (free).
 - **Action queue**: pick more things to do while busy and they line up above the needs, done one after another.
-  Tap one to take it off the list; tap the ground to drop everything and walk there.
+  Tap one to take it off the list; double-tap the ground to drop everything and walk there
+  (a single tap while busy leaves your plans alone).
 - **🌳 Land**: your lot sits in a bigger plot of wild land. In build mode's Land tab, tap a 4×4 chunk next to
   your land to buy it (🪙12 per tile) and build further out. More land also raises the house's sale value.
 

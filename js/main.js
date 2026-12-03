@@ -276,6 +276,7 @@ function planPath(sl, sx, sz, tl, tx, tz, from) {
 /** Walk to a tile on floor tl (default: the one you're on); `exact` (a world point on that tile) ends the walk right there. */
 function walkTo(tx, tz, onArrive, exact = null, tl = myLevel()) {
   stopAction(false);
+  me.walkJob = !!onArrive; // on the way to do something (vs just going somewhere)
   const [sx, sz] = startTile();
   const here = me.avatar.root.position;
   const pts = planPath(myLevel(), sx, sz, tl, tx, tz, here);
@@ -958,6 +959,7 @@ function pick(x, y) {
   return { uid: hit ? findTag(hit.object, 'objId') : null, tile, point };
 }
 
+let lastGroundTap = null;
 function handleTap(x, y) {
   if (!$('menu').hidden) { closeMenu(); return; }
   if (creatorOpen || me.work) return;
@@ -978,6 +980,15 @@ function handleTap(x, y) {
   }
   let tile = groundTile();
   if (!tile) return;
+  // Busy (doing something, on the way to it, or with things lined up): one tap won't throw that away, a
+  // quick double tap does ("drop everything and go there")
+  const busy = me.action || queue.length || (me.avatar.moving && me.walkJob);
+  if (busy) {
+    const now = performance.now(), d = lastGroundTap;
+    lastGroundTap = { t: now, x, y };
+    if (!d || now - d.t > 400 || Math.hypot(x - d.x, y - d.y) > 40) { toast("👆👆 Double-tap to drop what you're doing and go there", 1800); return; }
+    lastGroundTap = null;
+  }
   let [tx, tz] = tile;
   const tl = viewLevel();
   world.lv = tl;

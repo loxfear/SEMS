@@ -53,6 +53,7 @@ export class Sky {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     this.starMat = new THREE.PointsMaterial({ color: '#ffffff', size: 0.35, transparent: true, opacity: 0, depthWrite: false, fog: false });
+    this.starMat.userData.outlineParameters = { visible: false };
     this.stars = new THREE.Points(g, this.starMat);
     scene.add(this.stars);
   }

@@ -535,7 +535,7 @@ Object.assign(BUILDERS, {
   },
   stain(g) {
     for (const [x, z, r] of [[0, 0, 0.32], [0.2, 0.14, 0.18], [-0.18, -0.12, 0.15]]) {
-      const m = new THREE.Mesh(new THREE.CircleGeometry(r, 10), mat('#5a4a2c', { transparent: true, opacity: 0.8 }));
+      const m = new THREE.Mesh(new THREE.CircleGeometry(r, 10), noOutline(mat('#5a4a2c', { transparent: true, opacity: 0.8 })));
       m.rotation.x = -Math.PI / 2; m.position.set(x, 0.012, z); m.receiveShadow = true; g.add(m);
     }
   },
@@ -600,7 +600,7 @@ const FLOOR_COLORS = {
 const WALL_H = 0.8, WALL_T = 0.16;
 const floorGeo = new THREE.BoxGeometry(1, 0.1, 1);
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
-const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+const hitMat = noOutline(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
 
 export class World {
   constructor(scene) {
@@ -752,6 +752,7 @@ export class World {
     g.rotation.y = yaw;
     const hit = new THREE.Mesh(new THREE.BoxGeometry(def.w * 0.95, def.block ? 1.3 : 0.1, def.d * 0.95), hitMat);
     hit.position.y = def.block ? 0.65 : 0.05;
+    hit.visible = false; // tap target only: still raycastable, never drawn (or shaded by AO)
     g.add(hit);
     g.userData.objId = p.uid;
     if (def.light) {

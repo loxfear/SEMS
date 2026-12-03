@@ -10,6 +10,20 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
+
+// Thin dark-brown ink lines, like the concept art (colour is linear: ≈ #3a2618).
+const OUTLINE = { defaultThickness: 0.0045, defaultColor: [0.04, 0.02, 0.009], defaultAlpha: 1 };
+
+/** The scene render, but drawn through the OutlineEffect so the ink lines land in the composer. */
+class OutlinedRenderPass extends RenderPass {
+  constructor(scene, camera, outline) { super(scene, camera); this.outline = outline; }
+  render(renderer, ...args) {
+    const real = renderer.render;
+    renderer.render = (s, c) => { renderer.render = real; this.outline.render(s, c); };
+    try { super.render(renderer, ...args); } finally { renderer.render = real; }
+  }
+}
 
 // Final colour grade: a touch warmer and punchier, with soft dark corners (like an illustration).
 const GRADE = {
@@ -36,6 +50,7 @@ export class Graphics {
     this.mode = MODES.includes(localStorage.getItem(KEY)) ? localStorage.getItem(KEY) : 'auto';
     this.high = this.mode !== 'low';
     this.composer = null;
+    this.outline = new OutlineEffect(renderer, OUTLINE);
     this.frames = 0; this.elapsed = 0; this.checked = false;
     this.apply();
   }
@@ -54,7 +69,7 @@ export class Graphics {
     const w = innerWidth, h = innerHeight;
     const target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 });
     const c = new EffectComposer(this.renderer, target);
-    c.addPass(new RenderPass(this.scene, this.camera));
+    c.addPass(new OutlinedRenderPass(this.scene, this.camera, this.outline));
     const ao = new GTAOPass(this.scene, this.camera, w, h);
     ao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.5, thickness: 1.2, scale: 1.1, samples: 12 });
     ao.blendIntensity = 0.85;
@@ -86,7 +101,7 @@ export class Graphics {
 
   render(dt) {
     if (this.high && this.composer) this.composer.render(dt);
-    else this.renderer.render(this.scene, this.camera);
+    else this.outline.render(this.scene, this.camera);
     // Auto: after a few seconds, fall back to low if it's struggling
     if (this.mode === 'auto' && this.high && !this.checked && !document.hidden) {
       this.elapsed += dt;

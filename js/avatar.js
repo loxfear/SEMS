@@ -39,6 +39,8 @@ const EYE_GEO = new THREE.SphereGeometry(0.03, 12, 8);
 const PUPIL_GEO = new THREE.SphereGeometry(0.011, 8, 6);
 const LID_GEO = new THREE.SphereGeometry(0.031, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); // top half: a half-closed lid
 const EYE_WHITE = toon({ color: '#ffffff' });
+// Body measurements. Seats in the world are built for hips at 0.42, so sitting lowers the body.
+const HIP = 0.6, HEAD = 0.82, LABEL_Y = 1.72, SEAT_DROP = 0.42 - HIP;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Avatar {
@@ -51,64 +53,66 @@ export class Avatar {
     this.m = { skin: std('#fff'), hair: std('#fff'), shirt: std('#fff'), pants: std('#fff'), dark: std('#2a2a2a'), shoe: std('#3a3a3a') };
 
     // Legs (pivot at hips)
-    this.hip = new THREE.Group(); this.hip.position.y = 0.42; this.pose.add(this.hip);
-    // Cartoon proportions: noodle limbs, bean body, oversized head
-    const legGeo = new THREE.CylinderGeometry(0.05, 0.042, 0.4, 12).translate(0, -0.2, 0);
-    const shoeGeo = new THREE.SphereGeometry(0.075, 10, 6).scale(0.9, 0.5, 1.5).translate(0, -0.4, 0.035);
+    this.hip = new THREE.Group(); this.hip.position.y = HIP; this.pose.add(this.hip);
+    // Deadpan-cartoon proportions: tall and lanky, long thin limbs, narrow shoulders, modest head
+    const legGeo = new THREE.CylinderGeometry(0.04, 0.032, HIP, 12).translate(0, -HIP / 2, 0);
+    const shoeGeo = new THREE.SphereGeometry(0.068, 10, 6).scale(0.85, 0.5, 1.6).translate(0, -HIP, 0.04);
     const mkLeg = (x) => {
       const g = new THREE.Group(); g.position.x = x;
       g.add(new THREE.Mesh(legGeo, this.m.pants), new THREE.Mesh(shoeGeo, this.m.shoe));
       this.hip.add(g); return g;
     };
-    this.legL = mkLeg(-0.085); this.legR = mkLeg(0.085);
+    this.legL = mkLeg(-0.062); this.legR = mkLeg(0.062);
 
     // Torso
-    this.torso = new THREE.Group(); this.torso.position.y = 0.42; this.pose.add(this.torso);
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.19, 0.42, 20), this.m.shirt);
-    t.position.y = 0.21; this.torso.add(t);
-    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.19, 20, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), this.m.shirt);
-    belly.scale.y = 0.45; belly.position.y = 0.0; this.torso.add(belly);
+    this.torso = new THREE.Group(); this.torso.position.y = HIP; this.pose.add(this.torso);
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.13, 0.5, 20), this.m.shirt);
+    t.position.y = 0.25; t.scale.z = 0.8; this.torso.add(t);
+    const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2), this.m.shirt);
+    shoulders.scale.set(1, 0.35, 0.8); shoulders.position.y = 0.5; this.torso.add(shoulders);
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.13, 20, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), this.m.pants);
+    belly.scale.set(1, 0.3, 0.8); belly.position.y = 0.0; this.torso.add(belly);
 
     // Arms (pivot at shoulders)
-    const armGeo = new THREE.CylinderGeometry(0.04, 0.034, 0.36, 12).translate(0, -0.18, 0);
-    const handGeo = new THREE.SphereGeometry(0.05, 8, 6).translate(0, -0.38, 0);
+    const armGeo = new THREE.CylinderGeometry(0.032, 0.027, 0.46, 12).translate(0, -0.23, 0);
+    const handGeo = new THREE.SphereGeometry(0.04, 8, 6).scale(0.9, 1.2, 0.8).translate(0, -0.48, 0);
     const mkArm = (x) => {
-      const g = new THREE.Group(); g.position.set(x, 0.37, 0);
+      const g = new THREE.Group(); g.position.set(x, 0.47, 0);
       g.add(new THREE.Mesh(armGeo, this.m.shirt), new THREE.Mesh(handGeo, this.m.skin));
       this.torso.add(g); return g;
     };
-    this.armL = mkArm(-0.17); this.armR = mkArm(0.17);
+    this.armL = mkArm(-0.135); this.armR = mkArm(0.135);
 
     // Head
-    this.head = new THREE.Group(); this.head.position.y = 0.4; this.head.scale.setScalar(1.3); this.torso.add(this.head);
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.08, 8), this.m.skin); neck.position.y = 0.42; this.torso.add(neck);
+    this.head = new THREE.Group(); this.head.position.y = 0.52; this.head.scale.setScalar(HEAD); this.torso.add(this.head);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.1, 8), this.m.skin); neck.position.y = 0.53; this.torso.add(neck);
     const hm = new THREE.Mesh(new THREE.SphereGeometry(0.19, 24, 18), this.m.skin);
-    hm.position.y = 0.17; hm.scale.set(1, 1.08, 0.95); this.head.add(hm);
+    hm.position.y = 0.17; hm.scale.set(0.93, 1.12, 0.95); // a bit of an egg this.head.add(hm);
     // Small cartoon eyes: white with a dot pupil, under heavy, tired eyelids
     for (const x of [-0.062, 0.062]) {
       const e = new THREE.Mesh(EYE_GEO, EYE_WHITE); e.position.set(x, 0.168, 0.172); e.scale.set(1, 1.1, 0.6); this.head.add(e);
       const p = new THREE.Mesh(PUPIL_GEO, this.m.dark); p.position.set(x, 0.161, 0.186); this.head.add(p);
       const lid = new THREE.Mesh(LID_GEO, this.m.skin); lid.position.set(x, 0.168, 0.172); lid.scale.set(1.08, 1.15, 0.8); lid.rotation.x = 0.18; this.head.add(lid);
     }
-    // wide, slightly crooked mouth
-    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.014, 0.02), this.m.dark); mouth.position.set(0.01, 0.075, 0.168); mouth.rotation.z = -0.08; this.head.add(mouth);
+    // deadpan: a short, flat, unimpressed line
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.012, 0.02), this.m.dark); mouth.position.set(0.012, 0.072, 0.17); this.head.add(mouth);
     this.hairGroup = new THREE.Group(); this.head.add(this.hairGroup);
     this.gear = new THREE.Group(); this.head.add(this.gear);
 
     this.root.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
 
     // Big invisible tap target
-    const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.4, 8),
+    const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.6, 8),
       noOutline(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })));
-    hit.position.y = 0.7; this.root.add(hit);
+    hit.position.y = 0.8; hit.visible = false; this.root.add(hit); // raycastable, never drawn
 
     // Labels
     this.nameEl = document.createElement('div');
     this.nameEl.className = 'nametag' + (isMe ? ' me' : '');
-    this.label = new CSS2DObject(this.nameEl); this.label.position.y = 1.55; this.root.add(this.label);
+    this.label = new CSS2DObject(this.nameEl); this.label.position.y = LABEL_Y; this.root.add(this.label);
     this.bubbleEl = document.createElement('div');
     this.bubbleEl.className = 'bubble hidden';
-    this.bubble = new CSS2DObject(this.bubbleEl); this.bubble.position.y = 1.82; this.root.add(this.bubble);
+    this.bubble = new CSS2DObject(this.bubbleEl); this.bubble.position.y = LABEL_Y + 0.27; this.root.add(this.bubble);
 
     // Little puffs (fart clouds, hearts) that float up and fade
     this.puffs = []; this.puffTimer = 0;
@@ -147,7 +151,7 @@ export class Avatar {
     this.gear.clear();
     const L = this.look;
     const lift = L.hat ? 0.18 : 0;
-    if (this.label) { this.label.position.y = 1.55 + lift * 1.3; this.bubble.position.y = 1.82 + lift * 1.3; }
+    if (this.label) { this.label.position.y = LABEL_Y + lift * HEAD; this.bubble.position.y = LABEL_Y + 0.27 + lift * HEAD; }
     const add = (geo, color, x, y, z, opts = {}) => {
       const m = new THREE.Mesh(geo, toon({ color, roughness: opts.rough ?? 0.7, metalness: opts.metal ?? 0, flatShading: true, transparent: !!opts.opacity, opacity: opts.opacity ?? 1 }));
       m.position.set(x, y, z); if (opts.rx) m.rotation.x = opts.rx; m.castShadow = true; this.gear.add(m); return m;
@@ -257,8 +261,8 @@ export class Avatar {
       case 'run': { const r = Math.sin(t * 16); lL = r * 0.8; lR = -r * 0.8; aL = -r * 0.7 - 0.3; aR = r * 0.7 - 0.3; bob = Math.abs(Math.cos(t * 16)) * 0.06; break; }
       case 'walk': lL = s * 0.6; lR = -s * 0.6; aL = -s * 0.6; aR = s * 0.6; bob = Math.abs(Math.cos(t * 10)) * 0.035; spin = Math.sin(t * 5) * 0.08; break;
       case 'idle': bob = Math.sin(t * 2) * 0.006; spin = Math.sin(t * 0.7) * 0.06; headX = -0.12 + Math.sin(t * 1.3) * 0.04; break;
-      case 'sit': lL = lR = -1.5; aL = aR = -0.35; break;
-      case 'sitwork': lL = lR = -1.5; aL = -1.15 + Math.sin(t * 16) * 0.07; aR = -1.15 + Math.sin(t * 16 + 1.3) * 0.07; break;
+      case 'sit': lL = lR = -1.5; aL = aR = -0.35; bob = SEAT_DROP; break;
+      case 'sitwork': lL = lR = -1.5; bob = SEAT_DROP; aL = -1.15 + Math.sin(t * 16) * 0.07; aR = -1.15 + Math.sin(t * 16 + 1.3) * 0.07; break;
       case 'sleep': lie = -Math.PI / 2; aLz = -0.1; aRz = 0.1; break;
       case 'use': aL = -1.1 + Math.sin(t * 6) * 0.18; aR = -1.1 + Math.sin(t * 6 + 2) * 0.18; break;
       case 'read': aL = aR = -1.2; aLz = 0.3; aRz = -0.3; headX = 0.3; break;

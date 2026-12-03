@@ -57,6 +57,9 @@ const TIER_NAMES = ['low', 'medium', 'high'];
 // Phones start at medium: AO over a phone's 3x-density screen costs more than everything else put together
 const PHONE = matchMedia('(pointer: coarse)').matches;
 const START_TIER = PHONE ? 1 : 2;
+// Battery saver: draw at most 30 frames a second (half the work of 60, and the game is slow-paced anyway).
+// On by default on phones, where the GPU running flat out is what makes them warm.
+const FPS_KEY = 'littlelives.fps';
 
 export class Graphics {
   constructor(renderer, scene, camera, sun, onDrop) {
@@ -64,6 +67,8 @@ export class Graphics {
     this.mode = MODES.includes(localStorage.getItem(KEY)) ? localStorage.getItem(KEY) : 'auto';
     this.tier = this.mode === 'low' ? 0 : this.mode === 'high' ? 2 : START_TIER;
     this.composer = null;
+    const f = localStorage.getItem(FPS_KEY);
+    this.fps = f === null ? (PHONE ? 30 : 0) : +f || 0; // 0 = as fast as the screen goes
     this.outline = new OutlineEffect(renderer, OUTLINE);
     this.resetCheck();
     this.apply();
@@ -78,6 +83,12 @@ export class Graphics {
     this.tier = this.mode === 'low' ? 0 : this.mode === 'high' ? 2 : START_TIER;
     this.resetCheck();
     this.apply();
+  }
+  get fpsLabel() { return this.fps ? `🔋 Battery saver: on (${this.fps} fps)` : '🔋 Battery saver: off (smoothest)'; }
+  toggleFps() {
+    this.fps = this.fps ? 0 : 30;
+    try { localStorage.setItem(FPS_KEY, String(this.fps)); } catch { /* ignore */ }
+    this.resetCheck();
   }
   resetCheck() { this.samples = []; this.warmup = 0; this.checked = this.mode !== 'auto'; }
 
@@ -134,7 +145,8 @@ export class Graphics {
     if (this.samples.length < 240) return;
     const sorted = [...this.samples].sort((a, b) => a - b), typical = sorted[Math.floor(sorted.length / 2)];
     this.samples = [];
-    if (typical <= 1 / 40) { this.checked = true; return; } // smooth enough: keep it
+    // smooth enough: keep it (when capped, frames only need to keep up with the cap)
+    if (typical <= (this.fps ? 1.3 / this.fps : 1 / 40)) { this.checked = true; return; }
     if (this.tier === 0) { this.checked = true; return; }
     this.tier--; this.warmup = 3;              // give the new tier a moment before judging it
     this.apply();

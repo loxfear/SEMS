@@ -1479,6 +1479,9 @@ $('addFriendBtn').addEventListener('click', () => {
 function renderSoundBtn() { $('soundBtn').textContent = `${sound.icon} ${sound.label}`; }
 function renderGfxBtn() { $('gfxBtn').textContent = `✨ Graphics: ${gfx.label}`; }
 $('gfxBtn').addEventListener('click', () => { gfx.cycle(); renderGfxBtn(); toast(`✨ Graphics: ${gfx.label}`); });
+function renderFpsBtn() { $('fpsBtn').textContent = gfx.fpsLabel; }
+$('fpsBtn').addEventListener('click', () => { gfx.toggleFps(); renderFpsBtn(); toast(gfx.fpsLabel); });
+renderFpsBtn();
 $('soundBtn').addEventListener('click', () => { sound.unlock(); sound.cycle(); renderSoundBtn(); sound.play('pop'); });
 $('autoToggle').addEventListener('change', (e) => { me.autonomy = e.target.checked; saveProfile(); toast(me.autonomy ? '🧠 Free will on' : '🎮 Free will off — you control everything'); });
 let cloud = 'unknown'; // 'ok' once a cloud save worked, 'missing' if the server isn't set up
@@ -1975,7 +1978,12 @@ let tick = () => {
   $('workLeft').textContent = `Home in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   if (f >= 1) finishWork(false);
 };
-function frame() {
+let lastFrameAt = 0;
+function frame(now = performance.now()) {
+  requestAnimationFrame(frame);
+  // battery saver: skip screen refreshes to hold the cap (a few ms early is fine, refreshes aren't exact)
+  if (gfx.fps && now - lastFrameAt < 1000 / gfx.fps - 4) return;
+  lastFrameAt = now;
   const dt = Math.min(frameClock.getDelta(), 0.1);
   const t = frameClock.elapsedTime;
 
@@ -2036,7 +2044,6 @@ function frame() {
 
   gfx.render(dt);
   labels.render(scene, camera);
-  requestAnimationFrame(frame);
 }
 
 let lastSize = '';

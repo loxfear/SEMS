@@ -306,7 +306,5 @@ button { cursor: pointer; }
 .floor-label { font-weight: 800; min-width: 58px; text-align: center; font-size: 14px; }
 
 /* iPhone home-screen app: the window can come out a status bar too short at launch, leaving a blank strip at
-   the bottom. There are no browser toolbars there, so the large viewport height is the whole screen. */
-@media (display-mode: standalone) {
-  #game, #hud, #buildHud { bottom: auto; height: 100vh; height: 100lvh; }
-}
+   the bottom. js/viewport.js sets --app-h to the screen height there (no browser toolbars, so that is the real size). */
+html.app #game, html.app #hud, html.app #buildHud { bottom: auto; height: var(--app-h, 100%); }

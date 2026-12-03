@@ -22,9 +22,10 @@ export function panelled(color, ink = 'xz') {
   // box edges along the axes in `ink` instead ('xz' = the vertical ends of a run, 'y' = top/bottom edges).
   const m = noOutline(toon({ color }));
   const usePaint = painted.wall ? 1 : 0; // painted panelling from assets/textures/wall.jpg, if it loaded
+  const top = m.color.clone();           // tops are plain paint in the wall's own colour
   if (usePaint) m.color.set('#ffffff');
   m.onBeforeCompile = s => {
-    s.uniforms.uWall = { value: TEX.wall }; s.uniforms.uPaint = { value: usePaint };
+    s.uniforms.uWall = { value: TEX.wall }; s.uniforms.uPaint = { value: usePaint }; s.uniforms.uTop = { value: top };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nvarying vec3 vEdge;\nvarying vec3 vHalf;\nvarying vec3 vAx;')
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -38,9 +39,10 @@ export function panelled(color, ink = 'xz') {
         vEdge = position * sc; vHalf = 0.5 * sc; // box-local position and half size, in metres
         vAx = abs(normal);`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nvarying vec3 vEdge;\nvarying vec3 vHalf;\nvarying vec3 vAx;\nuniform sampler2D uWall;\nuniform float uPaint;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nvarying vec3 vEdge;\nvarying vec3 vHalf;\nvarying vec3 vAx;\nuniform sampler2D uWall;\nuniform float uPaint;\nuniform vec3 uTop;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-        if (uPaint > 0.5) diffuseColor.rgb *= texture2D(uWall, vec2((vWP.x + vWP.z) * 0.75, vWP.y / 0.8)).rgb;
+        if (vAx.y > 0.5) diffuseColor.rgb = uTop; // top (and bottom) faces: plain paint, no panelling stretched across them
+        else if (uPaint > 0.5) diffuseColor.rgb *= texture2D(uWall, vec2((vWP.x + vWP.z) * 0.75, vWP.y / 0.8)).rgb;
         else {
           float u = (vWP.x + vWP.z) * 6.0;
           float d = abs(fract(u) - 0.5);

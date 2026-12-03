@@ -31,7 +31,10 @@ button { cursor: pointer; }
 
 #game { position: fixed; inset: 0; }
 #game canvas { display: block; touch-action: none; }
-.labels { position: absolute; inset: 0; pointer-events: none; }
+/* Name tags and bubbles move every frame over the WebGL canvas. On iOS Safari, repainting them in place left
+   thin trails of old pixels on the canvas: each gets its own GPU layer instead, so it's just moved. */
+.labels { position: absolute; inset: 0; pointer-events: none; transform: translateZ(0); contain: strict; }
+.labels > * { will-change: transform; backface-visibility: hidden; }
 .labels * { pointer-events: none; }
 #loading { position: fixed; inset: 0; display: grid; place-items: center; font-weight: 600; color: #fff; }
 

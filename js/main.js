@@ -22,6 +22,7 @@ import { SOCIAL, SELF_ACTIONS, relOf, changeRel, relLabel, sanitizeRels, meetsNe
   NEED_THOUGHTS, IDLE_THOUGHTS, ACTION_THOUGHTS, pick as pickOne } from './social.js';
 import { goalsForDay, sanitizeGoals } from './goals.js';
 import { MOODS, MOOD_AFTER, sanitizeMoods, addMood, moodSum } from './moods.js';
+import { EVENTS, pickEvent, oddsOf } from './events.js';
 import { generateWreck, houseValue, todo, THEMES } from './flip.js';
 import { Sound, ACT_LOOP, ACT_START, ACT_END } from './audio.js';
 
@@ -431,6 +432,74 @@ function bodyTick(grace = 60000) {
     toast('😵 You passed out where you stood.', 4000);
   }
   if (me.needs.hunger <= 0 && !me.moods.some(m => m.id === 'starving')) feel('starving');
+}
+
+// ----- life events: now and then something happens at home and you choose what to do (see events.js) -----
+let event = null, nextEvent = performance.now() + 150000 + Math.random() * 90000; // event: { def, until }
+const recentEvents = [];
+function eventTick() {
+  const now = performance.now();
+  if (event) {
+    if (now > event.until && !(event.open && !$('menu').hidden)) endEvent();
+    return;
+  }
+  if (now < nextEvent) return;
+  if (room !== homeLot() || creatorOpen || build.active || me.work || document.hidden || now - lastInput > 90000) { nextEvent = now + 15000; return; } // (only while you're really here)
+  startEvent(pickEvent({ hour: clock.hour, night: clock.hour >= 21 || clock.hour < 5, money: me.money, job: !!me.job }, recentEvents));
+}
+function startEvent(def) {
+  if (!def) return;
+  event = { def, until: performance.now() + 75000 };
+  recentEvents.push(def.id); if (recentEvents.length > 10) recentEvents.shift();
+  const b = $('event'); b.textContent = `${def.icon} ${def.title}`; b.hidden = false;
+  sound.play('ding');
+}
+function endEvent() {
+  event = null; $('event').hidden = true;
+  nextEvent = performance.now() + 240000 + Math.random() * 240000;
+}
+$('event').addEventListener('click', () => {
+  if (!event) return;
+  const { def } = event, r = $('event').getBoundingClientRect();
+  event.open = true;
+  openMenu(`${def.icon} ${def.title}`, def.choices.map(c => {
+    const p = oddsOf(c, k => skillLevel(me.skills, k)), sk = SKILLS.find(s => s.key === c.skill);
+    return { icon: c.icon, label: c.label + (c.cost ? ` · 🪙${c.cost}` : ''), note: p < 1 ? `${sk ? sk.icon + ' ' : ''}${Math.round(p * 100)}%` : '', run: () => chooseEvent(def, c, p) };
+  }), innerWidth / 2, r.top, def.text);
+});
+function chooseEvent(def, c, odds) {
+  if (event?.def !== def) { closeMenu(); return; }
+  if (c.cost && !pay(c.cost, 'That')) return;
+  closeMenu(); endEvent();
+  const won = Math.random() < odds, r = won ? c.win : c.lose;
+  if (r.money) addMoney(r.money);
+  for (const [k, v] of Object.entries(r.needs || {})) me.needs[k] = clampNeed(me.needs[k] + v);
+  for (const [k, v] of Object.entries(r.skill || {})) addSkill(me.skills, k, v);
+  if (r.mood) feel(r.mood);
+  if (r.junk) dropMess(r.junk, ...myTile(), myLevel());
+  if (odds < 1 && won) sound.play('jingle');
+  toast(`${def.icon} ${r.text}`, 6000);
+  saveProfile();
+}
+/** Leave something nasty on the floor near a spot. Never in anyone's way, and never more than a dozen. */
+const MESS = new Set(['stain', 'cups', 'puke']);
+function dropMess(type, x, z, l = 0) {
+  if (room !== homeLot() || !MESS.has(type)) return false;
+  const all = [...world.items.values()];
+  if (all.filter(it => it.type === 'cups' || it.type === 'puke').length >= 12) return false;
+  const spot = world.onLevel(l, () => {
+    const near = [];
+    for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
+      const nx = x + dx, nz = z + dz;
+      if (!isFree(nx, nz) || world.isIndoor(nx, nz, l) !== world.isIndoor(x, z, l) || !world.canPlace(type, nx, nz, 'S')) continue;
+      if (all.some(it => (it.l || 0) === l && nx >= it.x && nx < it.x + it.w && nz >= it.z && nz < it.z + it.d)) continue;
+      near.push([Math.hypot(dx, dz) + Math.random(), nx, nz]);
+    }
+    return near.sort((a, b) => a[0] - b[0])[0];
+  });
+  if (!spot) return false;
+  commitBuild({ op: 'put', item: { uid: 'm' + Math.random().toString(36).slice(2, 9), type, x: spot[1], z: spot[2], face: pickOne(['N', 'E', 'S', 'W']), ...(l ? { l } : {}) } });
+  return true;
 }
 
 // ----- money -----
@@ -1088,15 +1157,17 @@ function handleTap(x, y) {
 // ---------------------------------------------------------------------------
 // UI: menus, needs, chat, toasts
 // ---------------------------------------------------------------------------
-function openMenu(title, items, x, y) {
+function openMenu(title, items, x, y, text = '') {
   const m = $('menu');
   m.replaceChildren();
   const h = document.createElement('div'); h.className = 'menu-title'; h.textContent = title; m.appendChild(h);
+  if (text) { const t = document.createElement('div'); t.className = 'menu-text'; t.textContent = text; m.appendChild(t); }
   for (const it of items) {
     const b = document.createElement('button');
     b.type = 'button';
     const ic = document.createElement('span'); ic.className = 'ic'; ic.textContent = it.icon;
     b.append(ic, document.createTextNode(it.label));
+    if (it.note) { const n = document.createElement('span'); n.className = 'odds'; n.textContent = it.note; b.append(n); }
     b.addEventListener('click', (ev) => { ev.stopPropagation(); it.run(); });
     m.appendChild(b);
   }
@@ -1935,7 +2006,7 @@ function onMessage(ev, m) {
 function onPresence(list) {
   const ids = new Set(list.map(p => p.id));
   for (const [id, r] of remotes) {
-    if (!ids.has(id)) { sound.stop(id); scene.remove(r.avatar.root); remotes.delete(id); addChatLine('🏠', `${r.avatar.name} went home`); }
+    if (!ids.has(id)) { sound.stop(id); r.avatar.leave(scene); remotes.delete(id); addChatLine('🏠', `${r.avatar.name} went home`); }
   }
   for (const p of list) {
     const r = remotes.get(p.id);
@@ -2251,7 +2322,7 @@ function frame(now = performance.now()) {
   uiTimer -= dt;
   if (uiTimer <= 0) {
     uiTimer = 0.25;
-    bodyTick(); renderNeeds(); renderMoods();
+    bodyTick(); eventTick(); renderNeeds(); renderMoods();
     clock = gameTime();
     const night = sky.update(clock.hour, controls.target);
     world.setNight(powerOut() ? 0 : night);
@@ -2303,5 +2374,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else if (me.name) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
+window.__game = { startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
 frame();

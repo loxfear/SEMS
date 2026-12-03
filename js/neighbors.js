@@ -67,9 +67,7 @@ export class Neighbors {
     if (w.def.gait === 'run') w.av.anim = 'run';
   }
   remove(w) {
-    this.scene.remove(w.av.root);
-    w.av.root.traverse(o => o.isMesh && o.geometry?.dispose?.());
-    w.av.label?.element?.remove(); w.av.bubble?.element?.remove();
+    w.av.leave(this.scene);
     this.walkers.delete(w.def.id);
     w.onDone?.();
   }

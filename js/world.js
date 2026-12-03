@@ -224,6 +224,8 @@ Object.assign(CATALOG, {
     { id: 'oldnews', label: 'Read a newspaper from 1987', icon: '📰', anim: 'read', dur: 8, gain: { fun: 2 }, skill: { logic: 0.02 } }] }),
   bottles: junk('Empty bottle graveyard', '🍾', { actions: [clean('Bag up the bottles', 6)] }),
   stain: junk('Suspicious stain', '🟤', { block: false, haul: 20, actions: [clean("Scrub it (don't ask what it is)", 7, { hygiene: -3 })] }),
+  cups: junk('Party cups', '🥤', { block: false, haul: 10, actions: [clean('Pick up the cups', 4)] }),
+  puke: junk('Puddle of regret', '🤮', { block: false, haul: 20, actions: [clean("Mop it up (don't breathe in)", 6, { hygiene: -4, fun: -1 })] }),
   raccoons: junk('Raccoon nest', '🦝', { actions: [clean('Evict the raccoons', 9, { hygiene: -3, fun: 1 }),
     { id: 'petraccoon', label: 'Pet a raccoon (bad idea)', icon: '🦝', anim: 'use', dur: 3, gain: { fun: 4, hygiene: -4 } }] }),
   mattress: junk('Sketchy mattress', '🛏️', { d: 2, use: [[1, 0], [1, 1], [-1, 0], [-1, 1]], seat: { p: [0, 0], y: 0.16, face: 'front' }, actions: [
@@ -672,6 +674,20 @@ Object.assign(BUILDERS, {
       const m = new THREE.Mesh(new THREE.CircleGeometry(r, 10), noOutline(mat('#5a4a2c', { transparent: true, opacity: 0.8 })));
       m.rotation.x = -Math.PI / 2; m.position.set(x, 0.012, z); m.receiveShadow = true; g.add(m);
     }
+  },
+  cups(g) {
+    for (const [x, z, tip] of [[-0.2, 0.12, 0], [0.16, 0.22, 1.5], [0.24, -0.16, 0], [-0.14, -0.22, 1.5], [0.02, 0.02, 1.5]]) {
+      const c = new THREE.Group(); c.position.set(x, tip ? 0.05 : 0, z); c.rotation.set(tip, 0, x * 9); g.add(c);
+      cyl(c, 0.055, 0.04, 0.13, '#d8392f', 0, tip ? 0 : 0.065, 0, 10);
+      cyl(c, 0.05, 0.05, 0.008, '#fff4e6', 0, tip ? 0.066 : 0.131, 0, 10);
+    }
+  },
+  puke(g) {
+    for (const [x, z, r, c] of [[0, 0, 0.3, '#a8b04a'], [0.22, 0.1, 0.16, '#a8b04a'], [-0.2, 0.14, 0.12, '#a8b04a'], [0.05, 0.05, 0.14, '#c9c46a']]) {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(r, 12), noOutline(mat(c)));
+      m.rotation.x = -Math.PI / 2; m.position.set(x, r === 0.14 ? 0.02 : 0.013, z); m.receiveShadow = true; g.add(m);
+    }
+    for (const [x, z] of [[0.08, -0.1], [-0.1, 0.05], [0.16, 0.12]]) box(g, 0.04, 0.03, 0.04, '#d9783a', x, 0.03, z);
   },
   raccoons(g) {
     for (let i = 0; i < 8; i++) box(g, 0.6, 0.04, 0.04, '#6b4f3a', 0, 0.05 + (i % 3) * 0.04, 0).rotation.y = i * 0.7;

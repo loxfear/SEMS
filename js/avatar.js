@@ -371,6 +371,13 @@ export class Avatar {
     this.anim = anim; this.act = act; this.activity = icon;
   }
 
+  /** Gone for good: out of the scene, along with the name tag and bubble (those are page elements). */
+  leave(scene) {
+    scene.remove(this.root);
+    this.root.traverse(o => o.isMesh && o.geometry?.dispose?.());
+    this.label?.element?.remove(); this.bubble?.element?.remove();
+  }
+
   faceTowards(v) {
     const p = this.root.position;
     if (Math.hypot(v.x - p.x, v.z - p.z) > 0.01) this.targetYaw = Math.atan2(v.x - p.x, v.z - p.z);

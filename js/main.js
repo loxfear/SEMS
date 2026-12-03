@@ -200,7 +200,7 @@ function renderFloors() {
   };
   mk('🎯', follow ? 'Camera follows you (tap to look around freely)' : 'Free camera: drag to look around (tap to follow you again)', follow, () => {
     follow = !follow; localStorage.setItem('ll.follow', follow ? '1' : '0');
-    toast(follow ? '🎯 Camera follows you' : '🎯 Free camera: drag two fingers to move around', 2200);
+    toast(follow ? '🎯 Camera follows you' : '🎯 Free camera: drag to move around, twist two fingers to turn', 2200);
     renderFloors();
   }).classList.add('follow');
   mk('🏠', 'Whole house, roof on', roofView, () => { roofView = true; pickedFloor = null; localStorage.setItem('ll.roofView', '1'); renderFloors(); });
@@ -1886,8 +1886,9 @@ const followTarget = new THREE.Vector3();
 /** Camera gestures for play mode, free camera or following you. Mouse: left drag pans when free. */
 function setPlayControls(free) {
   controls.enablePan = free; controls.screenSpacePanning = false;
-  // one finger turns; two pinch (and move, when free) and a two-finger twist turns too (see below).
-  controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+  // free: one finger moves the camera; following: one finger turns it. Two fingers pinch (and move, when free),
+  // and a two-finger twist turns the view (see below).
+  controls.touches = { ONE: free ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
   controls.mouseButtons = free ? { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }
     : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
 }

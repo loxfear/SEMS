@@ -758,6 +758,7 @@ function applyOpHere(op, l) {
       world.setTile(x, z, op.c); break;
     }
     case 'land': if (!world.buyChunk(op.x | 0, op.z | 0)) return false; break;
+    case 'roof': if (!world.setRoof({ s: op.s, c: op.c })) return false; break;
     case 'walls': {
       // a straight run of wall segments: 'h' along line z from x, 'v' along line x from z
       const o = op.o === 'v' ? 'v' : 'h', n = Math.min(Math.max(op.n | 0, 1), Math.max(W, H));
@@ -1817,7 +1818,7 @@ function frame() {
   // floors above you disappear and the walls in the way drop
   const vl = Math.min(viewLevel(), world.levels.length - 1);
   world.lv = vl;
-  const cut = build.active || vl > 0 || world.isIndoor(...worldToTile(me.avatar.root.position), vl);
+  const cut = (build.active && build.tab !== 'roof') || vl > 0 || world.isIndoor(...worldToTile(me.avatar.root.position), vl);
   world.setView(camera.position, controls.target, cut, vl);
   for (const r of remotes.values()) {
     if (r.avatar.anim === 'away') continue;

@@ -169,6 +169,25 @@ export const CATALOG = {
   bench: { name: 'Bench', icon: '🪵', cat: 'outdoor', w: 2, use: [[0, 1], [1, 1]], seat: { p: [0, -0.05], y: 0, face: 'front' }, actions: [
     { id: 'sun', label: 'Sit and judge people', icon: '☀️', anim: 'sit', seat: true, dur: 12, gain: { fun: 2, energy: 1 } },
   ] },
+  // Made for balconies and roof terraces (but nobody stops you putting a hot tub in the living room)
+  hottub: { name: 'Hot tub', icon: '♨️', cat: 'outdoor', w: 2, d: 2, use: [[0, 2], [1, 2], [-1, 0], [2, 0], [-1, 1], [2, 1]],
+    seat: { p: [0, 0.35], y: -0.1, face: 'front' }, actions: [
+    { id: 'soak', label: 'Soak like a boiled ham', icon: '♨️', anim: 'sit', seat: true, dur: 15, gain: { fun: 4, energy: 2, hygiene: 3 } },
+    { id: 'tubpee', label: 'Pee in the hot tub', icon: '🫣', anim: 'sit', seat: true, dur: 6, gain: { bladder: 25, hygiene: -3, fun: 2 } },
+  ] },
+  lounger: { name: 'Sun lounger', icon: '🏖️', cat: 'outdoor', d: 2, use: [[1, 0], [1, 1], [-1, 0], [-1, 1], [0, 2]],
+    seat: { p: [0, 0.35], y: 0.2, face: 'front' }, actions: [
+    { id: 'tan', label: 'Work on your tan', icon: '😎', anim: 'sleep', seat: true, dur: 15, gain: { fun: 3, energy: 2 } },
+    { id: 'loungenap', label: 'Fall asleep in the sun', icon: '💤', anim: 'sleep', seat: true, dur: 20, gain: { energy: 4, hygiene: -1 } },
+  ] },
+  telescope: { name: 'Telescope', icon: '🔭', cat: 'outdoor', actions: [
+    { id: 'stars', label: 'Look at the stars', icon: '✨', anim: 'use', dur: 14, gain: { fun: 3 }, skill: { logic: 0.06 } },
+    { id: 'spy', label: 'Spy on the neighbours', icon: '👀', anim: 'use', dur: 10, gain: { fun: 5, social: 1 } },
+  ] },
+  bbq: { name: 'BBQ grill', icon: '🍖', cat: 'outdoor', actions: [
+    { id: 'grill', label: 'Grill some meat', icon: '🍖', anim: 'use', dur: 12, gain: { hunger: 8, fun: 2 }, skill: { cooking: 0.06 } },
+    { id: 'burn', label: 'Burn your eyebrows off', icon: '🔥', anim: 'use', dur: 5, gain: { fun: 3, hygiene: -2 } },
+  ] },
   mailbox: { name: 'Mailbox', icon: '📫', cat: 'outdoor', actions: [
     { id: 'work', label: 'Go to work (ugh)', icon: '🚌', work: true },
     { id: 'flip', label: 'House value / sell it 💰', icon: '💰', flip: true },
@@ -232,7 +251,7 @@ for (const [base, [name, fixLabel, extra]] of Object.entries(BROKEN)) {
     actions: [{ id: 'repair', label: `${fixLabel} · 🪙${cost}`, icon: '🔧', anim: 'use', dur: 14, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost }, ...(extra ? [extra] : [])],
   };
 }
-const PRICES = {fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, stairs: 450};
+const PRICES = {fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
 for (const [type, def] of Object.entries(CATALOG)) {
   def.price = PRICES[type];
   def.price ??= 50;
@@ -354,8 +373,8 @@ export function sanitizeLayout(l) {
     theme: String(m.theme || '').slice(0, 20), seed: String(m.seed || '').slice(0, 40),
     flips: Math.max(0, m.flips | 0), bought: Math.max(0, Math.round(+m.bought || 0)),
   } : null;
-  const floors = sanitizeFloors(l.floors);
-  return { v: 2, rev: Number(l.rev) || 0, tiles, walls: wallsToStrings(walls, W, H), items: items.filter(it => (it.l || 0) <= floors.length), meta, ...(floors.length ? { floors } : {}) };
+  const floors = sanitizeFloors(l.floors), roof = sanitizeRoof(l.roof);
+  return { v: 2, rev: Number(l.rev) || 0, tiles, walls: wallsToStrings(walls, W, H), items: items.filter(it => (it.l || 0) <= floors.length), meta, ...(floors.length ? { floors } : {}), ...(roof ? { roof } : {}) };
 }
 
 export const isTileChar = (c) => TILE_CHARS.has(c);
@@ -568,6 +587,35 @@ const BUILDERS = {
     box(g, 1.8, 0.35, 0.06, '#b07a4a', 0, 0.72, -0.22);
     for (const x of [-0.75, 0.75]) { box(g, 0.06, 0.43, 0.45, '#444', x, 0.215, 0); box(g, 0.06, 0.4, 0.06, '#444', x, 0.6, -0.22); }
   },
+  hottub(g) {
+    box(g, 1.9, 0.6, 1.9, '#8a5a3a', 0, 0.3, 0);                          // wood cladding
+    for (const s of [-1, 1]) { box(g, 1.96, 0.1, 0.18, '#d8d2c4', 0, 0.7, s * 0.89); box(g, 0.18, 0.1, 1.6, '#d8d2c4', s * 0.89, 0.7, 0); } // rim
+    box(g, 1.6, 0.04, 1.6, '#5cc6e0', 0, 0.62, 0, { unique: true, mat: { emissive: '#1d6f86', emissiveIntensity: 0.35 } }); // water
+    for (const [x, z] of [[-0.45, -0.3], [0.35, 0.25], [0.1, -0.5], [-0.2, 0.45]]) blob(g, 0.05, '#e9fbff', x, 0.66, z);   // bubbles
+    for (const s of [-1, 1]) box(g, 0.28, 0.1, 0.12, '#f3f4f2', s * 0.55, 0.82, -0.88); // headrests
+  },
+  lounger(g) {
+    for (const x of [-0.3, 0.3]) for (const z of [-0.75, 0.75]) box(g, 0.05, 0.2, 0.05, '#d8d2c4', x, 0.1, z);
+    box(g, 0.7, 0.06, 1.25, '#f3f4f2', 0, 0.22, 0.2);
+    box(g, 0.62, 0.05, 1.15, '#2e86ab', 0, 0.27, 0.22);                    // cushion
+    const back = box(g, 0.7, 0.06, 0.65, '#f3f4f2', 0, 0.45, -0.62); back.rotation.x = 0.75;
+    const cush = box(g, 0.62, 0.05, 0.58, '#2e86ab', 0, 0.48, -0.6); cush.rotation.x = 0.75;
+    blob(g, 0.06, '#f3a712', 0.28, 0.32, 0.65);                           // a cocktail, obviously
+  },
+  telescope(g) {
+    for (const a of [0, 2.1, 4.2]) { const l = box(g, 0.04, 1.05, 0.04, '#3a3a3a', Math.sin(a) * 0.16, 0.5, Math.cos(a) * 0.16); l.rotation.set(Math.cos(a) * 0.3, 0, -Math.sin(a) * 0.3); }
+    const tube = cyl(g, 0.09, 0.07, 0.95, '#f3f4f2', 0, 1.1, -0.05); tube.rotation.x = -0.9;
+    cyl(g, 0.1, 0.1, 0.08, '#2b2d42', 0, 1.42, -0.42).rotation.x = -0.9;
+    cyl(g, 0.03, 0.03, 0.12, '#2b2d42', 0, 0.84, 0.3).rotation.x = -0.9;  // eyepiece
+  },
+  bbq(g) {
+    for (const [x, z] of [[-0.2, -0.15], [0.2, -0.15], [0, 0.2]]) box(g, 0.04, 0.7, 0.04, '#2b2d42', x, 0.35, z);
+    const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), mat('#2b2d42'));
+    bowl.position.y = 0.88; bowl.castShadow = true; g.add(bowl);
+    box(g, 0.56, 0.02, 0.56, '#7d8491', 0, 0.88, 0);                       // grill
+    for (const [x, c] of [[-0.12, '#8b3a2a'], [0.1, '#a0522d']]) box(g, 0.16, 0.05, 0.1, c, x, 0.92, 0.02); // sausages, steak
+    box(g, 0.5, 0.03, 0.2, WOOD, 0.4, 0.75, 0);                           // side shelf
+  },
   easel(g) {
     for (const [x, rz] of [[-0.22, 0.12], [0.22, 0.12]]) { const l = box(g, 0.04, 1.5, 0.04, WOOD, x, 0.72, -0.05); l.rotation.x = -rz; }
     box(g, 0.04, 1.4, 0.04, WOOD, 0, 0.68, -0.3).rotation.x = 0.25;
@@ -768,7 +816,18 @@ const PAINT_TINT = {
 // Walls are full height (WALL_FULL) seen from outside; inside, the ones in the way drop to the cutaway height (WALL_H)
 const WALL_H = 0.8, WALL_T = 0.16, WALL_FULL = 2.3, DOOR_H = 1.8;
 const ROOF_SLOPE = 0.62, ROOF_MAX = 3.4, EAVE = 0.35;
-const ROOF_COLOR = '#a9584a';
+/** Roof choices, picked in build mode (🏠 Roof) and saved with the house as layout.roof = { s, c }. */
+export const ROOF_STYLES = [
+  { id: 'hip', name: 'Hip', icon: '🏠' },
+  { id: 'gable', name: 'Gable', icon: '⛺' },
+  { id: 'flat', name: 'Flat', icon: '🏢' },
+];
+export const ROOF_COLORS = [['#a9584a', 'Terracotta'], ['#5d6673', 'Slate'], ['#4f6b47', 'Moss'], ['#3b3838', 'Charcoal'], ['#8c6a48', 'Cedar'], ['#3f6b8f', 'Blue']];
+export function sanitizeRoof(r) {
+  if (!r || typeof r !== 'object') return null;
+  const s = ROOF_STYLES.some(t => t.id === r.s) ? r.s : 'hip', c = Math.min(ROOF_COLORS.length - 1, Math.max(0, r.c | 0));
+  return s === 'hip' && !c ? null : { s, c };
+}
 /** Roof tiles: rows of shingles along the slope (they follow the height, so they run parallel to the eaves), staggered joints. */
 function roofMaterial() {
   const m = toon({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide });
@@ -804,6 +863,7 @@ export class World {
     this.view = { cut: false, sx: 0, sz: 0, level: 0 }; // walls/roof state (see setView)
     this.rev = 0;
     this.meta = null;
+    this.roof = null; // { s: style, c: colour index }, null = terracotta hip
     this.isFree = (x, z) => x >= 0 && z >= 0 && x < W && z < H && !this.blocked[z * W + x];
     /** Can you step from one tile to a neighbouring one (incl. diagonals) without going through a wall? */
     this.canStep = (ax, az, bx, bz) => {
@@ -865,6 +925,7 @@ export class World {
     for (const f of layout.floors || []) this.levels.push(this._newLevel(f.tiles.map(r => r.split('')), wallsFromStrings(f.walls, W, H) || emptyWalls(W, H)));
     this.rev = layout.rev || 0;
     this.meta = layout.meta || null;
+    this.roof = sanitizeRoof(layout.roof);
     for (const p of layout.items) this._add(p);
     this._rebuildOpenings();
     this.rebuildBlocking();
@@ -882,7 +943,15 @@ export class World {
       walls: wallsToStrings(g.walls, W, H),
       items: [...this.items.values()].map(({ uid, type, x, z, face, l }) => (l ? { uid, type, x, z, face, l } : { uid, type, x, z, face })),
       ...(top > 0 ? { floors: this.levels.slice(1, top + 1).map(f => ({ tiles: f.tiles.map(r => r.join('')), walls: wallsToStrings(f.walls, W, H) })) } : {}),
+      ...(this.roof ? { roof: this.roof } : {}),
     };
+  }
+  /** Change the roof's style and/or colour. False if nothing changed. */
+  setRoof(r) {
+    const next = sanitizeRoof({ ...(this.roof || { s: 'hip', c: 0 }), ...r });
+    if (JSON.stringify(next) === JSON.stringify(this.roof)) return false;
+    this.roof = next; this._buildRoofs();
+    return true;
   }
 
   /** Add or replace an item. */
@@ -1173,6 +1242,26 @@ export class World {
         band.forEach(([bx, bz, sx, sz], i) => bm.setMatrixAt(i, mtx.compose(new THREE.Vector3(bx, y0 - 0.11, bz), q0, new THREE.Vector3(sx, 0.24, sz))));
         bm.castShadow = true; grp.add(bm);
       }
+      // a railing along every edge of this floor that has no wall and a drop on the other side (balconies, landings)
+      const rails = [];
+      for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+        if (!this.hasFloor(l, x, z)) continue;
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          if (this.hasFloor(l, x + dx, z + dz) || this.isHole(l, x + dx, z + dz)) continue;
+          const wall = dx ? lvl.walls.v[z * (W + 1) + x + (dx > 0 ? 1 : 0)] : lvl.walls.h[(z + (dz > 0 ? 1 : 0)) * W + x];
+          if (wall) continue;
+          const c = tileCenter(x, z), ex = c.x + dx * 0.44, ez = c.z + dz * 0.44;
+          const along = (t) => [ex + (dx ? 0 : t), ez + (dz ? 0 : t)];
+          rails.push([...along(0), dx ? 0.05 : 1.0, 0.05, dz ? 0.05 : 1.0, 0.95]);       // handrail
+          rails.push([...along(0), dx ? 0.03 : 1.0, 0.03, dz ? 0.03 : 1.0, 0.12]);       // bottom rail
+          for (const t of [-0.375, -0.125, 0.125, 0.375]) rails.push([...along(t), 0.035, 0.83, 0.035, 0.535]); // balusters
+        }
+      }
+      if (rails.length) {
+        const rm = new THREE.InstancedMesh(unitBox, toon({ color: '#f3f4f2' }), rails.length);
+        rails.forEach(([rx, rz, sx, sy, sz, cy], i) => rm.setMatrixAt(i, mtx.compose(new THREE.Vector3(rx, y0 + cy, rz), q0, new THREE.Vector3(sx, sy, sz))));
+        rm.castShadow = true; grp.add(rm);
+      }
     }
     lvl.wallMesh = lvl.capMesh = null;
     if (parts.length) {
@@ -1265,34 +1354,59 @@ export class World {
    */
   _buildRoof(l, inside) {
     const base = l * LEVEL_H + WALL_FULL;
+    const style = this.roof?.s || 'hip', color = ROOF_COLORS[this.roof?.c || 0][0];
     let x0 = W, z0 = H, x1 = -1, z1 = -1;
     for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (inside(x, z)) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
     if (x1 < 0) return;
-    // distance from each tile corner to the nearest outdoor tile (chebyshev: gives hips on rectangles)
+    // A gable's ridge runs along the long side of the house; it only slopes across it
+    const alongX = x1 - x0 >= z1 - z0;
     const cw = x1 - x0 + 2, ch = z1 - z0 + 2, dist = new Float32Array(cw * ch);
-    const outs = [];
-    for (let z = z0 - 1; z <= z1 + 1; z++) for (let x = x0 - 1; x <= x1 + 1; x++) if (!inside(x, z)) outs.push(x, z);
-    for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
-      const px = x0 + i, pz = z0 + j;
-      let d = 1e9;
-      for (let k = 0; k < outs.length; k += 2) {
-        const dx = Math.max(0, outs[k] - px, px - outs[k] - 1), dz = Math.max(0, outs[k + 1] - pz, pz - outs[k + 1] - 1);
-        const c = Math.max(dx, dz); if (c < d) d = c;
+    if (style === 'gable') {
+      // per corner: how many indoor tiles to the nearest outdoor one across the ridge (the deeper of the two
+      // columns it touches, so the gable ends keep their full height)
+      const ins = (a, b) => alongX ? inside(a, b) : inside(b, a);
+      for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
+        const [pa, pb] = alongX ? [x0 + i, z0 + j] : [z0 + j, x0 + i];
+        let d = 0;
+        for (const c of [pa - 1, pa]) {
+          if (!ins(c, pb - 1) && !ins(c, pb)) continue;
+          let up = 0, down = 0;
+          while (ins(c, pb + up)) up++;
+          while (ins(c, pb - 1 - down)) down++;
+          d = Math.max(d, Math.min(up, down));
+        }
+        dist[j * cw + i] = d;
       }
-      dist[j * cw + i] = d;
+    } else if (style === 'hip') {
+      // distance from each tile corner to the nearest outdoor tile (chebyshev: gives hips on rectangles)
+      const outs = [];
+      for (let z = z0 - 1; z <= z1 + 1; z++) for (let x = x0 - 1; x <= x1 + 1; x++) if (!inside(x, z)) outs.push(x, z);
+      for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
+        const px = x0 + i, pz = z0 + j;
+        let d = 1e9;
+        for (let k = 0; k < outs.length; k += 2) {
+          const dx = Math.max(0, outs[k] - px, px - outs[k] - 1), dz = Math.max(0, outs[k + 1] - pz, pz - outs[k + 1] - 1);
+          const c = Math.max(dx, dz); if (c < d) d = c;
+        }
+        dist[j * cw + i] = d;
+      }
     }
+    const isEdge = (px, pz) => { let n = 0; for (const [ax, az] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) n += inside(px + ax, pz + az) ? 1 : 0; return n > 0 && n < 4; };
+    const height = (i, j) => style === 'flat' ? base + 0.12 : base + Math.min(ROOF_MAX, dist[j * cw + i] * ROOF_SLOPE);
     const corner = (i, j) => {
       const px = x0 + i, pz = z0 + j, d = dist[j * cw + i];
-      let ox = 0, oz = 0;
-      if (d === 0) { // on the edge: push out for the overhang, away from the indoor tiles around it
+      let ox = 0, oz = 0, drop = 0;
+      if (style === 'flat' ? isEdge(px, pz) : d === 0) { // on the edge: push out for the overhang, away from the indoor tiles around it
         let sx = 0, sz = 0, n = 0;
         for (const [ax, az] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) if (inside(px + ax, pz + az)) { sx += ax ? -1 : 1; sz += az ? -1 : 1; n++; }
         if (n) { ox = -Math.sign(sx) * EAVE; oz = -Math.sign(sz) * EAVE; }
+        if (style === 'gable') { if (alongX) ox = 0; else oz = 0; } // gable ends sit flush with the wall
+        if (style !== 'flat') drop = EAVE * ROOF_SLOPE;
       }
-      const y = base + Math.min(ROOF_MAX, d * ROOF_SLOPE) - (d === 0 ? EAVE * ROOF_SLOPE : 0);
-      return tileToWorld(px + ox, pz + oz, y);
+      return tileToWorld(px + ox, pz + oz, height(i, j) - drop);
     };
     const pos = [];
+    const quad = (a, b, c, d) => pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z);
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
       if (!inside(x, z)) continue;
       const i = x - x0, j = z - z0;
@@ -1300,6 +1414,33 @@ export class World {
       // split the square along the diagonal that follows the hip
       const tris = Math.abs(a.y - c.y) >= Math.abs(b.y - d.y) ? [a, c, b, a, d, c] : [a, d, b, b, d, c];
       for (const v of tris) pos.push(v.x, v.y, v.z);
+      // a flat roof gets a deep fascia round its edge, so it reads as a slab and not a sheet of paper
+      if (style === 'flat') for (const [dx, dz, p, q] of [[1, 0, b, c], [-1, 0, d, a], [0, 1, c, d], [0, -1, a, b]]) {
+        if (inside(x + dx, z + dz)) continue;
+        const lo = (v) => v.clone().setY(v.y - 0.3);
+        quad(p, q, lo(q), lo(p));
+      }
+    }
+    // Gable ends: the triangles of wall under the roof at each end of the ridge
+    const gab = [];
+    if (style === 'gable') for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+      if (!inside(x, z)) continue;
+      for (const s of [-1, 1]) {
+        const nx = alongX ? x + s : x, nz = alongX ? z : z + s;
+        if (inside(nx, nz)) continue;
+        const [pi, pj, qi, qj] = alongX ? [x - x0 + (s > 0 ? 1 : 0), z - z0, x - x0 + (s > 0 ? 1 : 0), z - z0 + 1] : [x - x0, z - z0 + (s > 0 ? 1 : 0), x - x0 + 1, z - z0 + (s > 0 ? 1 : 0)];
+        const hp = height(pi, pj), hq = height(qi, qj);
+        if (hp <= base + 0.01 && hq <= base + 0.01) continue;
+        const P = tileToWorld(x0 + pi, z0 + pj, base), Q = tileToWorld(x0 + qi, z0 + qj, base);
+        gab.push(P.x, base - 0.05, P.z, Q.x, base - 0.05, Q.z, Q.x, hq, Q.z, P.x, base - 0.05, P.z, Q.x, hq, Q.z, P.x, hp, P.z);
+      }
+    }
+    if (gab.length) {
+      const gg = new THREE.BufferGeometry();
+      gg.setAttribute('position', new THREE.Float32BufferAttribute(gab, 3)); gg.computeVertexNormals();
+      const gm = new THREE.Mesh(gg, this.gableMat ||= noOutline(toon({ color: WALL_CREAM, side: THREE.DoubleSide })));
+      gm.castShadow = gm.receiveShadow = true; gm.raycast = () => {};
+      this.roofGroup.add(gm);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -1308,12 +1449,12 @@ export class World {
     const nrm = geo.attributes.normal, cols = [], col = new THREE.Color();
     for (let i = 0; i < nrm.count; i += 3) {
       const nx = nrm.getX(i), ny = Math.abs(nrm.getY(i)), nz = nrm.getZ(i);
-      const k = ny > 0.99 ? 0.82 : Math.abs(nz) > Math.abs(nx) ? (nz > 0 ? 1.08 : 0.9) : (nx > 0 ? 1 : 0.95);
-      col.set(ROOF_COLOR).multiplyScalar(k);
+      const k = ny > 0.99 ? (style === 'flat' ? 1 : 0.82) : ny < 0.01 ? 0.75 : Math.abs(nz) > Math.abs(nx) ? (nz > 0 ? 1.08 : 0.9) : (nx > 0 ? 1 : 0.95);
+      col.set(color).multiplyScalar(k);
       for (let j = 0; j < 3; j++) cols.push(col.r, col.g, col.b);
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-    const roof = new THREE.Mesh(geo, this.roofMat ||= roofMaterial());
+    const roof = new THREE.Mesh(geo, style === 'flat' ? (this.flatRoofMat ||= toon({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide })) : (this.roofMat ||= roofMaterial()));
     roof.castShadow = true; roof.receiveShadow = true; roof.raycast = () => {};
     this.roofGroup.add(roof);
   }

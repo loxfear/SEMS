@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CATALOG, CATEGORIES, FACES, FLOOR_TYPES, CHUNK, LAND_PRICE, W, H, buildModel, footprint, tileToWorld, LEVEL_H, MAX_LEVELS } from './world.js';
+import { CATALOG, CATEGORIES, FACES, FLOOR_TYPES, CHUNK, LAND_PRICE, W, H, buildModel, footprint, tileToWorld, LEVEL_H, MAX_LEVELS, ROOF_STYLES, ROOF_COLORS } from './world.js';
 
 const $ = (id) => document.getElementById(id);
 const newUid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -7,6 +7,7 @@ const TOOL_TABS = [
   { id: 'walls', label: 'Walls', icon: '🧱' },
   { id: 'floors', label: 'Floors', icon: '🎨' },
   { id: 'land', label: 'Land', icon: '🌳' },
+  { id: 'roof', label: 'Roof', icon: '🏠' },
 ];
 const GOOD = '#5cc46a', BAD = '#e5533d', SEL = '#f3b33d';
 export const WALL_COST = 20, FLOOR_COST = 5, REFUND = 0.5;
@@ -130,6 +131,29 @@ export class BuildMode {
       p.textContent = `Tap the wild grass next to your lot to buy a ${CHUNK}×${CHUNK} chunk (🪙${LAND_PRICE} per tile). More land = more room and a pricier house.`;
       el.appendChild(p); return;
     }
+    if (this.tab === 'roof') {
+      // free to change: the roof is just looks
+      const cur = this.world.roof || { s: 'hip', c: 0 };
+      for (const t of ROOF_STYLES) {
+        const b = document.createElement('button'); b.type = 'button';
+        b.className = 'item' + (cur.s === t.id ? ' sel' : '');
+        const ic = document.createElement('span'); ic.className = 'big'; ic.textContent = t.icon;
+        const lb = document.createElement('span'); lb.textContent = t.name;
+        b.append(ic, lb);
+        b.addEventListener('click', () => { this.commit({ op: 'roof', s: t.id, c: cur.c }); this.renderItems(); });
+        el.appendChild(b);
+      }
+      ROOF_COLORS.forEach(([hex, name], c) => {
+        const b = document.createElement('button'); b.type = 'button';
+        b.className = 'item' + (cur.c === c ? ' sel' : '');
+        const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = hex;
+        const lb = document.createElement('span'); lb.textContent = name;
+        b.append(sw, lb);
+        b.addEventListener('click', () => { this.commit({ op: 'roof', s: cur.s, c }); this.renderItems(); });
+        el.appendChild(b);
+      });
+      return;
+    }
     if (this.tab === 'walls') {
       for (const [mode, icon, name] of [['build', '🧱', `Build 🪙${WALL_COST}/m`], ['erase', '⛏', 'Knock down']]) {
         const b = document.createElement('button'); b.type = 'button';
@@ -210,6 +234,8 @@ export class BuildMode {
       btn('✕', () => this.endWall());
     } else if (this.tab === 'walls' || this.tab === 'floors' || this.tab === 'land') {
       hint(this.tab === 'walls' ? (this.wallMode === 'erase' ? '⛏ Drag along a wall' : '🧱 Drag along the grid') : '🎨 Paint tool');
+    } else if (this.tab === 'roof') {
+      hint('🏠 Pick a roof shape and colour (free). Drag to look around.');
     } else {
       hint('Pick an item below, or tap furniture to edit it. Drag to look around.');
     }
@@ -221,6 +247,7 @@ export class BuildMode {
     if (this.tab === 'land' && !this.placing) { if (tile) this.pickLand(tile); return; }
     if (this.tab === 'walls' && !this.placing) { if (point) this.wallTap(point); return; }
     if (this.tab === 'floors' && !this.placing) { if (tile) this.paint(tile); return; }
+    if (this.tab === 'roof') return;
     if (this.placing) { if (tile) this.moveGhostTo(tile); return; }
     if (uid) this.select(uid); else this.deselect();
   }

@@ -25,6 +25,9 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
   build mode) and the roof lifts off and the walls between you and the room drop (Sims-style cutaway).
   Build up to 3 floors: pick the floor with ▲/▼ in build mode, paint floor tiles up there, then put 🪜 Stairs
   on the floor below with their top step reaching the new floor. Floors above you hide while you're downstairs.
+  Paint Stone floor upstairs (no roof over it) for a balcony or roof terrace (edges without walls get a railing), and kit it out
+  with a ♨️ hot tub, 🏖️ sun lounger, 🔭 telescope or 🍖 BBQ. Build mode's 🏠 Roof tab switches between hip, gable
+  and flat roofs in six colours (free).
 - **🌳 Land**: your lot sits in a bigger plot of wild land. In build mode's Land tab, tap a 4×4 chunk next to
   your land to buy it (🪙12 per tile) and build further out. More land also raises the house's sale value.
 

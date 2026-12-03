@@ -182,8 +182,29 @@ function myTile() { return worldToTile(me.avatar.root.position); }
 /** Which floor someone is on (sitting on a bed still counts as that floor). */
 const levelOf = (av) => world.levelAt(av.root.position.y);
 const myLevel = () => levelOf(me.avatar);
-/** The floor being shown: the one you're building on, or the one you're standing on. */
-const viewLevel = () => (build.active ? build.level : myLevel());
+// What you see of the house (the floor buttons on the right): the whole thing with the roof on, or a
+// cutaway of one floor. The cutaway follows you up and down the stairs unless you pick another floor.
+let roofView = localStorage.getItem('ll.roofView') === '1', pickedFloor = null, lastMyLevel = 0, floorsKey = '';
+/** The floor being shown: the one you're building on, the one you picked, or the one you're standing on. */
+const viewLevel = () => (build.active ? build.level : Math.min(pickedFloor ?? myLevel(), world.levels.length - 1));
+function renderFloors() {
+  const n = world.levels.length, vl = viewLevel(), here = myLevel();
+  const key = [roofView, vl, here, n].join();
+  if (key === floorsKey) return;
+  floorsKey = key;
+  const box = $('floors'); box.textContent = '';
+  const mk = (label, title, on, fn) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'pill' + (on ? ' on' : '');
+    b.textContent = label; b.title = title; b.addEventListener('click', fn); box.append(b); return b;
+  };
+  mk('🏠', 'Whole house, roof on', roofView, () => { roofView = true; pickedFloor = null; localStorage.setItem('ll.roofView', '1'); renderFloors(); });
+  for (let l = n - 1; l >= 0; l--) {
+    const b = mk(String(l + 1), l ? `Floor ${l + 1}` : 'Ground floor', !roofView && vl === l, () => {
+      roofView = false; pickedFloor = l === myLevel() ? null : l; localStorage.setItem('ll.roofView', '0'); renderFloors();
+    });
+    if (l === here) b.classList.add('here');
+  }
+}
 function startTile() {
   return world.onLevel(myLevel(), () => {
     let [sx, sz] = myTile();
@@ -1879,11 +1900,13 @@ function frame() {
   if (marker.material.opacity > 0) { marker.material.opacity = Math.max(0, marker.material.opacity - dt * 1.5); marker.scale.multiplyScalar(1 + dt * 0.6); }
 
   updateCamera(dt);
-  // Outside you see the house whole, roof and all; step in (or build, or go upstairs) and the roof lifts off,
-  // floors above you disappear and the walls in the way drop
+  // The floor buttons pick the view: roof on (the whole house), or one floor cut away, with the floors above
+  // it hidden and the walls in the way dropped. Build mode cuts away the floor being built (not on the roof tab).
+  if (myLevel() !== lastMyLevel) { lastMyLevel = myLevel(); pickedFloor = null; } // took the stairs: the view comes along
   const vl = Math.min(viewLevel(), world.levels.length - 1);
   world.lv = vl;
-  const cut = (build.active && build.tab !== 'roof') || vl > 0 || world.isIndoor(...worldToTile(me.avatar.root.position), vl);
+  const cut = build.active ? build.tab !== 'roof' : !roofView;
+  renderFloors();
   world.setView(camera.position, controls.target, cut, vl);
   for (const r of remotes.values()) {
     if (r.avatar.anim === 'away') continue;

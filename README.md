@@ -21,8 +21,9 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **🔨 Build**: place, move, rotate and delete furniture, paint floors, draw walls on the grid lines (drag along the grid with one finger, or tap the start and end and press ✓; a see-through preview shows the cost; ⛏ Knock down mode removes walls; two fingers move the camera).
   In build mode one-finger drag pans the camera; two fingers rotate and zoom (desktop: left-drag pans,
   right-drag rotates, `R` rotates, `Delete` removes). Changes show up live for everyone in the neighborhood.
-- **Walls, roofs and floors**: houses have full-height walls and an automatic hip roof. Step inside (or open
-  build mode) and the roof lifts off and the walls between you and the room drop (Sims-style cutaway).
+- **Walls, roofs and floors**: houses have full-height walls and a roof. The buttons on the right pick the view: 🏠 shows the whole
+  house with its roof on, a floor number cuts the house away at that floor (floors above hidden, walls in the way dropped,
+  Sims-style). The cutaway follows you up and down the stairs.
   Build up to 3 floors: pick the floor with ▲/▼ in build mode, paint floor tiles up there, then put 🪜 Stairs
   on the floor below with their top step reaching the new floor. Floors above you hide while you're downstairs.
   Paint Stone floor upstairs (no roof over it) for a balcony or roof terrace (edges without walls get a railing), and kit it out

@@ -113,8 +113,7 @@ export class Graphics {
 
   apply() {
     const r = this.renderer;
-    // medium and high draw at the screen's native resolution (3x on recent iPhones); low caps it to save the GPU
-    r.setPixelRatio(this.tier === 0 ? Math.min(devicePixelRatio, 1.25) : devicePixelRatio);
+    r.setPixelRatio(Math.min(devicePixelRatio, [1.25, 2, 2][this.tier]));
     r.setSize(vw(), vh());
     const size = this.tier === 2 ? 2048 : 1024;
     if (this.sun.shadow.mapSize.x !== size) {

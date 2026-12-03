@@ -1,6 +1,7 @@
 import { Scenery } from './scenery.js';
 import * as THREE from 'three';
 import { toon, noOutline } from './toon.js';
+import { Graphics } from './graphics.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { World, CATALOG, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, ACTION_ICONS, W, H, OX, OZ, BASE_H,
@@ -67,9 +68,11 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 50 });
 sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.02;
 scene.add(sun);
 
 const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 200);
+const gfx = new Graphics(renderer, scene, camera, sun, () => toast('✨ Graphics set to low so it runs smoother (change it in ☰)', 4000));
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enablePan = false;
 controls.enableDamping = true;
@@ -966,6 +969,7 @@ function openMe() {
   renderRels();
   $('autoToggle').checked = me.autonomy;
   renderSoundBtn();
+  renderGfxBtn();
   renderDevicePanel();
   $('mePanel').hidden = false;
 }
@@ -1180,6 +1184,8 @@ $('addFriendBtn').addEventListener('click', () => {
 });
 
 function renderSoundBtn() { $('soundBtn').textContent = `${sound.icon} ${sound.label}`; }
+function renderGfxBtn() { $('gfxBtn').textContent = `✨ Graphics: ${gfx.label}`; }
+$('gfxBtn').addEventListener('click', () => { gfx.cycle(); renderGfxBtn(); toast(`✨ Graphics: ${gfx.label}`); });
 $('soundBtn').addEventListener('click', () => { sound.unlock(); sound.cycle(); renderSoundBtn(); sound.play('pop'); });
 $('autoToggle').addEventListener('change', (e) => { me.autonomy = e.target.checked; saveProfile(); toast(me.autonomy ? '🧠 Free will on' : '🎮 Free will off — you control everything'); });
 let cloud = 'unknown'; // 'ok' once a cloud save worked, 'missing' if the server isn't set up
@@ -1615,6 +1621,7 @@ function frame() {
     world.setNight(night);
     scenery.setNight(night > 0.5);
     sound.setNight(night > 0.5);
+    gfx.setNight(night);
     $('clock').textContent = `${night > 0.5 ? '🌙' : '☀️'} ${formatClock(clock.hour)}`;
     $('clock').title = `Day ${clock.day}`;
     tick?.();
@@ -1623,14 +1630,14 @@ function frame() {
     if (freeWillTimer <= 0) { freeWillTimer = 2; freeWill(); }
   }
 
-  renderer.render(scene, camera);
+  gfx.render(dt);
   labels.render(scene, camera);
   requestAnimationFrame(frame);
 }
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight); labels.setSize(innerWidth, innerHeight);
+  gfx.resize(); labels.setSize(innerWidth, innerHeight);
 });
 
 // Boot
@@ -1654,5 +1661,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   if (travel && me.name && !pc) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
+window.__game = { gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
 frame();

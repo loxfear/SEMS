@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { toon, noOutline } from './toon.js';
 
 // ---------------------------------------------------------------------------
@@ -294,12 +295,22 @@ function mat(color, opts = {}) {
   }
   return matCache.get(key);
 }
+// Slightly rounded edges catch the light and look far less "default cube"
+const geoCache = new Map();
+function roundBox(w, h, d) {
+  const key = `${w},${h},${d}`;
+  if (!geoCache.has(key)) {
+    const r = Math.min(0.035, Math.min(w, h, d) * 0.3);
+    geoCache.set(key, r < 0.006 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 2, r));
+  }
+  return geoCache.get(key);
+}
 function box(g, w, h, d, color, x, y, z, opts) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), opts?.unique ? toon({ color, roughness: 0.6, ...opts.mat }) : mat(color, opts));
+  const m = new THREE.Mesh(roundBox(w, h, d), opts?.unique ? toon({ color, roughness: 0.6, ...opts.mat }) : mat(color, opts));
   m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
   g.add(m); return m;
 }
-function cyl(g, rt, rb, h, color, x, y, z, seg = 10) {
+function cyl(g, rt, rb, h, color, x, y, z, seg = 18) {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat(color));
   m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
   g.add(m); return m;

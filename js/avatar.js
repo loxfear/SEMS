@@ -52,7 +52,7 @@ export class Avatar {
     // Legs (pivot at hips)
     this.hip = new THREE.Group(); this.hip.position.y = 0.42; this.pose.add(this.hip);
     // Cartoon proportions: noodle limbs, bean body, oversized head
-    const legGeo = new THREE.CylinderGeometry(0.05, 0.042, 0.4, 8).translate(0, -0.2, 0);
+    const legGeo = new THREE.CylinderGeometry(0.05, 0.042, 0.4, 12).translate(0, -0.2, 0);
     const shoeGeo = new THREE.SphereGeometry(0.075, 10, 6).scale(0.9, 0.5, 1.5).translate(0, -0.4, 0.035);
     const mkLeg = (x) => {
       const g = new THREE.Group(); g.position.x = x;
@@ -63,13 +63,13 @@ export class Avatar {
 
     // Torso
     this.torso = new THREE.Group(); this.torso.position.y = 0.42; this.pose.add(this.torso);
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.19, 0.42, 12), this.m.shirt);
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.19, 0.42, 20), this.m.shirt);
     t.position.y = 0.21; this.torso.add(t);
-    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), this.m.shirt);
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.19, 20, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), this.m.shirt);
     belly.scale.y = 0.45; belly.position.y = 0.0; this.torso.add(belly);
 
     // Arms (pivot at shoulders)
-    const armGeo = new THREE.CylinderGeometry(0.04, 0.034, 0.36, 8).translate(0, -0.18, 0);
+    const armGeo = new THREE.CylinderGeometry(0.04, 0.034, 0.36, 12).translate(0, -0.18, 0);
     const handGeo = new THREE.SphereGeometry(0.05, 8, 6).translate(0, -0.38, 0);
     const mkArm = (x) => {
       const g = new THREE.Group(); g.position.set(x, 0.37, 0);
@@ -81,7 +81,7 @@ export class Avatar {
     // Head
     this.head = new THREE.Group(); this.head.position.y = 0.4; this.head.scale.setScalar(1.3); this.torso.add(this.head);
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.08, 8), this.m.skin); neck.position.y = 0.42; this.torso.add(neck);
-    const hm = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 12), this.m.skin);
+    const hm = new THREE.Mesh(new THREE.SphereGeometry(0.19, 24, 18), this.m.skin);
     hm.position.y = 0.17; hm.scale.set(1, 1.08, 0.95); this.head.add(hm);
     // Small cartoon eyes: white with a dot pupil
     for (const x of [-0.062, 0.062]) {
@@ -129,7 +129,7 @@ export class Avatar {
     this.buildGear();
     this.hairGroup.clear();
     const add = (geo, x, y, z) => { const m = new THREE.Mesh(geo, this.m.hair); m.position.set(x, y, z); m.castShadow = true; this.hairGroup.add(m); return m; };
-    const dome = new THREE.SphereGeometry(0.205, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5);
+    const dome = new THREE.SphereGeometry(0.205, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
     switch (this.look.style) {
       case 0: add(dome, 0, 0.2, -0.01); add(new THREE.BoxGeometry(0.34, 0.14, 0.1), 0, 0.17, -0.13); break;
       case 1: add(dome, 0, 0.2, -0.01); add(new THREE.BoxGeometry(0.38, 0.4, 0.12), 0, 0.08, -0.13); break;

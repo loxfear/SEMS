@@ -38,7 +38,8 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
   your land to buy it (🪙12 per tile) and build further out. More land also raises the house's sale value.
 
 - **Neighbours**: locals walk (or jog, or stagger) past on the pavement and tell you what they think of your house.
-  Tap one for small talk, gossip, to borrow cash or to moon them. The postie drops by the mailbox mid-morning.
+  Tap one for small talk, gossip, flirting, to borrow cash or to moon them. They remember how you treat them: get on well and you
+  can invite them in, have them help clean up, or end up in bed. The postie drops by the mailbox mid-morning.
 - **Moods**: what happens to you sticks for a while (the round icons under your needs; tap one for details) and changes
   how fast you learn, what work pays and how soon you're promoted. Let a need hit zero and your body takes over.
 - **Life events**: every few minutes at home something happens. Tap the blue pill and choose what to do; skills improve your odds.

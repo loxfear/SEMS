@@ -27,7 +27,11 @@ const MOVES = [
   { anim: 'dance', w: 7, sec: [8, 16] }, { anim: 'twerk', w: 1.5, sec: [5, 9] }, { anim: 'chat', w: 3, sec: [6, 12], face: true },
   { anim: 'idle', w: 2, sec: [5, 10], drink: true }, { anim: 'flex', w: 0.7, sec: [3, 5] }, { anim: 'fart', w: 0.6, sec: [3, 3] }, { anim: 'cry', w: 0.5, sec: [5, 8] },
 ];
-const anyMove = () => { let r = Math.random() * MOVES.reduce((n, m) => n + m.w, 0); return MOVES.find(m => (r -= m.w) < 0) || MOVES[0]; };
+/** Just visiting: less twerking. */
+const CALM = [{ anim: 'idle', w: 5, sec: [6, 14] }, { anim: 'idle', w: 3, sec: [8, 14], drink: true }, { anim: 'use', w: 1.5, sec: [4, 7] }, { anim: 'chat', w: 1, sec: [4, 7] }];
+const VISIT_LINES = ["So this is where you live. Hm.", "I've just had a look in your cupboards.", 'Is it meant to smell like this?', "Don't mind me. Pretend I'm a lamp.", 'Nice. Is that stain original?', 'Your cat hates me. I respect that.'];
+const BYE = ["Right. I'm off, I've left something in the oven. Since Monday.", "Well, this was... yes.", 'Lovely. Same time never?'];
+const anyMove = (moves) => { let r = Math.random() * moves.reduce((n, m) => n + m.w, 0); return moves.find(m => (r -= m.w) < 0) || moves[0]; };
 
 /** What people say about it afterwards, by how good it was on average (0-100). */
 export const VERDICTS = [
@@ -52,7 +56,7 @@ export class Party {
     const now = performance.now();
     this.on = true; this.host = host; this.until = now + ms;
     this.hype = 45; this.sum = 0; this.time = 0; this.messes = 0; this.cops = false;
-    this.coming = [...LOCALS.filter(d => !this.opts.outside(d.id)), ...CRASHERS].sort(() => Math.random() - 0.5).slice(0, 6);
+    this.coming = [...LOCALS.filter(d => !this.opts.outside(d.id) && !this.guests.has(d.id)), ...CRASHERS].sort(() => Math.random() - 0.5).slice(0, 6);
     this.next = now + 800;
   }
   get left() { return Math.max(0, this.until - performance.now()); }
@@ -76,6 +80,16 @@ export class Party {
     av.setPath([new THREE.Vector3(door.x, 0, SIDEWALK_Z), door], () => { av.speed = 1.9; this.wander(g); });
     av.anim = 'run';
   }
+  /** One neighbour comes in for a while (no party needed), from where they're standing on the street. */
+  visit(def, from, ms = 180000) {
+    const door = this.opts.door(), av = new Avatar('guest-' + def.id, def.name, sanitizeLook(def.look));
+    av.root.userData.guest = def.id;
+    av.root.position.copy(from); av.speed = 2.4;
+    this.scene.add(av.root);
+    const g = { def, av, state: 'coming', until: 0, leaveAt: performance.now() + ms };
+    this.guests.set(def.id, g);
+    av.setPath([new THREE.Vector3(door.x, 0, SIDEWALK_Z), door], () => { av.speed = 1.7; this.wander(g); });
+  }
   wander(g) {
     const taken = [...this.guests.values()].filter(o => o !== g).map(o => o.spot || o.av.root.position);
     const to = this.opts.spot(taken), path = to && this.opts.route(g.av.root.position, to);
@@ -84,7 +98,7 @@ export class Party {
     g.av.setPath(path, () => this.act(g));
   }
   act(g) {
-    const m = anyMove();
+    const m = anyMove(this.on ? MOVES : CALM);
     g.state = 'act'; g.until = performance.now() + (m.sec[0] + Math.random() * (m.sec[1] - m.sec[0])) * 1000;
     g.av.anim = m.anim;
     if (m.drink) { g.av.hold('mug', 20); g.av.drunk = Math.min(1, (g.av.drunk || 0.2) + 0.2); }
@@ -92,7 +106,7 @@ export class Party {
     if (m.face && others.length) g.av.faceTowards(pick(others).av.root.position);
     else g.av.targetYaw = Math.random() * Math.PI * 2;
     if (m.anim === 'fart') this.opts.noise?.('fart', g.av.root.position);
-    if (Math.random() < 0.3 && this.opts.bark(7000)) g.av.showBubble(pick(Math.random() < 0.4 ? g.def.lines : LINES), 4000, true);
+    if (Math.random() < 0.3 && this.opts.bark(7000)) g.av.showBubble(pick(Math.random() < 0.4 ? g.def.lines : this.on ? LINES : VISIT_LINES), 4000, true);
   }
   /** Stay put for a bit: the player's coming over. */
   hold(id, ms = 15000) {
@@ -130,6 +144,7 @@ export class Party {
         const r = Math.random();
         if (this.opts.mess(r < 0.65 ? 'cups' : r < 0.85 ? 'puke' : 'stain', g.av.root.position)) this.messes++;
       }
+      if (!this.on && (!g.leaveAt || now > g.leaveAt)) { g.av.showBubble(pick(BYE), 4000, true); this.leave(g); continue; }
       this.wander(g);
     }
   }

@@ -77,7 +77,7 @@ export class Neighbors {
     if (performance.now() < this.next || this.opts.busy?.()) return;
     this.next = performance.now() + 18000 + Math.random() * 30000;
     if ([...this.walkers.values()].filter(w => w.def !== POSTIE).length >= 2) return;
-    const who = LOCALS.filter(d => this.out(d, h) && !this.walkers.has(d.id));
+    const who = LOCALS.filter(d => !this.opts.busy?.(d.id) && this.out(d, h) && !this.walkers.has(d.id));
     if (!who.length) return;
     const def = pick(who), dir = Math.random() < 0.5 ? 1 : -1;
     const z = SIDEWALK_Z + (Math.random() - 0.5) * 0.5;
@@ -144,7 +144,7 @@ export class Neighbors {
       // say hi to the player when passing close by
       if (player && !w.greeted && w.state === 'walk' && p.distanceTo(player.root.position) < 3.5) {
         w.greeted = true;
-        if (Math.random() < 0.35 && (this.opts.mayBark?.() ?? true)) av.showBubble(pick(w.def.lines), 3500, true);
+        if (Math.random() < 0.35 && (this.opts.mayBark?.() ?? true)) av.showBubble(this.opts.greet?.(w.def.id) || pick(w.def.lines), 3500, true);
       }
     }
   }

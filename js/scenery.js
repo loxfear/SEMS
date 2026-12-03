@@ -1,0 +1,132 @@
+// The world outside your lot: endless grass, a street, neighbors' houses and trees,
+// so the map never just ends in a drop into the void. Purely decoration (not tappable),
+// and the same for everyone because it uses a fixed seed.
+import * as THREE from 'three';
+import { W, H } from './world.js';
+
+const HALF_W = W / 2, HALF_H = H / 2;
+
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...extra });
+
+const WALLS = ['#f4e2c4', '#d8e6ef', '#f2cfc4', '#e3edd2', '#efe3a8', '#d9d0ea', '#c9b8a2'];
+const ROOFS = ['#a8524a', '#5d6a7a', '#7a5a46', '#3f5d4a', '#8c6d9e'];
+
+function house(R, wreck) {
+  const g = new THREE.Group();
+  const w = 5 + R() * 3, d = 4.5 + R() * 2, h = 2.6 + R() * 0.8;
+  const wall = mat(wreck ? '#8d8576' : WALLS[Math.floor(R() * WALLS.length)]);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wall);
+  body.position.y = h / 2; body.castShadow = body.receiveShadow = true; g.add(body);
+  // Gable roof: a stretched triangular prism
+  const roofShape = new THREE.Shape([new THREE.Vector2(-w / 2 - 0.3, 0), new THREE.Vector2(w / 2 + 0.3, 0), new THREE.Vector2(0, 1.6 + R() * 0.6)]);
+  const roof = new THREE.Mesh(new THREE.ExtrudeGeometry(roofShape, { depth: d + 0.6, bevelEnabled: false }),
+    mat(wreck ? '#4b4540' : ROOFS[Math.floor(R() * ROOFS.length)]));
+  roof.position.set(0, h, -d / 2 - 0.3); roof.castShadow = true;
+  if (wreck) roof.rotation.z = 0.08;
+  g.add(roof);
+  // Door and windows on the front (+z)
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.7, 0.08), mat(wreck ? '#5a4a3a' : '#7b4f33'));
+  door.position.set(-w / 4, 0.85, d / 2 + 0.04); g.add(door);
+  const glass = wreck ? mat('#6b5a44') : mat('#bfe3f2', { emissive: '#ffcf70', emissiveIntensity: 0 });
+  for (const x of [w / 6, w / 2.6]) {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.8, 0.08), glass);
+    win.position.set(x, 1.6, d / 2 + 0.04); g.add(win);
+  }
+  if (!wreck) g.userData.glass = glass; // lit up at night
+  return g;
+}
+
+export class Scenery {
+  constructor(scene) {
+    this.group = new THREE.Group();
+    this.windows = [];
+    scene.add(this.group);
+    const R = rng(1337);
+
+    // Endless grass (fog hides where it stops). Sits just under the lot's floor tiles.
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(160, 48), mat('#b0b981'));
+    ground.rotation.x = -Math.PI / 2; ground.position.y = -0.015; ground.receiveShadow = true;
+    this.group.add(ground);
+
+    // A street along the front of the lot (where the bus stops)
+    const roadZ = HALF_H + 3.2;
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(320, 4.4), mat('#5b5d63'));
+    road.rotation.x = -Math.PI / 2; road.position.set(0, -0.01, roadZ); road.receiveShadow = true;
+    this.group.add(road);
+    for (const s of [-1, 1]) {
+      const walk = new THREE.Mesh(new THREE.BoxGeometry(320, 0.08, 1.4), mat('#cfc8bb'));
+      walk.position.set(0, 0.02, roadZ + s * 2.9); walk.receiveShadow = true; this.group.add(walk);
+    }
+    const dashGeo = new THREE.PlaneGeometry(1.4, 0.16), dashMat = mat('#f1d55a');
+    const dashes = new THREE.InstancedMesh(dashGeo, dashMat, 100);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+    for (let i = 0; i < 100; i++) dashes.setMatrixAt(i, m4.compose(new THREE.Vector3(-150 + i * 3, -0.005, roadZ), q, new THREE.Vector3(1, 1, 1)));
+    this.group.add(dashes);
+
+    // Neighbors' houses: across the street, behind the lot and on both sides
+    const spots = [];
+    for (let x = -46; x <= 46; x += 11) spots.push([x + (R() - 0.5) * 2, roadZ + 9, 0]);           // across the street, facing us
+    for (let x = -42; x <= 42; x += 12) spots.push([x + (R() - 0.5) * 3, -HALF_H - 8, Math.PI]);    // behind
+    for (let z = -HALF_H + 2; z <= HALF_H - 2; z += 11) {
+      spots.push([-HALF_W - 8, z + (R() - 0.5) * 2, -Math.PI / 2]);                                 // left
+      spots.push([HALF_W + 8, z + (R() - 0.5) * 2, Math.PI / 2]);                                   // right
+    }
+    spots.forEach(([x, z, ry], i) => {
+      const hs = house(R, i % 7 === 3); // every so often another wreck someone gave up on
+      hs.position.set(x, 0, z); hs.rotation.y = ry;
+      if (hs.userData.glass) this.windows.push(hs.userData.glass);
+      this.group.add(hs);
+    });
+
+    // Trees and bushes scattered around (not on the lot, road or houses)
+    const trunkGeo = new THREE.CylinderGeometry(0.12, 0.18, 1, 6);
+    const leafGeo = new THREE.IcosahedronGeometry(1, 0);
+    const pineGeo = new THREE.ConeGeometry(1, 2.6, 7);
+    const N = 160;
+    const trunks = new THREE.InstancedMesh(trunkGeo, mat('#7a5638'), N);
+    const leaves = new THREE.InstancedMesh(leafGeo, mat('#ffffff'), N);
+    const pines = new THREE.InstancedMesh(pineGeo, mat('#ffffff'), N);
+    const col = new THREE.Color(), one = new THREE.Quaternion();
+    let nt = 0, np = 0;
+    const blocked = (x, z) =>
+      (Math.abs(x) < HALF_W + 1.5 && Math.abs(z) < HALF_H + 1.5) ||
+      Math.abs(z - roadZ) < 4.2 ||
+      spots.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 5.5);
+    for (let tries = 0; tries < 2000 && (nt < N || np < N); tries++) {
+      const a = R() * Math.PI * 2, r = 22 + R() * 55;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (blocked(x, z)) continue;
+      const s = 0.7 + R() * 0.8;
+      if (R() < 0.6 && nt < N) {
+        trunks.setMatrixAt(nt, m4.compose(new THREE.Vector3(x, 0.6 * s, z), one, new THREE.Vector3(s, 1.2 * s, s)));
+        leaves.setMatrixAt(nt, m4.compose(new THREE.Vector3(x, 1.9 * s, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, R() * 3, 0)), new THREE.Vector3(1.2 * s, 1.1 * s, 1.2 * s)));
+        leaves.setColorAt(nt, col.set(['#5f9a4e', '#6fae58', '#548c45', '#7bb85f'][Math.floor(R() * 4)]));
+        nt++;
+      } else if (np < N) {
+        pines.setMatrixAt(np, m4.compose(new THREE.Vector3(x, 0.95 * s, z), one, new THREE.Vector3(s * 0.65, s * 0.73, s * 0.65)));
+        pines.setColorAt(np, col.set(['#3f7a4a', '#4a8752', '#36694a'][Math.floor(R() * 3)]));
+        np++;
+      }
+    }
+    trunks.count = nt; leaves.count = nt; pines.count = np;
+    for (const m of [trunks, leaves, pines]) { m.castShadow = true; this.group.add(m); }
+
+    // Nothing out here can be tapped or walked on
+    this.group.traverse(o => { o.raycast = () => {}; });
+  }
+
+  /** Neighbors turn their lights on at night. */
+  setNight(night) {
+    for (const g of this.windows) g.emissiveIntensity = night ? 0.9 : 0;
+  }
+}

@@ -1,3 +1,4 @@
+import { Scenery } from './scenery.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
@@ -79,6 +80,7 @@ controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
 
 const sky = new Sky(scene, sun, hemi);
 const world = new World(scene);
+const scenery = new Scenery(scene);
 world.setLayout(defaultLayout());
 let tvScreens = world.tvScreens;
 
@@ -1429,6 +1431,7 @@ function frame() {
     clock = gameTime();
     const night = sky.update(clock.hour, controls.target);
     world.setNight(night);
+    scenery.setNight(night > 0.5);
     sound.setNight(night > 0.5);
     $('clock').textContent = `${night > 0.5 ? '🌙' : '☀️'} ${formatClock(clock.hour)}`;
     $('clock').title = `Day ${clock.day}`;

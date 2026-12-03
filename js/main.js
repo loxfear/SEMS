@@ -1969,9 +1969,11 @@ const freeCam = () => !follow && !build.active && !creatorOpen && !me.work;
 // Free camera, by hand (like a map): the spot of ground you put a finger on stays under that finger. Two fingers
 // pinch, twist and move around the point between them. (OrbitControls only does this loosely, so it's switched
 // off for these drags; it still does the follow camera, build mode and the mouse wheel / right button.)
-const grab = { pts: new Map(), plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hist: [], glide: new THREE.Vector3(), ease: 5 };
+const grab = { pts: new Map(), plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hist: [], glide: new THREE.Vector3(), ease: 5, pinchEnd: -Infinity };
 /** One-finger drags: how far the camera moved, and when (for the glide after a quick flick). */
 function grabStep(prev, now) {
+  // Fingers never lift at quite the same moment: the one left over after a pinch isn't a drag (or a flick) yet
+  if (now.length === 1 && performance.now() - grab.pinchEnd < 200) { grab.hist = []; return; }
   const before = camera.position.clone();
   grabMove(prev, now);
   if (now.length !== 1) { grab.hist.length = 0; return; }
@@ -2043,6 +2045,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   if (!freeCam() || !(e.pointerType === 'touch' || e.button === 0)) return;
   grab.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   grab.glide.set(0, 0, 0); grab.hist = []; // (touching again catches it)
+  if (grab.pts.size === 1) grab.pinchEnd = -Infinity; // a fresh touch
   try { renderer.domElement.setPointerCapture(e.pointerId); } catch { /* ignore */ } // (still ours if it slides onto a button)
   controls.enabled = false;
 }, true);
@@ -2063,6 +2066,7 @@ for (const ev of ['pointerup', 'pointercancel']) renderer.domElement.addEventLis
   }
   const last = grab.pts.size === 1;
   grab.pts.delete(e.pointerId);
+  if (grab.pts.size === 1) { grab.pinchEnd = performance.now(); grab.hist = []; }
   if (!grab.pts.size) { controls.enabled = true; if (last && ev === 'pointerup' && freeCam()) startGlide(); else grab.hist = []; }
 }, true);
 

@@ -1462,7 +1462,7 @@ export class World {
       // Straight runs of the same height become one long box, so the outline only shows at real corners
       // and ends, not at every tile. Instances left over are squashed to nothing.
       const parts = lvl.wallParts, hs = parts.map(p => this._wallCut(l, p.o, p.ex, p.ez) ? WALL_H : WALL_FULL);
-      let n = 0;
+      let n = 0, nc = 0; // (walls cut down for the cutaway get no top trim: they just end)
       for (let i = 0; i < parts.length;) {
         const a = parts[i], h = hs[i];
         let j = i + 1;
@@ -1473,10 +1473,10 @@ export class World {
         // ends stop a hair short of the far face of the wall they run into, so they're never flush with it
         const sx = a.o === 'h' ? len + WALL_T - 0.004 : WALL_T, sz = a.o === 'h' ? WALL_T : len + WALL_T - 0.004;
         lvl.wallMesh.setMatrixAt(n, mtx.compose(v.set(cx, y0 + h / 2, cz), q, sc.set(sx, h, sz)));
-        lvl.capMesh.setMatrixAt(n, mtx.compose(v.set(cx, y0 + h + 0.03, cz), q, sc.set(sx + 0.06, 0.06, sz + 0.06)));
+        if (h === WALL_FULL) lvl.capMesh.setMatrixAt(nc++, mtx.compose(v.set(cx, y0 + h + 0.03, cz), q, sc.set(sx + 0.06, 0.06, sz + 0.06)));
         n++; i = j;
       }
-      lvl.wallMesh.count = lvl.capMesh.count = n;
+      lvl.wallMesh.count = n; lvl.capMesh.count = nc;
       lvl.wallMesh.instanceMatrix.needsUpdate = lvl.capMesh.instanceMatrix.needsUpdate = true;
       lvl.wallMesh.computeBoundingSphere(); lvl.capMesh.computeBoundingSphere();
     });
@@ -1494,7 +1494,7 @@ export class World {
       it.group.updateMatrixWorld(true);
       it.group.traverse(m => {
         if (!m.userData.upper && !m.userData.cutcap) return;
-        const on = m.userData.upper ? !cut : cut;
+        const on = m.userData.upper ? !cut : false; // (no trim along the cut line either)
         m.visible = on && !!moving;
         if (on && !moving) (perLevel[l] ||= []).push({ o: m, matrix: m.matrixWorld });
       });

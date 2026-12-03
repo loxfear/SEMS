@@ -969,25 +969,40 @@ function handleTap(x, y) {
   if (!$('menu').hidden) { closeMenu(); return; }
   if (creatorOpen || me.work) return;
   if (build.active) { build.onTap(x, y); return; }
-  castFrom(x, y);
   const targets = [...world.tapGroups, ...neighbors.roots, ...(cat.root.visible ? [cat.root] : []), me.avatar.root, ...[...remotes.values()].filter(r => r.avatar.root.visible).map(r => r.avatar.root)];
-  for (const h of raycaster.intersectObjects(targets, true)) {
-    if (findTag(h.object, 'cat')) return openCatMenu(x, y);
-    const npc = findTag(h.object, 'npc');
-    if (npc) return openNeighborMenu(npc, x, y);
-    const avatarId = findTag(h.object, 'avatarId');
-    if (avatarId === myId) return openSelfMenu(x, y);
-    if (avatarId) { const r = remotes.get(avatarId); if (r) return openSocialMenu(r, x, y); }
-    const uid = findTag(h.object, 'objId');
-    const item = uid && world.items.get(uid);
-    if (item?.actions.length) return openObjectMenu(item, x, y);
-    if (item) break; // decor: walk next to it
-  }
-  let tile = groundTile();
-  if (!tile) return;
+  /** What's under (x, y) that has something to do: a function opening its menu, 'decor', or null. */
+  const targetAt = (px, py) => {
+    castFrom(px, py);
+    for (const h of raycaster.intersectObjects(targets, true)) {
+      if (findTag(h.object, 'cat')) return () => openCatMenu(x, y);
+      const npc = findTag(h.object, 'npc');
+      if (npc) return () => openNeighborMenu(npc, x, y);
+      const avatarId = findTag(h.object, 'avatarId');
+      if (avatarId === myId) return () => openSelfMenu(x, y);
+      if (avatarId) { const r = remotes.get(avatarId); if (r) return () => openSocialMenu(r, x, y); }
+      const uid = findTag(h.object, 'objId');
+      const item = uid && world.items.get(uid);
+      if (item?.actions.length) return () => openObjectMenu(item, x, y);
+      if (item) return 'decor'; // walk next to it
+    }
+    return null;
+  };
   // Busy (doing something, on the way to it, or with things lined up): one tap won't throw that away, a
   // quick double tap does ("drop everything and go there")
   const busy = me.action || queue.length || (me.avatar.moving && me.walkJob);
+  let open = targetAt(x, y);
+  // While busy a tap is almost always meant to line something up: a finger landing just beside a thing still
+  // counts as tapping it (instead of asking for the double tap that's only for moving)
+  if (busy && !open) {
+    search: for (const r of [16, 32]) for (let k = 0; k < 8; k++) {
+      const a = k * Math.PI / 4, t = targetAt(x + Math.cos(a) * r, y + Math.sin(a) * r);
+      if (typeof t === 'function') { open = t; break search; }
+    }
+    castFrom(x, y);
+  }
+  if (typeof open === 'function') return open();
+  let tile = groundTile();
+  if (!tile) return;
   if (busy) {
     const now = performance.now(), d = lastGroundTap;
     lastGroundTap = { t: now, x, y };

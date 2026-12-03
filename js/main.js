@@ -1886,7 +1886,7 @@ const followTarget = new THREE.Vector3();
 /** Camera gestures for play mode, free camera or following you. Mouse: left drag pans when free. */
 function setPlayControls(free) {
   controls.enablePan = free; controls.screenSpacePanning = false;
-  // one finger turns; two pinch (and move, when free). Following, a two-finger twist turns too (see below).
+  // one finger turns; two pinch (and move, when free) and a two-finger twist turns too (see below).
   controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
   controls.mouseButtons = free ? { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }
     : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
@@ -1896,7 +1896,7 @@ function setPlayControls(free) {
 // while pinching are ignored until the twist passes a few degrees.
 const twist = { pts: new Map(), last: null, sum: 0 };
 const twistAngle = () => { const [a, b] = [...twist.pts.values()]; return Math.atan2(b.y - a.y, b.x - a.x); };
-function twistOn() { return follow && !build.active && !creatorOpen && !me.work; }
+function twistOn() { return !build.active && !creatorOpen && !me.work; }
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (e.pointerType !== 'touch') return;
   twist.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });

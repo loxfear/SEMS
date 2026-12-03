@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { CATALOG, CATEGORIES, FACES, FLOOR_TYPES, buildModel, footprint, tileToWorld } from './world.js';
+import { CATALOG, CATEGORIES, FACES, FLOOR_TYPES, CHUNK, LAND_PRICE, buildModel, footprint, tileToWorld } from './world.js';
 
 const $ = (id) => document.getElementById(id);
 const newUid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const TOOL_TABS = [
   { id: 'walls', label: 'Walls', icon: '🧱' },
   { id: 'floors', label: 'Floors', icon: '🎨' },
+  { id: 'land', label: 'Land', icon: '🌳' },
 ];
 const GOOD = '#5cc46a', BAD = '#e5533d', SEL = '#f3b33d';
 export const WALL_COST = 20, FLOOR_COST = 5, REFUND = 0.5;
@@ -65,12 +66,17 @@ export class BuildMode {
       const b = document.createElement('button'); b.type = 'button';
       b.className = 'tab' + (this.tab === t.id ? ' sel' : '');
       b.textContent = `${t.icon} ${t.label}`;
-      b.addEventListener('click', () => { this.tab = t.id; this.cancelPlacing(); this.deselect(); this.renderTabs(); this.renderItems(); this.renderCtx(); });
+      b.addEventListener('click', () => { this.tab = t.id; this.landPick = null; this.foot.visible = false; this.cancelPlacing(); this.deselect(); this.renderTabs(); this.renderItems(); this.renderCtx(); });
       el.appendChild(b);
     }
   }
   renderItems() {
     const el = $('buildItems'); el.replaceChildren();
+    if (this.tab === 'land') {
+      const p = document.createElement('div'); p.className = 'hint';
+      p.textContent = `Tap the wild grass next to your lot to buy a ${CHUNK}×${CHUNK} chunk (🪙${LAND_PRICE} per tile). More land = more room and a pricier house.`;
+      el.appendChild(p); return;
+    }
     if (this.tab === 'walls') {
       const p = document.createElement('div'); p.className = 'hint';
       p.textContent = `Tap a tile to add a wall (🪙${WALL_COST}). Tap a wall to remove it.`;
@@ -118,7 +124,12 @@ export class BuildMode {
       btn('⟳ Rotate', () => this.rotateSelected());
       btn(it?.def.junk ? `🗑 Dumpster 🪙${it.def.haul}` : `🗑 Sell 🪙${it ? Math.round(it.def.price * REFUND) : 0}`, () => this.deleteSelected(), 'bad');
       btn('✕', () => this.deselect());
-    } else if (this.tab === 'walls' || this.tab === 'floors') {
+    } else if (this.tab === 'land' && this.landPick) {
+      const c = this.landPick;
+      hint(c.buyable ? `🌳 ${c.tiles.length} tiles of land` : "Pick land that touches your lot");
+      if (c.buyable) btn(`✓ Buy for 🪙${c.price}`, () => this.buyLand(), 'go');
+      btn('✕', () => { this.landPick = null; this.foot.visible = false; this.renderCtx(); });
+    } else if (this.tab === 'walls' || this.tab === 'floors' || this.tab === 'land') {
       hint(this.tab === 'walls' ? '🧱 Wall tool' : '🎨 Paint tool');
     } else {
       hint('Pick an item below, or tap furniture to edit it. Drag to look around.');
@@ -128,6 +139,7 @@ export class BuildMode {
   // ----- tapping -----
   onTap(x, y) {
     const { uid, tile } = this.pick(x, y);
+    if (this.tab === 'land' && !this.placing) { if (tile) this.pickLand(tile); return; }
     if (this.tab === 'walls' && !this.placing) { if (tile) this.toggleWall(tile); return; }
     if (this.tab === 'floors' && !this.placing) { if (tile) this.paint(tile); return; }
     if (this.placing) { if (tile) this.moveGhostTo(tile); return; }
@@ -238,10 +250,28 @@ export class BuildMode {
     if (this.placing) this.updateGhost();
   }
 
+  // ----- land -----
+  pickLand([x, z]) {
+    const c = this.world.chunkAt(x, z);
+    if (!c.tiles.length) { this.toast('You already own this land'); this.landPick = null; this.foot.visible = false; this.renderCtx(); return; }
+    this.landPick = c;
+    this.showFoot(c.x0, c.z0, CHUNK, CHUNK, c.buyable ? GOOD : BAD);
+    this.renderCtx();
+  }
+  buyLand() {
+    const c = this.landPick; if (!c?.buyable) return;
+    if (!this.pay(c.price, 'This land')) return;
+    this.commit({ op: 'land', x: c.x0, z: c.z0 });
+    this.landPick = null; this.foot.visible = false;
+    this.toast('🌳 Land bought! Build something ugly on it.');
+    this.renderCtx();
+  }
+
   // ----- walls & floors -----
   toggleWall([x, z]) {
     const c = this.world.tileAt(x, z);
     if (c === undefined) return;
+    if (c === 'o') { this.toast("You don't own this land — buy it in 🌳 Land"); return; }
     if (c === '#') {
       this.commit({ op: 'tile', x, z, c: this.neighbourFloor(x, z) });
     } else {
@@ -254,6 +284,7 @@ export class BuildMode {
     const c = this.world.tileAt(x, z);
     if (c === undefined) return;
     if (c === '#') { this.toast('That\'s a wall — use the wall tool to remove it'); return; }
+    if (c === 'o') { this.toast("You don't own this land — buy it in 🌳 Land"); return; }
     if (c !== this.floorType && this.pay(FLOOR_COST, 'Flooring')) this.commit({ op: 'tile', x, z, c: this.floorType });
   }
   neighbourFloor(x, z) {

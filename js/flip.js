@@ -1,7 +1,8 @@
 // House flipping: every new lot starts as a randomly wrecked house. The wreck is
 // generated from the lot code (+ how many times it was flipped), so everyone who
 // visits the same lot sees the same mess without having to send it around.
-import { CATALOG, DEFAULT_TILES, DEFAULT_ITEMS, footprint, W, H } from './world.js';
+import { CATALOG, DEFAULT_TILES, DEFAULT_ITEMS, footprint, padLayout, LAND_PRICE, BASE_W as W, BASE_H as H } from './world.js';
+// The wreck is built on the starting lot (22x20) and then placed in the middle of the map.
 
 export const THEMES = {
   crack: {
@@ -145,7 +146,7 @@ export function generateWreck(code, flips = 0) {
     }
   }
 
-  const layout = { v: 1, rev: 0, tiles: tiles.map(r => r.join('')), items, meta: { theme: themeId, seed: code, flips, bought: 0 } };
+  const layout = padLayout({ v: 1, rev: 0, tiles: tiles.map(r => r.join('')), items, meta: { theme: themeId, seed: code, flips, bought: 0 } });
   layout.meta.bought = houseValue(layout);
   return layout;
 }
@@ -160,6 +161,8 @@ export function houseValue(layout) {
     else v += d.price;
   }
   for (const row of layout.tiles) for (const c of row) {
+    if (c === 'o') continue;
+    v += Math.round(LAND_PRICE * 0.8); // land you own
     if (c === 'x') v -= 15;
     else if (c === '#') v += 5;
     else if (c === 'w' || c === 't') v += 4;

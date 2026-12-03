@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
-import { World, CATALOG, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, ACTION_ICONS, W, H,
+import { World, CATALOG, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, ACTION_ICONS, W, H, OX, OZ, BASE_H,
   tileCenter, worldToTile } from './world.js';
 import { findPath } from './path.js';
 import { Avatar, PALETTE, HAIR_STYLES, DEFAULT_LOOK, ACCESSORIES, sanitizeLook } from './avatar.js';
@@ -126,7 +126,8 @@ function saveProfile() {
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profileData())); } catch { /* private mode */ }
 }
 
-const spawnTiles = [[6, 17], [7, 17], [6, 18], [7, 18], [8, 17], [5, 18]];
+const spawnTiles = [[6, 17], [7, 17], [6, 18], [7, 18], [8, 17], [5, 18]].map(([x, z]) => [x + OX, z + OZ]);
+const BUS = [OX + 6, OZ + BASE_H - 1]; // where you catch the bus to work
 const sp = spawnTiles[Math.floor(Math.random() * spawnTiles.length)];
 me.avatar = new Avatar(myId, me.name || 'You', me.look, true);
 me.avatar.root.position.copy(tileCenter(sp[0], sp[1]));
@@ -148,12 +149,41 @@ function startTile() {
   return [sx, sz];
 }
 
-function walkTo(tx, tz, onArrive) {
+/** Can you walk in a straight line from a to b? (checks the tiles under you, with some elbow room) */
+const R_BODY = 0.22;
+function lineFree(a, b) {
+  const len = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(len / 0.12));
+  for (let i = 0; i <= n; i++) {
+    const x = a.x + (b.x - a.x) * i / n, z = a.z + (b.z - a.z) * i / n;
+    for (const [ox, oz] of [[0, 0], [R_BODY, 0], [-R_BODY, 0], [0, R_BODY], [0, -R_BODY]]) {
+      const [tx, tz] = worldToTile({ x: x + ox, z: z + oz });
+      if (!isFree(tx, tz)) return false;
+    }
+  }
+  return true;
+}
+/** Tile path → a few straight lines (no more zig-zagging along the grid). */
+function smoothPath(start, pts) {
+  const out = [];
+  let from = start, i = 0;
+  while (i < pts.length) {
+    let j = pts.length - 1;
+    while (j > i && !lineFree(from, pts[j])) j--;
+    out.push(pts[j]); from = pts[j]; i = j + 1;
+  }
+  return out;
+}
+
+/** Walk to a tile; `exact` (a world point on that tile) ends the walk right there instead of the tile centre. */
+function walkTo(tx, tz, onArrive, exact = null) {
   stopAction(false);
   const [sx, sz] = startTile();
   const tiles = findPath(isFree, W, H, sx, sz, tx, tz);
   if (!tiles) { toast("Can't get there"); return false; }
-  const pts = (tiles.length ? tiles : [[sx, sz]]).map(([x, z]) => tileCenter(x, z));
+  let pts = (tiles.length ? tiles : [[sx, sz]]).map(([x, z]) => tileCenter(x, z));
+  if (exact) pts[pts.length - 1] = new THREE.Vector3(exact.x, 0, exact.z);
+  const here = me.avatar.root.position;
+  if (isFree(...worldToTile(here))) pts = smoothPath(here, pts);
   const from = me.avatar.root.position;
   me.avatar.setPath(pts, onArrive);
   net.send('move', { from: [r2(from.x), r2(from.z)], path: pts.map(v => [r2(v.x), r2(v.z)]) });
@@ -393,7 +423,7 @@ function goToWork() {
   closeMenu();
   const why = canWork();
   if (why) { toast(why, 3500); return; }
-  walkTo(6, H - 1, () => {
+  walkTo(BUS[0], BUS[1], () => {
     const now = Date.now();
     me.work = { start: now, end: now + SHIFT_MS };
     me.avatar.setPose(me.avatar.root.position.clone(), Math.PI, 'away', 'work', '💼');
@@ -408,7 +438,7 @@ function finishWork(early = false) {
   me.work = null;
   $('workOverlay').hidden = true;
   const job = me.job;
-  me.avatar.setPose(tileCenter(6, H - 1), Math.PI, 'idle');
+  me.avatar.setPose(tileCenter(BUS[0], BUS[1]), Math.PI, 'idle');
   sendPose();
   if (!job) return;
   job.lastShiftDay = clock.day;
@@ -616,8 +646,10 @@ function applyOp(op) {
     case 'tile': {
       const x = op.x | 0, z = op.z | 0;
       if (!isTileChar(op.c) || x < 0 || z < 0 || x >= W || z >= H) return false;
+      if (op.c === 'o' || world.tileAt(x, z) === 'o') return false; // land is bought with 'land'
       world.setTile(x, z, op.c); break;
     }
+    case 'land': if (!world.buyChunk(op.x | 0, op.z | 0)) return false; break;
     case 'reset': world.setLayout(world.meta ? generateWreck(world.meta.seed || room, world.meta.flips || 0) : defaultLayout()); break;
     default: return false;
   }
@@ -736,9 +768,19 @@ function handleTap(x, y) {
   let tile = groundTile();
   if (!tile) return;
   let [tx, tz] = tile;
-  if (!isFree(tx, tz)) { const [mx, mz] = myTile(); const n = world.nearestFree(tx, tz, mx, mz); if (!n) return; [tx, tz] = n; }
-  if (walkTo(tx, tz)) {
-    marker.position.copy(tileCenter(tx, tz)); marker.position.y = 0.02;
+  // walk to exactly where you tapped (kept a little away from walls and furniture)
+  let exact = raycaster.ray.intersectPlane(groundPlane, new THREE.Vector3());
+  if (!isFree(tx, tz)) { const [mx, mz] = myTile(); const n = world.nearestFree(tx, tz, mx, mz); if (!n) return; [tx, tz] = n; exact = null; }
+  if (exact) {
+    const c = tileCenter(tx, tz), lim = 0.5 - R_BODY;
+    for (const k of ['x', 'z']) {
+      const d = exact[k] - c[k];
+      const side = k === 'x' ? [tx + Math.sign(d), tz] : [tx, tz + Math.sign(d)];
+      if (Math.abs(d) > lim && !isFree(...side)) exact[k] = c[k] + Math.sign(d) * lim;
+    }
+  }
+  if (walkTo(tx, tz, null, exact)) {
+    marker.position.copy(exact || tileCenter(tx, tz)); marker.position.y = 0.02;
     marker.material.opacity = 0.9; marker.scale.setScalar(1);
   }
 }
@@ -1165,7 +1207,7 @@ function myState() {
 
 function addRemote(id, name, look) {
   const av = new Avatar(id, String(name || 'Neighbor').slice(0, 16), look);
-  av.root.position.copy(tileCenter(6, 17));
+  av.root.position.copy(tileCenter(OX + 6, OZ + 17));
   scene.add(av.root);
   const r = { id, avatar: av, lastState: null, pid: 'x' + id.replace(/[^a-z0-9]/g, '').slice(0, 14) };
   remotes.set(id, r);

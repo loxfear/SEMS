@@ -5,7 +5,7 @@ A small multiplayer life-sim for adults that runs in the browser — phone or de
 Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supabase.com/docs/guides/realtime). No build step.
 
 ## Play
-- **Tap the floor** to walk. **Tap furniture** for actions (eat, sleep, shower, watch TV, dance…).
+- **Tap the floor** to walk — anywhere, not just tile centers; you take the straightest path you can. **Tap furniture** for actions (eat, sleep, shower, watch TV, dance…).
 - **Tap another player** to chat, wave, hug or dance together. **Tap yourself** for solo actions.
 - **Drag** to rotate the camera, **pinch / scroll** to zoom.
 - Keep your six needs up: hunger, energy, bladder, hygiene, fun, social.
@@ -18,6 +18,8 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **🔨 Build**: place, move, rotate and delete furniture, paint floors, add or remove walls.
   In build mode one-finger drag pans the camera; two fingers rotate and zoom (desktop: left-drag pans,
   right-drag rotates, `R` rotates, `Delete` removes). Changes show up live for everyone in the neighborhood.
+- **🌳 Land**: your lot sits in a bigger plot of wild land. In build mode's Land tab, tap a 4×4 chunk next to
+  your land to buy it (🪙12 per tile) and build further out. More land also raises the house's sale value.
 
 - **Day & night**: everyone shares one clock (1 game hour = 1 real minute). Lamps glow at night.
 - **Money 🪙, skills and careers**: start with 🪙1000. Earn by freelancing on the computer, selling paintings

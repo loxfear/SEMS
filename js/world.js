@@ -26,8 +26,14 @@ export const DEFAULT_TILES = [
   'ggggggppgggggggggggggg', // 18
   'ggggggppgggggggggggggg', // 19
 ];
-export const W = DEFAULT_TILES[0].length;
-export const H = DEFAULT_TILES.length;
+// The starting lot (the template above) sits in the middle of a bigger map. Land around it
+// ('o' tiles) is public: you can walk there but only build after buying it (4x4 chunks).
+export const BASE_W = DEFAULT_TILES[0].length;
+export const BASE_H = DEFAULT_TILES.length;
+export const OX = 8, OZ = 8;                 // where the starting lot sits in the map
+export const W = BASE_W + OX * 2;
+export const H = BASE_H + OZ * 2;
+export const CHUNK = 4, LAND_PRICE = 12;     // 🪙 per tile of land
 
 export const FACES = ['S', 'W', 'N', 'E']; // rotation order (clockwise seen from above)
 export const FACE_YAW = { S: 0, E: Math.PI / 2, N: Math.PI, W: -Math.PI / 2 };
@@ -39,7 +45,7 @@ export const FLOOR_TYPES = {
   p: { name: 'Stone', color: '#d8c9a8' },
   g: { name: 'Grass', color: '#7fbf5c' },
 };
-const TILE_CHARS = new Set(['g', 'p', 'f', 't', 'w', '#', 'x']); // x = rotten floorboards (paint over them to fix)
+const TILE_CHARS = new Set(['g', 'p', 'f', 't', 'w', '#', 'x', 'o']); // x = rotten floorboards, o = land you don't own (yet)
 
 /** Tile-space floats -> world. Tile (x,z) spans [x, x+1). */
 export function tileToWorld(tx, tz, y = 0) { return new THREE.Vector3(tx - W / 2, y, tz - H / 2); }
@@ -220,11 +226,32 @@ export const DEFAULT_ITEMS = [
 ];
 
 export function defaultLayout() {
-  return {
+  return padLayout({
     v: 1, rev: 0,
     tiles: DEFAULT_TILES.slice(),
     items: DEFAULT_ITEMS.map(([type, x, z, face], i) => ({ uid: 'd' + i, type, x, z, face })),
-  };
+  });
+}
+
+// Public trees around every lot (they become yours when you buy that land)
+const WILD = [[1, 2, 'tree'], [5, 0, 'tree'], [12, 1, 'bush'], [20, 3, 'tree'], [27, 0, 'tree'], [34, 2, 'tree'], [36, 9, 'bush'],
+  [33, 15, 'tree'], [36, 22, 'tree'], [32, 30, 'tree'], [35, 34, 'bush'], [25, 33, 'tree'], [17, 32, 'bush'], [10, 34, 'tree'],
+  [3, 31, 'tree'], [0, 24, 'bush'], [2, 17, 'tree'], [5, 10, 'bush'], [29, 5, 'bush'], [14, 4, 'tree']];
+
+/** A starting-lot sized layout (22x20) → the full map, with unowned land around it. */
+export function padLayout(l) {
+  const tiles = [];
+  for (let z = 0; z < H; z++) {
+    let row = '';
+    for (let x = 0; x < W; x++) {
+      const bx = x - OX, bz = z - OZ;
+      row += bx >= 0 && bz >= 0 && bx < BASE_W && bz < BASE_H ? l.tiles[bz][bx] : 'o';
+    }
+    tiles.push(row);
+  }
+  const items = l.items.map(it => ({ ...it, x: (it.x | 0) + OX, z: (it.z | 0) + OZ }));
+  WILD.forEach(([x, z, type], i) => items.push({ uid: 'w' + i, type, x, z, face: 'S' }));
+  return { ...l, tiles, items };
 }
 
 export function sanitizeItem(p) {
@@ -239,6 +266,8 @@ export function sanitizeItem(p) {
 /** Validate a layout from the network / database. Returns null if unusable. */
 export function sanitizeLayout(l) {
   if (!l || typeof l !== 'object' || !Array.isArray(l.tiles) || !Array.isArray(l.items)) return null;
+  // Houses saved before lots could grow are only the starting lot: put them in the middle of the map
+  if (l.tiles.length === BASE_H && String(l.tiles[0]).length === BASE_W) l = padLayout({ ...l, items: l.items.slice(0, 400).filter(p => p && typeof p === 'object') });
   if (l.tiles.length !== H) return null;
   const tiles = l.tiles.map(r => String(r));
   if (tiles.some(r => r.length !== W || [...r].some(c => !TILE_CHARS.has(c)))) return null;
@@ -553,6 +582,7 @@ const FLOOR_COLORS = {
   w: ['#a99ccf', '#a294c9'],
   '#': ['#cfc4b2'],
   x: ['#7a6650', '#6b5844', '#837058'],
+  o: ['#b9bf8a', '#b3b984', '#bec590'],
 };
 const WALL_H = 0.8, WALL_T = 0.16;
 const floorGeo = new THREE.BoxGeometry(1, 0.1, 1);
@@ -627,13 +657,35 @@ export class World {
     if (x < 0 || z < 0 || x + w > W || z + d > H) return false;
     const occ = def.block ? this._occupied(ignoreUid) : null;
     for (let zz = z; zz < z + d; zz++) for (let xx = x; xx < x + w; xx++) {
-      if (this.tiles[zz][xx] === '#') return false;
+      if (this.tiles[zz][xx] === '#' || this.tiles[zz][xx] === 'o') return false;
       if (occ && occ[zz * W + xx]) return false;
     }
     return true;
   }
   /** Walls can't go where blocking furniture stands. */
-  canSetWall(x, z) { return !this._occupied()[z * W + x]; }
+  canSetWall(x, z) { return this.tiles[z]?.[x] !== 'o' && !this._occupied()[z * W + x]; }
+
+  // ----- land -----
+  buyChunk(x, z) {
+    const c = this.chunkAt(x, z);
+    if (!c.tiles.length) return false;
+    for (const [xx, zz] of c.tiles) this.tiles[zz][xx] = 'g';
+    this.rebuildTiles(); this.rebuildBlocking();
+    return true;
+  }
+  owns(x, z) { const c = this.tiles[z]?.[x]; return c !== undefined && c !== 'o'; }
+  /** The 4x4 chunk containing a tile, if you could buy it now: { x0, z0, tiles: [[x,z]…], price }. */
+  chunkAt(x, z) {
+    const x0 = Math.floor(x / CHUNK) * CHUNK, z0 = Math.floor(z / CHUNK) * CHUNK;
+    const tiles = [];
+    let touches = false;
+    for (let zz = z0; zz < Math.min(H, z0 + CHUNK); zz++) for (let xx = x0; xx < Math.min(W, x0 + CHUNK); xx++) {
+      if (this.tiles[zz][xx] !== 'o') continue;
+      tiles.push([xx, zz]);
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (this.owns(xx + dx, zz + dz)) touches = true;
+    }
+    return { x0, z0, tiles, price: tiles.length * LAND_PRICE, buyable: tiles.length > 0 && touches };
+  }
 
   nearestFree(x, z, fromX, fromZ) {
     let best = null, bd = Infinity;

@@ -185,11 +185,12 @@ const myLevel = () => levelOf(me.avatar);
 // What you see of the house (the floor buttons on the right): the whole thing with the roof on, or a
 // cutaway of one floor. The cutaway follows you up and down the stairs unless you pick another floor.
 let roofView = localStorage.getItem('ll.roofView') === '1', pickedFloor = null, lastMyLevel = 0, floorsKey = '';
+let follow = localStorage.getItem('ll.follow') !== '0'; // the camera sticks to you (the 🎯 button), or moves freely
 /** The floor being shown: the one you're building on, the one you picked, or the one you're standing on. */
 const viewLevel = () => (build.active ? build.level : Math.min(pickedFloor ?? myLevel(), world.levels.length - 1));
 function renderFloors() {
   const n = world.levels.length, vl = viewLevel(), here = myLevel();
-  const key = [roofView, vl, here, n].join();
+  const key = [roofView, vl, here, n, follow].join();
   if (key === floorsKey) return;
   floorsKey = key;
   const box = $('floors'); box.textContent = '';
@@ -197,6 +198,11 @@ function renderFloors() {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'pill' + (on ? ' on' : '');
     b.textContent = label; b.title = title; b.addEventListener('click', fn); box.append(b); return b;
   };
+  mk('🎯', follow ? 'Camera follows you (tap to look around freely)' : 'Free camera: drag to look around (tap to follow you again)', follow, () => {
+    follow = !follow; localStorage.setItem('ll.follow', follow ? '1' : '0');
+    toast(follow ? '🎯 Camera follows you' : '🎯 Free camera: drag to move around, pinch to zoom', 2200);
+    renderFloors();
+  }).classList.add('follow');
   mk('🏠', 'Whole house, roof on', roofView, () => { roofView = true; pickedFloor = null; localStorage.setItem('ll.roofView', '1'); renderFloors(); });
   for (let l = n - 1; l >= 0; l--) {
     const b = mk(String(l + 1), l ? `Floor ${l + 1}` : 'Ground floor', !roofView && vl === l, () => {
@@ -355,6 +361,8 @@ function updateAction(dt) {
   }
   if (d.earn) act.earned = (act.earned || 0) + (d.earn.base + d.earn.per * skillLevel(me.skills, d.earn.skill)) * dt;
   if (d.outfit || d.jobs) return; // these end when their panel closes
+  if (d.dur) setActionProgress(act.t / d.dur);
+  else if (d.untilFull) setActionProgress(me.needs[d.untilFull] / 100);
   const full = d.untilFull && me.needs[d.untilFull] >= 100;
   if ((d.dur && act.t >= d.dur) || full) {
     if (d.clean && act.loc) finishCleaning(act.loc);
@@ -1116,8 +1124,12 @@ $('mood').addEventListener('click', () => document.body.classList.toggle('needs-
 function showActionChip(def) {
   if (def.outfit) return;
   $('actionLabel').textContent = `${def.icon} ${def.label}`;
+  $('actionBar').hidden = !(def.dur || def.untilFull);
+  setActionProgress(0);
   $('actionChip').hidden = false;
 }
+/** How far along the action is (0..1), on the chip's progress bar. */
+function setActionProgress(f) { $('actionBar').firstElementChild.style.width = Math.round(Math.min(1, Math.max(0, f)) * 100) + '%'; }
 function hideActionChip() { $('actionChip').hidden = true; }
 $('actionCancel').addEventListener('click', () => stopAction());
 
@@ -1826,6 +1838,13 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { sav
 let zoomGoal = null;
 function zoomTo(d) { zoomGoal = d; }
 const followTarget = new THREE.Vector3();
+/** Free camera: one finger / left mouse pans, two fingers pinch and turn. Following: one finger turns. */
+function setPlayControls(free) {
+  controls.enablePan = free; controls.screenSpacePanning = false;
+  controls.touches = free ? { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE } : { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
+  controls.mouseButtons = free ? { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }
+    : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+}
 function updateCamera(dt) {
   if (build.active) {
     // Free camera, but keep it over the lot
@@ -1833,11 +1852,19 @@ function updateCamera(dt) {
     const cx = THREE.MathUtils.clamp(t.x, -W / 2, W / 2), cz = THREE.MathUtils.clamp(t.z, -H / 2, H / 2);
     const delta = new THREE.Vector3(cx - t.x, 0, cz - t.z);
     t.add(delta); camera.position.add(delta);
-  } else {
+  } else if (follow || creatorOpen || me.work) {
+    if (controls.enablePan) setPlayControls(false);
     const p = me.avatar.root.position;
     followTarget.set(p.x, myLevel() * LEVEL_H + (creatorOpen ? 0.85 : 0.5), p.z);
     const delta = followTarget.clone().sub(controls.target).multiplyScalar(1 - Math.exp(-dt * 6));
     controls.target.add(delta); camera.position.add(delta);
+  } else {
+    // Free camera: drag to pan (like build mode), kept near the lot, at the height of the floor you're looking at
+    if (!controls.enablePan) setPlayControls(true);
+    const t = controls.target, m = 8;
+    const delta = new THREE.Vector3(THREE.MathUtils.clamp(t.x, -W / 2 - m, W / 2 + m) - t.x, 0, THREE.MathUtils.clamp(t.z, -H / 2 - m, H / 2 + m) - t.z);
+    delta.y = (viewLevel() * LEVEL_H + 0.5 - t.y) * (1 - Math.exp(-dt * 6));
+    t.add(delta); camera.position.add(delta);
   }
   if (zoomGoal !== null) {
     const off = camera.position.clone().sub(controls.target);

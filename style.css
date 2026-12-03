@@ -123,6 +123,9 @@ button { cursor: pointer; }
 #actionChip { position: absolute; top: calc(56px + var(--safe-t)); left: 50%; transform: translateX(-50%);
   display: flex; align-items: center; gap: 8px; background: var(--panel); border-radius: 999px;
   padding: 5px 6px 5px 14px; box-shadow: var(--shadow); font-weight: 600; white-space: nowrap; }
+#actionMain { display: flex; flex-direction: column; gap: 4px; min-width: 150px; }
+#actionBar { height: 6px; flex: none; }
+#actionBar .fill { width: 0; background: var(--accent); transition: width .2s linear; }
 #actionCancel { border: 0; background: rgba(0,0,0,0.08); width: 28px; height: 28px; border-radius: 50%; }
 
 #bottom { position: absolute; left: calc(10px + var(--safe-l)); right: calc(10px + var(--safe-r)); bottom: calc(10px + var(--safe-b));

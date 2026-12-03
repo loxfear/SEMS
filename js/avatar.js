@@ -87,7 +87,7 @@ export class Avatar {
     this.head = new THREE.Group(); this.head.position.y = 0.52; this.head.scale.setScalar(HEAD); this.torso.add(this.head);
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.1, 8), this.m.skin); neck.position.y = 0.53; this.torso.add(neck);
     const hm = new THREE.Mesh(new THREE.SphereGeometry(0.19, 24, 18), this.m.skin);
-    hm.position.y = 0.17; hm.scale.set(0.93, 1.12, 0.95); // a bit of an egg this.head.add(hm);
+    hm.position.y = 0.17; hm.scale.set(0.93, 1.12, 0.95); this.head.add(hm); // a bit of an egg
     // Small cartoon eyes: white with a dot pupil, under heavy, tired eyelids
     for (const x of [-0.062, 0.062]) {
       const e = new THREE.Mesh(EYE_GEO, EYE_WHITE); e.position.set(x, 0.168, 0.172); e.scale.set(1, 1.1, 0.6); this.head.add(e);

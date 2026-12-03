@@ -116,6 +116,7 @@ export const CATALOG = {
   bsink: { name: 'Sink', icon: '🧼', cat: 'bath', actions: [
     { id: 'wash', label: 'Wash your filthy hands', icon: '🧼', anim: 'use', dur: 4, gain: { hygiene: 5 } },
     { id: 'mirror', label: 'Hype yourself up in the mirror', icon: '🗣️', anim: 'chat', dur: 12, gain: { fun: 0.5 }, skill: { charisma: 0.08 } },
+    { id: 'look', label: 'Change your look', icon: '🪞', anim: 'idle', outfit: 'body', dur: 0 },
   ] },
   sofa: { name: 'Sofa', icon: '🛋️', cat: 'living', w: 3, use: [[1, 1], [0, 1], [2, 1]], seat: { p: [0, -0.05], y: 0, face: 'front' }, actions: [
     { id: 'tv_watch', label: 'Watch trashy TV', icon: '📺', anim: 'sit', seat: true, dur: 20, gain: { fun: 5 } },
@@ -151,7 +152,7 @@ export const CATALOG = {
     { id: 'docs', label: 'Watch "documentaries" 😏', icon: '🫣', anim: 'sitwork', seat: true, dur: 12, gain: { fun: 6, energy: -0.5, hygiene: -0.3 } },
   ] },
   wardrobe: { name: 'Wardrobe', icon: '👕', cat: 'bedroom', actions: [
-    { id: 'outfit', label: 'Change outfit', icon: '👕', anim: 'idle', outfit: true, dur: 0 },
+    { id: 'outfit', label: 'Change outfit', icon: '👕', anim: 'idle', outfit: 'clothes', dur: 0 },
   ] },
   plant: { name: 'Plant', icon: '🪴', cat: 'decor' },
   rug: { name: 'Big rug', icon: '🟧', cat: 'decor', w: 2, d: 3, block: false, color: '#d98c5f' },

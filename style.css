@@ -269,3 +269,15 @@ button { cursor: pointer; }
   .cc-stage { right: 432px; bottom: 28px; }
   .cc-head { right: 432px; border-radius: 0 0 16px 0; }
 }
+
+/* First visit: create a character or bring one over with a code */
+#welcome { position: fixed; inset: 0; z-index: 12; display: flex; align-items: flex-end; justify-content: center; padding: 16px 16px calc(16px + var(--safe-b));
+  background: linear-gradient(to top, rgba(30, 24, 22, .55), transparent 60%); }
+#welcome[hidden] { display: none; }
+.wl-card { width: min(420px, 100%); background: #2e2826; color: #f4ecdf; border-radius: 20px; padding: 22px 20px 16px; display: flex; flex-direction: column; gap: 12px;
+  box-shadow: 0 8px 30px rgba(0,0,0,.35); text-align: center; }
+.wl-card h1 { margin: 0; font-size: 30px; font-weight: 800; }
+.wl-card p { margin: 0; color: #cfc4b4; line-height: 1.4; }
+.wl-card small { color: #a99c8a; }
+.wl-link { border: 0; background: transparent; color: #9fd3c9; font-size: 16px; font-weight: 700; padding: 8px; text-decoration: underline; }
+@media (min-width: 900px) { #welcome { align-items: center; justify-content: flex-end; padding-right: 48px; } }

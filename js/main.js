@@ -268,7 +268,7 @@ function startAction(def, loc, faceTarget) {
   }
   sendPose();
   showActionChip(def);
-  if (def.outfit) openCreator('edit');
+  if (def.outfit) openCreator('edit', def.outfit, faceTarget);
   if (def.jobs) openJobPicker();
 }
 
@@ -1133,7 +1133,6 @@ let townList = []; // everyone online anywhere: { pid, name, room }
 const lastReq = new Map();
 function visitLot(lot) {
   saveProfile(); cloudSave();
-  try { sessionStorage.setItem('littlelives.travel', '1'); } catch { /* ignore */ }
   location.href = `${location.pathname}?lot=${encodeURIComponent(lot)}`; }
 function addFriend(pid, name) {
   if (!PID_RE.test(pid) || pid === me.pid) return;
@@ -1443,8 +1442,11 @@ function applyLook() { me.avatar.setLook(me.look); renderCreator(); }
 renderCreator();
 $('codeBtn').addEventListener('click', async () => {
   const c = prompt('Enter your character code (e.g. ABCD-EFGH-JKLM):');
-  if (c) await loadCharacter(c);
+  if (c && await loadCharacter(c) && creatorMode === 'join') $('creatorForm').requestSubmit(); // straight in
 });
+// First visit: a welcome card, then the creator. Returning players skip both.
+$('wlNew').addEventListener('click', () => { $('welcome').hidden = true; $('creator').hidden = false; ccTab = 'body'; ccSub = 'form'; renderCreator(); });
+$('wlCode').addEventListener('click', () => $('codeBtn').click());
 $('randomBtn').addEventListener('click', () => {
   const r = (n) => Math.floor(Math.random() * n);
   const gear = (k) => { const own = ACCESSORIES[k].map((_, i) => i).filter(i => ownsGear(k, i)); return own[r(own.length)]; };
@@ -1455,20 +1457,30 @@ $('randomBtn').addEventListener('click', () => {
 });
 $('ccRotL').addEventListener('click', () => { me.avatar.targetYaw += Math.PI / 4; });
 $('ccRotR').addEventListener('click', () => { me.avatar.targetYaw -= Math.PI / 4; });
-$('ccBack').addEventListener('click', () => { if (creatorMode === 'join') $('nameInput').focus(); else $('creatorForm').requestSubmit(); });
+$('ccBack').addEventListener('click', () => { if (creatorMode === 'join') { $('creator').hidden = true; $('welcome').hidden = false; } else $('creatorForm').requestSubmit(); });
 $('nameInput').addEventListener('input', (e) => { me.avatar.setName(e.target.value.trim().slice(0, 16) || 'You'); });
 
-function openCreator(mode) {
+/** mode 'join' (new player) or 'edit'; tab picks where to start: the mirror opens on hair, the wardrobe on clothes. */
+function openCreator(mode, tab, from) {
   creatorMode = mode;
+  if (tab === 'body') { ccTab = 'hair'; ccSub = 'style'; } else if (tab) { ccTab = 'clothes'; ccSub = 'tops'; }
   creatorOpen = true;
   closeMenu();
   $('creator').hidden = false;
   $('hud').hidden = true;
   $('roomField').hidden = mode !== 'join';
   $('creatorTitle').textContent = 'Character';
-  $('ccBack').style.visibility = mode === 'join' ? 'hidden' : 'visible';
+  $('ccBack').style.visibility = 'visible';
+  $('codeBtn').hidden = mode !== 'join';
   $('goBtn').textContent = mode === 'join' ? (me.name ? `Move in as ${me.name}` : 'Move in') : 'Save character';
   me.avatar.targetYaw = 0;
+  if (from) {
+    // turn away from the mirror/wardrobe and swing the camera round in front, so the furniture isn't in the way
+    const p = me.avatar.root.position, yaw = Math.atan2(p.x - from.x, p.z - from.z);
+    me.avatar.targetYaw = yaw;
+    const off = camera.position.clone().sub(controls.target), flat = Math.hypot(off.x, off.z);
+    camera.position.set(controls.target.x + Math.sin(yaw) * flat, camera.position.y, controls.target.z + Math.cos(yaw) * flat);
+  }
   $('nameInput').value = me.name;
   buildShop();
   zoomTo(3.6);
@@ -1476,6 +1488,7 @@ function openCreator(mode) {
 function closeCreator() {
   creatorOpen = false;
   $('creator').hidden = true;
+  $('welcome').hidden = true;
   $('hud').hidden = false;
   camera.clearViewOffset();
   zoomTo(innerWidth < innerHeight ? 17 : 11); // phones in portrait need to be further out
@@ -1789,16 +1802,16 @@ controls.target.copy(me.avatar.root.position);
 camera.position.copy(me.avatar.root.position).add(new THREE.Vector3(2, 7, 9));
 me.avatar.targetYaw = me.avatar.root.rotation.y = 0; // face the camera while customizing
 openCreator('join');
+// New players see the welcome card first; the creator opens from it
+if (!me.name) { $('creator').hidden = true; $('welcome').hidden = false; }
 $('loading')?.remove();
 renderMoney();
 net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
 {
   const pc = new URLSearchParams(location.search).get('player');
-  if (pc) loadCharacter(pc);
-  // Travelling between houses (map, "go home") skips the character screen
-  let travel = false;
-  try { travel = sessionStorage.getItem('littlelives.travel') === '1'; sessionStorage.removeItem('littlelives.travel'); } catch { /* ignore */ }
-  if (travel && me.name && !pc) $('creatorForm').requestSubmit();
+  // You only make your character once: after that you walk straight in (change your look at a mirror or wardrobe)
+  if (pc) loadCharacter(pc).then(ok => { if (ok && creatorOpen && creatorMode === 'join') $('creatorForm').requestSubmit(); });
+  else if (me.name) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
 window.__game = { cat, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console

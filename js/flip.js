@@ -46,7 +46,7 @@ function rng(seedStr) {
   };
 }
 
-const KEEP = new Set(['mailbox', 'tree', 'bush']);
+const KEEP = new Set(['mailbox', 'tree', 'bush', 'wardrobe']); // nobody can carry a wardrobe out, so every wreck has one to change in
 const FLOORS = new Set(['f', 't', 'w']);
 
 export function generateWreck(code, flips = 0) {

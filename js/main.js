@@ -83,7 +83,7 @@ controls.minDistance = 2.5;
 controls.maxDistance = 26;
 controls.minPolarAngle = 0.3;
 controls.maxPolarAngle = 1.2;
-controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
+controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }; // twisting is handled by hand (see setPlayControls)
 
 const sky = new Sky(scene, sun, hemi);
 const world = new World(scene);
@@ -1886,11 +1886,37 @@ const followTarget = new THREE.Vector3();
 /** Camera gestures for play mode, free camera or following you. Mouse: left drag pans when free. */
 function setPlayControls(free) {
   controls.enablePan = free; controls.screenSpacePanning = false;
-  // free: one finger turns, two pinch and move (no twisting); following: one finger turns, two pinch and twist
-  controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: free ? THREE.TOUCH.DOLLY_PAN : THREE.TOUCH.DOLLY_ROTATE };
+  // one finger turns; two pinch (and move, when free). Following, a two-finger twist turns too (see below).
+  controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
   controls.mouseButtons = free ? { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }
     : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
 }
+// Two-finger twist, like a map app: turning your fingers turns the view by the same angle. (OrbitControls'
+// own two-finger rotate follows where the fingers move, not their angle, which feels wonky.) Small wobbles
+// while pinching are ignored until the twist passes a few degrees.
+const twist = { pts: new Map(), last: null, sum: 0 };
+const twistAngle = () => { const [a, b] = [...twist.pts.values()]; return Math.atan2(b.y - a.y, b.x - a.x); };
+function twistOn() { return follow && !build.active && !creatorOpen && !me.work; }
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'touch') return;
+  twist.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  twist.last = twist.pts.size === 2 ? twistAngle() : null; twist.sum = 0;
+}, true);
+renderer.domElement.addEventListener('pointermove', (e) => {
+  const p = twist.pts.get(e.pointerId); if (!p) return;
+  p.x = e.clientX; p.y = e.clientY;
+  if (twist.pts.size !== 2 || twist.last === null) return;
+  const a = twistAngle();
+  let d = a - twist.last; d = Math.atan2(Math.sin(d), Math.cos(d)); // wrap to -π..π
+  twist.last = a;
+  if (!twistOn()) return;
+  if (Math.abs(twist.sum) < 0.12) { twist.sum += d; if (Math.abs(twist.sum) < 0.12) return; d = twist.sum; }
+  const off = camera.position.clone().sub(controls.target).applyAxisAngle(THREE.Object3D.DEFAULT_UP, d);
+  camera.position.copy(controls.target).add(off);
+}, true);
+for (const ev of ['pointerup', 'pointercancel']) renderer.domElement.addEventListener(ev, (e) => {
+  twist.pts.delete(e.pointerId); twist.last = null; twist.sum = 0;
+}, true);
 function updateCamera(dt) {
   if (build.active) {
     // Free camera, but keep it over the lot

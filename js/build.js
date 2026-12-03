@@ -268,7 +268,7 @@ export class BuildMode {
     if (!it) return;
     this.deselect();
     this.placing = { type: it.type, face: it.face, uid: it.uid, moving: true, x: it.x, z: it.z };
-    it.group.visible = false; it.group.userData.moving = true;
+    it.group.visible = false; it.group.userData.moving = true; this.world.rebatch();
     this.ghost = buildModel(it.type);
     this.ghost.traverse(o => { if (o.isMesh) { o.material = this.ghostMat; o.castShadow = false; } });
     this.scene.add(this.ghost);
@@ -321,7 +321,7 @@ export class BuildMode {
   }
   cancelPlacing() {
     const p = this.placing; if (!p) return;
-    if (p.moving) { const it = this.world.items.get(p.uid); if (it) { it.group.visible = true; it.group.userData.moving = false; } }
+    if (p.moving) { const it = this.world.items.get(p.uid); if (it) { it.group.visible = true; it.group.userData.moving = false; this.world.rebatch(); } }
     this.clearGhost();
     this.renderCtx();
   }

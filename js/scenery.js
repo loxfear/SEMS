@@ -3,7 +3,7 @@
 // and the same for everyone because it uses a fixed seed.
 import * as THREE from 'three';
 import { toon, noOutline } from './toon.js';
-import { W, H } from './world.js';
+import { W, H, mergeStatic } from './world.js';
 import { TEX, painted } from './textures.js';
 
 const HALF_W = W / 2, HALF_H = H / 2;
@@ -20,6 +20,8 @@ function rng(seed) {
 
 const mat = (color, extra = {}) => toon({ color, roughness: 0.9, ...extra });
 
+// every house's windows share one material, so they can all be drawn at once (and light up together at night)
+const GLASS = mat('#bfe3f2', { emissive: '#ffcf70', emissiveIntensity: 0 });
 const WALLS = ['#f4e2c4', '#d8e6ef', '#f2cfc4', '#e3edd2', '#efe3a8', '#d9d0ea', '#c9b8a2'];
 const ROOFS = ['#a8524a', '#5d6a7a', '#7a5a46', '#3f5d4a', '#8c6d9e'];
 
@@ -39,7 +41,7 @@ function house(R, wreck) {
   // Door and windows on the front (+z)
   const door = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.7, 0.08), mat(wreck ? '#5a4a3a' : '#7b4f33'));
   door.position.set(-w / 4, 0.85, d / 2 + 0.04); g.add(door);
-  const glass = wreck ? mat('#6b5a44') : mat('#bfe3f2', { emissive: '#ffcf70', emissiveIntensity: 0 });
+  const glass = wreck ? mat('#6b5a44') : GLASS;
   for (const x of [w / 6, w / 2.6]) {
     const win = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.8, 0.08), glass);
     win.position.set(x, 1.6, d / 2 + 0.04); g.add(win);
@@ -88,7 +90,8 @@ export class Scenery {
     spots.forEach(([x, z, ry], i) => {
       const hs = house(R, i % 7 === 3); // every so often another wreck someone gave up on
       hs.position.set(x, 0, z); hs.rotation.y = ry;
-      if (hs.userData.glass) this.windows.push(hs.userData.glass);
+      if (hs.userData.glass && !this.windows.includes(hs.userData.glass)) this.windows.push(hs.userData.glass);
+      delete hs.userData.glass;
       this.group.add(hs);
     });
 
@@ -124,6 +127,9 @@ export class Scenery {
     }
     trunks.count = nt; leaves.count = nt; pines.count = np;
     for (const m of [trunks, leaves, pines]) { m.castShadow = true; this.group.add(m); }
+
+    // The houses never change: draw them as one mesh per colour instead of ~6 meshes each
+    mergeStatic(this.group);
 
     // Nothing out here can be tapped or walked on
     this.group.traverse(o => { o.raycast = () => {}; });

@@ -910,6 +910,9 @@ export class World {
     this.tileGroup = this.levels[0].group;
     this.roofGroup = new THREE.Group();
     scene.add(this.roofGroup);
+    // All furniture on a floor, drawn as one mesh per material (see _rebatch); one group per floor
+    this.batches = [];
+    this.batchQueued = false;
     this.view = { cut: false, sx: 0, sz: 0, level: 0 }; // walls/roof state (see setView)
     this.rev = 0;
     this.meta = null;
@@ -1196,6 +1199,12 @@ export class World {
     } : null;
 
     const g = mergeStatic(buildModel(p.type));
+    // static parts go into the floor's batch (anything flagged — TV screens, cutaway bits — stays live)
+    g.traverse(o => {
+      if (!o.isMesh || o.isInstancedMesh || Object.keys(o.userData).length || Array.isArray(o.material)) return;
+      for (let a = o.parent; a && a !== g; a = a.parent) if (Object.keys(a.userData).length) return;
+      o.userData.batch = true;
+    });
     g.position.copy(center);
     g.rotation.y = yaw;
     const hit = def.opening ? new THREE.Mesh(new THREE.BoxGeometry(0.95, WALL_H, 0.3), hitMat) // tap target stays low: works cut or not
@@ -1218,12 +1227,58 @@ export class World {
       def, name: def.name, actions: def.actions, center, useTiles, seat, stairs, group: g,
     });
     g.visible = !this.view.cut || l <= this.view.level;
+    this.rebatch();
   }
   _removeGroup(uid) {
     const it = this.items.get(uid);
     if (!it) return;
     this.scene.remove(it.group);
     it.group.traverse(o => { if (o.isMesh && o.geometry !== floorGeo) o.geometry.dispose(); });
+    this.rebatch();
+  }
+
+  /**
+   * Furniture batching: every piece's static parts are hidden and drawn instead as part of one big
+   * mesh per material per floor (a few dozen draw calls for the whole house instead of hundreds).
+   * The pieces keep their own (hidden) meshes for tapping, moving and rebuilding. Parts that change
+   * at runtime (TV screens, the cutaway bits of doors and windows) stay as they are.
+   */
+  rebatch() {
+    if (this.batchQueued) return;
+    this.batchQueued = true;
+    queueMicrotask(() => { this.batchQueued = false; this._rebatch(); });
+  }
+  _rebatch() {
+    for (const b of this.batches) { this.scene.remove(b); b.traverse(o => o.geometry?.dispose()); }
+    this.batches = [];
+    const buckets = new Map();
+    for (const it of this.items.values()) {
+      const moving = it.group.userData.moving, l = it.l || 0;
+      it.group.updateMatrixWorld(true);
+      it.group.traverse(o => {
+        if (!o.userData.batch) return;
+        o.visible = !!moving; // the piece being moved draws itself (hidden with its group anyway)
+        if (moving) return;
+        const key = l + '|' + matKey(o.material) + '|' + o.castShadow + o.receiveShadow;
+        if (!buckets.has(key)) buckets.set(key, { l, mat: o.material, cast: o.castShadow, recv: o.receiveShadow, list: [] });
+        buckets.get(key).list.push(o);
+      });
+    }
+    for (const b of buckets.values()) {
+      const geos = b.list.map(o => {
+        const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+        for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal' && !(a === 'uv' && b.mat.map)) g.deleteAttribute(a);
+        return g.applyMatrix4(o.matrixWorld);
+      });
+      const merged = mergeGeometries(geos);
+      geos.forEach(g => g.dispose());
+      if (!merged) { for (const o of b.list) o.visible = true; continue; }
+      const m = new THREE.Mesh(merged, MAT_KEYS.get(matKey(b.mat)) || b.mat);
+      m.castShadow = b.cast; m.receiveShadow = b.recv; m.raycast = () => {};
+      (this.batches[b.l] ||= new THREE.Group()).add(m);
+    }
+    this.batches = Array.from(this.batches, g => g || new THREE.Group()); // (no gaps, for floors with nothing on them)
+    this.batches.forEach((g, l) => { g.visible = !this.view.cut || l <= this.view.level; this.scene.add(g); });
   }
 
   rebuildBlocking() {
@@ -1378,6 +1433,7 @@ export class World {
       lvl.wallMesh.instanceMatrix.needsUpdate = lvl.capMesh.instanceMatrix.needsUpdate = true;
       lvl.wallMesh.computeBoundingSphere(); lvl.capMesh.computeBoundingSphere();
     });
+    this.batches.forEach((g, l) => { g.visible = !view.cut || l <= view.level; });
     for (const it of this.items.values()) {
       const l = it.l || 0;
       it.group.visible = it.group.userData.moving ? false : !view.cut || l <= view.level;

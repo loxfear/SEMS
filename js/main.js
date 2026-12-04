@@ -27,6 +27,7 @@ import { EVENTS, pickEvent, oddsOf } from './events.js';
 import { planShift, SHIFT_AT } from './shifts.js';
 import { TROPHIES, trophyTitle, sanitizeTrophies, countTrophies } from './trophies.js';
 import { STEPS, sanitizeStep } from './steps.js';
+import { CROPS, MIXERS, MIX_MAX, DEAL_MAX, product, sanitizeFarm, grown, thirsty, watered, RAID, DEAL_LINES } from './farm.js';
 import { generateWreck, houseValue, todo, THEMES } from './flip.js';
 import { Sound, ACT_LOOP, ACT_START, ACT_END } from './audio.js';
 
@@ -180,6 +181,7 @@ const me = {
   friends: sanitizeFriends(saved?.friends), // public id -> { n: name }
   step: sanitizeStep(saved?.step, !saved?.name), // first steps for new players (see steps.js)
   trophies: sanitizeTrophies(saved?.trophies),
+  farm: sanitizeFarm(saved?.farm),          // what you've grown and mixed, and how interested the cops are
   partyDay: saved?.partyDay | 0,            // the last game day you threw a party
   moods: sanitizeMoods(saved?.moods),       // [{ id, until }]: how you're feeling, see moods.js
   bills: sanitizeBills(saved?.bills),       // { day: last day billed, due: 🪙 owed, late: days ignored }
@@ -207,7 +209,7 @@ me.code = /^[A-Z0-9]{12}$/.test(saved?.code || '') ? saved.code : newCode();
 function clampNeed(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
 function profileData() {
   return { code: me.code, pid: me.pid, name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job,
-    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, trophies: me.trophies, step: me.step };
+    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, trophies: me.trophies, step: me.step, farm: me.farm };
 }
 function saveProfile() {
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profileData())); } catch { /* private mode */ }
@@ -370,7 +372,7 @@ function avatarSounds(av, key, dt) {
 
 function sendPose() {
   const a = me.avatar, p = a.root.position;
-  net.send('pose', { pos: [r2(p.x), r2(p.y), r2(p.z)], yaw: r2(a.targetYaw), anim: a.anim, act: a.act, hold: a.holding || null, dr: r2(a.drunk || 0) });
+  net.send('pose', { pos: [r2(p.x), r2(p.y), r2(p.z)], yaw: r2(a.targetYaw), anim: a.anim, act: a.act, hold: a.holding || null, dr: r2(a.drunk || 0), fx: a.fx || null });
 }
 
 function startAction(def, loc, faceTarget) {
@@ -426,6 +428,7 @@ function updateAction(dt) {
   if ((d.dur && act.t >= d.dur) || full) {
     if (d.clean && act.loc) finishCleaning(act.loc);
     if (d.fix && act.loc) finishRepair(act.loc, d);
+    d.done?.(act.loc);
     if (DRINKS[d.id]) drinkUp(DRINKS[d.id]);
     if (d.mug) me.avatar.hold('mug', 120); // carry the coffee around for a while
     if (d.sell) {
@@ -515,11 +518,19 @@ const recentEvents = [];
 function eventTick() {
   const now = performance.now();
   if (event) {
-    if (now > event.until && !(event.open && !$('menu').hidden)) endEvent();
+    if (now > event.until && !(event.open && !$('menu').hidden)) {
+      const raid = event.def === RAID; endEvent();
+      if (raid) { // pretending you're out doesn't work
+        for (const k of Object.keys(me.farm.stash)) if (!product(k).legal) delete me.farm.stash[k];
+        setHeat(heat() - 40); saveProfile();
+        toast('🚓 Nobody answered, so Officer Dunk used the window. He took the stash and a yoghurt.', 6000);
+      }
+    }
     return;
   }
   if (now < nextEvent) return;
   if (party.on || room !== homeLot() || creatorOpen || build.active || me.work || document.hidden || now - lastInput > 90000) { nextEvent = now + 15000; return; } // (only while you're really here)
+  if (heat() > 45 && Math.random() < heat() / 100) { startEvent(RAID); return; }
   startEvent(pickEvent({ hour: clock.hour, night: clock.hour >= 21 || clock.hour < 5, money: me.money, job: !!me.job }, recentEvents));
 }
 function startEvent(def) {
@@ -550,6 +561,8 @@ function chooseEvent(def, c, odds) {
   if (r.money) addMoney(r.money);
   for (const [k, v] of Object.entries(r.needs || {})) me.needs[k] = clampNeed(me.needs[k] + v);
   for (const [k, v] of Object.entries(r.skill || {})) addSkill(me.skills, k, v);
+  if (r.heat) setHeat(heat() + r.heat);
+  if (r.flush) for (const k of Object.keys(me.farm.stash)) if (!product(k).legal) delete me.farm.stash[k];
   if (r.mood) feel(r.mood);
   if (r.junk) dropMess(r.junk, ...myTile(), myLevel());
   if (odds < 1 && won) sound.play('jingle');
@@ -575,6 +588,127 @@ function dropMess(type, x, z, l = 0) {
   if (!spot) return false;
   commitBuild({ op: 'put', item: { uid: 'm' + Math.random().toString(36).slice(2, 9), type, x: spot[1], z: spot[2], face: pickOne(['N', 'E', 'S', 'W']), ...(l ? { l } : {}) } });
   return true;
+}
+
+// ----- growing, mixing and selling (see farm.js) -----
+for (const [id, icon] of Object.entries({ farmplant: '🌱', farmwater: '💧', farmpick: '🧺', farmpull: '🗑️', farmmix: '⚗️', farmtake: '🌈', npcdeal: '🤝' })) ACTION_ICONS[id] = icon;
+const heat = () => Math.max(0, me.farm.heat - (Date.now() - me.farm.at) / 60000 * 1.2); // they lose interest in the end
+function setHeat(v) { me.farm.heat = Math.max(0, Math.min(100, v)); me.farm.at = Date.now(); }
+const setPlant = (it, g) => commitBuild({ op: 'put', item: { uid: it.uid, type: it.type, x: it.x, z: it.z, face: it.face, l: it.l || 0, g } });
+const stashAdd = (k, n) => { const v = (me.farm.stash[k] || 0) + n; if (v > 0) me.farm.stash[k] = Math.min(999, v); else delete me.farm.stash[k]; };
+/** Go to a pot and do something to it. The pot's looked up again at each step: it's rebuilt whenever its plant changes. */
+function tend(uid, id, label, icon, dur, done) {
+  enqueue(icon, label, () => {
+    const it = world.items.get(uid); if (!it) return;
+    doObjectAction(it, { id, label, icon, anim: 'use', dur, gain: { hygiene: -0.5, fun: 0.5 }, skill: { handy: 0.03 }, done: () => { const now = world.items.get(uid); if (now) done(now); } });
+  });
+}
+const water = (uid) => tend(uid, 'farmwater', 'Water it', '💧', 2, it => { if (it.g && thirsty(it.g)) setPlant(it, watered(it.g)); });
+const harvest = (uid) => tend(uid, 'farmpick', 'Harvest', '🧺', 3, it => {
+  if (!it.g || grown(it.g) < 1 || room !== homeLot()) return;
+  const c = CROPS[it.g.c], n = c.n + (it.g.w >= 2 ? 1 : 0);
+  stashAdd(it.g.c, n); goalEvent('harvest', n);
+  const seen = !c.legal && !world.isIndoor(it.x, it.z, it.l || 0);
+  if (seen) setHeat(heat() + 8);
+  setPlant(it, null); sound.play('pop');
+  toast(`${c.icon} ${n} × ${c.name}. ${seen ? 'Karen watched the whole thing. 🚓' : 'Tap yourself → 🎒 stash.'}`, 3500);
+  saveProfile();
+});
+const plant = (uid, k) => tend(uid, 'farmplant', `Plant ${CROPS[k].name.toLowerCase()}`, CROPS[k].icon, 3, it => {
+  if (it.g || !pay(CROPS[k].seed, 'Seeds')) return;
+  const lamp = world.nearestOfType('growlamp', it.center, 2.6);
+  setPlant(it, { c: k, t: Date.now(), d: CROPS[k].min * (lamp ? 0.75 : 1), w: 0 });
+});
+function openPlantMenu(item, x, y) {
+  const mine = room === homeLot(), { uid, g } = item, pots = [...world.items.values()].filter(i => i.g);
+  const dry = pots.filter(i => thirsty(i.g)), ripe = pots.filter(i => grown(i.g) >= 1);
+  if (!g) {
+    if (!mine) { openMenu(item.name, [{ icon: '🤷', label: 'Nothing in it, and not yours', run: closeMenu }], x, y); return; }
+    openMenu(item.name, Object.entries(CROPS).map(([k, c]) => (me.farm.sold < (c.after || 0)
+      ? { icon: '🔒', label: `${c.name}: sell ${c.after - me.farm.sold} more doses first`, run: closeMenu }
+      : { icon: c.icon, label: `${c.name} · 🪙${c.seed}`, note: `${c.min} min`, run: () => plant(uid, k) })), x, y);
+    return;
+  }
+  const c = CROPS[g.c], f = grown(g), left = Math.max(1, Math.ceil((1 - f) * g.d));
+  openMenu(`${c.icon} ${c.name}`, [
+    ...(f >= 1 && mine ? [{ icon: '🧺', label: 'Harvest', run: () => harvest(uid) }] : []),
+    ...(f >= 1 && mine && ripe.length > 1 ? [{ icon: '🧺', label: `Harvest everything ripe (${Math.min(6, ripe.length)})`, run: () => ripe.slice(0, 6).forEach(i => harvest(i.uid)) }] : []),
+    ...(thirsty(g) ? [{ icon: '💧', label: 'Water it', run: () => water(uid) }] : []),
+    ...(dry.length > 1 ? [{ icon: '🚿', label: `Water everything thirsty (${Math.min(6, dry.length)})`, run: () => dry.slice(0, 6).forEach(i => water(i.uid)) }] : []),
+    ...(mine ? [{ icon: '🗑️', label: 'Pull it out', run: () => tend(uid, 'farmpull', 'Pull it out', '🗑️', 2, it => setPlant(it, null)) }] : []),
+  ], x, y, f >= 1 ? 'Ready!' : `About ${left} min to go. ${thirsty(g) ? "It's thirsty: watering speeds it up." : 'Happy and watered.'}`);
+}
+const mixable = () => Object.keys(me.farm.stash).map(product).filter(p => !p.legal && !p.mix);
+function openMixMenu(x, y) {
+  const list = mixable();
+  if (!list.length) { openMenu('Mixing table', [{ icon: '🌱', label: 'Nothing to mix. Grow something interesting first', run: closeMenu }], x, y); return; }
+  openMenu('Mix what?', list.map(p => ({ icon: p.icon, label: `${p.name} × ${me.farm.stash[p.key]}`, run: () => {
+    const n = Math.min(MIX_MAX, me.farm.stash[p.key]);
+    openMenu(`${n} × ${p.name} and...`, Object.entries(MIXERS).map(([k, m]) => ({ icon: m.icon, label: `${m.name} · 🪙${m.cost}`, run: () => mix(p.key, k) })), x, y, 'Some things belong together. Some really do not.');
+  } })), x, y);
+}
+function mix(key, m) {
+  enqueue('⚗️', 'Mix a batch', () => {
+    const table = world.nearestOfType('mixtable', me.avatar.root.position, Infinity); if (!table) return;
+    doObjectAction(table, { id: 'farmmix', label: 'Mixing something regrettable', icon: '⚗️', anim: 'use', dur: 6, gain: { fun: 1 }, skill: { cooking: 0.06, logic: 0.04 }, done: () => {
+      const n = Math.min(MIX_MAX, me.farm.stash[key] || 0); if (!n || !pay(MIXERS[m].cost, 'That')) return;
+      const out = product(`${key}+${m}`), isNew = out.best && !me.farm.best.includes(out.key);
+      stashAdd(key, -n); stashAdd(out.key, n);
+      if (isNew) { me.farm.best.push(out.key); goalEvent('bestmix'); sound.play('jingle'); }
+      toast(out.best ? `⭐ PERFECT MIX: ${out.name.slice(2)}! Worth 🪙${out.price} each.` : out.worst ? `🤢 ${out.name}. It smells like a wet dog's divorce. 🪙${out.price} each.` : `${out.icon} ${n} × ${out.name}. 🪙${out.price} each.`, 4000);
+      saveProfile();
+    } });
+  });
+}
+function openStash(x, y) {
+  const list = Object.keys(me.farm.stash).map(product), veg = list.filter(p => p.legal), h = Math.round(heat());
+  const worth = veg.reduce((n, p) => n + p.price * me.farm.stash[p.key], 0);
+  openMenu(`Your stash · 🚓 ${h}/100`, [
+    ...(worth && room === homeLot() ? [{ icon: '🧺', label: 'Sell all the veg at the gate', note: `🪙${worth}`, run: () => { closeMenu(); for (const p of veg) delete me.farm.stash[p.key]; addMoney(worth, `🧺 Sold your veg for 🪙${worth}. Honest work. Disgusting.`); } }] : []),
+    ...list.map(p => ({ icon: p.icon, label: `${p.legal ? 'Eat' : 'Take'}: ${p.name} × ${me.farm.stash[p.key]}`, note: `🪙${p.price}`, run: () => enqueue(p.icon, p.name, () => takeIt(p.key)) })),
+  ], x, y, h > 45 ? 'The police are very interested in you. Lie low for a bit.' : list.some(p => !p.legal) ? 'Tap a neighbour to sell. They each have a favourite.' : '');
+}
+function takeIt(key) {
+  const p = product(key); if (!me.farm.stash[key]) return;
+  stashAdd(key, -1);
+  if (p.legal) { doSelf({ id: 'snack', label: `Eating ${p.name.toLowerCase()}`, icon: p.icon, anim: 'use', dur: 4, gain: { hunger: p.crop.eat / 4 } }); return; }
+  doSelf({ id: 'farmtake', label: p.name.replace('⭐ ', ''), icon: p.icon, anim: p.mix?.anim || (key === 'snore' ? 'sleep' : 'dance'), dur: 10, gain: key.startsWith('snore') ? { energy: 4, fun: 2 } : { fun: 6, hunger: -1.5 } });
+  if (p.mixKey) me.avatar.setFx(p.mixKey, 60);
+  sendPose(); feel('high');
+  think(pickOne(["I can taste the colour of my own name.", 'My hands have hands.', 'Somebody tell the fridge I love it.', 'Has the ceiling always been this rude?', "I'm fine. The floor isn't."]));
+}
+/** Today's "Sell them something" entry for a neighbour, if you've got anything. */
+function dealItem(id, run, x, y) {
+  const list = Object.keys(me.farm.stash).map(product).filter(p => !p.legal).sort((a, b) => b.price - a.price);
+  if (!list.length) return [];
+  return [{ icon: '🤝', label: 'Sell them something', run: () => openMenu('What are they having?', list.map(p => ({ icon: p.icon, label: `${p.name} × ${me.farm.stash[p.key]}`, note: `🪙${p.price}`, run: () => { closeMenu(); run(p.key); } })), x, y) }];
+}
+const favourite = (id) => Object.keys(MIXERS)[[...id].reduce((n, c) => n * 7 + c.charCodeAt(0), 3) % Object.keys(MIXERS).length];
+function dealTo(av, def, key) {
+  const p = product(key), f = me.farm, have = f.stash[key] || 0, rel = relOf(me.rels, npcPid(def.id));
+  if (!have) return;
+  if (f.day !== clock.day) { f.day = clock.day; f.dealt = {}; }
+  const say = (k) => av.showBubble(pickOne(DEAL_LINES[k]), 4500, true), done = f.dealt[def.id] || 0;
+  if (def.id === 'karen' && rel.r < 30) { // (unless you two have an understanding)
+    say('karen'); setHeat(heat() + 22); bumpNpc(def, { f: -5 }); toast('🚓 Karen is on the phone. Already.', 3000); return;
+  }
+  if (done >= DEAL_MAX) { say('full'); return; }
+  if (Math.random() < 0.2 - 0.02 * skillLevel(me.skills, 'charisma') - rel.f / 500) { say('no'); return; }
+  const n = Math.min(have, DEAL_MAX - done), love = p.mixKey && p.mixKey === favourite(def.id);
+  const total = Math.round(n * p.price * (love ? 1.4 : 1) * (1 + Math.max(0, rel.f) / 400));
+  stashAdd(key, -n); f.dealt[def.id] = done + n;
+  const before = f.sold; f.sold += n;
+  const dark = clock.hour >= 21 || clock.hour < 6;
+  setHeat(heat() + n * (dark || party.has(def.id) ? 2 : 4)); // after dark, or behind your own front door, fewer people notice
+  bumpNpc(def, { f: love ? 5 : 2 }); goalEvent('dealt', n);
+  addMoney(total, `🤝 ${n} × ${p.name.replace('⭐ ', '')} to ${def.name}: 🪙${total}${love ? '. Their favourite!' : ''}`);
+  say(love ? 'love' : 'yes');
+  if (p.mixKey) av.setFx(p.mixKey, 45);
+  setTimeout(() => { if (!av.path.length) av.anim = p.mix?.anim || 'dance'; }, 1500); // straight to their head
+  const opened = Object.values(CROPS).find(c => c.after > before && c.after <= f.sold);
+  if (opened) setTimeout(() => { sound.play('jingle'); toast(`${opened.icon} Word gets around. You can now grow ${opened.name}.`, 5000); }, 3500);
+  if (heat() > 70) nextEvent = Math.min(nextEvent, performance.now() + 12000);
+  saveProfile();
 }
 
 // ----- first steps for new players (see steps.js) -----
@@ -603,6 +737,7 @@ const PARTY_ACTS = {
   flirt: { id: 'partyflirt', label: 'Flirt shamelessly', icon: '😏', anim: 'chat', dur: 5, gain: { social: 4 }, skill: { charisma: 0.08 } },
   kiss: { ...SOCIAL.kiss, label: 'Make out', need: { r: 25 } },
   woohoo: { ...SOCIAL.woohoo, label: 'WooHoo', need: { r: 50 } },
+  deal: { id: 'npcdeal', label: 'A quiet word', icon: '🤝', anim: 'chat', dur: 3, gain: { social: 2 }, skill: { charisma: 0.05 }, need: { f: 1000 } }, // (has its own menu entry)
   help: { id: 'partyhelp', label: 'Ask them to help clean up', icon: '🧹', anim: 'chat', dur: 2.5, gain: { social: 1 }, need: { f: 25 } },
 };
 const PARTY_TALK = {
@@ -679,13 +814,14 @@ $('party').addEventListener('click', () => {
 });
 // how each thing goes down with them: [it went well, it didn't]
 const GUEST_REL = { dance: [{ f: 4 }], drink: [{ f: 3 }], joke: [{ f: 5 }, { f: -2 }], flirt: [{ r: 8, f: 1 }, { r: -1, f: -2 }],
-  kiss: [{ r: 8, f: 2 }, { r: -2 }], woohoo: [{ r: 10, f: 3 }, { r: -2 }], help: [{ f: -3 }], out: [{ f: -8, r: -3 }] };
+  kiss: [{ r: 8, f: 2 }, { r: -2 }], woohoo: [{ r: 10, f: 3 }, { r: -2 }], help: [{ f: -3 }], deal: [{}], out: [{ f: -8, r: -3 }] };
 const bumpNpc = (def, d) => bumpRel(npcPid(def.id), def.name.replace(/ \(.*/, ''), d);
 function openGuestMenu(id, x, y) {
   const g = party.get(id); if (!g) return;
   const rel = relOf(me.rels, npcPid(id)), mine = room === homeLot();
   openMenu(`${g.def.name} · ${relLabel(rel)}`, [
     ...Object.entries(PARTY_ACTS).filter(([k, d]) => (k !== 'help' || (mine && !party.on && !g.helped)) && (k !== 'dance' || party.on || (stereo() && !powerOut())) && (!d.need || meetsNeed(rel, d.need))).map(([k, d]) => ({ icon: d.icon, label: d.label, run: () => enqueue(d.icon, `${d.label} · ${g.def.name}`, () => guestAction(id, k)) })),
+    ...dealItem(id, k => guestAction(id, 'deal', k), x, y),
     ...(mine ? [{ icon: '🚪', label: 'Throw them out', run: () => {
       closeMenu(); const g2 = party.hold(id); if (!g2) return;
       g2.av.showBubble(pickOne(PARTY_TALK.out), 4000, true); party.cheer(-4); bumpNpc(g2.def, GUEST_REL.out[0]); party.leave(g2);
@@ -733,7 +869,7 @@ function guestClean(g, n = 3) {
   party.hold(g.def.id, 3000);
   g.av.showBubble(n === 3 ? 'There is nothing to clean. Are you showing off?' : "Done. I'm charging you in crisps.", 4000, true);
 }
-function guestAction(id, kind) {
+function guestAction(id, kind, key = '') {
   closeMenu();
   const g = party.hold(id); if (!g) { toast("They've gone. Or they're under something."); return; }
   const p = g.av.root.position, l = world.levelAt(p.y), t = worldToTile(p);
@@ -761,6 +897,7 @@ function guestAction(id, kind) {
     party.cheer(won ? { dance: 9, drink: 7, joke: 11, flirt: 7 }[kind] || 3 : -5);
     if (kind === 'drink') g2.av.hold('mug', 40);
     if (kind === 'flirt') feel(won ? 'loved' : 'insulted');
+    if (kind === 'deal') { setTimeout(() => { if (party.get(id) === g2 && g2.state !== 'leaving') { party.hold(id, 12000); dealTo(g2.av, g2.def, key); } }, 1200); return; }
     setTimeout(() => { if (party.has(id)) g2.av.showBubble(pickOne(PARTY_TALK[chance == null ? kind : kind + (won ? 'Yes' : 'No')]), 4000, true); }, 1200);
   }, null, l);
 }
@@ -1489,6 +1626,8 @@ function openMenu(title, items, x, y, text = '') {
 function closeMenu() { $('menu').hidden = true; }
 
 function openObjectMenu(item, x, y) {
+  if (item.def.grow) return openPlantMenu(item, x, y);
+  if (item.type === 'mixtable') return openMixMenu(x, y);
   openMenu(item.name, item.actions.map(a => ({ icon: a.icon, label: a.label, run: () => enqueue(a.icon, a.label, () => world.items.get(item.uid) === item && doObjectAction(item, a)) })), x, y);
 }
 function openSocialMenu(r, x, y) {
@@ -1537,6 +1676,7 @@ const NPC_ACTS = {
   borrow: { id: 'npcborrow', label: 'Ask to borrow some cash', icon: '🪙', anim: 'chat', dur: 4, gain: { social: 1 } },
   flirt: { id: 'npcflirt', label: 'Flirt over the fence', icon: '😏', anim: 'chat', dur: 5, gain: { social: 4, fun: 1 }, skill: { charisma: 0.06 } },
   invite: { id: 'npcinvite', label: 'Invite them in', icon: '🚪', anim: 'wave', dur: 2.5, gain: { social: 2 } },
+  deal: { id: 'npcdeal', label: 'A quiet word', icon: '🤝', anim: 'chat', dur: 3, gain: { social: 2 }, skill: { charisma: 0.05 } },
   moon: { id: 'npcmoon', label: 'Moon them', icon: '🍑', anim: 'twerk', dur: 4, gain: { fun: 5, social: -1 } },
 };
 const NPC_REPLIES = {
@@ -1555,13 +1695,14 @@ function openNeighborMenu(id, x, y) {
   openMenu(`${w.def.name}${me.rels[npcPid(id)] ? ' · ' + relLabel(rel) : ''}`, [
     ...(id !== 'postie' && room === homeLot() && !party.on && (rel.f >= 12 || rel.r >= 12) ? [{ icon: '🚪', label: 'Invite them in', run: () => neighborAction(id, 'invite') }] : []),
     ...(id !== 'postie' ? [{ icon: '😏', label: 'Flirt', run: () => neighborAction(id, 'flirt') }] : []),
+    ...(id !== 'postie' ? dealItem(id, k => neighborAction(id, 'deal', k), x, y) : []),
     { icon: '💬', label: 'Small talk', run: () => neighborAction(id, 'chat') },
     { icon: '🤫', label: 'Gossip about the other neighbours', run: () => neighborAction(id, 'gossip') },
     ...(borrowed.has(key) ? [] : [{ icon: '🪙', label: 'Ask to borrow some cash', run: () => neighborAction(id, 'borrow') }]),
     { icon: '🍑', label: 'Moon them', run: () => neighborAction(id, 'moon') },
   ], x, y);
 }
-function neighborAction(id, kind) {
+function neighborAction(id, kind, key = '') {
   closeMenu();
   const w = neighbors.hold(id); if (!w) return;
   const p = w.av.root.position;
@@ -1584,6 +1725,9 @@ function neighborAction(id, kind) {
         party.visit(def, from);
         party.get(id).av.showBubble(pickOne(['Ooh, yes. I love looking in other people\'s bathrooms.', 'Go on then. Five minutes. Or three hours.', 'Will there be snacks?']), 4000, true);
         return;
+      } else if (kind === 'deal') {
+        dealTo(w2.av, w2.def, key); neighbors.release(id, 9000);
+        return;
       } else if (kind === 'flirt') {
         const won = Math.random() < 0.4 + 0.05 * skillLevel(me.skills, 'charisma') + Math.max(0, relOf(me.rels, npcPid(id)).r) / 300;
         bumpNpc(w2.def, GUEST_REL.flirt[won ? 0 : 1]);
@@ -1597,6 +1741,7 @@ function neighborAction(id, kind) {
 }
 function openSelfMenu(x, y) {
   const items = SELF_ACTIONS.map(a => ({ icon: a.icon, label: a.label, run: () => enqueue(a.icon, a.label, () => doSelf(a)) }));
+  if (Object.keys(me.farm.stash).length || heat() > 1) items.unshift({ icon: '🎒', label: 'Your stash', run: () => openStash(x, y) });
   if (me.action) items.unshift({ icon: '✋', label: 'Stop ' + me.action.def.label.toLowerCase(), run: () => { closeMenu(); stopAction(); } });
   openMenu(me.name || 'You', items, x, y);
 }
@@ -2030,7 +2175,7 @@ async function loadCharacter(code) {
   me.owned = sanitizeOwned(data.owned);
   me.friends = sanitizeFriends(data.friends);
   me.bills = sanitizeBills(data.bills); me.moods = sanitizeMoods(data.moods); me.partyDay = data.partyDay | 0;
-  me.step = sanitizeStep(data.step, false);
+  me.step = sanitizeStep(data.step, false); me.farm = sanitizeFarm(data.farm);
   me.trophies = sanitizeTrophies(data.trophies); me.avatar.setTitle(trophyTitle(me.trophies.title));
   buildShop();
   me.avatar.setName(me.name || 'You');
@@ -2254,7 +2399,7 @@ $('creatorForm').addEventListener('submit', (e) => {
 function myState() {
   const a = me.avatar, p = a.root.position;
   return {
-    pos: [r2(p.x), r2(p.y), r2(p.z)], yaw: r2(a.targetYaw), anim: a.anim, act: a.act, dr: r2(a.drunk || 0),
+    pos: [r2(p.x), r2(p.y), r2(p.z)], yaw: r2(a.targetYaw), anim: a.anim, act: a.act, dr: r2(a.drunk || 0), fx: a.fx || null,
     path: a.path.map(v => (v.y ? [r2(v.x), r2(v.z), r2(v.y)] : [r2(v.x), r2(v.z)])),
   };
 }
@@ -2312,10 +2457,12 @@ function onMessage(ev, m) {
       const act = safeAct(m.act);
       av.setPose(vec(m.pos), num(m.yaw), safeAnim(m.anim), act, act ? ACTION_ICONS[act] : null);
       av.hold(m.hold === 'mug' ? 'mug' : null, 120);
+      if (m.fx !== undefined) av.setFx(m.fx);
       av.drunk = Math.min(1, Math.max(0, num(m.dr)));
       break;
     }
     case 'state': {
+      if (m.fx !== undefined) av.setFx(m.fx);
       av.drunk = Math.min(1, Math.max(0, num(m.dr)));
       if (av.moving && !(m.path?.length)) {
         if (vec(m.pos).distanceTo(av.root.position) > 2) applyState(r, m);
@@ -2695,7 +2842,7 @@ function frame(now = performance.now()) {
   uiTimer -= dt;
   if (uiTimer <= 0) {
     uiTimer = 0.25;
-    renderStep(); boozeTick(0.25); bodyTick(); eventTick(); partyTick(0.25); renderNeeds(); renderMoods();
+    renderStep(); world.growPlants(); boozeTick(0.25); bodyTick(); eventTick(); partyTick(0.25); renderNeeds(); renderMoods();
     clock = gameTime();
     const night = sky.update(clock.hour, controls.target);
     world.setNight(powerOut() ? 0 : night);
@@ -2747,5 +2894,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else if (me.name) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
+window.__game = { eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
 frame();

@@ -44,6 +44,9 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **Moods**: what happens to you sticks for a while (the round icons under your needs; tap one for details) and changes
   how fast you learn, what work pays and how soon you're promoted. Let a need hit zero and your body takes over.
 - **Life events**: every few minutes at home something happens. Tap the blue pill and choose what to do; skills improve your odds.
+- **Growing 🌱**: put pots and veg patches down from the **Growing** build category, plant seeds and water them. Sell the veg at
+  the gate, or grow made-up plants, stir in something from under the sink at the **mixing table**, and sell the result to the
+  neighbours. Everyone has a favourite, and what they took shows. Sell too openly (or to Karen) and Officer Dunk comes round.
 - **House parties 🎉**: start one at the stereo (🪙100, once per game day, needs power). Dance, pour drinks and talk to the
   guests to keep the mood up. The better it was, the more they leave behind, in cash and on your floor. Visiting friends see it too.
 - **Work shifts**: three situations per shift to deal with. They change your pay and performance, and your career's skill improves your odds.
@@ -119,6 +122,7 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/shifts.js` | What happens during work shifts, per career |
 | `js/trophies.js` | Trophies, their rewards and titles |
 | `js/steps.js` | First steps for new players |
+| `js/farm.js` | Crops, mixers, prices, the police visit and what customers say |
 | `js/cat.js` | The house cat: wanders, naps on furniture, judges you, knocks things off counters |
 | `assets/models/body.glb` | The character body made in Blender: one skinned mesh with Female / Heavy / Thin shape keys |
 | `tools/blender/make_character.py` | Rebuilds the body in Blender: `blender --background --python tools/blender/make_character.py -- --render` (also writes `body.blend` to open and tweak, and a `preview.png`) |

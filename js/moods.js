@@ -21,6 +21,7 @@ export const MOODS = {
   tipsy: { icon: '🍻', label: 'Pleasantly tipsy', v: 8, min: 4 },
   hammered: { icon: '🥴', label: 'Absolutely hammered', v: -4, min: 4 },
   hungover: { icon: '🤯', label: 'Hungover', v: -12, min: 7 },
+  high: { icon: '🌈', label: 'Higher than the rent', v: 10, min: 5 },
   smug: { icon: '😏', label: 'Insufferably smug', v: 8, min: 6 },
   itchy: { icon: '🐛', label: 'Something bit them', v: -8, min: 6 },
   queasy: { icon: '🤢', label: 'Regrets that meal', v: -8, min: 4 },

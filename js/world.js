@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toon, noOutline, panelled } from './toon.js';
+import { CROPS, sanitizePlant, grown } from './farm.js';
 import { FLOOR_TEX, painted } from './textures.js';
 import { emptyWalls, wallsToStrings, wallsFromStrings, wallBetween, convertWallTiles } from './walls.js';
 
@@ -80,6 +81,7 @@ export const CATEGORIES = [
   { id: 'living', label: 'Living', icon: '🛋️' },
   { id: 'bedroom', label: 'Bedroom', icon: '🛏️' },
   { id: 'hobby', label: 'Hobbies', icon: '🎨' },
+  { id: 'farm', label: 'Growing', icon: '🌱' },
   { id: 'decor', label: 'Decor', icon: '🪴' },
   { id: 'outdoor', label: 'Outdoor', icon: '🌳' },
   { id: 'openings', label: 'Doors & windows', icon: '🚪' },
@@ -168,6 +170,11 @@ export const CATALOG = {
   bush: { name: 'Bush', icon: '🌿', cat: 'outdoor', actions: [
     { id: 'peebush', label: 'Pee in the bush', icon: '🌿', anim: 'use', dur: 5, gain: { bladder: 20, hygiene: -2, fun: 1 } },
   ] },
+  // Things you grow in (`grow` = how high the soil is), and what you do with the result: see farm.js. Their menus are made in main.js.
+  pot: { name: 'Grow pot', icon: '🪴', cat: 'farm', grow: 0.3, use: SIT_AROUND, actions: [{ id: 'farm', label: 'Tend it', icon: '🌱', menu: true }] },
+  patch: { name: 'Veg patch', icon: '🥕', cat: 'farm', grow: 0.12, use: SIT_AROUND, actions: [{ id: 'farm', label: 'Tend it', icon: '🌱', menu: true }] },
+  growlamp: { name: 'Grow lamp (25% faster nearby)', icon: '💜', cat: 'farm', light: 1.5 },
+  mixtable: { name: 'Mixing table', icon: '⚗️', cat: 'farm', actions: [{ id: 'mix', label: 'Mix something', icon: '⚗️', menu: true }] },
   bench: { name: 'Bench', icon: '🪵', cat: 'outdoor', w: 2, use: [[0, 1], [1, 1]], seat: { p: [0, -0.05], y: 0, face: 'front' }, actions: [
     { id: 'sun', label: 'Sit and judge people', icon: '☀️', anim: 'sit', seat: true, dur: 12, gain: { fun: 2, energy: 1 } },
   ] },
@@ -255,7 +262,7 @@ for (const [base, [name, fixLabel, extra]] of Object.entries(BROKEN)) {
     actions: [{ id: 'repair', label: `${fixLabel} · 🪙${cost} when done`, icon: '🔧', anim: 'use', dur: 14, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost }, ...(extra ? [extra] : [])],
   };
 }
-const PRICES = {fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
+const PRICES = {pot: 60, patch: 45, growlamp: 140, mixtable: 300, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
 for (const [type, def] of Object.entries(CATALOG)) {
   def.price = PRICES[type];
   def.price ??= 50;
@@ -340,7 +347,9 @@ export function sanitizeItem(p) {
   const uid = String(p.uid || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
   if (!uid) return null;
   const l = Math.min(MAX_LEVELS - 1, Math.max(0, p.l | 0));
-  return l ? { uid, type: p.type, x, z, face: p.face, l } : { uid, type: p.type, x, z, face: p.face };
+  const out = l ? { uid, type: p.type, x, z, face: p.face, l } : { uid, type: p.type, x, z, face: p.face };
+  if (CATALOG[p.type].grow && p.g !== undefined) out.g = sanitizePlant(p.g); // what's growing in it (null = nothing)
+  return out;
 }
 /** Upper floors from the network / database: up to MAX_LEVELS - 1 of { tiles, walls }. */
 function sanitizeFloors(f) {
@@ -582,6 +591,28 @@ const BUILDERS = {
     cyl(g, 0.18, 0.13, 0.32, '#c4683f', 0, 0.16, 0, 10);
     blob(g, 0.3, '#4f9d4a', 0, 0.58, 0);
     blob(g, 0.2, '#5fb35a', 0.1, 0.8, 0.05);
+  },
+  pot(g) {
+    cyl(g, 0.3, 0.22, 0.32, '#3a3b3d', 0, 0.16, 0, 14);
+    cyl(g, 0.27, 0.27, 0.02, '#4a3325', 0, 0.31, 0, 14);
+  },
+  patch(g) {
+    box(g, 0.94, 0.12, 0.94, '#8a5a3a', 0, 0.06, 0);
+    box(g, 0.82, 0.04, 0.82, '#4a3325', 0, 0.12, 0);
+    for (const x of [-0.25, 0, 0.25]) box(g, 0.1, 0.03, 0.74, '#5a4030', x, 0.145, 0);
+  },
+  growlamp(g) {
+    cyl(g, 0.14, 0.16, 0.04, '#333', 0, 0.02, 0, 14);
+    cyl(g, 0.02, 0.02, 1.5, '#444', 0, 0.77, 0, 8);
+    box(g, 0.6, 0.08, 0.24, '#2c2c30', 0, 1.52, 0.12);
+    box(g, 0.54, 0.02, 0.18, '#c77dff', 0, 1.475, 0.12);
+  },
+  mixtable(g) {
+    box(g, 0.92, 0.06, 0.6, '#9aa0a6', 0, 0.78, 0);
+    for (const x of [-0.4, 0.4]) for (const z of [-0.24, 0.24]) box(g, 0.05, 0.76, 0.05, '#6b7075', x, 0.38, z);
+    cyl(g, 0.04, 0.12, 0.2, '#7fd6a0', -0.25, 0.91, 0.02, 12); cyl(g, 0.035, 0.035, 0.1, '#cfe8dc', -0.25, 1.05, 0.02, 10);
+    cyl(g, 0.07, 0.07, 0.16, '#c77dff', 0, 0.89, -0.08, 12);
+    cyl(g, 0.13, 0.1, 0.1, '#e8e2d6', 0.26, 0.86, 0.04, 14); box(g, 0.02, 0.2, 0.02, '#b07a4a', 0.3, 0.95, 0.04).rotation.z = -0.5;
   },
   tree(g) {
     cyl(g, 0.1, 0.15, 0.9, '#7a5230', 0, 0.45, 0, 7);
@@ -899,6 +930,26 @@ export function mergeStatic(g, palette = false) {
   return g;
 }
 
+/** A fully grown plant: its leaves, and the bits that only show when it's ready. */
+function plantModel(crop) {
+  const c = CROPS[crop], leaves = new THREE.Group(), fruit = new THREE.Group();
+  if (crop === 'moon') {
+    for (const [x, z, h, r] of [[0, 0, 0.42, 0.17], [0.16, 0.1, 0.26, 0.11], [-0.15, 0.08, 0.31, 0.12], [0.02, -0.17, 0.2, 0.1]]) {
+      cyl(leaves, r * 0.3, r * 0.4, h, c.leaf, x, h / 2, z, 8);
+      const cap = blob(leaves, r, '#6f5aa8', x, h, z, 1); cap.scale.y = 0.6;
+      blob(fruit, r * 0.35, c.fruit, x + r * 0.5, h + r * 0.45, z + r * 0.3);
+    }
+  } else if (crop === 'pumpkin') {
+    for (let i = 0; i < 5; i++) { const a = i * 1.26; const l = blob(leaves, 0.15, c.leaf, Math.sin(a) * 0.22, 0.12, Math.cos(a) * 0.22); l.scale.y = 0.5; }
+    const p = blob(fruit, 0.22, c.fruit, 0, 0.2, 0.05, 1); p.scale.y = 0.8;
+    cyl(fruit, 0.025, 0.035, 0.1, '#5a6b2a', 0, 0.4, 0.05, 6);
+  } else {
+    cyl(leaves, 0.02, 0.03, 0.6, '#5a7a35', 0, 0.3, 0, 6);
+    for (let i = 0; i < 7; i++) { const a = i * 2.4, r = 0.2 - i * 0.02; const l = blob(leaves, 0.13 - i * 0.008, c.leaf, Math.sin(a) * r, 0.14 + i * 0.09, Math.cos(a) * r); l.scale.y = 0.6; }
+    for (let i = 0; i < 6; i++) { const a = i * 2.4 + 1; blob(fruit, c.legal ? 0.05 : 0.065, c.fruit, Math.sin(a) * 0.2, 0.2 + i * 0.09, Math.cos(a) * 0.2); }
+  }
+  return { leaves: mergeStatic(leaves), fruit: mergeStatic(fruit) };
+}
 export function buildModel(type) {
   const g = new THREE.Group();
   BUILDERS[type]?.(g, CATALOG[type]);
@@ -1066,7 +1117,7 @@ export class World {
       v: 2, rev: this.rev, meta: this.meta,
       tiles: g.tiles.map(r => r.join('')),
       walls: wallsToStrings(g.walls, W, H),
-      items: [...this.items.values()].map(({ uid, type, x, z, face, l }) => (l ? { uid, type, x, z, face, l } : { uid, type, x, z, face })),
+      items: [...this.items.values()].map(({ uid, type, x, z, face, l, g }) => ({ uid, type, x, z, face, ...(l ? { l } : {}), ...(g ? { g } : {}) })),
       ...(top > 0 ? { floors: this.levels.slice(1, top + 1).map(f => ({ tiles: f.tiles.map(r => r.join('')), walls: wallsToStrings(f.walls, W, H) })) } : {}),
       ...(this.roof ? { roof: this.roof } : {}),
     };
@@ -1080,8 +1131,18 @@ export class World {
   }
 
   /** Add or replace an item. */
+  /** Plants get bigger (and show their fruit when they're ready). */
+  growPlants(now = Date.now()) {
+    for (const it of this.items.values()) {
+      if (!it.g) continue;
+      const f = grown(it.g, now);
+      it.plant.scale.setScalar(0.2 + 0.8 * f);
+      it.plant.userData.fruit.visible = f >= 1;
+    }
+  }
   putItem(p) {
-    const was = this.items.get(p.uid)?.def.opening;
+    const old = this.items.get(p.uid), was = old?.def.opening;
+    if (p.g === undefined && old?.g && old.type === p.type) p.g = old.g; // moving a pot moves the plant
     if (this.items.has(p.uid)) this._removeGroup(p.uid);
     this._add(p);
     this.rebuildBlocking();
@@ -1286,6 +1347,13 @@ export class World {
     hit.visible = false; // tap target only: still raycastable, never drawn (or shaded by AO)
     g.add(hit);
     g.userData.objId = p.uid;
+    let plant = null;
+    if (p.g) { // (added after the batching above: plants grow, so they draw themselves)
+      const { leaves, fruit } = plantModel(p.g.c);
+      plant = new THREE.Group(); plant.add(leaves, fruit); plant.position.y = def.grow;
+      plant.userData.fruit = fruit; fruit.visible = false;
+      g.add(plant);
+    }
     if (def.light) {
       // Warm lamp light, only switched on at night (see setNight)
       const lt = new THREE.PointLight('#ffc977', 0, 7, 1.6);
@@ -1296,8 +1364,9 @@ export class World {
 
     this.items.set(p.uid, {
       uid: p.uid, type: p.type, x: p.x, z: p.z, face: p.face, w, d, l,
-      def, name: def.name, actions: def.actions, center, useTiles, seat, stairs, group: g,
+      def, name: def.name, actions: def.actions, center, useTiles, seat, stairs, group: g, g: p.g || null, plant,
     });
+    if (p.g) this.growPlants();
     g.visible = !this.view.cut || l <= this.view.level;
     this.rebatch();
   }

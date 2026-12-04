@@ -24,6 +24,7 @@ import { SOCIAL, SELF_ACTIONS, relOf, changeRel, relLabel, sanitizeRels, meetsNe
 import { goalsForDay, sanitizeGoals } from './goals.js';
 import { MOODS, MOOD_AFTER, sanitizeMoods, addMood, moodSum } from './moods.js';
 import { TRAITS, TRAIT_GROUPS, TRAIT_MAX, TRAIT_PRICE, TRAIT_ACTS, sanitizeTraits, clashes, needRate, skillRate, luck, isImmune, taste, chemistry, chemistryText, warm, likes } from './traits.js';
+import { nextConvo, situational } from './talk.js';
 import { EVENTS, pickEvent, oddsOf } from './events.js';
 import { SHOW, SHOW_NAME, showLayout } from './showhome.js';
 import { PUB, PUB_NAME, pubLayout, LANDLADY, PUB_MENU, SONGS, SING_VERDICTS, spin, anyReel, FRUIT_PAYS, dart, DART_SAYS } from './pub.js';
@@ -930,6 +931,7 @@ function openBar(item, x, y) {
   openMenu(landlady ? PUB_NAME : 'Your bar', [
     ...Object.entries(PUB_MENU).map(([k, m]) => ({ icon: m.icon, label: m.name, note: m.cost ? `🪙${m.cost}` : 'free', run: () => order(item, k) })),
     ...(heads ? [{ icon: '🍻', label: 'A round for everybody', note: `🪙${cost}`, run: () => order(item, 'round') }] : []),
+    ...(landlady ? [{ icon: '💬', label: 'Have a word with Sheila', run: () => enqueue('💬', 'A word with Sheila', () => doObjectAction(item, { ...NPC_ACTS.chat, open: () => setTimeout(() => landlady && converse(LANDLADY, landlady), 1000) })) }] : []),
   ], x, y);
 }
 function order(item, k) {
@@ -1053,6 +1055,7 @@ for (const [id, icon] of [['pubdrink', '🍺'], ['pubsing', '🎤'], ['pubfruit'
 
 // ----- house parties -----
 const PARTY_ACTS = {
+  talk: { id: 'partytalk', label: 'Small talk', icon: '💬', anim: 'chat', dur: 7, gain: { social: 4, fun: 1 }, skill: { charisma: 0.04 } },
   dance: { id: 'partydance', label: 'Dance with them', icon: '🕺', anim: 'dance', dur: 7, gain: { fun: 4, social: 3, energy: -0.6 }, skill: { fitness: 0.03 } },
   drink: { id: 'partydrink', label: 'Hand them a drink · 🪙5', icon: '🍺', anim: 'use', dur: 2.5, gain: { social: 3 } },
   joke: { id: 'partyjoke', label: 'Tell a filthy joke', icon: '🤭', anim: 'chat', dur: 4, gain: { social: 4 }, skill: { charisma: 0.08 } },
@@ -1135,7 +1138,7 @@ $('party').addEventListener('click', () => {
   openMenu(`The party · mood ${Math.round(party.hype)}/100`, items, innerWidth / 2, r.top, 'It dies down on its own. Dance, pour drinks and talk to the guests to keep it alive.');
 });
 // how each thing goes down with them: [it went well, it didn't]
-const GUEST_REL = { dance: [{ f: 4 }], drink: [{ f: 3 }], joke: [{ f: 5 }, { f: -2 }], flirt: [{ r: 8, f: 1 }, { r: -1, f: -2 }],
+const GUEST_REL = { talk: [{}], dance: [{ f: 4 }], drink: [{ f: 3 }], joke: [{ f: 5 }, { f: -2 }], flirt: [{ r: 8, f: 1 }, { r: -1, f: -2 }],
   kiss: [{ r: 8, f: 2 }, { r: -2 }], woohoo: [{ r: 10, f: 3 }, { r: -2 }], help: [{ f: -3 }], deal: [{}], out: [{ f: -8, r: -3 }] };
 const bumpNpc = (def, d) => bumpRel(npcPid(def.id), def.name.replace(/ \(.*/, ''), d, def.traits);
 /** What you know about somebody's personality, and how the two of you get on. Neighbours show theirs as you get to know them. */
@@ -1226,6 +1229,7 @@ function guestAction(id, kind, key = '') {
     party.cheer(won ? { dance: 9, drink: 7, joke: 11, flirt: 7 }[kind] || 3 : -5);
     if (kind === 'drink') g2.av.hold('mug', 40);
     if (kind === 'flirt') feel(won ? 'loved' : 'insulted');
+    if (kind === 'talk') { party.hold(id, 30000); g2.av.anim = 'chat'; setTimeout(() => { if (party.get(id) === g2 && g2.state !== 'leaving') converse(g2.def, g2.av, () => party.hold(id, 6000)); }, 1200); return; }
     if (kind === 'deal') { setTimeout(() => { if (party.get(id) === g2 && g2.state !== 'leaving') { party.hold(id, 12000); dealTo(g2.av, g2.def, key); } }, 1200); return; }
     setTimeout(() => { if (party.has(id)) g2.av.showBubble(pickOne(PARTY_TALK[chance == null ? kind : kind + (won ? 'Yes' : 'No')]), 4000, true); }, 1200);
   }, null, l);
@@ -1671,10 +1675,16 @@ function mayBark(gap = 30000) {
   if (performance.now() - lastBark < gap) return false;
   lastBark = performance.now(); return true;
 }
+/** Something on your mind: about how things are going, very you, or just nonsense. */
+function idleThought() {
+  const r = Math.random(), home = room === homeLot(), t = home ? todo(world.getLayout()) : {};
+  const now = situational({ hour: clock.hour, money: me.money, due: home ? me.bills.due : 0, dark: home && powerOut(), job: me.job, home, mess: t.junk || 0, done: t.done && !!world.meta, moods: me.moods.map(m => m.id), party: party.on && party.host });
+  return pickOne(now.length && r < 0.45 ? now : me.traits.length && r < 0.75 ? TRAITS[pickOne(me.traits)].says : IDLE_THOUGHTS);
+}
 function maybeQuip() {
   if (performance.now() < nextQuip || creatorOpen || me.work) return;
-  nextQuip = performance.now() + 90000 + Math.random() * 90000;
-  if (!me.avatar.moving && performance.now() > me.avatar.bubbleUntil && mayBark()) think(pickOne(me.traits.length && Math.random() < 0.6 ? TRAITS[pickOne(me.traits)].says : IDLE_THOUGHTS));
+  nextQuip = performance.now() + 60000 + Math.random() * 70000;
+  if (!me.avatar.moving && performance.now() > me.avatar.bubbleUntil && mayBark()) think(idleThought());
 }
 
 // ----- free will: when you leave them alone, they look after themselves -----
@@ -2037,13 +2047,31 @@ const NPC_ACTS = {
   moon: { id: 'npcmoon', label: 'Moon them', icon: '🍑', anim: 'twerk', dur: 4, gain: { fun: 5, social: -1 } },
 };
 const NPC_REPLIES = {
-  chat: ['Weather, huh?', 'Did you see the game? Me neither.', "So... you're the new one.", 'My cousin had a house like yours. It burned down.'],
-  gossip: ['Karen reported me for my BINS.', "Gary's lawn is fake. Plastic. I checked.", 'Dave sleeps in the bus shelter on Tuesdays.', 'Jen runs from her problems. Literally.'],
-  moon: ['MY EYES.', "I'm calling the police. And my mother.", 'Is that... a tattoo?', 'Honestly? Seen worse.'],
-  borrowNo: ['Get a job.', 'Ha. No.', 'I would, but I hate you.', 'Sure! Psych.'],
-  borrowYes: ["Fine. Pay me back. You won't, but fine.", "Here. Don't spend it on crack."],
+  gossip: ["The postie and Jen. I'm saying nothing. Her letters arrive VERY quickly.", "Pickles isn't ninety-one. He's fifty-eight. He just likes the seats on the bus.", 'Karen measures things at night. With her FEET.', "Officer Dunk's been undercover as a policeman for six years.", "There's no such person as Brad. Look it up.", 'Sheila keeps the badger in a cardigan. Two people have seen it. One of them came back.', 'Karen reported me for my BINS.', "Gary's lawn is fake. Plastic. I checked.", 'Dave sleeps in the bus shelter on Tuesdays.', 'Jen runs from her problems. Literally.'],
+  moon: ['Put the moon back where you found it.', "That's going on the neighbourhood newsletter.", 'Wait, do that again, I need my glasses.', 'MY EYES.', "I'm calling the police. And my mother.", 'Is that... a tattoo?', 'Honestly? Seen worse.'],
+  borrowNo: ['I gave at the last house.', 'My money is in a trust. I trust nobody.', 'Get a job.', 'Ha. No.', 'I would, but I hate you.', 'Sure! Psych.'],
+  borrowYes: ["Take it before I sober up.", "It's a bit damp. Don't ask.", "Fine. Pay me back. You won't, but fine.", "Here. Don't spend it on crack."],
 };
 for (const d of Object.values(NPC_ACTS)) ACTION_ICONS[d.id] = d.icon;
+/** They say something, you pick an answer, they have feelings about it. after() runs when it's over. */
+function converse(def, av, after) {
+  const c = nextConvo(def.id), name = def.name.replace(/ \(.*/, ''); if (!c) return;
+  av.showBubble(c.say, 7000, true);
+  if (creatorOpen || build.active || me.work || !$('menu').hidden) { after?.(); return; }
+  const answers = c.re.filter(([, , , x]) => !x?.trait || me.traits.includes(x.trait)).sort((a, b) => !!b[3]?.trait - !!a[3]?.trait);
+  openMenu(name, answers.map(([say, back, f, x = {}]) => ({ icon: x.trait ? TRAITS[x.trait].icon : '💬', label: say, run: () => {
+    closeMenu(); think(say);
+    setTimeout(() => {
+      av.readUntil = 0; av.bubbleQueue.length = 0; // (they've finished the first bit)
+      av.showBubble(back, 5000, true);
+      const before = relLabel(relOf(me.rels, npcPid(def.id))), now = relLabel(bumpNpc(def, { f, r: x.r || 0 }));
+      if (x.mood) feel(x.mood);
+      sound.play(f < 0 ? 'grumble' : 'ding');
+      toast(now !== before ? `You & ${name}: ${now}` : f >= 8 ? `💛 ${name} loved that` : f > 0 ? `🙂 ${name} liked that` : f < 0 ? `😒 ${name} did not like that` : `😐 ${name} shrugged`, 2500);
+      saveProfile(); after?.();
+    }, 1200 + say.length * 30);
+  } })), innerWidth / 2, innerHeight, c.say); // (at the bottom, so you can see them both)
+}
 const borrowed = new Set(); // one try per neighbour per game day
 function openNeighborMenu(id, x, y) {
   const w = neighbors.get(id); if (!w) return;
@@ -2082,6 +2110,10 @@ function neighborAction(id, kind, key = '') {
         party.visit(def, from);
         party.get(id).av.showBubble(pickOne(['Ooh, yes. I love looking in other people\'s bathrooms.', 'Go on then. Five minutes. Or three hours.', 'Will there be snacks?']), 4000, true);
         return;
+      } else if (kind === 'chat') {
+        neighbors.hold(id); w2.av.anim = 'chat';
+        converse(w2.def, w2.av, () => neighbors.release(id, 6000));
+        return;
       } else if (kind === 'deal') {
         dealTo(w2.av, w2.def, key); neighbors.release(id, 9000);
         return;
@@ -2089,8 +2121,8 @@ function neighborAction(id, kind, key = '') {
         const won = Math.random() < 0.4 + 0.2 * likes(w2.def.traits, 'flirt') + 0.05 * skillLevel(me.skills, 'charisma') + Math.max(0, relOf(me.rels, npcPid(id)).r) / 300;
         bumpNpc(w2.def, GUEST_REL.flirt[won ? 0 : 1]);
         w2.av.showBubble(pickOne(PARTY_TALK[won ? 'flirtYes' : 'flirtNo']), 4000, true);
-      } else w2.av.showBubble(pickOne(kind === 'chat' && Math.random() < 0.7 ? TRAITS[pickOne(w2.def.traits)].says : NPC_REPLIES[kind]), 4000, true);
-      const t = likes(w2.def.traits, kind), d = { chat: { f: 5 + 3 * t }, gossip: { f: t < 0 ? -3 : 5 + 4 * t }, moon: { f: t > 0 ? 8 : -8 }, borrow: { f: -2 } }[kind];
+      } else w2.av.showBubble(pickOne(NPC_REPLIES[kind]), 4000, true);
+      const t = likes(w2.def.traits, kind), d = { gossip: { f: t < 0 ? -3 : 5 + 4 * t }, moon: { f: t > 0 ? 8 : -8 }, borrow: { f: -2 } }[kind];
       if (d) bumpNpc(w2.def, d);
       neighbors.release(id, 3000);
     }, kind === 'borrow' ? 1500 : 2500);
@@ -2779,7 +2811,7 @@ $('creatorForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const name = $('nameInput').value.trim().slice(0, 16);
   if (!name) { $('nameInput').focus(); toast('Pick a name first'); return; }
-  if (creatorMode === 'join' && !ccTraits.length && !askedTraits) {
+  if (creatorMode === 'join' && !saved?.name && !ccTraits.length && !askedTraits) { // (new players only: everyone else walks straight in)
     askedTraits = true; ccTab = 'traits'; ccSub = 'habits'; renderCreator();
     toast("One more thing: what are you like? Pick up to three, or move in with no personality at all.", 4500); return;
   }
@@ -3324,5 +3356,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else if (me.name) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
+window.__game = { openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought }; // handy for debugging in the console
 frame();

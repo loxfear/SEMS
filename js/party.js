@@ -6,6 +6,7 @@ import { Avatar, sanitizeLook } from './avatar.js';
 import { LOCALS } from './neighbors.js';
 import { H } from './world.js';
 import { PUB_LINES } from './pub.js';
+import { nextChat, exchange } from './talk.js';
 
 export const PARTY_COST = 100;
 export const PARTY_MS = 150000;
@@ -14,24 +15,24 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 export const CRASHERS = [
   { id: 'brad', traits: ['party', 'gym'], name: 'Brad (nobody knows Brad)', look: { skin: 1, hair: 3, shirt: 5, pants: 5, style: 0, hat: 1, build: 1, top: 2, glasses: 1 },
-    lines: ['BRO.', 'Whose house is this, bro?', "I've never seen you before and I'd die for you, bro."] },
+    lines: ['Who wants to see me eat this candle, bro?', "I'm not lost, bro. The exit is.", 'BRO.', 'Whose house is this, bro?', "I've never seen you before and I'd die for you, bro."] },
   { id: 'linda', traits: ['romantic', 'shameless'], name: 'Aunt Linda', look: { skin: 2, hair: 4, shirt: 6, pants: 0, style: 3, form: 1, build: 2, hat: 4 },
-    lines: ["I'm not your aunt. I'm everyone's aunt.", 'Feel my leg. Titanium.', 'Who put vodka in my vodka?'] },
+    lines: ["I've buried three husbands. One of them was dead.", 'Is that your real hair? Can I have it?', "I'm not your aunt. I'm everyone's aunt.", 'Feel my leg. Titanium.', 'Who put vodka in my vodka?'] },
   { id: 'magnus', traits: ['artist', 'genius'], name: 'DJ Magnus', look: { skin: 0, hair: 1, shirt: 4, pants: 2, style: 5, hat: 5, glasses: 1, face: 1, top: 3 },
-    lines: ["You wouldn't know this one.", "It's called silence-step.", 'I only play B-sides of B-sides.'] },
+    lines: ['I only dance sarcastically.', 'This song is about a fridge. Listen.', "You wouldn't know this one.", "It's called silence-step.", 'I only play B-sides of B-sides.'] },
 ];
 const COP = { id: 'cop', traits: ['glutton', 'chancer'], name: 'Officer Dunk', look: { skin: 4, hair: 0, shirt: 7, pants: 1, style: 5, hat: 1, face: 1, build: 1 },
-  lines: ["Is that dip? I'm taking that dip as evidence.", "I'm off duty. I've just decided.", 'Has anyone seen my handcuffs? Serious question.'] };
+  lines: ['Nobody move! ...Nobody except you. Great moves.', 'I followed the smell of onions. I always do.', "Is that dip? I'm taking that dip as evidence.", "I'm off duty. I've just decided.", 'Has anyone seen my handcuffs? Serious question.'] };
 const LINES = ['THIS IS MY SONG', 'Where do I put this? Floor? Floor.', "I'm fine. I'm FINE.", 'Is there more cheese?', "I love this house. Who lives here?",
-  'Somebody is crying in the shower.', 'I have work in four hours.', "I'm telling everyone about your bathroom.", 'WOOOOO', "Don't go upstairs.", 'My shoes are gone. Good.'];
+  'Somebody is crying in the shower.', 'I have work in four hours.', "I'm telling everyone about your bathroom.", 'WOOOOO', "Don't go upstairs.", 'My shoes are gone. Good.', 'I just proposed to somebody. Who was that?', "There's a man in your bath and he's lovely.", "I've licked everything on this table. It's all mine.", 'Is the ceiling always that close?', 'Who brought a horse? It\'s a dog? Who brought a HORSE-dog?', "I'm having the time of somebody's life."];
 const MOVES = [
   { anim: 'dance', w: 7, sec: [8, 16] }, { anim: 'twerk', w: 1.5, sec: [5, 9] }, { anim: 'chat', w: 3, sec: [6, 12], face: true },
   { anim: 'idle', w: 2, sec: [5, 10], drink: true }, { anim: 'flex', w: 0.7, sec: [3, 5] }, { anim: 'fart', w: 0.6, sec: [3, 3] }, { anim: 'cry', w: 0.5, sec: [5, 8] },
 ];
 /** Just visiting: less twerking. */
-const CALM = [{ anim: 'idle', w: 5, sec: [6, 14] }, { anim: 'idle', w: 3, sec: [8, 14], drink: true }, { anim: 'use', w: 1.5, sec: [4, 7] }, { anim: 'chat', w: 1, sec: [4, 7] }];
-const VISIT_LINES = ["So this is where you live. Hm.", "I've just had a look in your cupboards.", 'Is it meant to smell like this?', "Don't mind me. Pretend I'm a lamp.", 'Nice. Is that stain original?', 'Your cat hates me. I respect that.'];
-const BYE = ["Right. I'm off, I've left something in the oven. Since Monday.", "Well, this was... yes.", 'Lovely. Same time never?'];
+const CALM = [{ anim: 'idle', w: 5, sec: [6, 14] }, { anim: 'idle', w: 3, sec: [8, 14], drink: true }, { anim: 'use', w: 1.5, sec: [4, 7] }, { anim: 'chat', w: 1, sec: [4, 7], face: true }];
+const VISIT_LINES = ["So this is where you live. Hm.", "I've just had a look in your cupboards.", 'Is it meant to smell like this?', "Don't mind me. Pretend I'm a lamp.", 'Nice. Is that stain original?', 'Your cat hates me. I respect that.', 'Do you always keep it this... temperature?', "I've used the good towel. You'll know which.", 'I was told there would be biscuits.', 'Lovely windows. You can see right in. I do.'];
+const BYE = ["Right. I'm off, I've left something in the oven. Since Monday.", "Well, this was... yes.", 'Lovely. Same time never?', "I'd stay, but I've seen all of it now.", "I've put something in my pocket. You won't miss it."];
 /** Down the pub (see pub.js). */
 const PUB_MOVES = [{ anim: 'idle', w: 5, sec: [8, 16], drink: true }, { anim: 'chat', w: 4, sec: [6, 12], face: true }, { anim: 'dance', w: 1.5, sec: [6, 12] }, { anim: 'idle', w: 2, sec: [6, 12] }, { anim: 'fart', w: 0.4, sec: [3, 3] }, { anim: 'cry', w: 0.4, sec: [5, 8] }];
 const anyMove = (moves) => { let r = Math.random() * moves.reduce((n, m) => n + m.w, 0); return moves.find(m => (r -= m.w) < 0) || moves[0]; };
@@ -118,7 +119,17 @@ export class Party {
     g.av.anim = m.anim;
     if (m.drink) { g.av.hold('mug', 20); g.av.drunk = Math.min(1, (g.av.drunk || 0.2) + 0.2); }
     const others = [...this.guests.values()].filter(o => o !== g && o.state === 'act');
-    if (m.face && others.length) g.av.faceTowards(pick(others).av.root.position);
+    if (m.face && others.length) {
+      const o = others.sort((a, b) => a.av.root.position.distanceTo(g.av.root.position) - b.av.root.position.distanceTo(g.av.root.position))[0];
+      g.av.faceTowards(o.av.root.position);
+      if (Math.random() < 0.7 && o.av.root.position.distanceTo(g.av.root.position) < 5 && this.opts.bark(9000)) { // a word with whoever's nearest
+        const here = (x) => this.guests.get(x.def.id) === x && x.state === 'act';
+        const ms = exchange(g.av, o.av, nextChat(g.def.id, o.def.id), () => here(g) && here(o));
+        o.av.faceTowards(g.av.root.position);
+        g.until = Math.max(g.until, performance.now() + ms); o.until = Math.max(o.until, performance.now() + ms);
+        return;
+      }
+    }
     else g.av.targetYaw = Math.random() * Math.PI * 2;
     if (m.anim === 'fart') this.opts.noise?.('fart', g.av.root.position);
     if (Math.random() < 0.3 && this.opts.bark(7000)) g.av.showBubble(pick(Math.random() < 0.4 ? g.def.lines : this.pub ? PUB_LINES : this.on ? LINES : VISIT_LINES), 4000, true);

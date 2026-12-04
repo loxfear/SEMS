@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { Avatar, sanitizeLook } from './avatar.js';
 import { W, H } from './world.js';
+import { nextChat, exchange } from './talk.js';
 
 const SIDEWALK_Z = H / 2 + 0.3;  // the pavement on our side of the street (see scenery.js)
 const END = 34;                  // they appear / disappear this far along the street
@@ -13,31 +14,31 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 export const LOCALS = [
   { id: 'gary', traits: ['neat', 'bodger'], name: 'Gary', gait: 'walk', speed: 1.3, hours: [7, 21],
     look: { skin: 1, hair: 5, shirt: 3, pants: 1, style: 5, face: 1, build: 2, top: 0 },
-    lines: ['Morning. Mowed my lawn twice today.', "That's a lot of house for one person.", 'You hear the raccoons last night?'] },
+    lines: ['Morning. Mowed my lawn twice today.', "I can hear your grass from my house. It's crying.", 'Edges. Life is all about edges.', "Don't step there. Or there. Just hover.", 'My hose reaches your window. Just so you know.', "That's a lot of house for one person.", 'You hear the raccoons last night?'] },
   { id: 'jen', traits: ['gym', 'worrier'], name: 'Jogging Jen', gait: 'run', speed: 3.4, hours: [6, 11],
     look: { skin: 3, hair: 3, shirt: 6, pants: 2, style: 4, form: 1, build: -1, height: 1 },
-    lines: ['On my fourteenth mile!', "Can't stop, heart rate zone!", 'You should run. You look like you should run.'] },
+    lines: ['On my fourteenth mile!', 'Sweat is just fear leaving!', "I've got a blister with its own pulse!", 'Is this still our town?', 'If I stop I have to open my emails!', "Can't stop, heart rate zone!", 'You should run. You look like you should run.'] },
   { id: 'karen', traits: ['gossip', 'menace'], name: 'Karen from #7', gait: 'walk', speed: 1.1, hours: [9, 19],
     look: { skin: 0, hair: 3, shirt: 1, pants: 5, style: 2, form: 1, glasses: 1, top: 1 },
-    lines: ["I'll be speaking to the HOA about that.", 'Is that a permitted colour?', 'Some of us have property values.'] },
+    lines: ["I'll be speaking to the HOA about that.", "I'm not staring. I'm documenting.", 'That gnome is facing the wrong way.', 'I know what day you put your bins out. EVERYONE knows.', "I've got a ruler and I'm not afraid to use it.", 'Is that a permitted colour?', 'Some of us have property values.'] },
   { id: 'pickles', traits: ['loner', 'glutton'], name: 'Old Mr. Pickles', gait: 'walk', speed: 0.55, hours: [8, 17],
     look: { skin: 2, hair: 5, shirt: 5, pants: 0, style: 5, hat: 2, build: -1, height: -2, top: 1 },
-    lines: ['Back in my day this was all swamp.', 'Have you seen my glasses?', 'I knew the guy who died in there.'] },
+    lines: ['Back in my day this was all swamp.', 'I had this hip put in by a vet.', "You've got a ghost. Nice fella. Bit clingy.", 'In my day we had one sock and we shared it.', "I'd race you, but I'd win, and then you'd be sad.", 'Have you seen my glasses?', 'I knew the guy who died in there.'] },
   { id: 'dave', traits: ['party', 'shameless', 'romantic'], name: 'Drunk Dave', gait: 'stagger', speed: 0.9, hours: [21, 4],
     look: { skin: 4, hair: 0, shirt: 4, pants: 3, style: 0, hat: 1, face: 3, build: 1, top: 2 },
-    lines: ['Is this my house? This is not my house.', "I love you, man. I don't know you, but I love you.", 'Where... where did the street go'] },
+    lines: ['Is this my house? This is not my house.', 'Shh, the hedge is asleep.', 'I only had one. One what? Exactly.', "You're beautiful. All three of you.", 'Which way is down? I need it.', "I love you, man. I don't know you, but I love you.", 'Where... where did the street go'] },
 ];
 /** The postie brings the mail to your mailbox once a game day, mid-morning. */
 const POSTIE = { id: 'postie', traits: ['gossip', 'worrier'], name: 'The Postie', gait: 'walk', speed: 1.6, look: { skin: 2, hair: 1, shirt: 7, pants: 1, style: 0, hat: 1, top: 0 },
-  lines: ['Bills. Lots of bills.', 'Nice dog. Oh, it\'s a cat. Even worse.', 'Sign here. Just kidding, nobody signs anymore.'] };
+  lines: ['Bills. Lots of bills.', "It said 'do not bend'. It's bent.", "You've got a fan letter. It's from the bank.", 'I know what everybody on this street is getting for Christmas.', 'Nice dog. Oh, it\'s a cat. Even worse.', 'Sign here. Just kidding, nobody signs anymore.'] };
 
 /** What a passer-by thinks of the house, from what's still left to fix. */
 function verdict(t) {
   if (!t) return null;
-  if (t.junk > 8) return pick(['Is that... a crackhouse?', 'Smells like regret from here.', 'Somebody call the council.']);
+  if (t.junk > 8) return pick(['I think that pile just waved.', 'Even the flies look embarrassed.', 'Is that... a crackhouse?', 'Smells like regret from here.', 'Somebody call the council.']);
   if (t.junk + t.broken > 3) return pick(['Bold choice, leaving the trash out.', "Love what you're *going* to do with the place.", 'Fixer-upper, huh?']);
   if (t.rot) return pick(['Mind the floorboards.', 'Almost decent. Almost.']);
-  return pick(['Nice place. Not as nice as mine.', 'Ooh, that roof is very this-year.', "Looking good! What's that worth now?"]);
+  return pick(["It's so tidy. What are they hiding?", "I'd buy that. If I had money. Or a job. Or a plan.", 'Nice place. Not as nice as mine.', 'Ooh, that roof is very this-year.', "Looking good! What's that worth now?"]);
 }
 
 export class Neighbors {
@@ -131,6 +132,14 @@ export class Neighbors {
         w.postie.done = true; av.anim = 'use'; av.faceTowards(w.postie.box);
         av.showBubble(pick(POSTIE.lines), 4000, true);
         w.state = 'pause'; w.until = now + 3500; w.resume = w.postie.back;
+      }
+      // two of them crossing paths: they stop and have a word (the runner never does)
+      if (w.state === 'walk' && !w.met && !w.postie && w.def.gait !== 'run') {
+        const o = [...this.walkers.values()].find(o => o !== w && o.state === 'walk' && !o.met && !o.postie && o.def.gait !== 'run' && o.av.root.position.distanceTo(p) < 1.8 && Math.abs(p.x) < W / 2 + 4);
+        if (o && (this.opts.mayBark?.(8000) ?? true)) {
+          const ms = exchange(av, o.av, nextChat(w.def.id, o.def.id), () => w.state === 'pause' && o.state === 'pause' && this.walkers.has(w.def.id) && this.walkers.has(o.def.id));
+          for (const [a, b] of [[w, o], [o, w]]) { a.met = true; a.av.path = []; a.av.anim = 'chat'; a.av.faceTowards(b.av.root.position); a.state = 'pause'; a.until = now + ms; }
+        }
       }
       if (w.state === 'held' && now > w.until) w.state = 'pause';
       if (w.state === 'pause' && now > w.until) {

@@ -33,9 +33,9 @@ export function pubLayout() {
   return { ...padLayout({ v: 2, rev: 0, tiles, walls: { h: h.map(r => r.join('')), v: v.map(r => r.join('')) }, items }), meta: null, roof: { s: 'hip', c: 2 } };
 }
 /** Where the landlady stands (starting-lot tile), and which bit of bar she belongs to. */
-export const LANDLADY = { name: 'Big Sheila', at: [6, 4], look: { skin: 1, hair: 4, shirt: 6, pants: 2, style: 3, form: 1, build: 2, height: 1, top: 1 },
-  hi: ["What'll it be, trouble?", 'We have beer, and we have other beer.', "If you're sick on the floor, you name it and you keep it.", 'No tabs. Not after Dave.', 'The badger is real. Do not ask about the badger.'],
-  serve: ['Get that down you.', "Don't smell it first.", "That's older than you, that.", 'Cheers, sweetcheeks.'] };
+export const LANDLADY = { id: 'sheila', traits: ['gossip', 'menace'], name: 'Big Sheila', at: [6, 4], look: { skin: 1, hair: 4, shirt: 6, pants: 2, style: 3, form: 1, build: 2, height: 1, top: 1 },
+  hi: ["What'll it be, trouble?", 'We have beer, and we have other beer.', "If you're sick on the floor, you name it and you keep it.", 'No tabs. Not after Dave.', 'The badger is real. Do not ask about the badger.', 'Mind that stool. It bites.', "Happy hour's at four. It's never been happy.", "You again. I'd just got the smell out."],
+  serve: ['Get that down you.', "Don't smell it first.", "That's older than you, that.", 'Cheers, sweetcheeks.', "That'll put hairs on your chest. Or take them off.", "If it fizzes, that's the glass.", 'Sip it. Well. Aim it.'] };
 
 /** What's on at the bar. booze = how drunk it makes you; gain = need points per second while it goes down. */
 export const PUB_MENU = {
@@ -46,7 +46,7 @@ export const PUB_MENU = {
   egg: { name: 'Pickled egg (vintage 1994)', icon: '🥚', cost: 3, booze: 0, gain: { hunger: 5 }, dodgy: 0.35 },
 };
 export const PUB_LINES = ["I've been in here since Thursday. Which Thursday, I couldn't say.", 'That fruit machine owes me a kitchen.', 'My wife thinks I am at the gym. I think I am at the gym.',
-  "Don't sit there, that's Keith's. Keith's dead. Still his.", 'One more and I am telling Karen what I think.', 'The pool cue is load-bearing.', 'I invented crisps. Look it up.', 'Who keeps singing?', 'I would fight the moon.'];
+  "Don't sit there, that's Keith's. Keith's dead. Still his.", 'One more and I am telling Karen what I think.', 'The pool cue is load-bearing.', 'I invented crisps. Look it up.', 'Who keeps singing?', 'I would fight the moon.', 'They changed the crisps in 2009 and I have never been the same.', "I'm not crying, it's the pickled eggs.", 'Is this my pint or is it soup?', 'I came in for the toilet. That was eight years ago.', 'My horse won! I do not own a horse. Whose horse have I got?'];
 
 /** Karaoke: our own terrible songs. */
 export const SONGS = [

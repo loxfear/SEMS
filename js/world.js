@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toon, noOutline, panelled } from './toon.js';
 import { CROPS, sanitizePlant, grown } from './farm.js';
+import { sanitizeLeft } from './doorstep.js';
 import { FLOOR_TEX, painted } from './textures.js';
 import { emptyWalls, wallsToStrings, wallsFromStrings, wallBetween, convertWallTiles } from './walls.js';
 
@@ -214,6 +215,13 @@ export const CATALOG = {
     { id: 'grill', label: 'Grill some meat', icon: '🍖', anim: 'use', dur: 12, gain: { hunger: 8, fun: 2 }, skill: { cooking: 0.06 } },
     { id: 'burn', label: 'Burn your eyebrows off', icon: '🔥', anim: 'use', dur: 5, gain: { fun: 3, hygiene: -2 } },
   ] },
+  gnome: { name: 'Rude gnome', icon: '🍑', cat: 'outdoor', left: true, block: false, use: SIT_AROUND, actions: [
+    { id: 'gnome', label: 'Admire the craftsmanship', icon: '🍑', anim: 'use', dur: 5, gain: { fun: 3 } },
+  ] },
+  // Left on your doorstep by other players (see doorstep.js)
+  parcel: { name: 'Parcel', icon: '🎁', cat: 'left', left: true, block: false, use: SIT_AROUND },
+  doornote: { name: 'Note', icon: '✉️', cat: 'left', left: true, block: false, use: SIT_AROUND },
+  firebag: { name: 'Burning paper bag', icon: '🔥', cat: 'left', left: true, block: false, use: SIT_AROUND },
   mailbox: { name: 'Mailbox', icon: '📫', cat: 'outdoor', actions: [
     { id: 'work', label: 'Go to work (ugh)', icon: '🚌', work: true },
     { id: 'flip', label: 'House value / sell it 💰', icon: '💰', flip: true },
@@ -250,6 +258,7 @@ Object.assign(CATALOG, {
   bottles: junk('Empty bottle graveyard', '🍾', { actions: [clean('Bag up the bottles', 6)] }),
   stain: junk('Suspicious stain', '🟤', { block: false, haul: 20, actions: [clean("Scrub it (don't ask what it is)", 7, { hygiene: -3 })] }),
   cups: junk('Party cups', '🥤', { block: false, haul: 10, actions: [clean('Pick up the cups', 4)] }),
+  bogroll: junk('Bog roll', '🧻', { left: true, block: false, use: SIT_AROUND, haul: 10, actions: [clean('Pick up the bog roll', 4)] }),
   puke: junk('Puddle of regret', '🤮', { block: false, haul: 20, actions: [clean("Mop it up (don't breathe in)", 6, { hygiene: -4, fun: -1 })] }),
   raccoons: junk('Raccoon nest', '🦝', { actions: [clean('Evict the raccoons', 9, { hygiene: -3, fun: 1 }),
     { id: 'petraccoon', label: 'Pet a raccoon (bad idea)', icon: '🦝', anim: 'use', dur: 3, gain: { fun: 4, hygiene: -4 } }] }),
@@ -279,7 +288,7 @@ for (const [base, [name, fixLabel, extra]] of Object.entries(BROKEN)) {
     actions: [{ id: 'repair', label: `${fixLabel} · 🪙${cost} when done`, icon: '🔧', anim: 'use', dur: 14, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost }, ...(extra ? [extra] : [])],
   };
 }
-const PRICES = {pot: 60, patch: 45, growlamp: 140, sprinkler: 120, bar: 180, bartaps: 350, barshelf: 160, barstool: 60, fruit: 900, dartboard: 90, karaoke: 600, pooltable: 700, pubsign: 120, mixtable: 300, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
+const PRICES = {gnome: 45, parcel: 0, doornote: 0, firebag: 0, pot: 60, patch: 45, growlamp: 140, sprinkler: 120, bar: 180, bartaps: 350, barshelf: 160, barstool: 60, fruit: 900, dartboard: 90, karaoke: 600, pooltable: 700, pubsign: 120, mixtable: 300, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
 for (const [type, def] of Object.entries(CATALOG)) {
   def.price = PRICES[type];
   def.price ??= 50;
@@ -366,6 +375,8 @@ export function sanitizeItem(p) {
   const l = Math.min(MAX_LEVELS - 1, Math.max(0, p.l | 0));
   const out = l ? { uid, type: p.type, x, z, face: p.face, l } : { uid, type: p.type, x, z, face: p.face };
   if (CATALOG[p.type].grow && p.g !== undefined) out.g = sanitizePlant(p.g); // what's growing in it (null = nothing)
+  const b = CATALOG[p.type].left && sanitizeLeft(p.b); // who left it on the doorstep
+  if (b) out.b = b;
   return out;
 }
 /** Upper floors from the network / database: up to MAX_LEVELS - 1 of { tiles, walls }. */
@@ -660,6 +671,35 @@ const BUILDERS = {
       if (r) box(g, 1.0, 0.04, 0.24, '#8f5a34', 0, y, -0.28);
       for (let i = 0; i < 5; i++) { const x = -0.38 + i * 0.19, c = C[(i * 2 + r * 3) % 6]; cyl(g, 0.05, 0.05, 0.18, c, x, y + 0.11, -0.28, 8); cyl(g, 0.018, 0.03, 0.08, c, x, y + 0.24, -0.28, 6); }
     });
+  },
+  gnome(g) { // facing away from whoever's at the door, naturally
+    cyl(g, 0.2, 0.22, 0.04, '#6b7075', 0, 0.02, 0, 12);
+    for (const x of [-0.07, 0.07]) { cyl(g, 0.05, 0.06, 0.14, '#3d5a98', x, 0.1, 0, 8); blob(g, 0.095, '#f0b48c', x, 0.23, 0.07, 2); }
+    cyl(g, 0.11, 0.15, 0.2, '#4f9d4a', 0, 0.38, -0.01, 12);
+    blob(g, 0.1, '#f0b48c', 0, 0.54, 0, 1); blob(g, 0.1, '#f4f4f0', 0, 0.48, -0.06, 1);
+    cyl(g, 0, 0.12, 0.28, '#d8392f', 0, 0.74, 0, 12);
+  },
+  parcel(g) {
+    box(g, 0.42, 0.3, 0.36, '#d8392f', 0, 0.15, 0);
+    box(g, 0.08, 0.31, 0.37, '#f7d774', 0, 0.155, 0); box(g, 0.43, 0.31, 0.08, '#f7d774', 0, 0.155, 0);
+    for (const s of [-1, 1]) { const b = blob(g, 0.08, '#f7d774', s * 0.08, 0.35, 0, 1); b.scale.set(1.2, 0.7, 0.6); }
+  },
+  doornote(g) {
+    cyl(g, 0.02, 0.02, 0.5, '#7a5236', 0, 0.25, 0, 6);
+    box(g, 0.34, 0.26, 0.02, '#fff6d8', 0, 0.5, 0.02).rotation.z = 0.08;
+    for (const y of [0.56, 0.5, 0.44]) box(g, 0.22, 0.015, 0.01, '#5a5a66', 0, y, 0.035).rotation.z = 0.08;
+  },
+  firebag(g) {
+    box(g, 0.26, 0.26, 0.18, '#b98a56', 0, 0.13, 0);
+    for (const [x, h, c, z] of [[0, 0.36, '#ff7a1a', 0], [-0.08, 0.24, '#ffb52e', 0.04], [0.08, 0.26, '#ffb52e', 0.03], [0, 0.18, '#fff0a0', 0.07]]) {
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.075, h, 7), toon({ color: c, emissive: c, emissiveIntensity: 0.7 }));
+      f.position.set(x, 0.24 + h / 2, z); f.userData.unique = true; g.add(f);
+    }
+  },
+  bogroll(g) {
+    const r = cyl(g, 0.1, 0.1, 0.16, '#fbfbf7', -0.22, 0.1, 0, 14); r.rotation.z = Math.PI / 2;
+    const c = cyl(g, 0.035, 0.035, 0.165, '#b98a56', -0.22, 0.1, 0, 8); c.rotation.z = Math.PI / 2;
+    for (let i = 0; i < 4; i++) box(g, 0.15, 0.012, 0.2, '#fbfbf7', -0.22 + i * 0.1, 0.012 + (i % 2) * 0.012, 0.15 + i * 0.13).rotation.y = i * 0.35;
   },
   barstool(g) {
     cyl(g, 0.21, 0.19, 0.08, '#8e2f2a', 0, 0.68, 0, 14); cyl(g, 0.035, 0.035, 0.62, '#9aa0a6', 0, 0.34, 0, 8); cyl(g, 0.2, 0.22, 0.04, '#6b7075', 0, 0.02, 0, 14);
@@ -1191,7 +1231,7 @@ export class World {
       v: 2, rev: this.rev, meta: this.meta,
       tiles: g.tiles.map(r => r.join('')),
       walls: wallsToStrings(g.walls, W, H),
-      items: [...this.items.values()].map(({ uid, type, x, z, face, l, g }) => ({ uid, type, x, z, face, ...(l ? { l } : {}), ...(g ? { g } : {}) })),
+      items: [...this.items.values()].map(({ uid, type, x, z, face, l, g, b }) => ({ uid, type, x, z, face, ...(l ? { l } : {}), ...(g ? { g } : {}), ...(b ? { b } : {}) })),
       ...(top > 0 ? { floors: this.levels.slice(1, top + 1).map(f => ({ tiles: f.tiles.map(r => r.join('')), walls: wallsToStrings(f.walls, W, H) })) } : {}),
       ...(this.roof ? { roof: this.roof } : {}),
     };
@@ -1217,6 +1257,7 @@ export class World {
   putItem(p) {
     const old = this.items.get(p.uid), was = old?.def.opening;
     if (p.g === undefined && old?.g && old.type === p.type) p.g = old.g; // moving a pot moves the plant
+    if (!p.b && old?.b && old.type === p.type) p.b = old.b;
     if (this.items.has(p.uid)) this._removeGroup(p.uid);
     this._add(p);
     this.rebuildBlocking();
@@ -1438,7 +1479,7 @@ export class World {
 
     this.items.set(p.uid, {
       uid: p.uid, type: p.type, x: p.x, z: p.z, face: p.face, w, d, l,
-      def, name: def.name, actions: def.actions, center, useTiles, seat, stairs, group: g, g: p.g || null, plant,
+      def, name: def.name, actions: def.actions, center, useTiles, seat, stairs, group: g, g: p.g || null, b: p.b || null, plant,
     });
     if (p.g) this.growPlants();
     g.visible = !this.view.cut || l <= this.view.level;

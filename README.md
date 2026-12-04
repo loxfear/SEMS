@@ -51,6 +51,8 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
   you can offer other players something from your stash (they get asked first).
 - **The Soggy Badger 🍺**: the pub, at the top of the 🗺️ map. Everyone online can meet there: buy rounds, sing karaoke, throw darts,
   feed the fruit machine and chat up the regulars. Nobody can rebuild it, but you can buy the furniture for your own house.
+- **The doorstep 🎁**: tap the mailbox at somebody else's house to leave a note, a present or something much worse. It waits there until
+  they come home. Pranks don't say who they're from, but Karen saw everything, and she takes cash.
 - **House parties 🎉**: start one at the stereo (🪙100, once per game day, needs power). Dance, pour drinks and talk to the
   guests to keep the mood up. The better it was, the more they leave behind, in cash and on your floor. Visiting friends see it too.
 - **Work shifts**: three situations per shift to deal with. They change your pay and performance, and your career's skill improves your odds.
@@ -127,6 +129,7 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/trophies.js` | Trophies, their rewards and titles |
 | `js/steps.js` | First steps for new players |
 | `js/pub.js` | The pub: its layout, drinks, songs, and the fruit machine and darts odds |
+| `js/doorstep.js` | What you can leave on other players' doorsteps, and what it does to them |
 | `js/farm.js` | Crops, mixers, prices, the police visit and what customers say |
 | `js/cat.js` | The house cat: wanders, naps on furniture, judges you, knocks things off counters |
 | `assets/models/body.glb` | The character body made in Blender: one skinned mesh with Female / Heavy / Thin shape keys |

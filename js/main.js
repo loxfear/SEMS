@@ -29,6 +29,7 @@ import { planShift, SHIFT_AT } from './shifts.js';
 import { TROPHIES, trophyTitle, sanitizeTrophies, countTrophies } from './trophies.js';
 import { STEPS, sanitizeStep } from './steps.js';
 import { CROPS, MIXERS, MIX_MAX, DEAL_MAX, product, sanitizeFarm, grown, thirsty, watered, RAID, DEAL_LINES, newOrder, ORDER_LINES, DAVE_AFTER, DAVE_MAX, DAVE_MS, DAVE_CUT } from './farm.js';
+import { LEAVINGS, LEFT_MAX, SNITCH, SNITCH_LINES } from './doorstep.js';
 import { generateWreck, houseValue, todo, THEMES } from './flip.js';
 import { Sound, ACT_LOOP, ACT_START, ACT_END } from './audio.js';
 
@@ -577,6 +578,14 @@ function dropMess(type, x, z, l = 0) {
   if (room !== homeLot() || !MESS.has(type)) return false;
   const all = [...world.items.values()];
   if (all.filter(it => it.type === 'cups' || it.type === 'puke').length >= 12) return false;
+  const spot = spotNear(type, x, z, l);
+  if (!spot) return false;
+  commitBuild({ op: 'put', item: { uid: 'm' + Math.random().toString(36).slice(2, 9), type, x: spot[0], z: spot[1], face: pickOne(['N', 'E', 'S', 'W']), ...(l ? { l } : {}) } });
+  return true;
+}
+/** A free tile close by, on the same side of the front door. */
+function spotNear(type, x, z, l = 0) {
+  const all = [...world.items.values()];
   const spot = world.onLevel(l, () => {
     const near = [];
     for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
@@ -587,9 +596,91 @@ function dropMess(type, x, z, l = 0) {
     }
     return near.sort((a, b) => a[0] - b[0])[0];
   });
-  if (!spot) return false;
-  commitBuild({ op: 'put', item: { uid: 'm' + Math.random().toString(36).slice(2, 9), type, x: spot[1], z: spot[2], face: pickOne(['N', 'E', 'S', 'W']), ...(l ? { l } : {}) } });
-  return true;
+  return spot ? [spot[1], spot[2]] : null;
+}
+
+// ----- the doorstep: presents and pranks for other players, waiting until they come home (see doorstep.js) -----
+ACTION_ICONS.leave = '🎁'; ACTION_ICONS.doorstep = '🎁';
+const visiting = () => /^home-/.test(room) && room !== homeLot();
+const leftHere = () => [...world.items.values()].filter(it => it.b);
+/** Just outside the front door (or by the bus stop, if there's no door left). */
+function doorstep() {
+  let best = null;
+  for (const d of world.items.values()) {
+    if ((d.type !== 'door' && d.type !== 'archway') || d.l) continue;
+    for (const [dx, dz] of [[0, 0], [0, 1], [1, 0], [-1, 0], [0, -1]]) {
+      const x = d.x + dx, z = d.z + dz, far = Math.hypot(x - BUS[0], z - BUS[1]);
+      if (world.onLevel(0, () => isFree(x, z)) && !world.isIndoor(x, z, 0) && (!best || far < best[2])) best = [x, z, far];
+    }
+  }
+  return best || BUS;
+}
+function openLeave(x, y) {
+  openMenu('Leave what, exactly?', Object.entries(LEAVINGS).map(([k, d]) => ({ icon: d.icon, label: d.label, note: d.cost ? `🪙${d.cost}` : 'free', run: () => leave(k) })), x, y);
+}
+function leave(k) {
+  closeMenu();
+  const d = LEAVINGS[k];
+  if (leftHere().filter(it => it.b.p === me.pid && (it.b.k !== 'rolls' || k === 'rolls')).length >= LEFT_MAX) { toast("You've done enough here. Let them find it first.", 3500); return; }
+  if (me.money < d.cost) { toast(`That costs 🪙${d.cost}. Being a menace isn't free.`, 3000); return; }
+  const m = k === 'note' ? (prompt('What does the note say?') || '').trim().slice(0, 120) : '';
+  if (k === 'note' && !m) return;
+  enqueue(d.icon, d.label, () => {
+    const [sx, sz] = doorstep(), spot = visiting() && spotNear(d.type, sx, sz);
+    if (!spot) { toast("There's no room left out here. Somebody beat you to it.", 3000); return; }
+    const stand = world.onLevel(0, () => world.nearestFree(spot[0], spot[1], ...myTile()));
+    if (!stand) { toast("Can't get to the door."); return; }
+    walkTo(stand[0], stand[1], () => startAction({ id: 'leave', label: d.label, icon: d.icon, anim: 'use', dur: 3, gain: { fun: 2 }, done: () => {
+      if (!visiting() || !pay(d.cost, 'That')) return;
+      for (let i = 0; i < (d.n || 1); i++) {
+        const at = spotNear(d.type, sx, sz);
+        if (at) commitBuild({ op: 'put', item: { uid: 'b' + Math.random().toString(36).slice(2, 9), type: d.type, x: at[0], z: at[1], face: d.type === 'gnome' ? 'S' : pickOne(['N', 'E', 'S', 'W']), b: { k, p: me.pid, n: me.name, ...(m ? { m } : {}) } } });
+      }
+      net.townSend({ to: room.slice(5), from: me.pid, name: me.name, kind: 'left' });
+      goalEvent(d.from ? 'gift' : 'prank');
+      if (!d.from) feel('smug');
+      toast(d.from ? `${d.icon} Left on the doorstep, with your name on it.` : `${d.icon} Done. Now walk away like a normal person.`, 3500);
+      saveProfile();
+    } }, null, tileCenter(...spot)), null, 0);
+  });
+}
+/** You found something that somebody left for you. */
+function openLeft(item, x, y) {
+  const { b } = item, d = LEAVINGS[b.k], still = () => world.items.get(item.uid);
+  if (room !== homeLot() && !item.actions.length) { toast(b.p === me.pid ? "You left that. Try to look surprised when they find it." : "It's not for you. It's killing you, but it's not for you.", 3500); return; }
+  const take = (icon, label, anim, dur, then) => ({ icon, label, run: () => enqueue(icon, label, () => {
+    if (still()) doObjectAction(still(), { id: 'doorstep', label, icon, anim, dur, gain: {}, done: () => { if (!still()) return; commitBuild({ op: 'del', uid: item.uid }); then(); } });
+  }) });
+  const acts = item.actions.map(a => ({ icon: a.icon, label: a.label, run: () => enqueue(a.icon, a.label, () => still() && doObjectAction(still(), a)) }));
+  if (item.type === 'doornote') acts.push(take('🗑️', 'Bin it', 'use', 1.5, () => {}));
+  if (item.type === 'parcel') acts.push(take('🎁', 'Open it', 'use', 3, () => {
+    unwrap(d.got);
+    if (d.from) { bumpRel(b.p, b.n, { f: 8 }); sound.play('jingle'); toast(`🎁 From ${b.n}: ${d.got.text}`, 6000); }
+    else { sound.play('pop'); blame(b, d.got.text); }
+  }));
+  if (item.type === 'firebag') acts.push(
+    take('👟', 'Stamp it out', 'dance', 3, () => { unwrap({ needs: { hygiene: -40 }, mood: 'insulted' }); blame(b, "The fire's out. Your shoe, however, is now a legal matter."); }),
+    take('🪣', 'Fetch a bucket of water', 'use', 7, () => { unwrap({ junk: 'stain' }); blame(b, 'Out. It has become a soup. But not on your shoes.'); }));
+  if (room === homeLot() && b.p !== me.pid) acts.push(...(d.from || snitched.has(b.p + b.k) ? [revenge(b)] : [askKaren(b)]));
+  openMenu(d.from ? `${d.icon} From ${b.n}` : item.name, acts, x, y, b.m ? `"${b.m}"` : '');
+}
+const snitched = new Set(); // what Karen's already told you
+const revenge = (b) => ({ icon: '🏠', label: `Go round to ${b.n}'s`, run: () => visitLot('home-' + b.p) });
+const askKaren = (b) => ({ icon: '🔍', label: 'Ask Karen who did it', note: `🪙${SNITCH}`, run: () => {
+  closeMenu(); if (!pay(SNITCH, 'Karen')) return;
+  snitched.add(b.p + b.k); bumpRel(b.p, b.n, { f: -4 });
+  openMenu(`🔍 It was ${b.n}`, [revenge(b), { icon: '😇', label: 'Be the bigger person', run: closeMenu }], innerWidth / 2, innerHeight * 0.55, pickOne(SNITCH_LINES)(b.n));
+} });
+function blame(b, text) {
+  openMenu('Who DOES that?', [snitched.has(b.p + b.k) ? revenge(b) : askKaren(b), { icon: '😤', label: 'Let it go', run: closeMenu }], innerWidth / 2, innerHeight * 0.55, text);
+}
+function unwrap(g) {
+  for (const [k, v] of Object.entries(g.needs || {})) me.needs[k] = clampNeed(me.needs[k] + v);
+  if (g.mood) feel(g.mood);
+  if (g.money) addMoney(g.money);
+  if (g.fx) { me.avatar.setFx(g.fx, 60); sendPose(); }
+  if (g.junk) dropMess(g.junk, ...myTile());
+  saveProfile();
 }
 
 // ----- growing, mixing and selling (see farm.js) -----
@@ -1223,6 +1314,9 @@ function sellHouse() {
   saveProfile();
 }
 function welcomeHome() {
+  if (visiting()) { toast("📫 Tap the mailbox to leave them a present. Or a \"present\".", 4500); return; }
+  const n = room === homeLot() ? leftHere().filter(it => !it.actions.length).length : 0;
+  if (n) { sound.play('ding'); toast(`🎁 ${n === 1 ? 'Something was' : n + ' things were'} left on your doorstep while you were out. Go and look.`, 7000); return; }
   const th = THEMES[world.meta?.theme];
   if (!th || room !== homeLot()) return;
   const t = todo(world.getLayout());
@@ -1763,7 +1857,7 @@ function handleTap(x, y) {
       if (avatarId) { const r = remotes.get(avatarId); if (r) return () => openSocialMenu(r, x, y); }
       const uid = findTag(h.object, 'objId');
       const item = uid && world.items.get(uid);
-      if (item?.actions.length) return () => openObjectMenu(item, x, y);
+      if (item && (item.actions.length || item.b)) return () => openObjectMenu(item, x, y);
       if (item?.def.opening) continue; // windows and doors don't do anything (and may be in a wall that's cut away): tap what's behind
       if (item) return 'decor'; // walk next to it
     }
@@ -1840,13 +1934,17 @@ function openMenu(title, items, x, y, text = '') {
 function closeMenu() { $('menu').hidden = true; }
 
 function openObjectMenu(item, x, y) {
+  if (item.b) return openLeft(item, x, y);
   if (item.def.grow) return openPlantMenu(item, x, y);
   if (item.type === 'mixtable') return openMixMenu(x, y);
   if (item.type === 'bar' || item.type === 'bartaps') return openBar(item, x, y);
   if (item.type === 'karaoke') return openSongs(item, x, y);
   if (item.type === 'fruit') return void enqueue('🎰', 'Fruit machine', () => doObjectAction(item, { id: 'pubfruit', label: 'Feeding the machine', icon: '🎰', anim: 'use', gain: {}, open: playFruit }));
   if (item.type === 'dartboard') return void enqueue('🎯', 'Darts', () => doObjectAction(item, { id: 'pubdarts', label: 'Playing darts', icon: '🎯', anim: 'idle', gain: { fun: 0.5 }, open: playDarts }));
-  openMenu(item.name, item.actions.map(a => ({ icon: a.icon, label: a.label, run: () => enqueue(a.icon, a.label, () => world.items.get(item.uid) === item && doObjectAction(item, a)) })), x, y);
+  openMenu(item.name, [
+    ...(item.type === 'mailbox' && visiting() ? [{ icon: '🎁', label: 'Leave something on the doorstep', run: () => openLeave(x, y) }] : []),
+    ...item.actions.map(a => ({ icon: a.icon, label: a.label, run: () => enqueue(a.icon, a.label, () => world.items.get(item.uid) === item && doObjectAction(item, a)) })),
+  ], x, y);
 }
 function openSocialMenu(r, x, y) {
   const rel = relWith(r);
@@ -2188,6 +2286,7 @@ function renderRels() {
 // ---------------------------------------------------------------------------
 let townList = []; // everyone online anywhere: { pid, name, room }
 const lastReq = new Map();
+let leftAt = 0;
 function visitLot(lot) {
   saveProfile(); cloudSave();
   location.href = `${location.pathname}?lot=${encodeURIComponent(lot)}`; }
@@ -2209,7 +2308,11 @@ function sendFriendRequest(pid, name) {
 function onFriendMsg(m) {
   if (m.to !== me.pid || !PID_RE.test(m.from || '') || m.from === me.pid) return;
   const name = String(m.name || 'Someone').slice(0, 16);
-  if (m.kind === 'req') {
+  if (m.kind === 'left') {
+    const now = Date.now(); if (now < leftAt || creatorOpen) return;
+    leftAt = now + 20000; sound.play('ding');
+    toast(`📫 Somebody just left something on your doorstep${room === homeLot() ? '. They ran.' : '.'}`, 4500);
+  } else if (m.kind === 'req') {
     if (me.friends[m.from]) { addFriend(m.from, name); net.townSend({ to: m.from, from: me.pid, name: me.name, kind: 'yes' }); return; }
     const now = Date.now();
     if (now - (lastReq.get(m.from) || 0) < 20000) return; // no request spam
@@ -3129,5 +3232,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else if (me.name) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
+window.__game = { openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
 frame();

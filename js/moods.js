@@ -39,7 +39,7 @@ export const MOODS = {
 /** Finishing one of these (by action id) leaves you in a mood. */
 export const MOOD_AFTER = {
   sleep: 'rested', shower: 'fresh', cook: 'fed', grill: 'fed', dump: 'relieved', workout: 'pumped', coffee: 'wired',
-  soak: 'soaked', showercry: 'catharsis', solo_cry: 'catharsis', mirror: 'hyped', paint: 'proud', s_kiss: 'loved', s_woohoo: 'glow',
+  soak: 'soaked', bathsoak: 'soaked', binsnack: 'queasy', punch: 'pumped', showercry: 'catharsis', solo_cry: 'catharsis', mirror: 'hyped', paint: 'proud', s_kiss: 'loved', s_woohoo: 'glow',
   repair: 'handy', bed_gross: 'itchy', sketchsleep: 'itchy', petraccoon: 'itchy', fridge_gross: 'queasy', oldpizza: 'queasy',
   passout: 'floor',
 };

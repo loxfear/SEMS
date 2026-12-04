@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toon, noOutline, panelled } from './toon.js';
 import { CROPS, sanitizePlant, grown } from './farm.js';
 import { sanitizeLeft } from './doorstep.js';
+import { FURNITURE, furnitureModels } from './furniture.js';
 import { FLOOR_TEX, painted } from './textures.js';
 import { emptyWalls, wallsToStrings, wallsFromStrings, wallBetween, convertWallTiles } from './walls.js';
 
@@ -186,7 +186,7 @@ export const CATALOG = {
     { id: 'stool', label: 'Stare into your drink', icon: '🥲', anim: 'sit', seat: true, dur: 12, gain: { fun: 2, energy: 1 } },
   ] },
   fruit: { name: 'Fruit machine', icon: '🎰', cat: 'pub', actions: [{ id: 'pubfruit', label: 'Have a flutter', icon: '🎰' }] },
-  dartboard: { name: 'Dartboard', icon: '🎯', cat: 'pub', block: false, use: [[0, 2], [0, 1]], actions: [{ id: 'pubdarts', label: 'Throw some darts', icon: '🎯' }] },
+  dartboard: { name: 'Dartboard', icon: '🎯', cat: 'pub', hung: true, block: false, use: [[0, 2], [0, 1]], actions: [{ id: 'pubdarts', label: 'Throw some darts', icon: '🎯' }] },
   karaoke: { name: 'Karaoke machine', icon: '🎤', cat: 'pub', actions: [{ id: 'pubsing', label: 'Sing something', icon: '🎤' }] },
   pooltable: { name: 'Pool table', icon: '🎱', cat: 'pub', w: 3, d: 2, use: [[1, 2], [0, 2], [2, 2], [1, -1], [0, -1], [2, -1], [-1, 0], [3, 0]], actions: [
     { id: 'pool', label: 'Play pool (badly)', icon: '🎱', anim: 'use', dur: 14, gain: { fun: 5, social: 1 }, skill: { logic: 0.05 } },
@@ -242,6 +242,7 @@ export const CATALOG = {
   // Goes up one floor: you walk on at the front and come out on the floor above, behind the top step
   stairs: { name: 'Stairs', icon: '🪜', cat: 'stairs', w: 1, d: 3, stairs: true, use: [[0, 3]] },
 };
+Object.assign(CATALOG, FURNITURE);
 const PRICES_EARLY = {fridge: 300, stove: 250, ksink: 120, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, bed: 400, desk: 450};
 // ---------------------------------------------------------------------------
 // Junk and broken stuff found in run-down houses. Not for sale in build mode
@@ -290,7 +291,7 @@ for (const [base, [name, fixLabel, extra]] of Object.entries(BROKEN)) {
 }
 const PRICES = {gnome: 45, parcel: 0, doornote: 0, firebag: 0, pot: 60, patch: 45, growlamp: 140, sprinkler: 120, bar: 180, bartaps: 350, barshelf: 160, barstool: 60, fruit: 900, dartboard: 90, karaoke: 600, pooltable: 700, pubsign: 120, mixtable: 300, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
 for (const [type, def] of Object.entries(CATALOG)) {
-  def.price = PRICES[type];
+  def.price = PRICES[type] ?? def.price;
   def.price ??= 50;
   def.w ??= 1; def.d ??= 1; def.use ??= [[0, 1]]; def.block ??= true; def.actions ??= [];
 }
@@ -433,13 +434,36 @@ function mat(color, opts = {}) {
 }
 // Slightly rounded edges catch the light and look far less "default cube"
 const geoCache = new Map();
+/** A box with its edges and corners cut off. Each corner is three points, one per face, so the light rolls over the bevel. */
+function bevelBox(w, h, d, r) {
+  const half = [w / 2, h / 2, d / 2], pos = [], nor = [], idx = [], S = [-1, 1];
+  const at = (s, a) => ((s[0] + 1) * 2 + (s[1] + 1) + (s[2] + 1) / 2) * 3 + a; // corner s (-1/1 each way), its point on the face along axis a
+  for (const x of S) for (const y of S) for (const z of S) for (let a = 0; a < 3; a++) {
+    [x, y, z].forEach((s, i) => { pos.push(s * (half[i] - (i === a ? 0 : r))); nor.push(i === a ? s : 0); });
+  }
+  const tri = (a, b, c) => { // whichever way round faces outwards
+    const [A, B, C] = [a, b, c].map(i => new THREE.Vector3().fromArray(pos, i * 3));
+    const out = B.clone().sub(A).cross(C.clone().sub(A)).dot(A.add(B).add(C));
+    idx.push(...(out > 0 ? [a, b, c] : [a, c, b]));
+  };
+  const strip = (a, b, c, e) => { tri(a, b, c); tri(b, e, c); };
+  for (let a = 0; a < 3; a++) for (const s of S) {
+    const b = (a + 1) % 3, v = (p, q) => { const c = []; c[a] = s; c[b] = p; c[(a + 2) % 3] = q; return c; };
+    strip(at(v(-1, -1), a), at(v(1, -1), a), at(v(-1, 1), a), at(v(1, 1), a));                 // the face
+    for (const t of S) strip(at(v(t, -1), a), at(v(t, 1), a), at(v(t, -1), b), at(v(t, 1), b)); // its edges with the next face round
+  }
+  for (const x of S) for (const y of S) for (const z of S) tri(at([x, y, z], 0), at([x, y, z], 1), at([x, y, z], 2));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
+  return g;
+}
 function roundBox(w, h, d) {
   const key = `${w},${h},${d}`;
   if (!geoCache.has(key)) {
-    // One bevel step (108 triangles; 2 steps was 300, a plain box is 12): with flat cel shading it reads the same.
+    // One flat bevel (44 triangles; a rounded one was 108, a plain box is 12): with flat cel shading it reads the same.
     // Thin parts (frames, slats, shelves) get plain boxes: the rounding on them is too small to see.
     const r = Math.min(0.035, Math.min(w, h, d) * 0.3);
-    geoCache.set(key, r < 0.02 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 1, r));
+    geoCache.set(key, r < 0.02 ? new THREE.BoxGeometry(w, h, d) : bevelBox(w, h, d, r));
   }
   return geoCache.get(key);
 }
@@ -927,6 +951,7 @@ function windowModel(g, sill, top) {
   openingCaps(g);
 }
 /** Broken furniture: the real model, grimy and slightly wonky. */
+Object.assign(BUILDERS, furnitureModels({ box, cyl, blob, mat }));
 const GRIME = new THREE.Color('#4a3b2a');
 for (const type of Object.keys(CATALOG)) {
   const base = CATALOG[type].fixTo;
@@ -1044,6 +1069,14 @@ export function mergeStatic(g, palette = false) {
   return g;
 }
 
+/** Draw everything directly in a group as one mesh (per shadow setting), colours and all. For things that move as one: a head, a paw. */
+export function fuse(g) {
+  const parts = g.children.filter(o => o.isMesh && o.visible && !o.isSkinnedMesh);
+  const { meshes, left } = mergeMeshes(parts.map(o => { o.updateMatrix(); return { o, matrix: o.matrix }; }), true);
+  for (const o of parts) if (!left.includes(o)) g.remove(o);
+  for (const m of meshes) { delete m.userData.merged; g.add(m); }
+}
+
 /** A fully grown plant: its leaves, and the bits that only show when it's ready. */
 function plantModel(crop) {
   const c = CROPS[crop], leaves = new THREE.Group(), fruit = new THREE.Group();
@@ -1067,6 +1100,7 @@ function plantModel(crop) {
 export function buildModel(type) {
   const g = new THREE.Group();
   BUILDERS[type]?.(g, CATALOG[type]);
+  if (CATALOG[type].hung) g.traverse(o => { if (o.isMesh) o.userData.upper = true; }); // comes and goes with the wall it's on
   return g;
 }
 
@@ -1355,6 +1389,7 @@ export class World {
       const there = this.openingAt(o, ex, ez);
       return this.owns(x, z) && this.hasWall(o, ex, ez) && (!there || there.uid === ignoreUid);
     }
+    if (def.hung) { const [o, ex, ez] = openingEdge(x, z, face); if (!this.hasWall(o, ex, ez) || this.openingAt(o, ex, ez)) return false; } // needs a wall to hang on
     if (def.stairs && this.lv >= MAX_LEVELS - 1) return false; // nowhere left to go up to
     const occ = def.block ? this._occupied(ignoreUid) : null;
     for (let zz = z; zz < z + d; zz++) for (let xx = x; xx < x + w; xx++) {
@@ -1404,7 +1439,7 @@ export class World {
   nearestOfType(type, pos, maxDist = 7) {
     let best = null, bd = maxDist;
     for (const it of this.items.values()) {
-      if (it.type !== type) continue;
+      if (it.type !== type && it.def.like !== type) continue;
       const dd = it.center.distanceTo(pos);
       if (dd < bd) { bd = dd; best = it; }
     }
@@ -1415,16 +1450,20 @@ export class World {
   get tapGroups() { return [...this.items.values()].filter(it => (it.l || 0) === this.view.level).map(it => it.group); }
   /** Stairs between floor l and the one above. */
   stairsFrom(l) { return [...this.items.values()].filter(it => it.def.stairs && (it.l || 0) === l); }
-  /** Lamps glow at night. Max 6 real lights so phones stay smooth. */
-  setNight(n) {
-    let i = 0;
-    for (const it of this.items.values()) {
-      const l = it.group.userData.lamp;
-      if (!l) continue;
-      l.intensity = i++ < 6 ? n * 2.2 : 0;
+  /** Lamps glow at night. Every real light makes every pixel dearer, so at most 4 are shared out between the lamps nearest to `near`. */
+  setNight(n, near) {
+    const lamps = [...this.items.values()].filter(it => it.group.userData.lamp), lights = this.lights ||= [];
+    while (lights.length < Math.min(4, lamps.length)) { const l = new THREE.PointLight('#ffc977', 0, 7, 1.6); lights.push(l); this.scene.add(l); }
+    const lit = n > 0 ? lamps.filter(it => it.group.visible).sort((a, b) => a.center.distanceToSquared(near) - b.center.distanceToSquared(near)).slice(0, 4) : [];
+    const waiting = lit.filter(it => !lights.some(l => l.userData.uid === it.uid));
+    for (const l of lights) {
+      let it = lit.find(i => i.uid === l.userData.uid);
+      if (!it && l.intensity < 0.1 && (it = waiting.shift())) l.userData.uid = it.uid;
+      if (it) l.position.copy(it.center).setY(it.center.y + it.group.userData.lamp);
+      l.intensity += ((it ? n * 2.2 : 0) - l.intensity) * 0.5; // (fades, so a light moving to another lamp doesn't pop)
     }
   }
-  get tvScreens() { return [...this.items.values()].filter(it => it.type === 'tv').map(it => it.group.userData.screen); }
+  get tvScreens() { return [...this.items.values()].map(it => it.group.userData.screen).filter(Boolean); }
 
   // ----- internals -----
   _add(p) {
@@ -1470,10 +1509,7 @@ export class World {
       g.add(plant);
     }
     if (def.light) {
-      // Warm lamp light, only switched on at night (see setNight)
-      const lt = new THREE.PointLight('#ffc977', 0, 7, 1.6);
-      lt.position.set(0, def.light, p.type === 'nightstand' ? -0.1 : 0);
-      g.add(lt); g.userData.lamp = lt;
+      g.userData.lamp = def.light; // how high up it glows (see setNight)
     }
     this.scene.add(g);
 
@@ -1719,7 +1755,7 @@ export class World {
     for (const it of this.items.values()) {
       const l = it.l || 0, moving = it.group.userData.moving;
       it.group.visible = moving ? false : !view.cut || l <= view.level;
-      if (!it.def.opening) continue;
+      if (!it.def.opening && !it.def.hung) continue;
       const [o, x, z] = openingEdge(it.x, it.z, it.face);
       const cut = this._wallCut(l, o, x, z);
       it.group.updateMatrixWorld(true);

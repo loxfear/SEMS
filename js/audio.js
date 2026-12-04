@@ -173,6 +173,8 @@ export class Sound {
         this.noise({ dur: 1.2, vol: 0.18, type: 'lowpass', f0: 300, f1: 500, attack: 0.5, dest: gain });
         this.tone({ type: 'sawtooth', f0: 70, f1: 60, dur: 1.1, vol: 0.06, filter: { type: 'lowpass', f: 250 }, attack: 0.4, dest: gain });
       }); break;
+      case 'piano': every(330, () => this.tone({ type: 'triangle', f0: 261.6 * 2 ** ([0, 0, 7, 7, 9, 9, 7, 5, 4, 2, 1, 6][Math.floor(Math.random() * 12)] / 12), dur: 0.5, vol: 0.12, dest: gain })); break;
+      case 'guitar': every(240, () => this.tone({ type: 'sawtooth', f0: 110 * 2 ** ([0, 3, 5, 0, 3, 6, 5][Math.floor(Math.random() * 7)] / 12), dur: 0.3, vol: 0.06, filter: { type: 'lowpass', f: 1400, q: 1 }, dest: gain })); break;
       case 'tv': every(260, () => { if (Math.random() < 0.75) this.tone({ type: 'triangle', f0: 200 + Math.random() * 400, dur: 0.12, vol: 0.06, filter: { type: 'bandpass', f: 1200, q: 2 }, dest: gain }); }); break;
       case 'party': {
         let n = 0;
@@ -234,12 +236,12 @@ export class Sound {
 // Which sounds go with which activity (avatar.act ids from world.js / social.js)
 export const ACT_LOOP = {
   shower: 'shower', showercry: 'shower', cook: 'sizzle', s_woohoo: 'squeak', s_kiss: 'kiss',
-  games: 'type', freelance: 'type', browse: 'type', docs: 'type', findjob: 'type',
+  games: 'type', arcade: 'type', fire: 'sizzle', slosh: 'squeak', washersit: 'squeak', fish: 'chat', piano: 'piano', guitar: 'guitar', freelance: 'type', browse: 'type', docs: 'type', findjob: 'type',
   tv_watch: 'tv', dance: 'party', twerk: 'party', solo_dance: 'party', s_dance: 'party',
   sleep: 'snore', nap: 'snore', doze: 'snore', workout: 'run', s_chat: 'chat', solo_talk: 'chat', mirror: 'chat',
 };
 export const ACT_START = {
   solo_fart: 'fart', s_fart: 'fart', solo_burp: 'burp', s_slap: 'slap', solo_scream: 'scream',
-  solo_cry: 'cry', showercry: 'cry', beer: 'crack', snack: 'munch', peebush: 'pee', s_joke: 'laugh', s_insult: 'grumble',
+  solo_cry: 'cry', showercry: 'cry', beer: 'crack', snack: 'munch', peebush: 'pee', bathfart: 'fart', bidet: 'pee', cereal: 'munch', binsnack: 'munch', punch: 'slap', cactus: 'scream', s_joke: 'laugh', s_insult: 'grumble',
 };
 export const ACT_END = { toilet: 'flush', dump: 'flush' };

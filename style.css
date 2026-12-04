@@ -36,6 +36,7 @@ button { cursor: pointer; }
 .labels { position: absolute; inset: 0; pointer-events: none; transform: translateZ(0); contain: strict; }
 .labels > * { will-change: transform; backface-visibility: hidden; }
 .labels * { pointer-events: none; }
+#parked { position: fixed; inset: 0; z-index: 9999; border: 0; background: rgba(20, 22, 30, .88); color: #fff; font: inherit; font-size: 18px; font-weight: 700; line-height: 1.6; white-space: pre-line; }
 #loading { position: fixed; inset: 0; display: grid; place-items: center; font-weight: 600; color: #fff; }
 
 /* Name tags & bubbles above avatars */
@@ -217,8 +218,9 @@ button { cursor: pointer; }
 .darts { position: relative; height: 46px; border-radius: 12px; overflow: hidden;
   background: linear-gradient(90deg, #7a4a30 0 12.5%, #b9925c 12.5% 25%, #efe5d1 25% 35%, #8fc19a 35% 43%, #2f8a52 43% 47.5%, #d8392f 47.5% 52.5%, #2f8a52 52.5% 57%, #8fc19a 57% 65%, #efe5d1 65% 75%, #b9925c 75% 87.5%, #7a4a30 87.5%); }
 .darts i { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; left: 50%; background: #111; box-shadow: 0 0 0 2px #fff; }
-#pubBtn { width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px 14px; margin-bottom: 10px; border: 0; border-radius: 14px; background: #2f5a45; color: #fff; font-weight: 700; font-size: 16px; text-align: left; }
-#pubBtn span { margin-left: auto; font-size: 13px; font-weight: 600; opacity: .9; }
+#pubBtn, #showBtn { width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px 14px; margin-bottom: 10px; border: 0; border-radius: 14px; background: #2f5a45; color: #fff; font-weight: 700; font-size: 16px; text-align: left; }
+#showBtn { background: #7a4f6d; }
+#pubBtn span, #showBtn span { margin-left: auto; font-size: 13px; font-weight: 600; opacity: .9; }
 #toast { position: fixed; top: calc(100px + var(--safe-t)); left: 50%; transform: translate(-50%, -10px); opacity: 0;
   background: rgba(20, 30, 40, 0.85); color: #fff; padding: 9px 16px; border-radius: 12px; font-weight: 600;
   max-width: calc(100vw - 32px); text-align: center; transition: opacity .25s, transform .25s; pointer-events: none; z-index: 30; }

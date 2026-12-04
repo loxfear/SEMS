@@ -51,6 +51,7 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
   you can offer other players something from your stash (they get asked first).
 - **The Soggy Badger 🍺**: the pub, at the top of the 🗺️ map. Everyone online can meet there: buy rounds, sing karaoke, throw darts,
   feed the fruit machine and chat up the regulars. Nobody can rebuild it, but you can buy the furniture for your own house.
+- **The Show Home 🏡**: on the 🗺️ map under the pub. A fully furnished house for trying out the furniture before you buy it.
 - **The doorstep 🎁**: tap the mailbox at somebody else's house to leave a note, a present or something much worse. It waits there until
   they come home. Pranks don't say who they're from, but Karen saw everything, and she takes cash.
 - **House parties 🎉**: start one at the stereo (🪙100, once per game day, needs power). Dance, pour drinks and talk to the
@@ -111,6 +112,7 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | File | What it does |
 |---|---|
 | `js/world.js` | Tile map, furniture catalog (models + actions), and the live `World` (walls, floors, placed items) |
+| `js/furniture.js` | More furniture for the catalog: prices, actions and models |
 | `js/build.js` | Build mode: catalog UI, placement ghost, select/move/rotate/delete, wall and floor tools |
 | `js/avatar.js` | Low-poly characters, looks, and animations |
 | `js/main.js` | Game loop, needs, tapping, menus, chat, character creator |
@@ -129,10 +131,12 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/trophies.js` | Trophies, their rewards and titles |
 | `js/steps.js` | First steps for new players |
 | `js/pub.js` | The pub: its layout, drinks, songs, and the fruit machine and darts odds |
+| `js/showhome.js` | The Show Home's layout |
 | `js/doorstep.js` | What you can leave on other players' doorsteps, and what it does to them |
 | `js/farm.js` | Crops, mixers, prices, the police visit and what customers say |
 | `js/cat.js` | The house cat: wanders, naps on furniture, judges you, knocks things off counters |
 | `assets/models/body.glb` | The character body made in Blender: one skinned mesh with Female / Heavy / Thin shape keys |
+| `tools/measure.js` | Times how long a frame takes to draw (how to run it is at the top of the file) |
 | `tools/blender/make_character.py` | Rebuilds the body in Blender: `blender --background --python tools/blender/make_character.py -- --render` (also writes `body.blend` to open and tweak, and a `preview.png`) |
 | `js/toon.js` | Cartoon look: cel-shaded materials |
 | `js/scenery.js` | The world outside the lot: street, neighbors' houses, trees, endless grass |

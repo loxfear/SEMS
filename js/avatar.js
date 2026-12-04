@@ -4,7 +4,8 @@ import { toon, noOutline } from './toon.js';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { LEVEL_H } from './world.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { LEVEL_H, fuse } from './world.js';
 
 export const PALETTE = {
   skin: ['#f6d7c3', '#eec1a0', '#d9a47e', '#b97f57', '#8d5a3b', '#5e3a26'],
@@ -63,10 +64,20 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 // The body mesh made in Blender (tools/blender/make_character.py): one smooth skinned mesh with
 // Female / Heavy / Thin shape keys. Until (or unless) it loads, avatars use the simple built-in body.
-let BODY = null;
+let BODY = null, BODY_PARTS = [];
+const BODY_MAT = toon({ color: '#ffffff', vertexColors: true });
 const waitingForBody = new Set();
 new GLTFLoader().loadAsync('assets/models/body.glb').then((g) => {
   BODY = g.scene;
+  // It comes as four meshes (skin, shirt, trousers, shoes). Join them into one that carries its colours, so a person is one
+  // thing to draw instead of four (see paintBody).
+  const parts = []; BODY.traverse(o => { if (o.isSkinnedMesh) parts.push(o); });
+  let from = 0;
+  BODY_PARTS = parts.map(p => { const n = p.geometry.attributes.position.count; from += n; return { name: p.material.name, from: from - n, n }; });
+  const whole = mergeGeometries(parts.map(p => p.geometry));
+  whole.morphTargetsRelative = parts[0].geometry.morphTargetsRelative; // (merging forgets this, and any body shape but the plain one vanishes)
+  parts[0].geometry = whole;
+  for (const p of parts.slice(1)) p.removeFromParent();
   for (const a of waitingForBody) a.attachBody();
   waitingForBody.clear();
 }).catch(() => { /* no model: keep the built-in body */ });
@@ -119,19 +130,21 @@ export class Avatar {
     this.head = new THREE.Group(); this.head.position.y = 0.52; this.head.scale.setScalar(HEAD); this.torso.add(this.head);
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.1, 8), this.m.skin); neck.position.y = 0.53; this.torso.add(neck); this.oldBody.push(neck);
     const hm = new THREE.Mesh(new THREE.SphereGeometry(0.19, 24, 18), this.m.skin);
-    hm.position.y = 0.17; hm.scale.set(0.93, 1.12, 0.95); this.head.add(hm); // a bit of an egg
+    hm.position.y = 0.17; hm.scale.set(0.93, 1.12, 0.95); // a bit of an egg
     // Small cartoon eyes: white with a dot pupil, under heavy, tired eyelids
-    this.eyes = [];
+    this.eyes = new THREE.Group(); this.eyes.position.y = 0.168; this.head.add(this.eyes); // (they blink, so they're separate)
+    this.headParts = [hm];
     for (const x of [-0.062, 0.062]) {
-      const e = new THREE.Mesh(EYE_GEO, EYE_WHITE); e.position.set(x, 0.168, 0.172); e.scale.set(1, 1.1, 0.6); this.head.add(e);
-      const p = new THREE.Mesh(PUPIL_GEO, this.m.dark); p.position.set(x, 0.161, 0.186); this.head.add(p);
-      this.eyes.push(e, p);
-      const lid = new THREE.Mesh(LID_GEO, this.m.skin); lid.position.set(x, 0.168, 0.172); lid.scale.set(1.08, 1.15, 0.8); lid.rotation.x = 0.18; this.head.add(lid);
+      const e = new THREE.Mesh(EYE_GEO, EYE_WHITE); e.position.set(x, 0, 0.172); e.scale.set(1, 1.1, 0.6);
+      const p = new THREE.Mesh(PUPIL_GEO, this.m.dark); p.position.set(x, -0.007, 0.186);
+      this.eyes.add(e, p);
+      const lid = new THREE.Mesh(LID_GEO, this.m.skin); lid.position.set(x, 0.168, 0.172); lid.scale.set(1.08, 1.15, 0.8); lid.rotation.x = 0.18; this.headParts.push(lid);
     }
+    fuse(this.eyes);
     // deadpan: a short, flat, unimpressed line
-    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.012, 0.02), this.m.dark); mouth.position.set(0.012, 0.072, 0.17); this.head.add(mouth);
-    this.hairGroup = new THREE.Group(); this.head.add(this.hairGroup);
-    this.gear = new THREE.Group(); this.head.add(this.gear);
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.012, 0.02), this.m.dark); mouth.position.set(0.012, 0.072, 0.17); this.headParts.push(mouth);
+    this.hairGroup = new THREE.Group(); this.gear = new THREE.Group(); // what goes on the head: it's all drawn as one piece (see setLook)
+    this.skull = new THREE.Group(); this.head.add(this.skull);
 
     // A coffee mug, for carrying around looking tired
     this.mug = new THREE.Group(); this.mug.position.set(0.01, -0.5, 0.045); this.mug.visible = false; this.armR.add(this.mug);
@@ -142,7 +155,9 @@ export class Avatar {
     this.holding = null; this.holdLeft = 0;
     this.blinkAt = 2 + Math.random() * 3; this.sighAt = 12 + Math.random() * 10; this.sighT = -1; this.sipAt = 5;
 
+    for (const o of this.headParts) o.castShadow = true;
     this.root.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
+    this.eyes.children.forEach(o => { o.castShadow = false; });
 
     // Big invisible tap target
     const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.6, 8),
@@ -179,11 +194,11 @@ export class Avatar {
   attachBody() {
     if (this.body || !BODY) return;
     const body = cloneSkinned(BODY);
-    const mats = { Skin: this.m.skin, Shirt: this.m.shirt, Pants: this.m.pants, Shoes: this.m.shoe };
     this.bodyMeshes = [];
     body.traverse(o => {
       if (!o.isMesh) return;
-      o.material = mats[o.material.name] || this.m.shirt;
+      o.geometry = o.geometry.clone(); o.material = BODY_MAT; // (its own copy: everyone's dressed differently)
+      o.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(o.geometry.attributes.position.count * 3), 3));
       o.castShadow = true; o.frustumCulled = false;
       this.bodyMeshes.push(o);
     });
@@ -198,7 +213,15 @@ export class Avatar {
     });
     for (const o of this.oldBody) o.visible = false;
     this.body = body;
-    this.applyShape();
+    this.applyShape(); this.paintBody();
+  }
+  /** Skin, shirt, trousers and shoe colours. */
+  paintBody() {
+    const mats = { Skin: this.m.skin, Shirt: this.m.shirt, Pants: this.m.pants, Shoes: this.m.shoe };
+    for (const { geometry: { attributes: { color } } } of this.bodyMeshes || []) {
+      for (const { name, from, n } of BODY_PARTS) { const c = (mats[name] || this.m.shirt).color; for (let i = from; i < from + n; i++) color.setXYZ(i, c.r, c.g, c.b); }
+      color.needsUpdate = true;
+    }
   }
 
   /** Body shape from the look: male/female form, build, height. */
@@ -243,7 +266,7 @@ export class Avatar {
     this.m.pants.color.set(PALETTE.pants[this.look.pants]);
     this.m.inner.color.set(PALETTE.shirt[this.look.inner]);
     this.m.shoe.color.set(PALETTE.shoes[this.look.shoeColor]);
-    this.applyShape();
+    this.applyShape(); this.paintBody();
     this.buildClothes();
     this.buildGear();
     this.hairGroup.clear();
@@ -261,6 +284,10 @@ export class Avatar {
         add(new THREE.SphereGeometry(0.07, 10, 8), 0, 0.12, -0.24).scale.set(0.8, 1.6, 0.8); break;
       case 5: add(new THREE.SphereGeometry(0.197, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.42), 0, 0.185, -0.005); break;
     }
+    // Everything that moves together is drawn together: 3 days of stubble alone was 26 things to draw
+    for (const o of this.skull.children) o.geometry.dispose();
+    this.skull.clear(); this.skull.add(...this.headParts, ...this.hairGroup.children, ...this.gear.children);
+    for (const g of [this.skull, this.clothes, ...this.legWear, ...this.armWear]) fuse(g);
   }
 
   /** Rough size of the torso at a height (world y), for this body shape: [half width, front depth]. Mirrors make_character.py. */
@@ -280,7 +307,7 @@ export class Avatar {
 
   /** Pockets, open fronts, cuffs and soles: small pieces on top of the body. */
   buildClothes() {
-    for (const g of [this.clothes, ...this.legWear, ...this.armWear]) g.clear();
+    for (const g of [this.clothes, ...this.legWear, ...this.armWear]) { for (const o of g.children) o.geometry.dispose(); g.clear(); }
     const L = this.look, top = CLOTHES.top[L.top], bottom = CLOTHES.bottom[L.bottom], shoe = CLOTHES.shoes[L.shoes];
     const mk = (g, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
     const shirt = this.m.shirt, dark = std(new THREE.Color(PALETTE.shirt[L.shirt]).multiplyScalar(0.72).getStyle());
@@ -320,8 +347,7 @@ export class Avatar {
     for (const g of this.legWear) {
       if (bottom.cuffs) mk(g, new THREE.CylinderGeometry(0.043 * leg, 0.043 * leg, 0.04, 12), std(new THREE.Color(PALETTE.pants[L.pants]).multiplyScalar(0.8).getStyle()), 0, -0.47, 0);
       if (shoe.boots) mk(g, new THREE.CylinderGeometry(0.042, 0.045, 0.1, 12), this.m.shoe, 0, -0.5, 0.0);
-      const sole = mk(g, new THREE.BoxGeometry(0.085, 0.022, 0.2), shoe.boots ? std('#2b2420') : shoe.low ? std('#4a3426') : std('#ece6da'), 0, -0.588, 0.045);
-      sole.castShadow = false;
+      mk(g, new THREE.BoxGeometry(0.085, 0.022, 0.2), shoe.boots ? std('#2b2420') : shoe.low ? std('#4a3426') : std('#ece6da'), 0, -0.588, 0.045);
     }
   }
 
@@ -351,7 +377,7 @@ export class Avatar {
         break;
     }
     switch (L.glasses) {
-      case 1: add(new THREE.BoxGeometry(0.3, 0.07, 0.02), '#111', 0, 0.195, 0.185, { rough: 0.2 }); break;
+      case 1: add(new THREE.BoxGeometry(0.3, 0.085, 0.03), '#111', 0, 0.18, 0.2, { rough: 0.2 }); break;
       case 2: for (const x of [-0.065, 0.065]) add(new THREE.BoxGeometry(0.1, 0.08, 0.015), '#dfefff', x, 0.19, 0.19, { opacity: 0.55 });
         add(new THREE.BoxGeometry(0.24, 0.015, 0.02), '#222', 0, 0.23, 0.19); break;
     }
@@ -502,7 +528,7 @@ export class Avatar {
     this.blinkAt -= dt;
     const blinking = this.blinkAt < 0;
     if (this.blinkAt < -0.16) this.blinkAt = 2.5 + Math.random() * 4;
-    for (const e of this.eyes) e.scale.y = blinking ? 0.12 : (e.geometry === EYE_GEO ? 1.1 : 1);
+    this.eyes.scale.y = blinking ? 0.12 : 1;
     if (idle) {
       this.sighAt -= dt;
       if (this.sighAt < 0) { this.sighAt = 14 + Math.random() * 16; this.sighT = 0; }

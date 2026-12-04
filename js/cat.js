@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { toon } from './toon.js';
 import { findPath } from './path.js';
-import { W, H, tileCenter, worldToTile } from './world.js';
+import { W, H, tileCenter, worldToTile, fuse } from './world.js';
 
 const GINGER = '#d98a45', CREAM = '#f3dcc0', DARK = '#3a2618';
 // Where a cat likes to sleep, and how high the cushion is
@@ -44,6 +44,7 @@ function catModel() {
     mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.08, 6), i === 3 ? toon({ color: '#b8692e' }) : fur, 0, 0.04, 0, s);
     tailSegs.push(s); seg = s;
   }
+  [body, head, ...legs, ...tailSegs].forEach(fuse); // 24 little shapes, 10 things to draw
   // a generous invisible tap target (cats are small and phones are fiddly)
   const hit = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), new THREE.MeshBasicMaterial());
   hit.position.y = 0.2; hit.visible = false; g.add(hit);

@@ -24,6 +24,7 @@ import { SOCIAL, SELF_ACTIONS, relOf, changeRel, relLabel, sanitizeRels, meetsNe
 import { goalsForDay, sanitizeGoals } from './goals.js';
 import { MOODS, MOOD_AFTER, sanitizeMoods, addMood, moodSum } from './moods.js';
 import { EVENTS, pickEvent, oddsOf } from './events.js';
+import { SHOW, SHOW_NAME, showLayout } from './showhome.js';
 import { PUB, PUB_NAME, pubLayout, LANDLADY, PUB_MENU, SONGS, SING_VERDICTS, spin, anyReel, FRUIT_PAYS, dart, DART_SAYS } from './pub.js';
 import { planShift, SHIFT_AT } from './shifts.js';
 import { TROPHIES, trophyTitle, sanitizeTrophies, countTrophies } from './trophies.js';
@@ -213,7 +214,25 @@ function profileData() {
   return { code: me.code, pid: me.pid, name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job,
     rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, trophies: me.trophies, step: me.step, farm: me.farm };
 }
+// Only the newest tab plays (and saves) the character. A forgotten one would keep saving its old copy over everything since.
+const TAB_KEY = 'll.tab';
+let parked = false;
+try { localStorage.setItem(TAB_KEY, myId); } catch { /* private mode */ }
+function isParked() {
+  if (parked) return true;
+  let tab = null; try { tab = localStorage.getItem(TAB_KEY); } catch { /* private mode */ }
+  if (!tab || tab === myId) return false;
+  parked = true;
+  const b = document.createElement('button'); b.id = 'parked'; b.type = 'button';
+  b.textContent = "You're playing in another tab. Tap to play here instead.";
+  b.addEventListener('click', () => location.reload());
+  document.body.append(b);
+  return true;
+}
+addEventListener('storage', (e) => { if (e.key === TAB_KEY) isParked(); });
+addEventListener('pageshow', (e) => { if (e.persisted) isParked(); });
 function saveProfile() {
+  if (isParked()) return;
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profileData())); } catch { /* private mode */ }
 }
 
@@ -601,6 +620,8 @@ function spotNear(type, x, z, l = 0) {
 
 // ----- the doorstep: presents and pranks for other players, waiting until they come home (see doorstep.js) -----
 ACTION_ICONS.leave = '🎁'; ACTION_ICONS.doorstep = '🎁';
+/** Places that belong to the town: always the same, whoever's there. */
+const fixedLot = () => room === PUB || room === SHOW;
 const visiting = () => /^home-/.test(room) && room !== homeLot();
 const leftHere = () => [...world.items.values()].filter(it => it.b);
 /** Just outside the front door (or by the bus stop, if there's no door left). */
@@ -1221,7 +1242,7 @@ function pay(cost, what) {
 const homeLot = () => 'home-' + me.pid;
 
 // ----- bills: every game day the house costs money; ignore them for two days and the power goes off -----
-const POWERED = new Set(['tv_watch', 'games', 'freelance', 'docs', 'browse', 'dance', 'twerk', 'cook', 'workout', 'party', 'pubsing', 'pubfruit']);
+const POWERED = new Set(['tv_watch', 'games', 'freelance', 'docs', 'browse', 'dance', 'twerk', 'cook', 'workout', 'party', 'nuke', 'laundry', 'washersit', 'arcade', 'guitar', 'pubsing', 'pubfruit']);
 const powerOut = () => room === homeLot() && me.bills.late >= 2;
 function dailyBill() { return Math.min(250, 30 + Math.round(houseValue(world.getLayout()) * 0.004)); }
 function billsTick(day) {
@@ -1728,7 +1749,7 @@ function applyOpHere(op, l) {
 }
 
 function commitBuild(op) {
-  if (room === PUB) return; // nobody rebuilds the pub
+  if (fixedLot()) return; // nobody rebuilds the pub
   if (!applyOp(op)) return;
   world.rev = Date.now();
   net.send('build', { ...op, rev: world.rev });
@@ -1753,11 +1774,11 @@ function afterLayoutChange() {
 }
 
 function cacheLayout() {
-  if (room === PUB) return;
+  if (fixedLot() || isParked()) return;
   try { localStorage.setItem(lotKey(), JSON.stringify(world.getLayout())); } catch { /* storage full / private */ }
 }
 function scheduleSave() {
-  if (room === PUB) return;
+  if (fixedLot() || isParked()) return;
   cacheLayout();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
@@ -1770,6 +1791,7 @@ function scheduleSave() {
   }, 1200);
 }
 async function loadHouse() {
+  if (room === SHOW) { world.setLayout(showLayout()); afterLayoutChange(); cat.placeSomewhere(); toast(`🏡 ${SHOW_NAME}. Try out all the furniture. Please don't tell anyone which bed.`, 5000); return; }
   if (room === PUB) { world.setLayout(pubLayout()); afterLayoutChange(); cat.placeSomewhere(); openPub(); return; }
   // Brand-new lots start as a wreck (the same one for everybody, it's seeded by the lot code)
   world.setLayout(generateWreck(room, 0)); afterLayoutChange();
@@ -1858,7 +1880,7 @@ function handleTap(x, y) {
       const uid = findTag(h.object, 'objId');
       const item = uid && world.items.get(uid);
       if (item && (item.actions.length || item.b)) return () => openObjectMenu(item, x, y);
-      if (item?.def.opening) continue; // windows and doors don't do anything (and may be in a wall that's cut away): tap what's behind
+      if (item?.def.opening || item?.def.hung) continue; // windows and doors don't do anything (and may be in a wall that's cut away): tap what's behind
       if (item) return 'decor'; // walk next to it
     }
     return null;
@@ -2346,6 +2368,7 @@ function whereIs(pid) {
   if (r === 'home-' + pid) return 'at home';
   if (r === homeLot()) return 'at your place';
   if (r === PUB) return 'down the pub 🍺';
+  if (r === SHOW) return 'at the Show Home 🏡';
   const host = r.startsWith('home-') && me.friends[r.slice(5)];
   return host ? `at ${host.n}'s` : 'out somewhere';
 }
@@ -2364,6 +2387,11 @@ function renderMap() {
   there.textContent = room === PUB ? "You're here 📍" : n ? `🟢 ${n} in there now` : 'Open all hours';
   pub.append(there); box.append(pub);
   pub.addEventListener('click', () => (room === PUB ? toast("You're already here. You've been here for days.") : visitLot(PUB)));
+  const show = document.createElement('button'), seen = document.createElement('span'), m = townList.filter(p => p.room === SHOW).length;
+  show.id = 'showBtn'; show.type = 'button'; show.textContent = `🏡 ${SHOW_NAME}`;
+  seen.textContent = room === SHOW ? "You're here 📍" : m ? `🟢 ${m} in there now` : 'Try the furniture';
+  show.append(seen); box.append(show);
+  show.addEventListener('click', () => (room === SHOW ? toast("You're already here. Stop bouncing on the beds.") : visitLot(SHOW)));
   const homes = [{ pid: me.pid, n: me.name || 'You', mine: true },
     ...Object.entries(me.friends).map(([pid, f]) => ({ pid, n: f.n }))
       .sort((a, b) => (whereIs(b.pid) ? 1 : 0) - (whereIs(a.pid) ? 1 : 0) || a.n.localeCompare(b.n))];
@@ -2482,7 +2510,7 @@ $('soundBtn').addEventListener('click', () => { sound.unlock(); sound.cycle(); r
 $('autoToggle').addEventListener('change', (e) => { me.autonomy = e.target.checked; saveProfile(); toast(me.autonomy ? '🧠 Free will on' : '🎮 Free will off — you control everything'); });
 let cloud = 'unknown'; // 'ok' once a cloud save worked, 'missing' if the server isn't set up
 async function cloudSave() {
-  if (!me.name) return;
+  if (!me.name || isParked()) return;
   const { error } = await net.savePlayer(me.code, profileData());
   if (!error) cloud = 'ok';
   else if (cloud !== 'ok') { cloud = 'missing'; console.warn('Character not saved to the cloud:', error); }
@@ -2553,7 +2581,7 @@ const build = new BuildMode({
   world, scene, controls, pick, commit: commitBuild, toast, pay,
   centerTile: () => { castFrom(innerWidth / 2, innerHeight * 0.45); return groundTile() || myTile(); },
 });
-$('buildBtn').addEventListener('click', () => { closeMenu(); if (room === PUB) { toast('🔨 Sheila has a bigger hammer. Build at your own place.', 3000); return; } build.enter(myLevel()); zoomTo(vw() < vh() ? 22 : 15); });
+$('buildBtn').addEventListener('click', () => { closeMenu(); if (room === PUB) { toast('🔨 Sheila has a bigger hammer. Build at your own place.', 3000); return; } if (room === SHOW) { toast('🔨 Look, sit, lie down. But the furniture stays. Build at your own place.', 3000); return; } build.enter(myLevel()); zoomTo(vw() < vh() ? 22 : 15); });
 
 // ---------------------------------------------------------------------------
 // Character creator
@@ -2766,7 +2794,7 @@ function applyState(r, s) {
 }
 
 function onMessage(ev, m) {
-  if (room === PUB && (ev === 'build' || ev === 'layout')) return;
+  if (fixedLot() && (ev === 'build' || ev === 'layout')) return;
   // House changes don't need to know who sent them
   if (ev === 'build') { if (applyOp(m)) { world.rev = Math.max(world.rev, num(m.rev)); cacheLayout(); } return; }
   if (ev === 'layout') {
@@ -3123,6 +3151,7 @@ let tick = () => {
 let lastFrameAt = 0, frameCap = 0, frameIdle = false;
 const lastCamPos = new THREE.Vector3();
 function frame(now = performance.now()) {
+  if (parked) return; // (nothing moves in here until it's reloaded)
   requestAnimationFrame(frame);
   // battery saver: skip screen refreshes to hold the cap (a few ms early is fine, refreshes aren't exact)
   // and when nothing's happening (no touches for a few seconds, you and the camera standing still) 20 is plenty
@@ -3183,7 +3212,7 @@ function frame(now = performance.now()) {
     renderStep(); world.growPlants(); boozeTick(0.25); bodyTick(); eventTick(); farmTick(); partyTick(0.25); pubTick(); renderNeeds(); renderMoods();
     clock = gameTime();
     const night = sky.update(clock.hour, controls.target);
-    world.setNight(powerOut() ? 0 : night);
+    world.setNight(powerOut() ? 0 : night, controls.target);
     billsTick(clock.day);
     scenery.setNight(night > 0.5);
     sound.setNight(night > 0.5);

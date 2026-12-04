@@ -2,6 +2,7 @@
 // Pure data + helpers (no DOM). `v` = how good or bad it feels, `min` = real minutes it lasts (1 = a game hour).
 
 export const MOODS = {
+  element: { icon: '🥰', label: 'In their element', v: 8, min: 5 },
   rested: { icon: '😴', label: 'Slept like the dead', v: 12, min: 10 },
   fresh: { icon: '🫧', label: 'Smells like a person', v: 6, min: 6 },
   fed: { icon: '🍳', label: 'Ate real food', v: 7, min: 6 },
@@ -32,6 +33,7 @@ export const MOODS = {
   robbed: { icon: '💸', label: 'Got ripped off', v: -12, min: 8 },
   guilty: { icon: '😬', label: 'A little ashamed', v: -7, min: 5 },
   flop: { icon: '🦗', label: 'Nobody had fun', v: -14, min: 8 },
+  ick: { icon: '😖', label: 'That was NOT for them', v: -6, min: 4 },
   starving: { icon: '🦴', label: 'Starving', v: -12, min: 1 },
   haunted: { icon: '👻', label: 'Heard something', v: -6, min: 6 },
 };

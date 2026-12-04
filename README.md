@@ -43,6 +43,8 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **First steps**: new players get one small thing to do at a time (the 👉 pill), with a bit of pay for each. Tap it for how, or to skip.
 - **Moods**: what happens to you sticks for a while (the round icons under your needs; tap one for details) and changes
   how fast you learn, what work pays and how soon you're promoted. Let a need hit zero and your body takes over.
+- **Personality 🧠**: pick up to three traits (when you make your character, or under ☰). They change what you need, what you learn fast, what you love
+  and hate doing, what you do when left alone, and who you click with. The neighbours have them too.
 - **Life events**: every few minutes at home something happens. Tap the blue pill and choose what to do; skills improve your odds.
 - **Growing 🌱**: put pots and veg patches down from the **Growing** build category, plant seeds and water them. Sell the veg at
   the gate, or grow made-up plants, stir in something from under the sink at the **mixing table**, and sell the result to the
@@ -124,6 +126,7 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/walls.js` | Walls on grid lines between tiles: storage, saving, and converting houses from when walls were tiles |
 | `js/textures.js` | Floor, wall and grass textures: painted JPGs from `assets/textures/` (made with Codex), canvas-drawn fallbacks |
 | `js/neighbors.js` | Neighbours walking past on the street, the postie, and what they say |
+| `js/traits.js` | Personality traits: what each one changes, and who gets on with whom |
 | `js/moods.js` | Moods: what they are, what causes them, how much they matter |
 | `js/events.js` | Life events: the situations, choices, odds and outcomes |
 | `js/party.js` | House parties: the guests, what they get up to, and the verdicts |

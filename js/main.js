@@ -23,6 +23,7 @@ import { SOCIAL, SELF_ACTIONS, relOf, changeRel, relLabel, sanitizeRels, meetsNe
   NEED_THOUGHTS, IDLE_THOUGHTS, ACTION_THOUGHTS, pick as pickOne } from './social.js';
 import { goalsForDay, sanitizeGoals } from './goals.js';
 import { MOODS, MOOD_AFTER, sanitizeMoods, addMood, moodSum } from './moods.js';
+import { TRAITS, TRAIT_GROUPS, TRAIT_MAX, TRAIT_PRICE, TRAIT_ACTS, sanitizeTraits, clashes, needRate, skillRate, luck, isImmune, taste, chemistry, chemistryText, warm, likes } from './traits.js';
 import { EVENTS, pickEvent, oddsOf } from './events.js';
 import { SHOW, SHOW_NAME, showLayout } from './showhome.js';
 import { PUB, PUB_NAME, pubLayout, LANDLADY, PUB_MENU, SONGS, SING_VERDICTS, spin, anyReel, FRUIT_PAYS, dart, DART_SAYS } from './pub.js';
@@ -52,6 +53,7 @@ const NEEDS = [
   { key: 'social', icon: '💬', label: 'Social', decay: 0.1, low: "You're lonely as hell. Go bother someone!" },
 ];
 for (const s of Object.values(SOCIAL)) ACTION_ICONS[s.id] = s.icon;
+SELF_ACTIONS.push(...TRAIT_ACTS);
 for (const s of SELF_ACTIONS) ACTION_ICONS[s.id] = s.icon;
 
 // ---------------------------------------------------------------------------
@@ -186,6 +188,7 @@ const me = {
   trophies: sanitizeTrophies(saved?.trophies),
   farm: sanitizeFarm(saved?.farm),          // what you've grown and mixed, and how interested the cops are
   partyDay: saved?.partyDay | 0,            // the last game day you threw a party
+  traits: sanitizeTraits(saved?.traits), freeTraits: saved?.freeTraits | 0, // who they are (see traits.js), and how many they've picked for free
   moods: sanitizeMoods(saved?.moods),       // [{ id, until }]: how you're feeling, see moods.js
   bills: sanitizeBills(saved?.bills),       // { day: last day billed, due: 🪙 owed, late: days ignored }
 };
@@ -212,7 +215,7 @@ me.code = /^[A-Z0-9]{12}$/.test(saved?.code || '') ? saved.code : newCode();
 function clampNeed(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
 function profileData() {
   return { code: me.code, pid: me.pid, name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job,
-    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, trophies: me.trophies, step: me.step, farm: me.farm };
+    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, trophies: me.trophies, step: me.step, farm: me.farm, traits: me.traits, freeTraits: me.freeTraits };
 }
 // Only the newest tab plays (and saves) the character. A forgotten one would keep saving its old copy over everything since.
 const TAB_KEY = 'll.tab';
@@ -434,8 +437,10 @@ function updateAction(dt) {
   act.t += dt;
   const d = act.def;
   for (const [k, v] of Object.entries(d.gain || {})) me.needs[k] = clampNeed(me.needs[k] + v * dt);
+  const joy = taste(me.traits, d.id);
+  if (joy) me.needs.fun = clampNeed(me.needs.fun + (joy > 0 ? 1.2 : -1) * dt);
   for (const [k, v] of Object.entries(d.skill || {})) {
-    const up = addSkill(me.skills, k, v * dt * learnRate());
+    const up = addSkill(me.skills, k, v * dt * learnRate() * skillRate(me.traits, k));
     if (up) { const sk = SKILLS.find(x => x.key === k); sound.play('jingle'); toast(`📈 ${sk.icon} ${sk.label} is now level ${up}!`, 3000); }
   }
   if (d.earn) act.earned = (act.earned || 0) + (d.earn.base + d.earn.per * skillLevel(me.skills, d.earn.skill)) * dt;
@@ -458,13 +463,14 @@ function updateAction(dt) {
       addMoney(price, `Someone paid 🪙${price} for your pretentious crap 🎨`);
       goalEvent('sell');
     }
+    if (joy && act.t >= 3 && !d.trait) feel(joy > 0 ? 'element' : 'ick');
     if (MOOD_AFTER[d.id] && act.t >= 4) feel(MOOD_AFTER[d.id]); // (not for a two second shower)
     stopAction();
   }
 }
 
 // ----- moods: what happens to you sticks for a while (see moods.js) -----
-function feel(id) { goalEvent('mood:' + id); me.moods = addMood(me.moods, id); renderMoods(); }
+function feel(id) { goalEvent('mood:' + id); if (isImmune(me.traits, id)) return; me.moods = addMood(me.moods, id); renderMoods(); }
 const learnRate = () => 1 + moodSum(me.moods) / 60;  // half speed .. one and a half
 const payRate = () => 1 + moodSum(me.moods) / 200;   // 15% less .. 15% more
 let moodKey = '';
@@ -571,10 +577,11 @@ $('event').addEventListener('click', () => {
   const { def } = event, r = $('event').getBoundingClientRect();
   event.open = true;
   openMenu(`${def.icon} ${def.title}`, def.choices.map(c => {
-    const p = oddsOf(c, k => skillLevel(me.skills, k)), sk = SKILLS.find(s => s.key === c.skill);
+    const p = lucky(oddsOf(c, k => skillLevel(me.skills, k))), sk = SKILLS.find(s => s.key === c.skill);
     return { icon: c.icon, label: c.label + (c.cost ? ` · 🪙${c.cost}` : ''), note: p < 1 ? `${sk ? sk.icon + ' ' : ''}${Math.round(p * 100)}%` : '', run: () => chooseEvent(def, c, p) };
   }), innerWidth / 2, r.top, def.text);
 });
+const lucky = (p) => (p < 1 ? Math.min(0.95, p + luck(me.traits)) : p);
 function chooseEvent(def, c, odds) {
   if (event?.def !== def) { closeMenu(); return; }
   if (c.cost && !pay(c.cost, 'That')) return;
@@ -1130,7 +1137,14 @@ $('party').addEventListener('click', () => {
 // how each thing goes down with them: [it went well, it didn't]
 const GUEST_REL = { dance: [{ f: 4 }], drink: [{ f: 3 }], joke: [{ f: 5 }, { f: -2 }], flirt: [{ r: 8, f: 1 }, { r: -1, f: -2 }],
   kiss: [{ r: 8, f: 2 }, { r: -2 }], woohoo: [{ r: 10, f: 3 }, { r: -2 }], help: [{ f: -3 }], deal: [{}], out: [{ f: -8, r: -3 }] };
-const bumpNpc = (def, d) => bumpRel(npcPid(def.id), def.name.replace(/ \(.*/, ''), d);
+const bumpNpc = (def, d) => bumpRel(npcPid(def.id), def.name.replace(/ \(.*/, ''), d, def.traits);
+/** What you know about somebody's personality, and how the two of you get on. Neighbours show theirs as you get to know them. */
+function traitLine(theirs = [], known = theirs.length) {
+  const seen = theirs.slice(0, known).map(t => `${TRAITS[t].icon} ${TRAITS[t].name}`);
+  if (!theirs.length) return '';
+  return [...seen, ...(known < theirs.length ? ['❔'] : [])].join(' · ') + (known && chemistryText(chemistry(me.traits, theirs)) ? '\n' + chemistryText(chemistry(me.traits, theirs)) : '');
+}
+const knownTraits = (def) => { const r = me.rels[npcPid(def.id)]; return !r ? 0 : Math.abs(r.f) >= 12 || r.r >= 12 ? 9 : 1; };
 function openGuestMenu(id, x, y) {
   const g = party.get(id); if (!g) return;
   const rel = relOf(me.rels, npcPid(id)), mine = room === homeLot();
@@ -1141,7 +1155,7 @@ function openGuestMenu(id, x, y) {
       closeMenu(); const g2 = party.hold(id); if (!g2) return;
       g2.av.showBubble(pickOne(PARTY_TALK.out), 4000, true); party.cheer(-4); bumpNpc(g2.def, GUEST_REL.out[0]); party.leave(g2);
     } }] : []),
-  ], x, y);
+  ], x, y, traitLine(g.def.traits, knownTraits(g.def)));
 }
 /** They join you in bed (no need to ask twice: they already said yes). */
 function guestBed(g) {
@@ -1201,7 +1215,7 @@ function guestAction(id, kind, key = '') {
     g2.av.faceTowards(me.avatar.root.position);
     g2.av.anim = kind === 'dance' ? 'dance' : 'chat';
     const chance = { joke: 0.5, flirt: 0.4, kiss: 0.8, woohoo: 0.75 }[kind];
-    const won = chance == null || Math.random() < chance + 0.05 * skillLevel(me.skills, 'charisma');
+    const won = chance == null || Math.random() < chance + 0.2 * likes(g2.def.traits, kind) + 0.05 * skillLevel(me.skills, 'charisma');
     // a no, or getting an answer before going upstairs, is just talking
     startAction(kind === 'woohoo' || !won ? { ...PARTY_ACTS.flirt, dur: 2.5, skill: {} } : PARTY_ACTS[kind], null, g2.av.root.position);
     if (won && kind === 'kiss') g2.av.anim = 'kiss';
@@ -1335,6 +1349,7 @@ function sellHouse() {
   saveProfile();
 }
 function welcomeHome() {
+  if (!me.traits.length) setTimeout(() => { if (!me.traits.length) toast('🧠 You have no personality. Pick one under ☰, the first three traits are free.', 6000); }, 12000);
   if (visiting()) { toast("📫 Tap the mailbox to leave them a present. Or a \"present\".", 4500); return; }
   const n = room === homeLot() ? leftHere().filter(it => !it.actions.length).length : 0;
   if (n) { sound.play('ding'); toast(`🎁 ${n === 1 ? 'Something was' : n + ' things were'} left on your doorstep while you were out. Go and look.`, 7000); return; }
@@ -1450,7 +1465,7 @@ function showWorkCard(card, done = '') {
   if (!card) return;
   const sk = SKILLS.find(s => s.key === CAREERS[me.job.career].skill);
   for (const c of card.choices) {
-    const p = oddsOf({ ...c, skill: sk.key }, k => skillLevel(me.skills, k)), b = document.createElement('button');
+    const p = lucky(oddsOf({ ...c, skill: sk.key }, k => skillLevel(me.skills, k))), b = document.createElement('button');
     b.type = 'button'; b.append(`${c.icon} ${c.label}`);
     if (p < 1) { const n = document.createElement('span'); n.className = 'odds'; n.textContent = `${sk.icon} ${Math.round(p * 100)}%`; b.append(n); }
     b.addEventListener('click', () => {
@@ -1499,7 +1514,8 @@ function doObjectAction(item, def) {
   walkTo(tile[0], tile[1], () => startAction(def, loc, item.center), null, loc.l || 0);
 }
 
-function bumpRel(pid, name, d) {
+function bumpRel(pid, name, d, theirs = [...remotes.values()].find(r => r.pid === pid)?.traits) {
+  d = warm(d, me.traits, theirs);
   const before = relOf(me.rels, pid).f;
   const r = changeRel(me.rels, pid, name, d);
   if (before < 25 && r.f >= 25) goalEvent('friend');
@@ -1658,7 +1674,7 @@ function mayBark(gap = 30000) {
 function maybeQuip() {
   if (performance.now() < nextQuip || creatorOpen || me.work) return;
   nextQuip = performance.now() + 90000 + Math.random() * 90000;
-  if (!me.avatar.moving && performance.now() > me.avatar.bubbleUntil && mayBark()) think(pickOne(IDLE_THOUGHTS));
+  if (!me.avatar.moving && performance.now() > me.avatar.bubbleUntil && mayBark()) think(pickOne(me.traits.length && Math.random() < 0.6 ? TRAITS[pickOne(me.traits)].says : IDLE_THOUGHTS));
 }
 
 // ----- free will: when you leave them alone, they look after themselves -----
@@ -1671,7 +1687,7 @@ function bestObjectFor(key) {
     if (def.work || def.jobs || def.outfit || def.earn || def.sell || def.clean || def.fix || def.flip || def.bills) continue;
     if (powerOut() && POWERED.has(def.id)) continue;
     const g = def.gain?.[key] || 0; if (g <= 0) continue;
-    all.push({ item, def, s: g * Math.min(def.dur || 10, 20) / (1 + item.center.distanceTo(p) * 0.12) * (0.8 + Math.random() * 0.4) });
+    all.push({ item, def, s: g * Math.min(def.dur || 10, 20) / (1 + item.center.distanceTo(p) * 0.12) * [0.3, 1, 2][taste(me.traits, def.id) + 1] * (0.8 + Math.random() * 0.4) });
   }
   // the best one you can actually get to (a hot tub on a balcony with no stairs doesn't count)
   all.sort((a, b) => b.s - a.s);
@@ -1686,14 +1702,14 @@ function freeWill() {
     if (v > 55) break;
     if (key === 'social' && remotes.size) {
       const rs = [...remotes.values()].filter(r => r.avatar.root.visible);
-      if (rs.length) { if (Math.random() < 0.4 && mayBark()) think(pickOne(NEED_THOUGHTS.social)); doSocial(pickOne(rs), Math.random() < 0.3 ? 'joke' : 'chat'); return; }
+      if (rs.length) { if (Math.random() < 0.4 && mayBark()) think(pickOne(NEED_THOUGHTS.social)); doSocial(pickOne(rs), me.traits.includes('menace') && Math.random() < 0.5 ? 'insult' : me.traits.includes('romantic') && Math.random() < 0.4 ? 'hug' : Math.random() < 0.3 ? 'joke' : 'chat'); return; }
     }
     const c = bestObjectFor(key);
     if (c) { if (Math.random() < 0.4 && mayBark()) think(pickOne(NEED_THOUGHTS[key])); doObjectAction(c.item, c.def); return; }
   }
   // Nothing urgent: occasionally do something for fun
   if (Math.random() < 0.15) {
-    if (Math.random() < 0.25) { const d = pickOne(SELF_ACTIONS.slice(0, 6)); doSelf(d); return; }
+    if (Math.random() < 0.25) { const d = pickOne([...SELF_ACTIONS.slice(0, 6), ...TRAIT_ACTS.filter(a => me.traits.includes(a.trait)).flatMap(a => [a, a])]); doSelf(d); return; }
     const c = bestObjectFor('fun'); if (c) doObjectAction(c.item, c.def);
   }
 }
@@ -1979,7 +1995,7 @@ function openSocialMenu(r, x, y) {
     run: () => { offering = p.key; doSocial(r, 'share'); } })), x, y) });
   if (me.friends[r.pid]) items.unshift({ icon: '🏠', label: `Go to ${r.avatar.name}'s house`, run: () => { closeMenu(); visitLot('home-' + r.pid); } });
   else items.unshift({ icon: '🤝', label: 'Add as friend', run: () => { closeMenu(); sendFriendRequest(r.pid, r.avatar.name); } });
-  openMenu(`${r.avatar.name}${me.friends[r.pid] ? ' 🤝' : ''} · ${relLabel(rel)} · 💛${Math.round(rel.f)} ❤️${Math.round(rel.r)}`, items, x, y);
+  openMenu(`${r.avatar.name}${me.friends[r.pid] ? ' 🤝' : ''} · ${relLabel(rel)} · 💛${Math.round(rel.f)} ❤️${Math.round(rel.r)}`, items, x, y, traitLine(r.traits));
 }
 // ----- the cat -----
 const CAT_ACTS = {
@@ -2041,7 +2057,7 @@ function openNeighborMenu(id, x, y) {
     { icon: '🤫', label: 'Gossip about the other neighbours', run: () => neighborAction(id, 'gossip') },
     ...(borrowed.has(key) ? [] : [{ icon: '🪙', label: 'Ask to borrow some cash', run: () => neighborAction(id, 'borrow') }]),
     { icon: '🍑', label: 'Moon them', run: () => neighborAction(id, 'moon') },
-  ], x, y);
+  ], x, y, traitLine(w.def.traits, knownTraits(w.def)));
 }
 function neighborAction(id, kind, key = '') {
   closeMenu();
@@ -2058,7 +2074,7 @@ function neighborAction(id, kind, key = '') {
     setTimeout(() => {
       if (kind === 'borrow') {
         borrowed.add(id + ':' + clock.day);
-        if (Math.random() < 0.35) { const n = 20 + Math.floor(Math.random() * 4) * 10; w2.av.showBubble(pickOne(NPC_REPLIES.borrowYes), 4000, true); addMoney(n, `🪙 ${w2.def.name} lent you 🪙${n}. Awkward.`); }
+        if (Math.random() < 0.35 + 0.3 * likes(w2.def.traits, 'borrow')) { const n = 20 + Math.floor(Math.random() * 4) * 10; w2.av.showBubble(pickOne(NPC_REPLIES.borrowYes), 4000, true); addMoney(n, `🪙 ${w2.def.name} lent you 🪙${n}. Awkward.`); }
         else w2.av.showBubble(pickOne(NPC_REPLIES.borrowNo), 4000, true);
       } else if (kind === 'invite') {
         const { def } = w2, from = w2.av.root.position.clone();
@@ -2070,18 +2086,18 @@ function neighborAction(id, kind, key = '') {
         dealTo(w2.av, w2.def, key); neighbors.release(id, 9000);
         return;
       } else if (kind === 'flirt') {
-        const won = Math.random() < 0.4 + 0.05 * skillLevel(me.skills, 'charisma') + Math.max(0, relOf(me.rels, npcPid(id)).r) / 300;
+        const won = Math.random() < 0.4 + 0.2 * likes(w2.def.traits, 'flirt') + 0.05 * skillLevel(me.skills, 'charisma') + Math.max(0, relOf(me.rels, npcPid(id)).r) / 300;
         bumpNpc(w2.def, GUEST_REL.flirt[won ? 0 : 1]);
         w2.av.showBubble(pickOne(PARTY_TALK[won ? 'flirtYes' : 'flirtNo']), 4000, true);
-      } else w2.av.showBubble(pickOne(NPC_REPLIES[kind]), 4000, true);
-      const d = { chat: { f: 5 }, gossip: { f: 6 }, moon: { f: id === 'dave' ? 8 : -8 }, borrow: { f: -2 } }[kind];
+      } else w2.av.showBubble(pickOne(kind === 'chat' && Math.random() < 0.7 ? TRAITS[pickOne(w2.def.traits)].says : NPC_REPLIES[kind]), 4000, true);
+      const t = likes(w2.def.traits, kind), d = { chat: { f: 5 + 3 * t }, gossip: { f: t < 0 ? -3 : 5 + 4 * t }, moon: { f: t > 0 ? 8 : -8 }, borrow: { f: -2 } }[kind];
       if (d) bumpNpc(w2.def, d);
       neighbors.release(id, 3000);
     }, kind === 'borrow' ? 1500 : 2500);
   }, null, 0);
 }
 function openSelfMenu(x, y) {
-  const items = SELF_ACTIONS.map(a => ({ icon: a.icon, label: a.label, run: () => enqueue(a.icon, a.label, () => doSelf(a)) }));
+  const items = SELF_ACTIONS.filter(a => !a.trait || me.traits.includes(a.trait)).sort((a, b) => !!b.trait - !!a.trait).map(a => ({ icon: a.icon, label: a.label, run: () => enqueue(a.icon, a.label, () => doSelf(a)) }));
   if (Object.keys(me.farm.stash).length || me.farm.order || me.farm.dave || heat() > 1) items.unshift({ icon: '🎒', label: 'Your stash', run: () => openStash(x, y) });
   if (me.action) items.unshift({ icon: '✋', label: 'Stop ' + me.action.def.label.toLowerCase(), run: () => { closeMenu(); stopAction(); } });
   openMenu(me.name || 'You', items, x, y);
@@ -2201,6 +2217,15 @@ function openMe() {
     info.textContent = 'Find a job on the computer 💻. Meanwhile: freelance on the computer or sell paintings 🎨.';
   }
   job.append(lab, t, info);
+  const tr = $('meTraits'); tr.replaceChildren();
+  for (const id of me.traits) {
+    const d = document.createElement('div'), b = document.createElement('b'); d.className = 'trait';
+    b.textContent = `${TRAITS[id].icon} ${TRAITS[id].name}`; d.append(b, ' ' + TRAITS[id].text); tr.append(d);
+  }
+  const ch = document.createElement('button'); ch.type = 'button'; ch.className = 'secondary wide';
+  ch.textContent = me.traits.length ? '🛋️ Change who you are' : '🧠 Get a personality (free)';
+  ch.addEventListener('click', () => { $('mePanel').hidden = true; stopAction(); openCreator('edit', 'traits'); });
+  tr.append(ch);
   const sk = $('meSkills'); sk.replaceChildren();
   for (const s of SKILLS) {
     const v = me.skills[s.key] || 0;
@@ -2535,6 +2560,7 @@ async function loadCharacter(code) {
   me.bills = sanitizeBills(data.bills); me.moods = sanitizeMoods(data.moods); me.partyDay = data.partyDay | 0;
   me.step = sanitizeStep(data.step, false); me.farm = sanitizeFarm(data.farm);
   me.trophies = sanitizeTrophies(data.trophies); me.avatar.setTitle(trophyTitle(me.trophies.title));
+  me.traits = sanitizeTraits(data.traits); me.freeTraits = data.freeTraits | 0; ccTraits = [...me.traits]; askedTraits = true;
   buildShop();
   me.avatar.setName(me.name || 'You');
   applyLook(); renderMoney(); saveProfile();
@@ -2611,7 +2637,12 @@ const CREATOR = {
   } },
 };
 const COLOR_SETS = { skin: PALETTE.skin, hair: PALETTE.hair, shirt: PALETTE.shirt, inner: PALETTE.shirt, pants: PALETTE.pants, shoeColor: PALETTE.shoes };
+CREATOR.traits = { label: 'Traits', subs: Object.fromEntries(Object.entries(TRAIT_GROUPS).map(([id, label]) => [id, { label, traits: id }])) };
 let ccTab = 'clothes', ccSub = 'tops';
+let ccTraits = [...me.traits], ccTrait = '', askedTraits = false; // picked so far (they count once you save), the one being read about
+const newTraits = () => ccTraits.filter(t => !me.traits.includes(t)).length;
+/** The first three are free. Changing who you are after that takes therapy. */
+const therapy = () => Math.max(0, newTraits() - Math.max(0, TRAIT_MAX - me.freeTraits)) * TRAIT_PRICE;
 const ownsGear = (key, i) => i === 0 || ACCESSORIES[key][i].price === 0 || me.owned.includes(key + i);
 // New players pick what they're wearing for free: while making the character, the shop items (all but the
 // fancy ones) cost nothing, and whatever they have on when they're done is theirs. After that it's a shop.
@@ -2634,6 +2665,7 @@ function renderCreator() {
     subEl.appendChild(b);
   }
   const sub = subs[ccSub], cards = $('ccCards'); cards.replaceChildren();
+  if (sub.traits) { renderTraitCards(sub.traits, cards, mk); return; }
   const options = sub.shop ? ACCESSORIES[sub.key].map((it, i) => ({ name: it.name, icon: sub.icons[i] || '✨', price: it.price, value: i })) : sub.options;
   options.forEach((o, i) => {
     const value = o.value ?? i, owned = !sub.shop || canWear(sub.key, value);
@@ -2666,6 +2698,25 @@ function renderCreator() {
   $('shopMoney').textContent = !sub.shop ? '' : creatorMode === 'join' ? "🎁 Free while you make your character: pick what you're wearing"
     : `You have 🪙${me.money.toLocaleString()}`;
 }
+function renderTraitCards(group, cards, mk) {
+  for (const [id, t] of Object.entries(TRAITS)) {
+    if (t.group !== group) continue;
+    const on = ccTraits.includes(id), b = mk('button', 'cc-card' + (on ? ' sel' : '')); b.type = 'button';
+    b.append(mk('span', 'ic', t.icon), mk('span', '', t.name));
+    b.addEventListener('click', () => {
+      ccTrait = id;
+      const left = ccTraits.filter(x => x !== id && !clashes(x, id)); // (you can't be both: the new one wins)
+      if (on) ccTraits = left;
+      else if (left.length >= TRAIT_MAX) toast(`${TRAIT_MAX} is plenty of personality. Tap one you've got to drop it.`, 3000);
+      else ccTraits = [...left, id];
+      renderCreator();
+    });
+    cards.appendChild(b);
+  }
+  const t = TRAITS[ccTrait], cost = therapy();
+  $('ccColors').replaceChildren(mk('div', 'cc-about', t ? `${t.icon} ${t.name}: ${t.text}` : "Pick three. They change what you need, what you're good at and what you enjoy."));
+  $('shopMoney').textContent = `${ccTraits.length ? ccTraits.map(x => TRAITS[x].icon).join(' ') + ' · ' : ''}${ccTraits.length} of ${TRAIT_MAX}${cost ? ` · 🪙${cost} of therapy` : ''}`;
+}
 function buildShop() { renderCreator(); }
 function applyLook() { me.avatar.setLook(me.look); renderCreator(); }
 renderCreator();
@@ -2678,6 +2729,7 @@ $('wlNew').addEventListener('click', () => { $('welcome').hidden = true; $('crea
 $('wlCode').addEventListener('click', () => $('codeBtn').click());
 $('randomBtn').addEventListener('click', () => {
   const r = (n) => Math.floor(Math.random() * n);
+  if (ccTab === 'traits') { ccTrait = ''; ccTraits = sanitizeTraits(Object.keys(TRAITS).sort(() => Math.random() - 0.5)); renderCreator(); return; }
   const gear = (k) => { const own = ACCESSORIES[k].map((_, i) => i).filter(i => canWear(k, i)); return own[r(own.length)]; };
   me.look = { ...me.look, form: r(2), build: r(5) - 2, height: r(5) - 2, skin: r(PALETTE.skin.length), hair: r(PALETTE.hair.length), style: r(HAIR_STYLES.length),
     shirt: r(PALETTE.shirt.length), inner: r(PALETTE.shirt.length), pants: r(PALETTE.pants.length), top: r(CLOTHES.top.length), bottom: r(CLOTHES.bottom.length),
@@ -2692,7 +2744,8 @@ $('nameInput').addEventListener('input', (e) => { me.avatar.setName(e.target.val
 /** mode 'join' (new player) or 'edit'; tab picks where to start: the mirror opens on hair, the wardrobe on clothes. */
 function openCreator(mode, tab, from) {
   creatorMode = mode;
-  if (tab === 'body') { ccTab = 'hair'; ccSub = 'style'; } else if (tab) { ccTab = 'clothes'; ccSub = 'tops'; }
+  ccTraits = [...me.traits];
+  if (tab === 'traits') { ccTab = 'traits'; ccSub = 'habits'; } else if (tab === 'body') { ccTab = 'hair'; ccSub = 'style'; } else if (tab) { ccTab = 'clothes'; ccSub = 'tops'; }
   creatorOpen = true;
   closeMenu();
   $('creator').hidden = false;
@@ -2726,6 +2779,14 @@ $('creatorForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const name = $('nameInput').value.trim().slice(0, 16);
   if (!name) { $('nameInput').focus(); toast('Pick a name first'); return; }
+  if (creatorMode === 'join' && !ccTraits.length && !askedTraits) {
+    askedTraits = true; ccTab = 'traits'; ccSub = 'habits'; renderCreator();
+    toast("One more thing: what are you like? Pick up to three, or move in with no personality at all.", 4500); return;
+  }
+  const cost = therapy();
+  if (cost > me.money) { toast(`Changing who you are takes 🪙${cost} of therapy. You have 🪙${me.money}.`, 3500); ccTraits = [...me.traits]; renderCreator(); return; }
+  if (cost) addMoney(-cost, 'A whole new you. The therapist needs a lie down.');
+  me.freeTraits = Math.min(TRAIT_MAX, me.freeTraits + newTraits()); me.traits = [...ccTraits];
   me.name = name; me.avatar.setName(name);
   saveProfile();
   const wasJoin = creatorMode === 'join';
@@ -2889,11 +2950,13 @@ function onPresence(list) {
     const r = remotes.get(p.id);
     if (!r) {
       const nr = addRemote(p.id, p.name, p.look);
+      nr.traits = sanitizeTraits(p.traits);
       if (PID_RE.test(p.pid || '')) nr.pid = p.pid;
       nr.avatar.setTitle(trophyTitle(p.title));
       const rel = relOf(me.rels, nr.pid);
       addChatLine('🏠', `${nr.avatar.name} is here` + (me.rels[nr.pid] ? ` (${relLabel(rel)})` : ''));
     } else {
+      r.traits = sanitizeTraits(p.traits);
       if (PID_RE.test(p.pid || '')) r.pid = p.pid;
       r.avatar.setTitle(trophyTitle(p.title));
       const nm = String(p.name || 'Neighbor').slice(0, 16);
@@ -2920,7 +2983,7 @@ function startNetwork() {
   });
   net.connect({
     url: SUPABASE_URL, key: SUPABASE_KEY, room, id: myId,
-    profile: () => ({ name: me.name, look: me.look, pid: me.pid, title: me.trophies.title }),
+    profile: () => ({ name: me.name, look: me.look, pid: me.pid, title: me.trophies.title, traits: me.traits }),
     on: {
       status: (s) => {
         netState = s; setStatus(s);
@@ -3167,7 +3230,7 @@ function frame(now = performance.now()) {
 
   if (!creatorOpen || creatorMode === 'edit') {
     if (!$('hud').hidden || build.active) {
-      for (const n of NEEDS) me.needs[n.key] = clampNeed(me.needs[n.key] - n.decay * dt);
+      for (const n of NEEDS) me.needs[n.key] = clampNeed(me.needs[n.key] - n.decay * needRate(me.traits, n.key, clock.hour) * dt);
     }
     updateAction(dt);
     runQueue();

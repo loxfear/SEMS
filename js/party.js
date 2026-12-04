@@ -13,14 +13,14 @@ const SIDEWALK_Z = H / 2 + 0.3, END = 30;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 export const CRASHERS = [
-  { id: 'brad', name: 'Brad (nobody knows Brad)', look: { skin: 1, hair: 3, shirt: 5, pants: 5, style: 0, hat: 1, build: 1, top: 2, glasses: 1 },
+  { id: 'brad', traits: ['party', 'gym'], name: 'Brad (nobody knows Brad)', look: { skin: 1, hair: 3, shirt: 5, pants: 5, style: 0, hat: 1, build: 1, top: 2, glasses: 1 },
     lines: ['BRO.', 'Whose house is this, bro?', "I've never seen you before and I'd die for you, bro."] },
-  { id: 'linda', name: 'Aunt Linda', look: { skin: 2, hair: 4, shirt: 6, pants: 0, style: 3, form: 1, build: 2, hat: 4 },
+  { id: 'linda', traits: ['romantic', 'shameless'], name: 'Aunt Linda', look: { skin: 2, hair: 4, shirt: 6, pants: 0, style: 3, form: 1, build: 2, hat: 4 },
     lines: ["I'm not your aunt. I'm everyone's aunt.", 'Feel my leg. Titanium.', 'Who put vodka in my vodka?'] },
-  { id: 'magnus', name: 'DJ Magnus', look: { skin: 0, hair: 1, shirt: 4, pants: 2, style: 5, hat: 5, glasses: 1, face: 1, top: 3 },
+  { id: 'magnus', traits: ['artist', 'genius'], name: 'DJ Magnus', look: { skin: 0, hair: 1, shirt: 4, pants: 2, style: 5, hat: 5, glasses: 1, face: 1, top: 3 },
     lines: ["You wouldn't know this one.", "It's called silence-step.", 'I only play B-sides of B-sides.'] },
 ];
-const COP = { id: 'cop', name: 'Officer Dunk', look: { skin: 4, hair: 0, shirt: 7, pants: 1, style: 5, hat: 1, face: 1, build: 1 },
+const COP = { id: 'cop', traits: ['glutton', 'chancer'], name: 'Officer Dunk', look: { skin: 4, hair: 0, shirt: 7, pants: 1, style: 5, hat: 1, face: 1, build: 1 },
   lines: ["Is that dip? I'm taking that dip as evidence.", "I'm off duty. I've just decided.", 'Has anyone seen my handcuffs? Serious question.'] };
 const LINES = ['THIS IS MY SONG', 'Where do I put this? Floor? Floor.', "I'm fine. I'm FINE.", 'Is there more cheese?', "I love this house. Who lives here?",
   'Somebody is crying in the shower.', 'I have work in four hours.', "I'm telling everyone about your bathroom.", 'WOOOOO', "Don't go upstairs.", 'My shoes are gone. Good.'];

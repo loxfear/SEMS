@@ -11,24 +11,24 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 /** Who lives round here. `hours` = when they're out; `gait` = walk / run / stagger. */
 export const LOCALS = [
-  { id: 'gary', name: 'Gary', gait: 'walk', speed: 1.3, hours: [7, 21],
+  { id: 'gary', traits: ['neat', 'bodger'], name: 'Gary', gait: 'walk', speed: 1.3, hours: [7, 21],
     look: { skin: 1, hair: 5, shirt: 3, pants: 1, style: 5, face: 1, build: 2, top: 0 },
     lines: ['Morning. Mowed my lawn twice today.', "That's a lot of house for one person.", 'You hear the raccoons last night?'] },
-  { id: 'jen', name: 'Jogging Jen', gait: 'run', speed: 3.4, hours: [6, 11],
+  { id: 'jen', traits: ['gym', 'worrier'], name: 'Jogging Jen', gait: 'run', speed: 3.4, hours: [6, 11],
     look: { skin: 3, hair: 3, shirt: 6, pants: 2, style: 4, form: 1, build: -1, height: 1 },
     lines: ['On my fourteenth mile!', "Can't stop, heart rate zone!", 'You should run. You look like you should run.'] },
-  { id: 'karen', name: 'Karen from #7', gait: 'walk', speed: 1.1, hours: [9, 19],
+  { id: 'karen', traits: ['gossip', 'menace'], name: 'Karen from #7', gait: 'walk', speed: 1.1, hours: [9, 19],
     look: { skin: 0, hair: 3, shirt: 1, pants: 5, style: 2, form: 1, glasses: 1, top: 1 },
     lines: ["I'll be speaking to the HOA about that.", 'Is that a permitted colour?', 'Some of us have property values.'] },
-  { id: 'pickles', name: 'Old Mr. Pickles', gait: 'walk', speed: 0.55, hours: [8, 17],
+  { id: 'pickles', traits: ['loner', 'glutton'], name: 'Old Mr. Pickles', gait: 'walk', speed: 0.55, hours: [8, 17],
     look: { skin: 2, hair: 5, shirt: 5, pants: 0, style: 5, hat: 2, build: -1, height: -2, top: 1 },
     lines: ['Back in my day this was all swamp.', 'Have you seen my glasses?', 'I knew the guy who died in there.'] },
-  { id: 'dave', name: 'Drunk Dave', gait: 'stagger', speed: 0.9, hours: [21, 4],
+  { id: 'dave', traits: ['party', 'shameless', 'romantic'], name: 'Drunk Dave', gait: 'stagger', speed: 0.9, hours: [21, 4],
     look: { skin: 4, hair: 0, shirt: 4, pants: 3, style: 0, hat: 1, face: 3, build: 1, top: 2 },
     lines: ['Is this my house? This is not my house.', "I love you, man. I don't know you, but I love you.", 'Where... where did the street go'] },
 ];
 /** The postie brings the mail to your mailbox once a game day, mid-morning. */
-const POSTIE = { id: 'postie', name: 'The Postie', gait: 'walk', speed: 1.6, look: { skin: 2, hair: 1, shirt: 7, pants: 1, style: 0, hat: 1, top: 0 },
+const POSTIE = { id: 'postie', traits: ['gossip', 'worrier'], name: 'The Postie', gait: 'walk', speed: 1.6, look: { skin: 2, hair: 1, shirt: 7, pants: 1, style: 0, hat: 1, top: 0 },
   lines: ['Bills. Lots of bills.', 'Nice dog. Oh, it\'s a cat. Even worse.', 'Sign here. Just kidding, nobody signs anymore.'] };
 
 /** What a passer-by thinks of the house, from what's still left to fix. */

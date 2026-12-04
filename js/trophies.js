@@ -12,6 +12,7 @@ export const TROPHIES = [
   { id: 'puke', icon: '🤮', title: 'Lightweight', text: 'Drink until it comes back up', on: 'puked', n: 1, pay: 50 },
   { id: 'grow', icon: '🌱', title: 'Green Fingers', text: 'Harvest 50 things', on: 'harvest', n: 50, pay: 250 },
   { id: 'deal', icon: '🌿', title: 'Local Pharmacist', text: 'Sell 100 doses of nonsense', on: 'dealt', n: 100, pay: 600 },
+  { id: 'hedge', icon: '🌳', title: 'Hedge Fund Manager', text: 'Leave 10 orders in the hedge', on: 'order', n: 10, pay: 500 },
   { id: 'best', icon: '⭐', title: 'Mixologist', text: 'Find all 3 perfect mixes', on: 'bestmix', n: 3, pay: 400 },
   { id: 'sweat', icon: '🏃', title: 'Sweaty Legend', text: 'Work out 25 times', on: 'act:workout', n: 25, pay: 250 },
   { id: 'twerk', icon: '🍑', title: 'Cheek Engineer', text: 'Twerk 25 times', on: 'act:twerk', n: 25, pay: 150 },

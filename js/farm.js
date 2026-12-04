@@ -22,6 +22,16 @@ export const MIXERS = {
 const BEST = { giggle: 'beans', snore: 'protein', moon: 'glitter' };  // made for each other: worth a lot more
 const WORST = { giggle: 'yoghurt', snore: 'coffee', moon: 'beans' };  // and the ones that taste of regret
 export const MIX_MAX = 4;   // per batch
+export const ORDER_MS = 24 * 60000;  // how long a customer waits for an order: one game day
+export const DAVE_AFTER = 15, DAVE_MAX = 10, DAVE_MS = 10 * 60000, DAVE_CUT = 0.3; // Drunk Dave sells for you, even while you're not playing
+/** Somebody texts you wanting something particular, and pays well over the odds for it. */
+export function newOrder(sold, names) {
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const c = pick(Object.keys(CROPS).filter(k => !CROPS[k].legal && sold >= (CROPS[k].after || 0)));
+  const key = Math.random() < 0.7 ? `${c}+${pick(Object.keys(MIXERS))}` : c, n = 2 + Math.floor(Math.random() * 3);
+  return { who: pick(names), key, n, pay: Math.round(n * Math.max(product(key).price, CROPS[c].price) * 1.9), until: Date.now() + ORDER_MS };
+}
+export const ORDER_LINES = ["It's for a funeral.", 'My mum is visiting.', 'No questions. Please ask no questions.', "It's book club tonight.", 'The dog ate the last lot. The dog wants more.', 'I have a job interview.'];
 export const DEAL_MAX = 3;  // per customer per game day
 
 /** Stash keys: 'giggle', or 'giggle+beans' once it's been mixed. */
@@ -36,11 +46,14 @@ export function product(key) {
 
 /** { stash: { key: n }, heat: 0-100, at: when heat was last counted, sold: total, day, dealt: { neighbour: n } } */
 export function sanitizeFarm(f) {
-  const out = { stash: {}, heat: 0, at: Date.now(), sold: 0, day: 0, dealt: {}, best: [] };
+  const out = { stash: {}, heat: 0, at: Date.now(), sold: 0, day: 0, dealt: {}, best: [], order: null, dave: null };
   if (!f || typeof f !== 'object') return out;
   const num = (v, max) => Math.max(0, Math.min(max, +v || 0));
   for (const [k, v] of Object.entries(f.stash || {}).slice(0, 60)) if (product(k) && v > 0) out.stash[k] = Math.floor(num(v, 999));
   out.heat = num(f.heat, 100); out.at = num(f.at, Date.now()) || Date.now(); out.sold = Math.floor(num(f.sold, 1e6)); out.day = Math.floor(num(f.day, 1e6));
+  const o = f.order, d = f.dave;
+  if (o && product(o.key) && typeof o.who === 'string' && o.until > Date.now()) out.order = { who: o.who.slice(0, 24), key: o.key, n: Math.floor(num(o.n, 4)) || 1, pay: Math.floor(num(o.pay, 1500)), until: Math.min(+o.until, Date.now() + ORDER_MS) };
+  if (d && product(d.key) && d.n > 0) out.dave = { key: d.key, n: Math.floor(num(d.n, DAVE_MAX)) || 1, at: Math.min(num(d.at, 1e15), Date.now() + DAVE_MS) };
   if (Array.isArray(f.best)) out.best = [...new Set(f.best)].filter(k => product(k)?.best).slice(0, 3);
   for (const [k, v] of Object.entries(f.dealt || {}).slice(0, 20)) if (/^[a-z]{2,10}$/.test(k)) out.dealt[k] = Math.floor(num(v, 9));
   return out;

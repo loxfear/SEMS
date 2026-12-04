@@ -174,6 +174,7 @@ export const CATALOG = {
   pot: { name: 'Grow pot', icon: '🪴', cat: 'farm', grow: 0.3, use: SIT_AROUND, actions: [{ id: 'farm', label: 'Tend it', icon: '🌱', menu: true }] },
   patch: { name: 'Veg patch', icon: '🥕', cat: 'farm', grow: 0.12, use: SIT_AROUND, actions: [{ id: 'farm', label: 'Tend it', icon: '🌱', menu: true }] },
   growlamp: { name: 'Grow lamp (25% faster nearby)', icon: '💜', cat: 'farm', light: 1.5 },
+  sprinkler: { name: 'Sprinkler (waters nearby pots)', icon: '🚿', cat: 'farm' },
   mixtable: { name: 'Mixing table', icon: '⚗️', cat: 'farm', actions: [{ id: 'mix', label: 'Mix something', icon: '⚗️', menu: true }] },
   bench: { name: 'Bench', icon: '🪵', cat: 'outdoor', w: 2, use: [[0, 1], [1, 1]], seat: { p: [0, -0.05], y: 0, face: 'front' }, actions: [
     { id: 'sun', label: 'Sit and judge people', icon: '☀️', anim: 'sit', seat: true, dur: 12, gain: { fun: 2, energy: 1 } },
@@ -262,7 +263,7 @@ for (const [base, [name, fixLabel, extra]] of Object.entries(BROKEN)) {
     actions: [{ id: 'repair', label: `${fixLabel} · 🪙${cost} when done`, icon: '🔧', anim: 'use', dur: 14, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost }, ...(extra ? [extra] : [])],
   };
 }
-const PRICES = {pot: 60, patch: 45, growlamp: 140, mixtable: 300, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
+const PRICES = {pot: 60, patch: 45, growlamp: 140, sprinkler: 120, mixtable: 300, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
 for (const [type, def] of Object.entries(CATALOG)) {
   def.price = PRICES[type];
   def.price ??= 50;
@@ -606,6 +607,11 @@ const BUILDERS = {
     cyl(g, 0.02, 0.02, 1.5, '#444', 0, 0.77, 0, 8);
     box(g, 0.6, 0.08, 0.24, '#2c2c30', 0, 1.52, 0.12);
     box(g, 0.54, 0.02, 0.18, '#c77dff', 0, 1.475, 0.12);
+  },
+  sprinkler(g) {
+    cyl(g, 0.16, 0.2, 0.05, '#3b7a57', 0, 0.025, 0, 14);
+    cyl(g, 0.025, 0.025, 0.4, '#9aa0a6', 0, 0.22, 0, 8);
+    box(g, 0.34, 0.04, 0.05, '#d8b24a', 0, 0.43, 0); for (const x of [-0.16, 0.16]) cyl(g, 0.02, 0.03, 0.08, '#d8b24a', x, 0.47, 0, 8);
   },
   mixtable(g) {
     box(g, 0.92, 0.06, 0.6, '#9aa0a6', 0, 0.78, 0);

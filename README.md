@@ -47,6 +47,8 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **Growing 🌱**: put pots and veg patches down from the **Growing** build category, plant seeds and water them. Sell the veg at
   the gate, or grow made-up plants, stir in something from under the sink at the **mixing table**, and sell the result to the
   neighbours. Everyone has a favourite, and what they took shows. Sell too openly (or to Karen) and Officer Dunk comes round.
+  Customers text you orders to leave in the hedge, Drunk Dave sells for you while you're away, sprinklers do the watering, and
+  you can offer other players something from your stash (they get asked first).
 - **House parties 🎉**: start one at the stereo (🪙100, once per game day, needs power). Dance, pour drinks and talk to the
   guests to keep the mood up. The better it was, the more they leave behind, in cash and on your floor. Visiting friends see it too.
 - **Work shifts**: three situations per shift to deal with. They change your pay and performance, and your career's skill improves your odds.

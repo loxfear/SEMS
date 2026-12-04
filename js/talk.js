@@ -1,6 +1,7 @@
 // Talking: conversations with the neighbours where you pick what to say, chats they have with each other, and thoughts
 // that fit how your life is going. Pure data + helpers (no DOM). One-liners live with whoever says them
 // (neighbors.js, party.js, pub.js, traits.js); comments on what you're doing are in social.js.
+import { fresh, heard, fill } from './lines.js';
 
 /**
  * What they open with, then your choices: [what you say, what they say back, friendship, extras].
@@ -190,15 +191,90 @@ export const CONVOS = {
   ],
 };
 
-/** Who said what last, so you don't get the same one twice until they run out. */
-const told = new Map();
-export function nextConvo(id, rnd = Math.random) {
-  const all = CONVOS[id]; if (!all) return null;
-  let seen = told.get(id) || [];
-  if (seen.length >= all.length) seen = seen.slice(-1); // (not the one they've just done)
-  const left = all.map((_, i) => i).filter(i => !seen.includes(i)), i = left[Math.floor(rnd() * left.length)];
-  told.set(id, [...seen, i]);
-  return all[i];
+/** Anybody might come out with these. The {blanks} (see lines.js) change every time, and so does what they say back when there's a list. */
+export const ANYONE = [
+  { say: "I found {thing} in {room} this morning. It wasn't there last night.", re: [
+    ['Is it mine?', ["It is now. I've touched it with my mouth.", "Do you WANT it to be yours? Think carefully."], 5],
+    ['Have you asked {person}?', ["{person} just smiled at me. Slowly.", "{person} said 'keep it' and changed their locks."], 6],
+    ['Burn it.', ["I tried. It hummed.", "With what money?"], 4],
+    ['Maybe it found you.', ["Don't. I've got to sleep in there.", "That's what the note said!"], 7]] },
+  { say: "Be honest. Do I smell of {smell}?", re: [
+    ['A bit, yeah.', ["Good. It's aftershave. It was forty quid.", "Thank you. Everyone else just moves house."], 4],
+    ['More like {smell2}.', ["That's the OTHER armpit.", "Ooh. You've got a nose on you."], 7],
+    ['You smell gorgeous.', ["Say that again, but into my neck.", "I've not washed since {day}. This is all me."], 6, { r: 2 }],
+    ["I can't smell anything any more.", ["That'll be the drains. Or me. We're close.", "Lucky. I'd pay for that."], 5]] },
+  { say: "I had a dream about you. You were {job} and I was {thing}.", re: [
+    ['Was I any good?', ["Terrible. I woke up with a complaint form.", "You were MAGNIFICENT. I've told everyone."], 7],
+    ['Did I carry you?', ["Everywhere. It's the safest I've ever felt.", "You left me at {place}."], 8],
+    ['Please stop dreaming about me.', ["I'll try. It's that or the one with {animal}.", "I can't. You're in there with a key."], -1],
+    ['Was it a sexy dream?', ["Not until the end. Then there were forms.", "It is NOW."], 5, { r: 3 }]] },
+  { say: "Never eat {food} before {place}. That's all I'm saying.", re: [
+    ['What happened?', ["I'm not allowed to say until the hearing.", "Picture a hosepipe. Now picture it's sorry."], 6],
+    ["I'm eating it right now.", ["Then God go with you. And a bucket.", "Give me half. I've learned nothing."], 7],
+    ['Were there witnesses?', ["{num} of them. One was {job}.", "Only {person}. And they clapped."], 6],
+    ['I did not need to know that.', ["Nobody did. And yet I tell everyone.", "You'll thank me on {day}."], -1]] },
+  { say: "My {bit} has started making a noise.", re: [
+    ['What sort of noise?', ["Like {animal}, but ashamed.", "It's mostly vowels."], 6],
+    ['Let me have a listen.', ["Put your ear there. ...That's nice, actually.", "Careful. It spits."], 8, { r: 1 }],
+    ['See a doctor.', ["I did. He's written a song around it.", "She put her coat on and left."], 4],
+    ['Mine does that.', ["We should put them together. Start a band.", "Does yours do it when {person} walks past?"], 7]] },
+  { say: "I'm thinking of becoming {job}.", re: [
+    ["You'd be brilliant.", ["I've already got the hat. I've had the hat for years.", "Nobody's ever said that. I'm going to cry in {room}."], 8],
+    ['Do you need training?', ["I watched half a video. The man was crying.", "I've got {thing}. How hard can it be?"], 5],
+    ['Who would hire you?', ["{person} already has. Cash. No questions.", "That's what my mother said. From the witness box."], -2],
+    ['Were you not sacked from that?', ["Asked to leave. By {animal}.", "Nobody could PROVE it was {thing}."], 6]] },
+  { say: "{animal} followed me home on {day}. It's still there.", re: [
+    ['Have you named it?', ["It told ME its name. It's Kevin.", "It's named me. I don't like it."], 8],
+    ['Where does it sleep?', ["The bed. I'm in {room}.", "It doesn't. It just watches."], 6],
+    ['Call somebody!', ["It's got my phone.", "I did. {person} came round and now it's got {person}."], 4],
+    ['Is it single?', ["You're disgusting. It's seeing someone.", "I'll ask. It's been very lonely since the incident."], 5]] },
+  { say: "Guess how many times I've been thrown out of {place}.", re: [
+    ['Once?', ["Bless you. Once before BREAKFAST.", "That's just the one with {thing}."], 4],
+    ['{num}?', ["...Who's been talking? Was it {person}?", "Spot on! There's a plaque!"], 9],
+    ["I don't want to know.", ["Wise. The photos are worse.", "It rhymes with 'heaven'. It's seven."], 1],
+    ['I was there for one of those.', ["You're the one who held my shoes!", "Then you know I was provoked. By a ham."], 7]] },
+  { say: "Can I borrow {thing}? I can't tell you why.", re: [
+    ['Of course.', ["You're a good person. Wear gloves when you get it back.", "And {food}. Don't look at me like that."], 9],
+    ['Is it legal?', ["In the sea, yes.", "It's not ILLEGAL. Nobody's thought of it yet."], 5],
+    ['You still have my last one.', ["'Have' is a strong word. It's spread out.", "It's in a better place. It's in {person}."], 3],
+    ['Only if I can watch.', ["Bring a chair and a towel.", "I was hoping you'd say that."], 7, { r: 1 }]] },
+  { say: "{person} says you've got {thing} in {room}. Is that true?", re: [
+    ['Yes. Want to see it?', ["I've never wanted anything more.", "I've brought my good torch."], 8],
+    ['No comment.', ["That's a yes. I can hear it clanking.", "That's what {person2} said, and look at them now."], 3],
+    ["It's just resting.", ["Aren't we all.", "I'll keep my voice down."], 6],
+    ["{person}'s a liar.", ["Yes, but a good one. I had it on a T-shirt.", "That's what I said! Then I had {food} and forgave them."], 5]] },
+  { say: "I only get undressed for two things. Baths and {animal}.", re: [
+    ['Why that?', ["They respect you more.", "You've never been chased, have you?"], 5],
+    ['Not for love?', ["I keep my vest on for love. I'm not an animal.", "Love can work around a cardigan."], 6, { r: 2 }],
+    ['When was the last bath?', ["What year did the trams stop?", "It's booked in. {day}. Weather permitting."], 4],
+    ['Same.', ["I KNEW it. I can always tell.", "We should holiday together."], 8]] },
+  { say: "I've got {num} {day}s left to live. Or {food} to pick up. I can't read this note.", re: [
+    ["Let me see. ...It's a receipt.", ["Oh thank God. I've given all my spoons away.", "For WHAT? Don't read it out."], 7],
+    ['Better do both.', ["That's the plan. I'll eat it on the way out.", "Sensible. I'll wear something for either."], 6],
+    ['Can I have your telly?', ["Get in line behind {person}.", "You can have it now. It only shows the one man."], 4],
+    ['Come here, you.', ["Mind my {bit}.", "You're warm. Like a bin in August."], 8]] },
+  { say: "What would you do if you found {person} naked in {room}?", re: [
+    ['Again?', ["So it's not just me! There's a RASH of it!", "We should get a bell put on them."], 8],
+    ['Offer them a towel.', ["You're a better host than me. I offered {food}.", "They won't take it. They like the breeze."], 6],
+    ['Join in.', ["Put that on the calendar for {day}.", "That explains the footprints."], 6, { r: 1 }],
+    ['Why? What have you heard?', ["Nothing. Check your {room}.", "It's a hypothetical. It's a hypothetical and it's cold."], 5]] },
+  { say: "I'm never going back to {place}. They've got my photo up.", re: [
+    ['What did you do?', ["I'd like to say nothing. I'd like to say 'trousers'.", "Let's just say {food} isn't a hat."], 6],
+    ['Is it a nice photo?', ["It's my best side! I'm asking for a copy!", "I'm mid-sneeze and holding {thing}."], 7],
+    ["They've got mine up too.", ["Are you the one with {animal}? I'm a FAN.", "We look good together. Like a wedding."], 9],
+    ['Good. You scare people.', ["Only on {day}s.", "That's the {bit}. It's not my fault."], -2]] },
+];
+
+/** Their own first (mostly), then the ones anybody might say, then round again from whatever was longest ago. */
+const next = (own, anyone, textOf) => {
+  const left = (l) => l.some(c => !heard(textOf(c)));
+  return fresh(left(own) && Math.random() < 0.6 ? own : left(anyone) ? anyone : [...own, ...anyone], textOf);
+};
+/** Something for them to start with: one of their own, or one anybody might say. Never one you've just had. */
+export function nextConvo(id, name = '') {
+  const slots = {}, f = (s) => fill(s, slots, name);
+  const c = next(CONVOS[id] || [], ANYONE, c => c.say);
+  return { say: f(c.say), re: c.re.map(([say, back, ...rest]) => [f(say), f(Array.isArray(back) ? back[Math.floor(Math.random() * back.length)] : back), ...rest]) };
 }
 
 /** Overheard: guests talking to each other, taking turns. `who` = only these two, in that order. */
@@ -225,11 +301,24 @@ export const CHATS = [
   { say: ["I've stopped drinking.", "That's a pint.", "I've stopped for NOW. I'm talking to you."] },
   { say: ["My ex is here.", "Which one?", "The lamp. Long story."] },
   { say: ["Have you lost weight?", "No, I've lost my coat.", "Was it a big coat?", "It was load-bearing."] },
+  { say: ["What's that in your pocket?", "{food}.", "Since when?", "{day}."] },
+  { say: ["I got stuck in {room} for {num} hours.", "How did you get out?", "I'm not sure I did."] },
+  { say: ["Is that {animal}?", "That's my mother.", "Does she bite?", "She's retired."] },
+  { say: ["I used to be {job}.", "What happened?", "{thing} happened."] },
+  { say: ["My {bit} hurts when I laugh.", "Then you're safe here."] },
+  { say: ["I swapped my car for {thing}.", "Was it a good car?", "It was YOUR car."] },
+  { say: ["Who invited {person}?", "Nobody. They come up through the floor."] },
+  { say: ["You smell of {smell}.", "Thank you.", "It wasn't...", "THANK you."] },
+  { say: ["I'm seeing {job} now.", "Is it serious?", "There's a restraining order each."] },
+  { say: ["Do you want {food}?", "Is it fresh?", "It's warm."] },
+  { say: ["I was conceived in {place}.", "So was I!", "...What was your dad's name?"] },
+  { say: ["I paid {num} quid for {thing}.", "You were robbed.", "No, that was after."] },
+  { say: ["{person} kissed me at {place}.", "On the lips?", "On the {bit}. I'd asked for directions."] },
+  { say: ["I've got {animal} in the bath.", "Why?", "It got there first."] },
 ];
-export function nextChat(a, b) {
-  const own = CHATS.filter(c => c.who && c.who[0] === a && c.who[1] === b), any = CHATS.filter(c => !c.who);
-  const from = own.length && Math.random() < 0.6 ? own : any;
-  return from[Math.floor(Math.random() * from.length)].say;
+export function nextChat(a, b, names) {
+  const own = CHATS.filter(c => c.who && c.who[0] === a && c.who[1] === b), anyone = CHATS.filter(c => !c.who), slots = {};
+  return next(own, anyone, c => c.say[0]).say.map(l => fill(l, slots, names));
 }
 
 /** Two avatars take turns saying these. Returns how long it takes (ms). ok() = are they both still there? */

@@ -5,10 +5,10 @@ import * as THREE from 'three';
 import { Avatar, sanitizeLook } from './avatar.js';
 import { W, H } from './world.js';
 import { nextChat, exchange } from './talk.js';
+import { pick } from './lines.js';
 
 const SIDEWALK_Z = H / 2 + 0.3;  // the pavement on our side of the street (see scenery.js)
 const END = 34;                  // they appear / disappear this far along the street
-const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 /** Who lives round here. `hours` = when they're out; `gait` = walk / run / stagger. */
 export const LOCALS = [
@@ -35,10 +35,10 @@ const POSTIE = { id: 'postie', traits: ['gossip', 'worrier'], name: 'The Postie'
 /** What a passer-by thinks of the house, from what's still left to fix. */
 function verdict(t) {
   if (!t) return null;
-  if (t.junk > 8) return pick(['I think that pile just waved.', 'Even the flies look embarrassed.', 'Is that... a crackhouse?', 'Smells like regret from here.', 'Somebody call the council.']);
-  if (t.junk + t.broken > 3) return pick(['Bold choice, leaving the trash out.', "Love what you're *going* to do with the place.", 'Fixer-upper, huh?']);
-  if (t.rot) return pick(['Mind the floorboards.', 'Almost decent. Almost.']);
-  return pick(["It's so tidy. What are they hiding?", "I'd buy that. If I had money. Or a job. Or a plan.", 'Nice place. Not as nice as mine.', 'Ooh, that roof is very this-year.', "Looking good! What's that worth now?"]);
+  if (t.junk > 8) return pick(['I think that pile just waved.', 'Even the flies look embarrassed.', 'Is that... a crackhouse?', 'Smells like regret from here.', 'Somebody call the council.', "I've seen {place} with more class.", "There's {animal} living in that. It's embarrassed.", "It smells of {smell}. From HERE."]);
+  if (t.junk + t.broken > 3) return pick(['Bold choice, leaving the trash out.', "Love what you're *going* to do with the place.", 'Fixer-upper, huh?', "That bin's got {thing} in it. I'm coming back later.", "My nan's {bit} is in better nick than that."]);
+  if (t.rot) return pick(['Mind the floorboards.', 'Almost decent. Almost.', "One good sneeze and that porch is gone.", "I'd not put {animal} on those boards."]);
+  return pick(["It's so tidy. What are they hiding?", "I'd buy that. If I had money. Or a job. Or a plan.", 'Nice place. Not as nice as mine.', 'Ooh, that roof is very this-year.', "Looking good! What's that worth now?", "I bet they've got {thing} in {room}. That sort always does.", "Looks like {job} lives there.", "I'd wee in that garden. As a compliment."]);
 }
 
 export class Neighbors {
@@ -137,7 +137,7 @@ export class Neighbors {
       if (w.state === 'walk' && !w.met && !w.postie && w.def.gait !== 'run') {
         const o = [...this.walkers.values()].find(o => o !== w && o.state === 'walk' && !o.met && !o.postie && o.def.gait !== 'run' && o.av.root.position.distanceTo(p) < 1.8 && Math.abs(p.x) < W / 2 + 4);
         if (o && (this.opts.mayBark?.(8000) ?? true)) {
-          const ms = exchange(av, o.av, nextChat(w.def.id, o.def.id), () => w.state === 'pause' && o.state === 'pause' && this.walkers.has(w.def.id) && this.walkers.has(o.def.id));
+          const ms = exchange(av, o.av, nextChat(w.def.id, o.def.id, w.def.name + o.def.name), () => w.state === 'pause' && o.state === 'pause' && this.walkers.has(w.def.id) && this.walkers.has(o.def.id));
           for (const [a, b] of [[w, o], [o, w]]) { a.met = true; a.av.path = []; a.av.anim = 'chat'; a.av.faceTowards(b.av.root.position); a.state = 'pause'; a.until = now + ms; }
         }
       }

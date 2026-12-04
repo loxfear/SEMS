@@ -130,6 +130,7 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/neighbors.js` | Neighbours walking past on the street, the postie, and what they say |
 | `js/traits.js` | Personality traits: what each one changes, and who gets on with whom |
 | `js/talk.js` | Conversations, what the neighbours say to each other, and thoughts about how your life is going |
+| `js/lines.js` | Picks what to say: no repeats until a list runs out, and fills in the {blanks} so lines change |
 | `js/moods.js` | Moods: what they are, what causes them, how much they matter |
 | `js/events.js` | Life events: the situations, choices, odds and outcomes |
 | `js/party.js` | House parties: the guests, what they get up to, and the verdicts |

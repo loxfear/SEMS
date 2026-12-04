@@ -120,10 +120,10 @@ ACTION_ICONS.petcat = '🐈'; ACTION_ICONS.stareback = '😐';
 const neighbors = new Neighbors(scene, {
   busy: (id) => party.on || party.guests.size > 1 || party.has(id), // they're round at yours
   greet: (id) => { // they remember how you've treated them
-    const r = relOf(me.rels, npcPid(id));
-    if (r.r >= 30) return pickOne(['Well, hello, you. 😏', "I wasn't walking past on purpose. Much.", 'I put on clean pants for this street.']);
-    if (r.f <= -20) return pickOne(['Oh. It\'s YOU.', 'I have nothing to say to that house.', 'Keep your trousers on this time.']);
-    if (r.f >= 25) return pickOne([`${me.name}! My favourite idiot!`, 'There you are! Got a minute? I have gossip.', "Looking good! Well. Looking. That's what matters."]);
+    const r = relOf(me.rels, npcPid(id)), who = LOCALS.find(d => d.id === id)?.name;
+    if (r.r >= 30) return pickOne(['Well, hello, you. 😏', "I wasn't walking past on purpose. Much.", 'I put on clean pants for this street.', "I dreamt about your {bit}.", "I've shaved. Not where you think."]);
+    if (r.f <= -20) return pickOne(['Oh. It\'s YOU.', 'I have nothing to say to that house.', 'Keep your trousers on this time.', "I'd rather talk to {animal}.", "I've told {person} about you. ALL of it."], who);
+    if (r.f >= 25) return pickOne([`${me.name}! My favourite idiot!`, 'There you are! Got a minute? I have gossip.', "Looking good! Well. Looking. That's what matters.", "I saw {thing} and thought of you!", "Come here! I've got news about {person}!"], who);
     return null;
   },
   mayBark: (gap) => mayBark(gap),
@@ -502,7 +502,7 @@ function drinkUp(n) {
     if (!dropMess('puke', ...myTile(), myLevel())) sound.play('burp');
     feel('queasy'); goalEvent('puked');
     toast('🤮 It all came back up. Some of it was from Tuesday.', 4000);
-    think(pickOne(['Better out than in.', "I'm never drinking again. Today.", 'I can see... carrots?']));
+    think(pickOne(['Better out than in.', "I'm never drinking again. Today.", 'I can see... carrots?', "That was {food}. I remember it going in.", "Sorry, {person}. Sorry, shoes."]));
   } else if (n > 0 && booze > 60) feel('hammered');
   else if (n > 0 && booze > 20) feel('tipsy');
   me.avatar.drunk = Math.max(0, Math.min(1, (booze - 15) / 70));
@@ -531,7 +531,7 @@ function bodyTick(grace = 60000) {
     me.needs.bladder = 70; me.needs.hygiene = clampNeed(me.needs.hygiene - 45);
     feel('peed'); sound.play('pee');
     toast(inBed ? '💦 You wet the bed. As an adult.' : '💦 You pissed yourself. Everyone saw. Even the cat.', 4500);
-    think(pickOne(['This never happened.', "It's sweat. It's SWEAT.", 'Warm. Then cold. Then shame.', 'I spilled a drink. In my lap. A warm drink.']));
+    think(pickOne(['This never happened.', "It's sweat. It's SWEAT.", 'Warm. Then cold. Then shame.', 'I spilled a drink. In my lap. A warm drink.', "If anyone asks, it was {animal}.", "At least my {bit}'s warm."]));
   }
   if (me.needs.energy <= 0 && !(me.action?.def.gain?.energy > 0)) {
     me.needs.energy = 4;
@@ -801,7 +801,7 @@ function takeIt(key) {
   doSelf({ id: 'farmtake', label: p.name.replace('⭐ ', ''), icon: p.icon, anim: p.mix?.anim || (key === 'snore' ? 'sleep' : 'dance'), dur: 10, gain: key.startsWith('snore') ? { energy: 4, fun: 2 } : { fun: 6, hunger: -1.5 } });
   if (p.mixKey) me.avatar.setFx(p.mixKey, 60);
   sendPose(); feel('high');
-  think(pickOne(["I can taste the colour of my own name.", 'My hands have hands.', 'Somebody tell the fridge I love it.', 'Has the ceiling always been this rude?', "I'm fine. The floor isn't."]));
+  think(pickOne(["I can taste the colour of my own name.", 'My hands have hands.', 'Somebody tell the fridge I love it.', 'Has the ceiling always been this rude?', "I'm fine. The floor isn't.", "I've just had a long talk with {thing}.", "Everything smells of {smell} and it's BEAUTIFUL."]));
 }
 /** Today's "Sell them something" entry for a neighbour, if you've got anything. */
 function dealItem(id, run, x, y) {
@@ -947,7 +947,7 @@ function order(item, k) {
       if (m.dodgy && Math.random() < m.dodgy) { feel('queasy'); toast('🥚 It was not egg.', 3000); }
       if (!round) return;
       goalEvent('round'); net.send('round', {}); sound.play('jingle');
-      for (const g of party.guests.values()) { if (g.state === 'leaving') continue; g.av.hold('mug', 60); bumpNpc(g.def, { f: 3 }); g.av.showBubble(pickOne(PARTY_TALK.drink), 4000, true); }
+      for (const g of party.guests.values()) { if (g.state === 'leaving') continue; g.av.hold('mug', 60); bumpNpc(g.def, { f: 3 }); g.av.showBubble(pickOne(PARTY_TALK.drink, g.def.name), 4000, true); }
       toast(`🍻 A round for everybody! You have ${heads(party.guests.size + remotes.size)} now.`, 3500);
     } });
   });
@@ -1002,7 +1002,7 @@ function playFruit() {
       const won = r.mult * bet;
       if (won) { addMoney(won, null, true); sound.play(r.mult > 4 ? 'jingle' : 'coin'); }
       $('gameMsg').textContent = r.mult >= 50 ? `JACKPOT! 🪙${won}! Dave is crying. Everyone is crying.` : won ? `🪙${won}! Quick, put it all back in.`
-        : r.reels.every(s => s === '💩') ? 'Three turds. It played a little song about you.' : pickOne(['Nothing. So close, though. (It was not close.)', 'It ate your money and burped.', "It's due. It's been due since 1998.", 'Nope.']);
+        : r.reels.every(s => s === '💩') ? 'Three turds. It played a little song about you.' : pickOne(['Nothing. So close, though. (It was not close.)', 'It ate your money and burped.', "It's due. It's been due since 1998.", "It paid out {thing}. No, that was already there.", 'Nope.']);
       if (r.mult >= 15) think('🎰 I WON! I ACTUALLY WON!');
       saveProfile();
     }, 90);
@@ -1066,18 +1066,18 @@ const PARTY_ACTS = {
   help: { id: 'partyhelp', label: 'Ask them to help clean up', icon: '🧹', anim: 'chat', dur: 2.5, gain: { social: 1 }, need: { f: 25 } },
 };
 const PARTY_TALK = {
-  dance: ['YES. HIPS.', "You dance like my dad and I'm into it.", 'Mind the knee!'],
-  drink: ["You're my best friend. What's your name?", 'Is this paint? I do not mind.', 'To the house! Whoever owns it!'],
-  jokeYes: ["I'm telling that one at the funeral.", 'HA! Say it again, I peed.', "That's disgusting. Go on."],
-  jokeNo: ['My mother died of that.', '...', 'I get it. I wish I did not get it.'],
-  flirtYes: ["You're trouble. I've parked outside, if you like trouble.", 'Say that again, slower.', "I'm going to write that on my hand."],
-  flirtNo: ["I'd rather eat the carpet.", 'Is there someone else I could talk to?', 'You have cheese on your face.'],
-  kissYes: ['Mmf.', 'You taste like crisps. More.', "That's my good ear. Keep going."],
-  kissNo: ["Not with that breath.", "I've got a thing. On my lip. It's new."],
-  woohooYes: ["I'm leaving my socks on.", 'Mind my hip.', 'Is the cat going to watch?'],
-  woohooNo: ['Tempting! But I had beans.', "Not tonight. I'm wearing my bad pants."],
-  help: ['Fine. But I am telling everyone about this.', "I'll do three. THREE.", 'My mother was right about you.'],
-  out: ['FINE. This party was mid.', "I was leaving anyway. I'm taking the cheese.", "You'll hear from my solicitor. He's in your bathroom."],
+  dance: ['YES. HIPS.', "You dance like my dad and I'm into it.", 'Mind the knee!', "Is that a move or a cramp? Keep going.", "I've dislocated my {bit}. DON'T STOP."],
+  drink: ["You're my best friend. What's your name?", 'Is this paint? I do not mind.', 'To the house! Whoever owns it!', "To {person}! Are they dead? To {person}!", "It tastes of {smell}. Same again."],
+  jokeYes: ["I'm telling that one at the funeral.", 'HA! Say it again, I peed.', "I've snorted {food}. Worth it.", "I'm stealing that and telling people I'm you.", "That's disgusting. Go on."],
+  jokeNo: ['My mother died of that.', '...', 'I get it. I wish I did not get it.', "{person} told it better. {person} was asleep.", "I've heard funnier things from my {bit}."],
+  flirtYes: ["You're trouble. I've parked outside, if you like trouble.", 'Say that again, slower.', "I'm going to write that on my hand.", "My {bit} just went warm.", "Nobody's said that to me since {place}."],
+  flirtNo: ["I'd rather eat the carpet.", 'Is there someone else I could talk to?', 'You have cheese on your face.', "I'd sooner marry {animal}.", "I'm washing my hair. On {day}. For {num} hours."],
+  kissYes: ['Mmf.', 'You taste like crisps. More.', "Was that your tongue or {food}? Don't care.", "My {bit} tingled.", "That's my good ear. Keep going."],
+  kissNo: ["Not with that breath.", "I've got a thing. On my lip. It's new.", "I've just had {food}. It's still in there.", "I'm saving myself for {person}."],
+  woohooYes: ["I'm leaving my socks on.", 'Mind my hip.', 'Is the cat going to watch?', "{room}. Two minutes. Bring {thing}.", "I should warn you about my {bit}."],
+  woohooNo: ['Tempting! But I had beans.', "Not tonight. I'm wearing my bad pants.", "I can't. My {bit}'s in a bandage.", "I've promised {day} to {person}."],
+  help: ['Fine. But I am telling everyone about this.', "I'll do three. THREE.", 'My mother was right about you.', "I charge {food} an hour.", "If I find {thing} under here, I'm keeping it."],
+  out: ['FINE. This party was mid.', "I was leaving anyway. I'm taking the cheese.", "You'll hear from my solicitor. He's in your bathroom.", "I've had better nights at {place}.", "I'm taking {thing} and I'm taking {person}."],
 };
 for (const d of Object.values(PARTY_ACTS)) ACTION_ICONS[d.id] = d.icon;
 const PARTY_MOVES = new Set(['dance', 'twerk', 'solo_dance', 'solo_flex', 'solo_burp', 'partydance', 's_dance']);
@@ -1156,7 +1156,7 @@ function openGuestMenu(id, x, y) {
     ...dealItem(id, k => guestAction(id, 'deal', k), x, y),
     ...(mine ? [{ icon: '🚪', label: 'Throw them out', run: () => {
       closeMenu(); const g2 = party.hold(id); if (!g2) return;
-      g2.av.showBubble(pickOne(PARTY_TALK.out), 4000, true); party.cheer(-4); bumpNpc(g2.def, GUEST_REL.out[0]); party.leave(g2);
+      g2.av.showBubble(pickOne(PARTY_TALK.out, g2.def.name), 4000, true); party.cheer(-4); bumpNpc(g2.def, GUEST_REL.out[0]); party.leave(g2);
     } }] : []),
   ], x, y, traitLine(g.def.traits, knownTraits(g.def)));
 }
@@ -1231,7 +1231,7 @@ function guestAction(id, kind, key = '') {
     if (kind === 'flirt') feel(won ? 'loved' : 'insulted');
     if (kind === 'talk') { party.hold(id, 30000); g2.av.anim = 'chat'; setTimeout(() => { if (party.get(id) === g2 && g2.state !== 'leaving') converse(g2.def, g2.av, () => party.hold(id, 6000)); }, 1200); return; }
     if (kind === 'deal') { setTimeout(() => { if (party.get(id) === g2 && g2.state !== 'leaving') { party.hold(id, 12000); dealTo(g2.av, g2.def, key); } }, 1200); return; }
-    setTimeout(() => { if (party.has(id)) g2.av.showBubble(pickOne(PARTY_TALK[chance == null ? kind : kind + (won ? 'Yes' : 'No')]), 4000, true); }, 1200);
+    setTimeout(() => { if (party.has(id)) g2.av.showBubble(pickOne(PARTY_TALK[chance == null ? kind : kind + (won ? 'Yes' : 'No')], g2.def.name), 4000, true); }, 1200);
   }, null, l);
 }
 
@@ -2029,10 +2029,10 @@ function catAction(kind) {
     if (kind === 'pet') {
       const how = cat.pet(me.avatar);
       startAction(how === 'hiss' ? CAT_ACTS.hissed : CAT_ACTS.pet, null, cat.root.position);
-      if (how === 'hiss') think(pickOne(['Rude.', "Fine. I didn't want to anyway.", 'We had something special.', 'Cool. Cool cool cool.']));
+      if (how === 'hiss') think(pickOne(['Rude.', "Fine. I didn't want to anyway.", 'We had something special.', 'Cool. Cool cool cool.', "I've been rejected by better. By {animal}, once."]));
     } else {
       startAction(CAT_ACTS.stare, null, cat.root.position);
-      setTimeout(() => think(pickOne(['It blinked first. I win.', 'We understand each other.', "It's plotting something."])), 6000);
+      setTimeout(() => think(pickOne(['It blinked first. I win.', 'We understand each other.', "It's plotting something.", "It knows about {thing}."])), 6000);
     }
   }, null, 0);
 }
@@ -2047,18 +2047,19 @@ const NPC_ACTS = {
   moon: { id: 'npcmoon', label: 'Moon them', icon: '🍑', anim: 'twerk', dur: 4, gain: { fun: 5, social: -1 } },
 };
 const NPC_REPLIES = {
-  gossip: ["The postie and Jen. I'm saying nothing. Her letters arrive VERY quickly.", "Pickles isn't ninety-one. He's fifty-eight. He just likes the seats on the bus.", 'Karen measures things at night. With her FEET.', "Officer Dunk's been undercover as a policeman for six years.", "There's no such person as Brad. Look it up.", 'Sheila keeps the badger in a cardigan. Two people have seen it. One of them came back.', 'Karen reported me for my BINS.', "Gary's lawn is fake. Plastic. I checked.", 'Dave sleeps in the bus shelter on Tuesdays.', 'Jen runs from her problems. Literally.'],
-  moon: ['Put the moon back where you found it.', "That's going on the neighbourhood newsletter.", 'Wait, do that again, I need my glasses.', 'MY EYES.', "I'm calling the police. And my mother.", 'Is that... a tattoo?', 'Honestly? Seen worse.'],
-  borrowNo: ['I gave at the last house.', 'My money is in a trust. I trust nobody.', 'Get a job.', 'Ha. No.', 'I would, but I hate you.', 'Sure! Psych.'],
-  borrowYes: ["Take it before I sober up.", "It's a bit damp. Don't ask.", "Fine. Pay me back. You won't, but fine.", "Here. Don't spend it on crack."],
+  gossip: ["The postie and Jen. I'm saying nothing. Her letters arrive VERY quickly.", "Pickles isn't ninety-one. He's fifty-eight. He just likes the seats on the bus.", 'Karen measures things at night. With her FEET.', "Officer Dunk's been undercover as a policeman for six years.", "There's no such person as Brad. Look it up.", 'Sheila keeps the badger in a cardigan. Two people have seen it. One of them came back.', 'Karen reported me for my BINS.', "Gary's lawn is fake. Plastic. I checked.", 'Dave sleeps in the bus shelter on Tuesdays.', 'Jen runs from her problems. Literally.', "{person} keeps {thing} in {room}. I've SEEN it.", "{person} and {person2}. In {place}. With {food}.", "{person}'s not really {job}. The {bit} gives it away.", "{person} was sick on {animal}. It's going to court.", "{person} has been married {num} times. Once to {job}."],
+  moon: ['Put the moon back where you found it.', "That's going on the neighbourhood newsletter.", 'Wait, do that again, I need my glasses.', 'MY EYES.', "I'm calling the police. And my mother.", 'Is that... a tattoo?', 'Honestly? Seen worse.', "It looks like {person}.", "I've got {food} at home that looks like that."],
+  borrowNo: ['I gave at the last house.', 'My money is in a trust. I trust nobody.', 'Get a job.', 'Ha. No.', 'I would, but I hate you.', 'Sure! Psych.', "I spent it all on {thing}.", "Ask {person}. They're soft in the head."],
+  borrowYes: ["Take it before I sober up.", "It's a bit damp. Don't ask.", "Fine. Pay me back. You won't, but fine.", "Here. Don't spend it on crack.", "Take it. It was going on {thing} anyway.", "If {person} asks, you mugged me."],
 };
 for (const d of Object.values(NPC_ACTS)) ACTION_ICONS[d.id] = d.icon;
 /** They say something, you pick an answer, they have feelings about it. after() runs when it's over. */
 function converse(def, av, after) {
-  const c = nextConvo(def.id), name = def.name.replace(/ \(.*/, ''); if (!c) return;
+  const c = nextConvo(def.id, def.name), name = def.name.replace(/ \(.*/, '');
   av.showBubble(c.say, 7000, true);
   if (creatorOpen || build.active || me.work || !$('menu').hidden) { after?.(); return; }
-  const answers = c.re.filter(([, , , x]) => !x?.trait || me.traits.includes(x.trait)).sort((a, b) => !!b[3]?.trait - !!a[3]?.trait);
+  const mixed = c.re.map(a => [Math.random(), a]).sort((a, b) => a[0] - b[0]).map(a => a[1]); // (three of them, in any order, plus what only you would say)
+  const answers = [...mixed.filter(a => me.traits.includes(a[3]?.trait)), ...mixed.filter(a => !a[3]?.trait).slice(0, 3)];
   openMenu(name, answers.map(([say, back, f, x = {}]) => ({ icon: x.trait ? TRAITS[x.trait].icon : '💬', label: say, run: () => {
     closeMenu(); think(say);
     setTimeout(() => {
@@ -2102,13 +2103,13 @@ function neighborAction(id, kind, key = '') {
     setTimeout(() => {
       if (kind === 'borrow') {
         borrowed.add(id + ':' + clock.day);
-        if (Math.random() < 0.35 + 0.3 * likes(w2.def.traits, 'borrow')) { const n = 20 + Math.floor(Math.random() * 4) * 10; w2.av.showBubble(pickOne(NPC_REPLIES.borrowYes), 4000, true); addMoney(n, `🪙 ${w2.def.name} lent you 🪙${n}. Awkward.`); }
-        else w2.av.showBubble(pickOne(NPC_REPLIES.borrowNo), 4000, true);
+        if (Math.random() < 0.35 + 0.3 * likes(w2.def.traits, 'borrow')) { const n = 20 + Math.floor(Math.random() * 4) * 10; w2.av.showBubble(pickOne(NPC_REPLIES.borrowYes, w2.def.name), 4000, true); addMoney(n, `🪙 ${w2.def.name} lent you 🪙${n}. Awkward.`); }
+        else w2.av.showBubble(pickOne(NPC_REPLIES.borrowNo, w2.def.name), 4000, true);
       } else if (kind === 'invite') {
         const { def } = w2, from = w2.av.root.position.clone();
         w2.onDone = null; neighbors.remove(w2);
         party.visit(def, from);
-        party.get(id).av.showBubble(pickOne(['Ooh, yes. I love looking in other people\'s bathrooms.', 'Go on then. Five minutes. Or three hours.', 'Will there be snacks?']), 4000, true);
+        party.get(id).av.showBubble(pickOne(['Ooh, yes. I love looking in other people\'s bathrooms.', 'Go on then. Five minutes. Or three hours.', 'Will there be snacks?', "Is {thing} still in {room}? I've thought about it a lot.", "I'll bring {food}. It's open."]), 4000, true);
         return;
       } else if (kind === 'chat') {
         neighbors.hold(id); w2.av.anim = 'chat';
@@ -2120,8 +2121,8 @@ function neighborAction(id, kind, key = '') {
       } else if (kind === 'flirt') {
         const won = Math.random() < 0.4 + 0.2 * likes(w2.def.traits, 'flirt') + 0.05 * skillLevel(me.skills, 'charisma') + Math.max(0, relOf(me.rels, npcPid(id)).r) / 300;
         bumpNpc(w2.def, GUEST_REL.flirt[won ? 0 : 1]);
-        w2.av.showBubble(pickOne(PARTY_TALK[won ? 'flirtYes' : 'flirtNo']), 4000, true);
-      } else w2.av.showBubble(pickOne(NPC_REPLIES[kind]), 4000, true);
+        w2.av.showBubble(pickOne(PARTY_TALK[won ? 'flirtYes' : 'flirtNo'], w2.def.name), 4000, true);
+      } else w2.av.showBubble(pickOne(NPC_REPLIES[kind], w2.def.name), 4000, true);
       const t = likes(w2.def.traits, kind), d = { gossip: { f: t < 0 ? -3 : 5 + 4 * t }, moon: { f: t > 0 ? 8 : -8 }, borrow: { f: -2 } }[kind];
       if (d) bumpNpc(w2.def, d);
       neighbors.release(id, 3000);

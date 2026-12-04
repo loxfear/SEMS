@@ -79,12 +79,12 @@ export function meetsNeed(rel, need) {
 
 // ----- inner monologue -----
 export const NEED_THOUGHTS = {
-  hunger: ["I-I'd kill a man for a sandwich. Like, a small man.", "My stomach is digesting itself. That's — *burp* — that's just efficient.", "Food is just fuel for the meat suit. The meat suit wants nachos.", 'Is the houseplant edible? Asking for me.'],
-  energy: ["Sleep is just death being shy. Anyway, I need a nap.", "I'm so tired I can hear the color beige.", 'Running on spite and expired energy drinks.'],
-  bladder: ["Gotta piss so bad I'm seeing the afterlife.", "Don't sneeze. Don't laugh. Don't — oh no.", "That bush has been looking at me. It wants this."],
-  hygiene: ['Is that smell me? Yeah. Yeah, that\'s me. Cool.', "I smell like a gym sock's gym sock.", 'My armpits have achieved sentience.'],
-  fun: ['Boredom is just the universe reminding you none of this matters. Fun!', "I'm bored enough to do my taxes. That's a cry for help.", 'Entertain me, you — *burp* — you useless furniture.'],
-  social: ['Everybody dies alone, but I-I\'d like to at least get a text first.', "I'd hug a raccoon. A rabid one. I'm not picky.", "I've been talking to the plant. The plant's a better listener than my family."],
+  hunger: ["I-I'd kill a man for a sandwich. Like, a small man.", "My stomach is digesting itself. That's — *burp* — that's just efficient.", "Food is just fuel for the meat suit. The meat suit wants nachos.", 'Is the houseplant edible? Asking for me.', "I'd do things for {food}. Filthy things. Twice.", "I just licked a photo of {food}.", "If {person} walked past dressed as {food}, I'd bite."],
+  energy: ["Sleep is just death being shy. Anyway, I need a nap.", "I'm so tired I can hear the color beige.", 'Running on spite and expired energy drinks.', "I could sleep on {thing}. I have slept on {thing}.", "I just blinked and it was {day}.", "My eyelids weigh the same as {animal}."],
+  bladder: ["Gotta piss so bad I'm seeing the afterlife.", "Don't sneeze. Don't laugh. Don't — oh no.", "That bush has been looking at me. It wants this.", "Any minute now I'm going to be banned from {place}.", "I'm {num} seconds from ruining {room}.", "I'd pee in {thing}. I'm not proud. I'm just full."],
+  hygiene: ['Is that smell me? Yeah. Yeah, that\'s me. Cool.', "I smell like a gym sock's gym sock.", 'My armpits have achieved sentience.', "I smell of {smell}. With notes of {smell2}.", "{animal} just sniffed me and moved house.", "My {bit} has its own weather."],
+  fun: ['Boredom is just the universe reminding you none of this matters. Fun!', "I'm bored enough to do my taxes. That's a cry for help.", 'Entertain me, you — *burp* — you useless furniture.', "I've started giving {room} a voice. It's French.", "I'd watch {person} clip their toenails right now.", "I could teach {animal} to drive. I've got time."],
+  social: ['Everybody dies alone, but I-I\'d like to at least get a text first.', "I'd hug a raccoon. A rabid one. I'm not picky.", "I've been talking to the plant. The plant's a better listener than my family.", "I'd even talk to {person}. That's how bad it is.", "I hugged {thing} today. It didn't hug back.", "I rang the wrong number on purpose. We spoke for {num} minutes."],
 };
 export const IDLE_THOUGHTS = [
   "Nothing matters, so I'm gonna — *burp* — have a snack.",
@@ -119,6 +119,23 @@ export const IDLE_THOUGHTS = [
   "Plot twist: I was the mess all along.",
   "I could clean. Or, hear me out, I could not.",
   "Hot take: pants are a scam.",
+  // (these come out different every time: see lines.js)
+  "I could have been {job}. I've got the {bit} for it.",
+  "One day I'll tell {person} about {thing}. Not today.",
+  "Who put {thing} in {room}? Was it me? It was me.",
+  "I've been thinking about {animal}. Romantically? No. ...No.",
+  "Note to self: never bring {food} to {place} again.",
+  "{person} owes me {num} quid and {thing}.",
+  "If {animal} fought {person}, I'd sell tickets.",
+  "My {bit} always hurts before it rains. Or on {day}s.",
+  "Something in {room} smells of {smell}. I hope it's not me.",
+  "I bet {person} has never even been to {place}.",
+  "I'd swap this whole life for {food} and {thing}.",
+  "Is {food} a breakfast? It is if you're brave.",
+  "I once cried at {place}. They've named a bench after it.",
+  "{num} years of school, and I'm stuck in {thing}.",
+  "I don't trust {room}. It knows what it did.",
+  "Note to self: apologise to {person}. And to {animal}.",
 ];
 
 /** Comments now and then while doing something (by action id). One at most per action, see main.js. */
@@ -205,4 +222,4 @@ export const ACTION_THOUGHTS = {
   partydance: ["I learned this one from a wasp.", "My knees are going to write me a letter."],
   bills: ["Money in, money out. Mostly out.", "I'm paying for the privilege of being broke."],
 };
-export const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+export { pick } from './lines.js';

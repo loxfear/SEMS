@@ -1,7 +1,6 @@
 // Skills, careers and money — pure data + helpers (no DOM).
 
 export const START_MONEY = 1000;
-export const SHIFT_MS = 120 * 1000;      // a work shift lasts 2 real minutes (2 game hours)
 export const SHIFT_HOURS = [6, 20];      // jobs are open 6 AM – 8 PM game time
 
 export const SKILLS = [
@@ -25,6 +24,20 @@ export const CAREERS = {
     titles: ['Water Boy', 'Benchwarmer', 'Starter', 'All-Star', 'Steroid-Free Champion (Allegedly)'] },
   media: { name: 'Media', icon: '🎤', skill: 'charisma',
     titles: ['Reply Guy', 'Shitposter', 'Influencer', 'Clout Goblin', 'Cult Leader'] },
+  plumber: { name: 'Plumbing', icon: '🪠', skill: 'handy',
+    titles: ['Bucket Holder', 'Drip Chaser', 'Plumber', 'Master of the U-Bend', 'Emperor of Pipes'] },
+  doctor: { name: 'Medicine', icon: '🩺', skill: 'logic',
+    titles: ['Person In A White Coat', 'Stretcher Pusher', 'Doctor, Apparently', 'Surgeon (Steady-ish Hands)', 'God, According To You'] },
+  funeral: { name: 'Funerals', icon: '⚰️', skill: 'creativity',
+    titles: ['Professional Mourner', 'Coffin Polisher', 'Undertaker', 'Grief Influencer', 'Best Friend Of Death'] },
+  post: { name: 'Deliveries', icon: '📦', skill: 'fitness',
+    titles: ['Parcel Kicker', 'Doorbell Ringer And Runner', 'Courier', 'Lord Of The Van', 'Man Who Knows Where You Live'] },
+  police: { name: 'Police', icon: '👮', skill: 'charisma',
+    titles: ['Cone Guard', 'Traffic Pointer', 'Officer', 'Detective With A Drink Problem', 'Chief Of Everything'] },
+  zoo: { name: 'Zoo', icon: '🐘', skill: 'cooking',
+    titles: ['Poo Intern', 'Penguin Counter', 'Zookeeper', 'Lion Dentist', 'Basically An Elephant'] },
+  bus: { name: 'Buses', icon: '🚌', skill: 'handy',
+    titles: ['Ticket Licker', 'Bell Tester', 'Bus Driver', 'Night Bus Survivor', 'Admiral Of The Fleet'] },
 };
 export const PAY = [120, 200, 320, 500, 800];
 /** Skill level needed to be promoted *out of* career level i. */

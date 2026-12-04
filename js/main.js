@@ -16,7 +16,7 @@ import { findPath } from './path.js';
 import { Avatar, PALETTE, HAIR_STYLES, DEFAULT_LOOK, ACCESSORIES, CLOTHES, sanitizeLook } from './avatar.js';
 import { BuildMode } from './build.js';
 import { Sky, gameTime, formatClock } from './sky.js';
-import { SKILLS, CAREERS, PAY, PROMO_SKILL, SHIFT_MS, SHIFT_HOURS, addSkill, skillLevel,
+import { SKILLS, CAREERS, PAY, PROMO_SKILL, SHIFT_HOURS, addSkill, skillLevel,
   sanitizeCareerState, jobTitle } from './career.js';
 import { Net } from './net.js';
 import { SOCIAL, SELF_ACTIONS, relOf, changeRel, relLabel, sanitizeRels, meetsNeed,
@@ -28,7 +28,8 @@ import { nextConvo, situational } from './talk.js';
 import { EVENTS, pickEvent, oddsOf } from './events.js';
 import { SHOW, SHOW_NAME, showLayout } from './showhome.js';
 import { PUB, PUB_NAME, pubLayout, LANDLADY, PUB_MENU, SONGS, SING_VERDICTS, spin, anyReel, FRUIT_PAYS, dart, DART_SAYS } from './pub.js';
-import { planShift, SHIFT_AT } from './shifts.js';
+import { planShift } from './shifts.js';
+import { GAMES, playRound, ROUND_SECS } from './jobgames.js';
 import { TROPHIES, trophyTitle, sanitizeTrophies, countTrophies } from './trophies.js';
 import { STEPS, sanitizeStep } from './steps.js';
 import { CROPS, MIXERS, MIX_MAX, DEAL_MAX, product, sanitizeFarm, grown, thirsty, watered, RAID, DEAL_LINES, newOrder, ORDER_LINES, DAVE_AFTER, DAVE_MAX, DAVE_MS, DAVE_CUT } from './farm.js';
@@ -1422,73 +1423,90 @@ function goToWork() {
   const why = canWork();
   if (why) { toast(why, 3500); return; }
   walkTo(BUS[0], BUS[1], () => {
-    const now = Date.now();
-    me.work = { start: now, end: now + SHIFT_MS, plan: planShift(me.job.career), n: 0, card: null, pay: 0, perf: 0 };
-    showWorkCard(null);
+    me.work = { plan: planShift(me.job.career), scores: [], pay: 0, perf: 0, stop: null };
+    workIntro();
     me.avatar.setPose(me.avatar.root.position.clone(), Math.PI, 'away', 'work', '💼');
     sendPose();
     $('workOverlay').hidden = false;
     $('workTitle').textContent = `${CAREERS[me.job.career].icon} At work: ${jobTitle(me.job)}`;
   }, null, 0);
 }
-function finishWork(early = false) {
-  if (!me.work) return;
-  const frac = Math.min(1, (Date.now() - me.work.start) / SHIFT_MS);
-  const { pay: bonus, perf } = me.work;
-  me.work = null;
+/** A shift is ROUNDS rounds of your job's game, with something to deal with in between. No waiting about. */
+const ROUNDS = 3, stars = (s) => '⭐'.repeat(s >= 0.9 ? 3 : s >= 0.55 ? 2 : s >= 0.25 ? 1 : 0) || '💩';
+function workPage(lines, buttons) {
+  $('workCard').replaceChildren(...lines.filter(Boolean).map(t => { const d = document.createElement('div'); d.textContent = t; return d; }), ...buttons.map(([label, run, odds, main]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.append(label); if (main) b.className = 'go';
+    if (odds) { const n = document.createElement('span'); n.className = 'odds'; n.textContent = odds; b.append(n); }
+    b.addEventListener('click', run); return b;
+  }));
+  $('workCard').hidden = false; $('workPlay').hidden = true;
+}
+function workIntro() {
+  const g = GAMES[me.job.career];
+  $('workHome').hidden = false;
+  workPage([g.name, g.how], [['▶️ Start', workRound, '', true]]);
+}
+function workRound() {
+  const w = me.work, job = me.job, sk = CAREERS[job.career].skill; if (!w || w.stop) return;
+  $('workCard').hidden = $('workHome').hidden = true; $('workPlay').hidden = false;
+  let shown = '';
+  w.stop = playRound($('workGame'), job.career, {
+    hard: Math.min(1, job.level * 0.13 + w.scores.length * 0.2), help: skillLevel(me.skills, sk) / 10, sound: (n, v) => sound.play(n, v),
+    onTick(left, score) {
+      $('workBar').style.width = (left / ROUND_SECS * 100).toFixed(1) + '%';
+      const t = `Round ${w.scores.length + 1} of ${ROUNDS} · ${Math.ceil(left)}s · ${stars(score)}`; if (t !== shown) $('workLeft').textContent = shown = t;
+    },
+    done(score) { w.stop = null; w.scores.push(score); w.over = performance.now(); sound.play(score >= 0.55 ? 'jingle' : 'grumble'); if (w.scores.length < ROUNDS) workBreak(score); else finishWork(); },
+  });
+}
+/** Between rounds: something to deal with. */
+function workBreak(score) {
+  const w = me.work, card = w.plan[w.scores.length - 1], sk = SKILLS.find(s => s.key === CAREERS[me.job.career].skill), sign = (n) => (n > 0 ? '+' : '') + n;
+  $('workHome').hidden = false;
+  workPage([`Round ${w.scores.length}: ${stars(score)}`, card.text], card.choices.map(c => {
+    const p = lucky(oddsOf({ ...c, skill: sk.key }, k => skillLevel(me.skills, k)));
+    return [`${c.icon} ${c.label}`, () => {
+      const won = Math.random() < p, r = won ? c.win : c.lose;
+      w.pay += r.pay || 0; w.perf += r.perf || 0; if (r.mood) feel(r.mood);
+      sound.play(won ? 'ding' : 'grumble');
+      const got = [r.pay && `🪙 ${sign(r.pay)}%`, r.perf && `⭐ ${sign(r.perf)}`].filter(Boolean).join(' · ');
+      workPage([r.text + (got ? ` (${got})` : '')], [['▶️ Back to work', workRound, '', true]]);
+    }, p < 1 ? `${sk.icon} ${Math.round(p * 100)}%` : ''];
+  }));
+}
+// (you're still tapping like mad when the round ends: that doesn't count as an answer)
+$('workOverlay').addEventListener('click', (e) => { if (performance.now() - (me.work?.over || -1e9) < 700) { e.stopPropagation(); e.preventDefault(); } }, true);
+function leaveWork() {
+  me.work?.stop?.(); me.work = null;
   $('workOverlay').hidden = true;
-  const job = me.job;
   me.avatar.setPose(tileCenter(BUS[0], BUS[1]), Math.PI, 'idle');
   sendPose();
-  if (!job) return;
+}
+/** Pay you for the rounds you did. You get paid before you see how it went, so nothing's lost if you close the game. */
+function finishWork(early = false) {
+  const w = me.work, job = me.job; if (!w) return;
+  if (!job || !w.scores.length) { leaveWork(); return; } // (never started: you can still work today)
+  const frac = w.scores.length / ROUNDS, score = w.scores.reduce((a, b) => a + b, 0) / w.scores.length, c = CAREERS[job.career];
   job.lastShiftDay = clock.day;
   if (frac > 0.5) goalEvent('work');
-  const mood = moodScore();
-  const pay = Math.round(PAY[job.level] * frac * (early ? 0.8 : 1) * payRate() * (1 + Math.max(-50, Math.min(100, bonus)) / 100));
+  const pay = Math.round(PAY[job.level] * frac * (early ? 0.8 : 1) * payRate() * (0.4 + score * 0.9) * (1 + Math.max(-50, Math.min(100, w.pay)) / 100));
   addMoney(pay);
-  job.perf = Math.max(0, Math.min(100, job.perf + (early ? 5 : 20 + mood * 0.4) * frac + perf));
-  const c = CAREERS[job.career];
-  let msg = `${early ? 'Left early' : 'Shift done'}! Earned 🪙${pay}.`;
+  job.perf = Math.max(0, Math.min(100, job.perf + (early ? 5 : 20 + moodScore() * 0.4) * frac * (0.4 + score * 0.9) + w.perf));
+  let msg = '';
   if (job.perf >= 100 && job.level < 4) {
     const need = PROMO_SKILL[job.level];
     if (skillLevel(me.skills, c.skill) >= need) {
-      job.level++; job.perf = 0;
-      msg = `🎉 Promoted to ${c.titles[job.level]}! New pay 🪙${PAY[job.level]}/shift. (Earned 🪙${pay})`;
+      job.level++; job.perf = 0; sound.play('jingle');
+      msg = `🎉 Promoted to ${c.titles[job.level]}! New pay: 🪙${PAY[job.level]} a shift.`;
     } else {
       const sk = SKILLS.find(s => s.key === c.skill);
-      msg += ` Ready for promotion once ${sk.icon} ${sk.label} reaches level ${need}.`;
+      msg = `Ready for promotion once ${sk.icon} ${sk.label} reaches level ${need}.`;
     }
   }
-  toast(msg, 5000);
   saveProfile();
-}
-/** The thing you have to deal with at work right now: a situation, how it went (text), or nothing. */
-function showWorkCard(card, done = '') {
-  const el = $('workCard'); el.replaceChildren(); el.hidden = !card && !done;
-  if (done || card) { const t = document.createElement('div'); t.textContent = done || card.text; el.append(t); }
-  if (!card) return;
-  const sk = SKILLS.find(s => s.key === CAREERS[me.job.career].skill);
-  for (const c of card.choices) {
-    const p = lucky(oddsOf({ ...c, skill: sk.key }, k => skillLevel(me.skills, k))), b = document.createElement('button');
-    b.type = 'button'; b.append(`${c.icon} ${c.label}`);
-    if (p < 1) { const n = document.createElement('span'); n.className = 'odds'; n.textContent = `${sk.icon} ${Math.round(p * 100)}%`; b.append(n); }
-    b.addEventListener('click', () => {
-      if (me.work?.card !== card) return;
-      const won = Math.random() < p, r = won ? c.win : c.lose;
-      me.work.card = null; me.work.pay += r.pay || 0; me.work.perf += r.perf || 0;
-      if (r.mood) feel(r.mood);
-      sound.play(won ? 'ding' : 'grumble');
-      const sign = (n) => (n > 0 ? '+' : '') + n;
-      const got = [r.pay && `🪙 ${sign(r.pay)}%`, r.perf && `⭐ ${sign(r.perf)}`].filter(Boolean).join(' · ');
-      showWorkCard(null, r.text + (got ? ` (${got})` : ''));
-    });
-    el.append(b);
-  }
-}
-function workTick() {
-  const w = me.work, s = (Date.now() - w.start) / 1000;
-  if (w.n < w.plan.length && s >= SHIFT_AT[w.n]) { w.card = w.plan[w.n++]; showWorkCard(w.card); sound.play('ding'); }
-  else if (w.card && s >= SHIFT_AT[w.n - 1] + 30) { w.card = null; showWorkCard(null, 'You stared at it until it became somebody else\'s problem.'); }
+  if (early) { leaveWork(); toast(`Left early! Earned 🪙${pay}. ${msg}`, 5000); return; }
+  $('workHome').hidden = true;
+  workPage([`Shift done! ${stars(score)}`, GAMES[job.career].end[score >= 0.75 ? 2 : score >= 0.35 ? 1 : 0], `You earned 🪙${pay}.`, msg], [['🏠 Go home', leaveWork, '', true]]);
 }
 
 /** How good life is right now (0-100): your needs, plus whatever mood you're in. */
@@ -3235,15 +3253,6 @@ function updateCamera(dt) {
 const frameClock = new THREE.Clock();
 let uiTimer = 0, freeWillTimer = 2;
 let clock = gameTime();
-let tick = () => {
-  if (!me.work) return;
-  const f = Math.min(1, (Date.now() - me.work.start) / SHIFT_MS);
-  $('workBar').style.width = (f * 100).toFixed(1) + '%';
-  const left = Math.max(0, Math.ceil((me.work.end - Date.now()) / 1000));
-  $('workLeft').textContent = `Home in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-  workTick();
-  if (f >= 1) finishWork(false);
-};
 let lastFrameAt = 0, frameCap = 0, frameIdle = false;
 const lastCamPos = new THREE.Vector3();
 function frame(now = performance.now()) {
@@ -3315,15 +3324,13 @@ function frame(now = performance.now()) {
     gfx.setNight(night);
     $('clock').textContent = `${night > 0.5 ? '🌙' : '☀️'} ${formatClock(clock.hour)}`;
     $('clock').title = `Day ${clock.day}`;
-    tick?.();
     maybeQuip();
     freeWillTimer -= 0.25;
     if (freeWillTimer <= 0) { freeWillTimer = 2; freeWill(); }
   }
 
   if (stats.on) { renderer.info.autoReset = false; renderer.info.reset(); } // count everything the frame draws
-  gfx.render(dt);
-  labels.render(scene, camera);
+  if (!me.work) { gfx.render(dt); labels.render(scene, camera); } // (at work, the job's game covers it)
   if (stats.on) { renderer.info.autoReset = true; statsTick(performance.now() - t0); }
 }
 
@@ -3357,5 +3364,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else if (me.name) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought }; // handy for debugging in the console
+window.__game = { goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought }; // handy for debugging in the console
 frame();

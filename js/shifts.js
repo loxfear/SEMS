@@ -1,4 +1,5 @@
-// What happens during a work shift: three situations, each with a choice. Pure data + helpers (no DOM).
+// What happens between the rounds of a work shift (jobgames.js): situations, each with a choice. Pure data + helpers (no DOM).
+import { fresh } from './lines.js';
 // Choices: { icon, label, odds, win, lose }: `odds` (0-1) goes up 5% per level of your career's skill; no odds = always `win`.
 // Results: { text, pay: % more or less pay this shift, perf: job performance points, mood }
 
@@ -78,12 +79,60 @@ const BY_CAREER = {
       { icon: '🥊', label: 'Make a 4-hour reply', odds: 0.4, win: { text: 'Nobody watched it, so everybody assumed you won.', perf: 13, mood: 'smug' }, lose: { text: 'He replied to the reply. He has charts.', perf: -5 } },
       { icon: '🍿', label: 'React to it, live', win: { text: 'You agreed with most of it.', pay: 15 } } ] },
   ],
+  plumber: [
+    { text: 'The customer wants to "help". He has brought his own hammer and a snorkel.', choices: [
+      { icon: '🤿', label: 'Send him down', odds: 0.5, win: { text: 'He found the blockage. It was his other snorkel.', pay: 20, perf: 8 }, lose: { text: 'He is in the system now. He rings when it rains.', perf: -6 } },
+      { icon: '☕', label: 'Ask him for a tea', win: { text: 'Eleven teas. You have never needed a plumber more.', perf: 4 } } ] },
+    { text: 'You bend over to look under the sink. The whole family has come to watch.', choices: [
+      { icon: '🍑', label: 'Give them the full moon', odds: 0.6, win: { text: 'They took a photo. It is their Christmas card.', pay: 30, mood: 'smug' }, lose: { text: 'Grandad tried to park his bike in it.', mood: 'insulted' } },
+      { icon: '👖', label: 'Pull them up', win: { text: 'You have been thrown out of the Plumbers\' Union.', perf: 5 } } ] } ],
+  doctor: [
+    { text: 'A man has come in with something stuck somewhere. "I fell on it," he says. It is a lava lamp.', choices: [
+      { icon: '🧤', label: 'Pull', odds: 0.5, win: { text: 'It still works! He asked for a minute alone with it.', pay: 25, perf: 9 }, lose: { text: 'You switched it on. He glows now.', perf: -5 } },
+      { icon: '😌', label: 'Say it happens a lot', win: { text: 'He cried. He will be back on Thursday with a traffic cone.', perf: 6 } } ] },
+    { text: 'You have forgotten which patient is the patient. Both are asleep. One is the cleaner.', choices: [
+      { icon: '🎲', label: 'Guess', odds: 0.5, win: { text: 'Correct! The cleaner got a free tonsil check too.', perf: 10, mood: 'lucky' }, lose: { text: 'The cleaner has a wonderful new hip.', pay: -10, perf: -7 } },
+      { icon: '📋', label: 'Read the chart', win: { text: 'It was a menu. You have diagnosed lasagne.', perf: 3 } } ] } ],
+  funeral: [
+    { text: "The family would like an open coffin. You've just put him in the wrong way up.", choices: [
+      { icon: '🍑', label: 'Go with it', odds: 0.45, win: { text: '"That\'s how he\'d want to be remembered," said his wife.', pay: 30, perf: 8 }, lose: { text: 'People queued to kiss him goodbye.', perf: -8, mood: 'guilty' } },
+      { icon: '🔄', label: 'Flip him during a hymn', win: { text: 'Some of them thought he was dancing.', perf: 6 } } ] },
+    { text: 'You are told to say a few words. You have never met the man.', choices: [
+      { icon: '🎭', label: 'Make it all up', odds: 0.5, win: { text: 'He is now a war hero with a trapeze. Not a dry eye.', pay: 25, perf: 10 }, lose: { text: 'He was a woman.', perf: -7 } },
+      { icon: '🤐', label: '"A few words."', win: { text: 'Brief. Accurate. Somebody clapped.', perf: 3 } } ] } ],
+  post: [
+    { text: 'The parcel is buzzing. The label says "PRIVATE". The customer is the vicar.', choices: [
+      { icon: '🔋', label: 'Take the batteries out', odds: 0.55, win: { text: 'It was an electric toothbrush. You still got a huge tip.', pay: 30 }, lose: { text: 'It was bees.', mood: 'itchy', perf: -3 } },
+      { icon: '📢', label: 'Shout what it is at the door', win: { text: 'The whole street knows. Church is full on Sunday.', perf: 4, mood: 'guilty' } } ] },
+    { text: 'There is a dog behind the gate. The sign says "Beware of the wife".', choices: [
+      { icon: '🏃', label: 'Run for it', odds: 0.5, win: { text: 'In, out, only one buttock bitten.', perf: 9, pay: 10 }, lose: { text: 'The dog was lovely. The sign was right.', mood: 'slapped', perf: -3 } },
+      { icon: '📝', label: '"Sorry we missed you"', win: { text: 'She was standing right there. You handed it to her.', perf: 2 } } ] } ],
+  police: [
+    { text: 'You have pulled over a car. There are nine clowns in it and none of them are driving.', choices: [
+      { icon: '🤡', label: 'Arrest them all', odds: 0.45, win: { text: 'You only needed one cell.', pay: 20, perf: 11 }, lose: { text: 'Your handcuffs turned into a string of hankies.', perf: -5 } },
+      { icon: '👋', label: 'Wave them on', win: { text: 'The car fell apart. Everybody bowed.', perf: 4 } } ] },
+    { text: 'The evidence room smells amazing. There is a brownie in a bag marked "EXHIBIT B".', choices: [
+      { icon: '🍫', label: 'Eat the evidence', odds: 0.4, win: { text: 'No evidence, no paperwork. Everybody went home early.', perf: 8, pay: 15 }, lose: { text: 'You spent three hours interviewing a chair.', mood: 'high', perf: -5 } },
+      { icon: '🔒', label: 'Lock the door', win: { text: 'You could hear it calling your name.', perf: 6 } } ] } ],
+  zoo: [
+    { text: 'Two penguins have swapped enclosures with two toddlers. Nobody has complained.', choices: [
+      { icon: '🐧', label: 'Swap them back', odds: 0.55, win: { text: 'You got three toddlers back. That is a problem for tomorrow.', perf: 9 }, lose: { text: 'You have sent a penguin to nursery. It is doing well.', perf: -4 } },
+      { icon: '🐟', label: 'Feed everybody fish', win: { text: 'Both families left five stars.', pay: 12 } } ] },
+    { text: "The gorilla's got your phone. It is texting your ex.", choices: [
+      { icon: '🍌', label: 'Trade it a banana', odds: 0.5, win: { text: 'You got it back. You also have a date on Friday.', mood: 'hyped', perf: 6 }, lose: { text: 'It kept the banana, the phone and the ex.', mood: 'insulted' } },
+      { icon: '🦍', label: 'Let it finish', win: { text: 'Honestly, it said it better than you did.', perf: 4 } } ] } ],
+  bus: [
+    { text: 'A passenger has fallen asleep on the bell. It has been ringing since Tuesday.', choices: [
+      { icon: '🛑', label: 'Brake. HARD.', odds: 0.5, win: { text: 'He landed on his own stop. On his own feet.', perf: 10 }, lose: { text: 'Everybody is now sitting one row further forward.', perf: -6 } },
+      { icon: '🎶', label: 'Sing along', win: { text: 'The top deck did the harmonies.', perf: 5 } } ] },
+    { text: 'Somebody wants to pay with a live chicken.', choices: [
+      { icon: '🐔', label: 'Ask for a bigger chicken', odds: 0.5, win: { text: 'He HAD one. You are up two chickens.', pay: 25, mood: 'lucky' }, lose: { text: 'The chicken is driving now.', perf: -5 } },
+      { icon: '🥚', label: 'Give change in eggs', win: { text: 'Exact money. Very professional.', perf: 6, pay: 5 } } ] } ],
 };
 
-/** Three situations for a shift: two from your own line of work, one from any workplace. */
-export function planShift(career, rnd = Math.random) {
-  const take = (a, n) => [...a].map(x => [rnd(), x]).sort((p, q) => p[0] - q[0]).slice(0, n).map(p => p[1]);
-  return take([...take(BY_CAREER[career] || ANY, 2), ...take(ANY, 1)], 3);
+/** The situations in a shift: one from your own line of work, one from anywhere. None you've just had. */
+export function planShift(career) {
+  const a = fresh(BY_CAREER[career] || ANY, c => c.text);
+  return [a, fresh([...ANY, ...(BY_CAREER[career] || [])].filter(c => c !== a), c => c.text)];
 }
 export const SHIFTS = { ANY, BY_CAREER };
-export const SHIFT_AT = [12, 45, 78]; // seconds into the shift

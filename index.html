@@ -71,8 +71,11 @@
   <div id="workOverlay" hidden>
     <div class="card">
       <div id="workTitle">💼 At work</div>
-      <div class="bar big"><div id="workBar" class="fill"></div></div>
-      <div id="workLeft" class="hint">Home in 2:00</div>
+      <div id="workPlay" hidden>
+        <div class="bar big"><div id="workBar" class="fill"></div></div>
+        <div id="workLeft" class="hint"></div>
+        <canvas id="workGame"></canvas>
+      </div>
       <div id="workCard" hidden></div>
       <button id="workHome" type="button" class="secondary">🏠 Come home early</button>
     </div>

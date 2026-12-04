@@ -164,7 +164,7 @@ function postIt(o) {
       if (wait > 0) return; // (no mashing: you do have to read them)
       const post = x > 180; wait = 0.35;
       if (post === cur.yes) { o.good(1, post ? any(['+9,000 fans', 'VIRAL!', 'So brave', '❤️❤️❤️']) : any(['Phew', 'Gone', 'Good shout']), x, 300); fans += post ? 9000 : 100; }
-      else { wait = 1; o.bad(1, post ? any(['CANCELLED', 'Delete it!', 'HR is typing...']) : 'That was GOLD!', x, 300); fans = Math.floor(fans / 2); }
+      else { wait = 1; o.bad(2, post ? any(['CANCELLED', 'Delete it!', 'HR is typing...']) : 'That was GOLD!', x, 300); fans = Math.floor(fans / 2); }
       gone = { ...cur, dir: post ? 1 : -1, age: 0 }; deal();
     },
     step(dt) { wait -= dt; if (gone && (gone.age += dt) > 0.3) gone = null; },

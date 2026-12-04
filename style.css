@@ -202,6 +202,23 @@ button { cursor: pointer; }
 #menu button:hover, #menu button:active { background: rgba(46, 134, 171, 0.12); }
 #menu .ic { font-size: 20px; width: 24px; text-align: center; }
 
+/* pub games */
+#pubGame { position: fixed; z-index: 21; left: 50%; bottom: calc(190px + var(--safe-b, 0px)); transform: translateX(-50%); width: min(340px, calc(100vw - 24px)); box-sizing: border-box;
+  background: var(--panel-solid); border-radius: 18px; padding: 14px; text-align: center; box-shadow: 0 8px 30px rgba(20, 40, 60, 0.35); }
+#pubGame[hidden] { display: none; }
+#pubGame h2 { margin: 0 0 8px; font-size: 17px; }
+#gameMsg { min-height: 2.7em; font-size: 14px; line-height: 1.35; margin: 8px 0; }
+#gameBtns { display: flex; gap: 8px; }
+#gameBtns button { flex: 1; padding: 12px 6px; border: 0; border-radius: 12px; font-weight: 700; background: rgba(127, 127, 127, .2); touch-action: manipulation; }
+#gameBtns button.go { background: var(--accent); color: var(--accent-ink); }
+#gameBtns button:disabled { opacity: .45; }
+.reels { display: flex; justify-content: center; gap: 8px; }
+.reels span { width: 72px; height: 72px; display: grid; place-items: center; font-size: 42px; background: #fff6e0; border-radius: 12px; box-shadow: inset 0 0 0 3px #f1c232; }
+.darts { position: relative; height: 46px; border-radius: 12px; overflow: hidden;
+  background: linear-gradient(90deg, #7a4a30 0 12.5%, #b9925c 12.5% 25%, #efe5d1 25% 35%, #8fc19a 35% 43%, #2f8a52 43% 47.5%, #d8392f 47.5% 52.5%, #2f8a52 52.5% 57%, #8fc19a 57% 65%, #efe5d1 65% 75%, #b9925c 75% 87.5%, #7a4a30 87.5%); }
+.darts i { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; left: 50%; background: #111; box-shadow: 0 0 0 2px #fff; }
+#pubBtn { width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px 14px; margin-bottom: 10px; border: 0; border-radius: 14px; background: #2f5a45; color: #fff; font-weight: 700; font-size: 16px; text-align: left; }
+#pubBtn span { margin-left: auto; font-size: 13px; font-weight: 600; opacity: .9; }
 #toast { position: fixed; top: calc(100px + var(--safe-t)); left: 50%; transform: translate(-50%, -10px); opacity: 0;
   background: rgba(20, 30, 40, 0.85); color: #fff; padding: 9px 16px; border-radius: 12px; font-weight: 600;
   max-width: calc(100vw - 32px); text-align: center; transition: opacity .25s, transform .25s; pointer-events: none; z-index: 30; }

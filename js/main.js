@@ -9,7 +9,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { Cat } from './cat.js';
 import { Neighbors, LOCALS } from './neighbors.js';
-import { Party, PARTY_COST, PARTY_MS, VERDICTS } from './party.js';
+import { Party, CRASHERS, PARTY_COST, PARTY_MS, VERDICTS } from './party.js';
 import { World, CATALOG, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, ACTION_ICONS, W, H, OX, OZ, BASE_H,
   tileCenter, worldToTile, LEVEL_H, MAX_LEVELS } from './world.js';
 import { findPath } from './path.js';
@@ -24,6 +24,7 @@ import { SOCIAL, SELF_ACTIONS, relOf, changeRel, relLabel, sanitizeRels, meetsNe
 import { goalsForDay, sanitizeGoals } from './goals.js';
 import { MOODS, MOOD_AFTER, sanitizeMoods, addMood, moodSum } from './moods.js';
 import { EVENTS, pickEvent, oddsOf } from './events.js';
+import { PUB, PUB_NAME, pubLayout, LANDLADY, PUB_MENU, SONGS, SING_VERDICTS, spin, anyReel, FRUIT_PAYS, dart, DART_SAYS } from './pub.js';
 import { planShift, SHIFT_AT } from './shifts.js';
 import { TROPHIES, trophyTitle, sanitizeTrophies, countTrophies } from './trophies.js';
 import { STEPS, sanitizeStep } from './steps.js';
@@ -151,7 +152,7 @@ const party = new Party(scene, {
 });
 const npcPid = (id) => 'npc' + id; // neighbours get a place in your relationships like anyone else
 /** Where people gather: by the stereo, or failing that the comfiest thing in the house. */
-const hangout = () => stereo() || ['sofa', 'broken_sofa', 'bed', 'broken_bed', 'table', 'fridge', 'broken_fridge'].map(t => [...world.items.values()].find(it => it.type === t)).find(Boolean);
+const hangout = () => (room === PUB ? { x: OX + 10, z: OZ + 8, l: 0 } : null) || stereo() || ['sofa', 'broken_sofa', 'bed', 'broken_bed', 'table', 'fridge', 'broken_fridge'].map(t => [...world.items.values()].find(it => it.type === t)).find(Boolean);
 const stereo = () => [...world.items.values()].find(it => it.type === 'stereo');
 
 // Tap marker
@@ -393,13 +394,14 @@ function startAction(def, loc, faceTarget) {
   showActionChip(def);
   if (def.outfit) openCreator('edit', def.outfit, faceTarget);
   if (def.jobs) openJobPicker();
+  def.open?.(loc, def);
 }
 
 function stopAction(send = true) {
   if (!me.action) return;
   const a = me.avatar;
   const { standPos, earned } = me.action;
-  me.action = null;
+  me.action = null; $('pubGame').hidden = true;
   if (earned >= 1) addMoney(Math.floor(earned), `Earned 🪙${Math.floor(earned)} freelancing`);
   a.setPose(standPos, a.targetYaw, 'idle');
   hideActionChip();
@@ -780,6 +782,156 @@ $('step').addEventListener('click', () => {
   ], innerWidth / 2, r.top, s.how);
 });
 
+// ----- the pub (see pub.js) -----
+let landlady = null, nextRegular = 0, toldPub = false;
+function openPub() {
+  if (landlady) return;
+  landlady = new Avatar('npc-sheila', LANDLADY.name, sanitizeLook(LANDLADY.look));
+  landlady.root.position.copy(tileCenter(LANDLADY.at[0] + OX, LANDLADY.at[1] + OZ)); landlady.targetYaw = 0;
+  landlady.root.userData.objId = [...world.items.values()].find(i => i.type === 'bartaps').uid; // (tapping her is tapping the bar)
+  scene.add(landlady.root);
+}
+function pubTick() {
+  party.pub = room === PUB;
+  if (!party.pub || creatorOpen || !landlady) return;
+  const now = performance.now(), p = me.avatar.root.position;
+  sound.loop('pub', 'party', Math.max(0.03, 0.4 - landlady.root.position.distanceTo(p) / 40));
+  if (!toldPub) { toldPub = true; pubSince = now; toast(`🍺 ${PUB_NAME}. Everyone online can meet here. Tap the bar, the karaoke, the darts...`, 5500); }
+  if (now < nextRegular || party.guests.size >= 5) return;
+  const def = pickOne([...LOCALS, ...CRASHERS].filter(d => !party.has(d.id) && !neighbors.walkers.has(d.id)));
+  const early = party.guests.size < 3 && now - pubSince < 8000, ms = 120000 + Math.random() * 240000;
+  if (def) early ? party.seat(def, ms) : party.visit(def, new THREE.Vector3((Math.random() < 0.5 ? -1 : 1) * 24, 0, H / 2 + 0.3), ms);
+  nextRegular = now + (early ? 300 : 15000 + Math.random() * 20000);
+}
+let pubSince = 0; // when you walked in
+function sheila(lines) { if (landlady) landlady.showBubble(pickOne(lines), 4000, true); }
+function openBar(item, x, y) {
+  const heads = party.guests.size + remotes.size, cost = 5 * (heads + 1);
+  if (landlady && mayBark(8000)) sheila(LANDLADY.hi);
+  openMenu(landlady ? PUB_NAME : 'Your bar', [
+    ...Object.entries(PUB_MENU).map(([k, m]) => ({ icon: m.icon, label: m.name, note: m.cost ? `🪙${m.cost}` : 'free', run: () => order(item, k) })),
+    ...(heads ? [{ icon: '🍻', label: 'A round for everybody', note: `🪙${cost}`, run: () => order(item, 'round') }] : []),
+  ], x, y);
+}
+function order(item, k) {
+  const round = k === 'round', m = round ? { name: 'A round for everybody', icon: '🍻', booze: 15, gain: { fun: 4, social: 5 } } : PUB_MENU[k];
+  enqueue(m.icon, m.name, () => {
+    const cost = round ? 5 * (party.guests.size + remotes.size + 1) : m.cost;
+    if (me.money < cost) { closeMenu(); toast(`That's 🪙${cost}. You have 🪙${me.money} and a button.`, 3000); return; }
+    doObjectAction(item, { id: 'pubdrink', label: m.name, icon: m.icon, anim: 'use', dur: 4, gain: m.gain, mug: m.booze > 0, done: () => {
+      if (cost && !pay(cost, 'That')) return;
+      if (m.booze) drinkUp(m.booze);
+      sheila(LANDLADY.serve);
+      if (m.mystery) { const fx = pickOne(Object.keys(MIXERS)); me.avatar.setFx(fx, 45); toast(`🥃 There was ${MIXERS[fx].name.toLowerCase()} in that. Why was there ${MIXERS[fx].name.toLowerCase()} in that?`, 4000); }
+      if (m.dodgy && Math.random() < m.dodgy) { feel('queasy'); toast('🥚 It was not egg.', 3000); }
+      if (!round) return;
+      goalEvent('round'); net.send('round', {}); sound.play('jingle');
+      for (const g of party.guests.values()) { if (g.state === 'leaving') continue; g.av.hold('mug', 60); bumpNpc(g.def, { f: 3 }); g.av.showBubble(pickOne(PARTY_TALK.drink), 4000, true); }
+      toast(`🍻 A round for everybody! You have ${heads(party.guests.size + remotes.size)} now.`, 3500);
+    } });
+  });
+}
+const heads = (n) => `${n} best friend${n === 1 ? '' : 's'}`;
+const sungToday = new Set(); // they only tip for a song once a day
+function openSongs(item, x, y) {
+  openMenu('What are you singing?', SONGS.map((s, i) => ({ icon: '🎤', label: s.name, run: () => enqueue('🎤', s.name, () => {
+    doObjectAction(item, { id: 'pubsing', label: s.name, icon: '🎤', anim: 'chat', dur: 17, gain: { fun: 3, social: 2 }, skill: { charisma: 0.08 },
+      open: (loc, def) => {
+        me.avatar.targetYaw = 0; sendPose(); // face the room
+        s.lines.forEach((l, n) => setTimeout(() => { if (me.action?.def === def) think(l, 3800); }, 600 + n * 4100));
+        setTimeout(() => { if (me.action?.def === def) for (const g of party.guests.values()) if (g.state === 'act') { g.until = performance.now() + 9000; g.av.faceTowards(me.avatar.root.position); g.av.anim = pickOne(['dance', 'idle', 'cry', 'dance']); } }, 6000);
+      },
+      done: () => {
+        const score = 15 + skillLevel(me.skills, 'charisma') * 6 + Math.random() * 45 + (booze > 20 && booze < 65 ? 18 : booze >= 80 ? -15 : 0); // a couple of drinks help. A couple.
+        const v = SING_VERDICTS.find(d => score >= d.min), key = `${clock.day}:${i}`, tips = room === PUB && !sungToday.has(key) ? v.tips : 0;
+        sungToday.add(key); goalEvent('sang');
+        if (v.mood) feel(v.mood);
+        if (tips) addMoney(tips);
+        sound.play(v.tips > 20 ? 'jingle' : 'grumble');
+        toast(`${v.icon} ${v.text}${tips ? ` 🪙${tips} in tips.` : ''}`, 5000); saveProfile();
+      } });
+  }) })), x, y);
+}
+/** The little panel the pub games are played on. It goes away when you stop (see stopAction). */
+function gamePanel(title, view, buttons) {
+  $('gameTitle').textContent = title; $('gameMsg').textContent = '';
+  $('gameView').replaceChildren(view);
+  $('gameBtns').replaceChildren(...buttons.map(([label, run, go]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (go) b.className = 'go';
+    b.addEventListener('click', run); return b;
+  }));
+  $('pubGame').hidden = false;
+}
+const gameOff = (off) => { for (const b of $('gameBtns').querySelectorAll('.go')) b.disabled = off; };
+function playFruit() {
+  const view = document.createElement('div'); view.className = 'reels';
+  const cells = [0, 1, 2].map(() => { const s = document.createElement('span'); s.textContent = anyReel(); view.append(s); return s; });
+  let busy = false;
+  const pull = (bet) => {
+    if (busy || !pay(bet, 'A go')) return;
+    busy = true; gameOff(true); goalEvent('spin');
+    const r = spin(), t0 = performance.now();
+    $('gameMsg').textContent = '...';
+    const timer = setInterval(() => {
+      const t = performance.now() - t0;
+      cells.forEach((c, i) => { c.textContent = t > 600 + i * 450 ? r.reels[i] : anyReel(); });
+      sound.play('tick', 0.4);
+      if (t < 1550) return;
+      clearInterval(timer); busy = false; gameOff(false);
+      const won = r.mult * bet;
+      if (won) { addMoney(won, null, true); sound.play(r.mult > 4 ? 'jingle' : 'coin'); }
+      $('gameMsg').textContent = r.mult >= 50 ? `JACKPOT! 🪙${won}! Dave is crying. Everyone is crying.` : won ? `🪙${won}! Quick, put it all back in.`
+        : r.reels.every(s => s === '💩') ? 'Three turds. It played a little song about you.' : pickOne(['Nothing. So close, though. (It was not close.)', 'It ate your money and burped.', "It's due. It's been due since 1998.", 'Nope.']);
+      if (r.mult >= 15) think('🎰 I WON! I ACTUALLY WON!');
+      saveProfile();
+    }, 90);
+  };
+  gamePanel('🎰 Badger Millions', view, [['🪙10', () => pull(10), true], ['🪙50', () => pull(50), true], ['Leave', () => stopAction()]]);
+  $('gameMsg').textContent = FRUIT_PAYS;
+}
+const DART_BET = 20;
+function playDarts(loc, def) {
+  const view = document.createElement('div'), pin = document.createElement('i'); view.className = 'darts'; view.append(pin);
+  const rival = pickOne([...party.guests.values()].filter(g => g.state === 'act')), name = rival ? rival.def.name.replace(/ \(.*/, '') : "Keith's ghost";
+  let live = false, left = 0, mine = 0, pos = 0, phase = 0, last = 0;
+  const frame = (t) => {
+    if (me.action?.def !== def) return;
+    const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
+    if (live) { // the drunker you are, the more it wanders
+      phase += dt * (2.6 + booze / 30); pos = Math.sin(phase) * 0.8 + Math.sin(phase * 2.7) * (0.12 + booze / 400);
+      pos = Math.max(-1, Math.min(1, pos)); pin.style.left = `${50 + pos * 50}%`;
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+  const go = () => {
+    if (!left) { // a new game
+      if (!pay(DART_BET, 'A game')) return;
+      left = 3; mine = 0; live = true; phase = Math.random() * 6;
+      $('gameBtns').firstChild.textContent = 'Throw!'; $('gameMsg').textContent = 'Stop it on the red.'; return;
+    }
+    if (!live) return;
+    const pts = dart(Math.abs(pos)); mine += pts; left--; live = false; sound.play('tick');
+    $('gameMsg').textContent = `${pts}. ${DART_SAYS[pts]}${left ? ` ${left} to go.` : ''}`;
+    gameOff(true);
+    setTimeout(() => {
+      if (me.action?.def !== def) return;
+      gameOff(false);
+      if (left) { live = true; return; }
+      const theirs = [0, 0, 0].reduce(n => n + dart(Math.random() * 0.6), 0), won = mine > theirs, draw = mine === theirs;
+      if (won) addMoney(DART_BET * 2, null, true); else if (draw) addMoney(DART_BET, null, true);
+      sound.play(won ? 'jingle' : 'grumble');
+      $('gameMsg').textContent = `You: ${mine}. ${name}: ${theirs}. ${won ? `You win 🪙${DART_BET}!` : draw ? 'A draw. Awkward.' : 'They did a little dance.'}`;
+      if (rival && party.get(rival.def.id) === rival && rival.state === 'act') { rival.av.anim = won ? 'cry' : 'dance'; bumpNpc(rival.def, { f: 1 }); }
+      think(`🎯 ${mine}!${mine >= 100 ? ' GET IN!' : ''}`);
+      $('gameBtns').firstChild.textContent = `Again · 🪙${DART_BET}`; saveProfile();
+    }, 1100);
+  };
+  gamePanel(`🎯 You vs ${name}`, view, [[`Play · 🪙${DART_BET}`, go, true], ['Leave', () => stopAction()]]);
+  $('gameMsg').textContent = 'Three darts each. Beat them and double your money.';
+}
+for (const [id, icon] of [['pubdrink', '🍺'], ['pubsing', '🎤'], ['pubfruit', '🎰'], ['pubdarts', '🎯']]) ACTION_ICONS[id] = icon;
+
 // ----- house parties -----
 const PARTY_ACTS = {
   dance: { id: 'partydance', label: 'Dance with them', icon: '🕺', anim: 'dance', dur: 7, gain: { fun: 4, social: 3, energy: -0.6 }, skill: { fitness: 0.03 } },
@@ -978,7 +1130,7 @@ function pay(cost, what) {
 const homeLot = () => 'home-' + me.pid;
 
 // ----- bills: every game day the house costs money; ignore them for two days and the power goes off -----
-const POWERED = new Set(['tv_watch', 'games', 'freelance', 'docs', 'browse', 'dance', 'twerk', 'cook', 'workout', 'party']);
+const POWERED = new Set(['tv_watch', 'games', 'freelance', 'docs', 'browse', 'dance', 'twerk', 'cook', 'workout', 'party', 'pubsing', 'pubfruit']);
 const powerOut = () => room === homeLot() && me.bills.late >= 2;
 function dailyBill() { return Math.min(250, 30 + Math.round(houseValue(world.getLayout()) * 0.004)); }
 function billsTick(day) {
@@ -1482,6 +1634,7 @@ function applyOpHere(op, l) {
 }
 
 function commitBuild(op) {
+  if (room === PUB) return; // nobody rebuilds the pub
   if (!applyOp(op)) return;
   world.rev = Date.now();
   net.send('build', { ...op, rev: world.rev });
@@ -1506,9 +1659,11 @@ function afterLayoutChange() {
 }
 
 function cacheLayout() {
+  if (room === PUB) return;
   try { localStorage.setItem(lotKey(), JSON.stringify(world.getLayout())); } catch { /* storage full / private */ }
 }
 function scheduleSave() {
+  if (room === PUB) return;
   cacheLayout();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
@@ -1521,6 +1676,7 @@ function scheduleSave() {
   }, 1200);
 }
 async function loadHouse() {
+  if (room === PUB) { world.setLayout(pubLayout()); afterLayoutChange(); cat.placeSomewhere(); openPub(); return; }
   // Brand-new lots start as a wreck (the same one for everybody, it's seeded by the lot code)
   world.setLayout(generateWreck(room, 0)); afterLayoutChange();
   let found = false;
@@ -1592,7 +1748,7 @@ function handleTap(x, y) {
   if (!$('menu').hidden) { closeMenu(); return; }
   if (creatorOpen || me.work) return;
   if (build.active) { build.onTap(x, y); return; }
-  const targets = [...world.tapGroups, ...neighbors.roots, ...party.roots.filter(r => r.visible), ...(cat.root.visible ? [cat.root] : []), me.avatar.root, ...[...remotes.values()].filter(r => r.avatar.root.visible).map(r => r.avatar.root)];
+  const targets = [...world.tapGroups, ...neighbors.roots, ...party.roots.filter(r => r.visible), ...(landlady ? [landlady.root] : []), ...(cat.root.visible ? [cat.root] : []), me.avatar.root, ...[...remotes.values()].filter(r => r.avatar.root.visible).map(r => r.avatar.root)];
   /** What's under (x, y) that has something to do: a function opening its menu, 'decor', or null. */
   const targetAt = (px, py) => {
     castFrom(px, py);
@@ -1686,6 +1842,10 @@ function closeMenu() { $('menu').hidden = true; }
 function openObjectMenu(item, x, y) {
   if (item.def.grow) return openPlantMenu(item, x, y);
   if (item.type === 'mixtable') return openMixMenu(x, y);
+  if (item.type === 'bar' || item.type === 'bartaps') return openBar(item, x, y);
+  if (item.type === 'karaoke') return openSongs(item, x, y);
+  if (item.type === 'fruit') return void enqueue('🎰', 'Fruit machine', () => doObjectAction(item, { id: 'pubfruit', label: 'Feeding the machine', icon: '🎰', anim: 'use', gain: {}, open: playFruit }));
+  if (item.type === 'dartboard') return void enqueue('🎯', 'Darts', () => doObjectAction(item, { id: 'pubdarts', label: 'Playing darts', icon: '🎯', anim: 'idle', gain: { fun: 0.5 }, open: playDarts }));
   openMenu(item.name, item.actions.map(a => ({ icon: a.icon, label: a.label, run: () => enqueue(a.icon, a.label, () => world.items.get(item.uid) === item && doObjectAction(item, a)) })), x, y);
 }
 function openSocialMenu(r, x, y) {
@@ -2082,6 +2242,7 @@ function whereIs(pid) {
   const r = String(p.room || '');
   if (r === 'home-' + pid) return 'at home';
   if (r === homeLot()) return 'at your place';
+  if (r === PUB) return 'down the pub 🍺';
   const host = r.startsWith('home-') && me.friends[r.slice(5)];
   return host ? `at ${host.n}'s` : 'out somewhere';
 }
@@ -2095,6 +2256,11 @@ function svg(tag, attrs, parent) {
 function hueOf(pid) { let h = 0; for (const c of pid) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 360; }
 function renderMap() {
   const box = $('mapView'); box.replaceChildren();
+  const pub = document.createElement('button'), there = document.createElement('span'), n = townList.filter(p => p.room === PUB).length;
+  pub.id = 'pubBtn'; pub.type = 'button'; pub.textContent = `🍺 ${PUB_NAME}`;
+  there.textContent = room === PUB ? "You're here 📍" : n ? `🟢 ${n} in there now` : 'Open all hours';
+  pub.append(there); box.append(pub);
+  pub.addEventListener('click', () => (room === PUB ? toast("You're already here. You've been here for days.") : visitLot(PUB)));
   const homes = [{ pid: me.pid, n: me.name || 'You', mine: true },
     ...Object.entries(me.friends).map(([pid, f]) => ({ pid, n: f.n }))
       .sort((a, b) => (whereIs(b.pid) ? 1 : 0) - (whereIs(a.pid) ? 1 : 0) || a.n.localeCompare(b.n))];
@@ -2284,7 +2450,7 @@ const build = new BuildMode({
   world, scene, controls, pick, commit: commitBuild, toast, pay,
   centerTile: () => { castFrom(innerWidth / 2, innerHeight * 0.45); return groundTile() || myTile(); },
 });
-$('buildBtn').addEventListener('click', () => { closeMenu(); build.enter(myLevel()); zoomTo(vw() < vh() ? 22 : 15); });
+$('buildBtn').addEventListener('click', () => { closeMenu(); if (room === PUB) { toast('🔨 Sheila has a bigger hammer. Build at your own place.', 3000); return; } build.enter(myLevel()); zoomTo(vw() < vh() ? 22 : 15); });
 
 // ---------------------------------------------------------------------------
 // Character creator
@@ -2497,6 +2663,7 @@ function applyState(r, s) {
 }
 
 function onMessage(ev, m) {
+  if (room === PUB && (ev === 'build' || ev === 'layout')) return;
   // House changes don't need to know who sent them
   if (ev === 'build') { if (applyOp(m)) { world.rev = Math.max(world.rev, num(m.rev)); cacheLayout(); } return; }
   if (ev === 'layout') {
@@ -2550,6 +2717,13 @@ function onMessage(ev, m) {
       break;
     }
     case 'social': onSocial(r, m); break;
+    case 'round': {
+      const now = performance.now(); if (now < (r.roundAt || 0) || me.work || creatorOpen) break;
+      r.roundAt = now + 15000;
+      me.needs.fun = clampNeed(me.needs.fun + 10); drinkUp(8); me.avatar.hold('mug', 60);
+      bumpRel(r.pid, av.name, { f: 4 }); toast(`🍻 ${av.name} bought everybody a round!`, 3500);
+      break;
+    }
     case 'ask': if (m.to === myId) onAsk(r, m.kind); break;
     case 'answer': {
       if (m.to !== myId) break;
@@ -2870,7 +3044,7 @@ function frame(now = performance.now()) {
   avatarSounds(me.avatar, 'me', dt);
   world.onLevel(0, () => cat.update(dt, me.avatar.root.visible && myLevel() === 0 ? me.avatar : null)); // the cat doesn't do stairs
   neighbors.update(dt, clock.hour, clock.day, me.avatar.root.visible ? me.avatar : null);
-  party.update(dt);
+  party.update(dt); landlady?.update(dt);
   let tvOn = me.avatar.act === 'tv_watch';
   for (const r of remotes.values()) { r.avatar.update(dt); avatarSounds(r.avatar, r.id, dt); if (r.avatar.act === 'tv_watch') tvOn = true; }
 
@@ -2903,7 +3077,7 @@ function frame(now = performance.now()) {
   uiTimer -= dt;
   if (uiTimer <= 0) {
     uiTimer = 0.25;
-    renderStep(); world.growPlants(); boozeTick(0.25); bodyTick(); eventTick(); farmTick(); partyTick(0.25); renderNeeds(); renderMoods();
+    renderStep(); world.growPlants(); boozeTick(0.25); bodyTick(); eventTick(); farmTick(); partyTick(0.25); pubTick(); renderNeeds(); renderMoods();
     clock = gameTime();
     const night = sky.update(clock.hour, controls.target);
     world.setNight(powerOut() ? 0 : night);
@@ -2955,5 +3129,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else if (me.name) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
+window.__game = { openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill }; // handy for debugging in the console
 frame();

@@ -82,6 +82,7 @@ export const CATEGORIES = [
   { id: 'bedroom', label: 'Bedroom', icon: '🛏️' },
   { id: 'hobby', label: 'Hobbies', icon: '🎨' },
   { id: 'farm', label: 'Growing', icon: '🌱' },
+  { id: 'pub', label: 'Pub', icon: '🍺' },
   { id: 'decor', label: 'Decor', icon: '🪴' },
   { id: 'outdoor', label: 'Outdoor', icon: '🌳' },
   { id: 'openings', label: 'Doors & windows', icon: '🚪' },
@@ -176,6 +177,21 @@ export const CATALOG = {
   growlamp: { name: 'Grow lamp (25% faster nearby)', icon: '💜', cat: 'farm', light: 1.5 },
   sprinkler: { name: 'Sprinkler (waters nearby pots)', icon: '🚿', cat: 'farm' },
   mixtable: { name: 'Mixing table', icon: '⚗️', cat: 'farm', actions: [{ id: 'mix', label: 'Mix something', icon: '⚗️', menu: true }] },
+  // Pub things (the ones with menus are handled in main.js; see pub.js)
+  bar: { name: 'Bar', icon: '🍻', cat: 'pub', use: [[0, 1], [1, 1], [-1, 1], [2, 1], [-2, 1]], actions: [{ id: 'pubdrink', label: 'See what they have', icon: '🍺' }] },
+  bartaps: { name: 'Beer taps', icon: '🍺', cat: 'pub', light: 2.1, use: [[0, 1], [1, 1], [-1, 1], [2, 1], [-2, 1]], actions: [{ id: 'pubdrink', label: 'See what they have', icon: '🍺' }] },
+  barshelf: { name: 'Bottle shelf', icon: '🍾', cat: 'pub' },
+  barstool: { name: 'Bar stool', icon: '🪑', cat: 'pub', use: SIT_AROUND, seat: { p: [0, 0], y: 0.22, face: 'front' }, actions: [
+    { id: 'stool', label: 'Stare into your drink', icon: '🥲', anim: 'sit', seat: true, dur: 12, gain: { fun: 2, energy: 1 } },
+  ] },
+  fruit: { name: 'Fruit machine', icon: '🎰', cat: 'pub', actions: [{ id: 'pubfruit', label: 'Have a flutter', icon: '🎰' }] },
+  dartboard: { name: 'Dartboard', icon: '🎯', cat: 'pub', block: false, use: [[0, 2], [0, 1]], actions: [{ id: 'pubdarts', label: 'Throw some darts', icon: '🎯' }] },
+  karaoke: { name: 'Karaoke machine', icon: '🎤', cat: 'pub', actions: [{ id: 'pubsing', label: 'Sing something', icon: '🎤' }] },
+  pooltable: { name: 'Pool table', icon: '🎱', cat: 'pub', w: 3, d: 2, use: [[1, 2], [0, 2], [2, 2], [1, -1], [0, -1], [2, -1], [-1, 0], [3, 0]], actions: [
+    { id: 'pool', label: 'Play pool (badly)', icon: '🎱', anim: 'use', dur: 14, gain: { fun: 5, social: 1 }, skill: { logic: 0.05 } },
+    { id: 'poolnap', label: 'Lean on the cue and look dangerous', icon: '😎', anim: 'idle', dur: 8, gain: { fun: 2 }, skill: { charisma: 0.05 } },
+  ] },
+  pubsign: { name: 'Pub sign', icon: '🦡', cat: 'pub' },
   bench: { name: 'Bench', icon: '🪵', cat: 'outdoor', w: 2, use: [[0, 1], [1, 1]], seat: { p: [0, -0.05], y: 0, face: 'front' }, actions: [
     { id: 'sun', label: 'Sit and judge people', icon: '☀️', anim: 'sit', seat: true, dur: 12, gain: { fun: 2, energy: 1 } },
   ] },
@@ -263,7 +279,7 @@ for (const [base, [name, fixLabel, extra]] of Object.entries(BROKEN)) {
     actions: [{ id: 'repair', label: `${fixLabel} · 🪙${cost} when done`, icon: '🔧', anim: 'use', dur: 14, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost }, ...(extra ? [extra] : [])],
   };
 }
-const PRICES = {pot: 60, patch: 45, growlamp: 140, sprinkler: 120, mixtable: 300, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
+const PRICES = {pot: 60, patch: 45, growlamp: 140, sprinkler: 120, bar: 180, bartaps: 350, barshelf: 160, barstool: 60, fruit: 900, dartboard: 90, karaoke: 600, pooltable: 700, pubsign: 120, mixtable: 300, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
 for (const [type, def] of Object.entries(CATALOG)) {
   def.price = PRICES[type];
   def.price ??= 50;
@@ -626,6 +642,58 @@ const BUILDERS = {
     blob(g, 0.5, '#5fb35a', 0.15, 1.95, 0.1);
   },
   bush(g) { blob(g, 0.38, '#5a9e45', 0, 0.3, 0); blob(g, 0.26, '#6db552', 0.18, 0.45, 0.1); blob(g, 0.08, '#ff7aa2', -0.1, 0.62, 0.15); },
+  bar(g) {
+    box(g, 1.0, 0.94, 0.5, '#6b4226', 0, 0.47, 0); box(g, 1.02, 0.07, 0.72, '#8f5a34', 0, 0.98, 0.04);
+    for (const x of [-0.25, 0.25]) box(g, 0.4, 0.6, 0.02, '#7d4e2d', x, 0.5, 0.26);
+    cyl(g, 0.02, 0.02, 1.0, '#d8b24a', 0, 0.16, 0.36, 8).rotation.z = Math.PI / 2;
+  },
+  bartaps(g) {
+    BUILDERS.bar(g);
+    box(g, 0.7, 0.07, 0.1, '#d8b24a', 0, 1.3, -0.1); for (const x of [-0.24, 0.24]) cyl(g, 0.03, 0.04, 0.28, '#d8b24a', x, 1.14, -0.1, 10);
+    for (const [x, c] of [[-0.24, '#b5302a'], [0, '#2f6b45'], [0.24, '#2b3f73']]) { cyl(g, 0.035, 0.025, 0.2, c, x, 1.44, -0.08, 10); cyl(g, 0.012, 0.012, 0.09, '#cfd3d6', x, 1.25, -0.02, 6); }
+    cyl(g, 0.05, 0.04, 0.13, '#e0a030', 0.1, 1.08, 0.18, 10); cyl(g, 0.052, 0.05, 0.03, '#fff6e0', 0.1, 1.15, 0.18, 10);
+  },
+  barshelf(g) {
+    box(g, 1.0, 1.75, 0.08, '#5a3820', 0, 0.88, -0.42); box(g, 1.0, 0.8, 0.34, '#6b4226', 0, 0.4, -0.28);
+    const C = ['#2f6b45', '#b5302a', '#d8b24a', '#7a4a9c', '#2b6f86', '#c9742e'];
+    [0.82, 1.2, 1.56].forEach((y, r) => {
+      if (r) box(g, 1.0, 0.04, 0.24, '#8f5a34', 0, y, -0.28);
+      for (let i = 0; i < 5; i++) { const x = -0.38 + i * 0.19, c = C[(i * 2 + r * 3) % 6]; cyl(g, 0.05, 0.05, 0.18, c, x, y + 0.11, -0.28, 8); cyl(g, 0.018, 0.03, 0.08, c, x, y + 0.24, -0.28, 6); }
+    });
+  },
+  barstool(g) {
+    cyl(g, 0.21, 0.19, 0.08, '#8e2f2a', 0, 0.68, 0, 14); cyl(g, 0.035, 0.035, 0.62, '#9aa0a6', 0, 0.34, 0, 8); cyl(g, 0.2, 0.22, 0.04, '#6b7075', 0, 0.02, 0, 14);
+  },
+  fruit(g) {
+    box(g, 0.78, 1.5, 0.6, '#8e2f2a', 0, 0.75, -0.12); box(g, 0.82, 0.24, 0.64, '#f1c232', 0, 1.6, -0.12);
+    box(g, 0.64, 0.34, 0.04, '#fff6e0', 0, 1.18, 0.18); for (const [x, c] of [[-0.2, '#d8392f'], [0, '#5a5a66'], [0.2, '#f1c232']]) blob(g, 0.075, c, x, 1.18, 0.2);
+    box(g, 0.66, 0.08, 0.2, '#f1c232', 0, 0.88, 0.22); for (const x of [-0.2, 0, 0.2]) cyl(g, 0.045, 0.045, 0.04, '#4cd964', x, 0.93, 0.24, 10);
+    cyl(g, 0.02, 0.02, 0.36, '#cfd3d6', 0.44, 1.2, 0, 8); blob(g, 0.065, '#d8392f', 0.44, 1.4, 0);
+  },
+  dartboard(g) {
+    box(g, 0.8, 0.8, 0.05, '#5a3820', 0, 1.45, -0.45);
+    [[0.34, '#222226'], [0.28, '#efe5d1'], [0.2, '#2f6b45'], [0.12, '#efe5d1'], [0.05, '#d8392f']].forEach(([r, c], i) => { cyl(g, r, r, 0.03, c, 0, 1.45, -0.42 + i * 0.012, 20).rotation.x = Math.PI / 2; });
+  },
+  karaoke(g) {
+    box(g, 0.6, 0.9, 0.5, '#2c2c34', 0, 0.45, -0.15); box(g, 0.7, 0.5, 0.06, '#1a1a20', 0, 1.2, -0.15); box(g, 0.62, 0.42, 0.02, '#e05ab0', 0, 1.2, -0.11);
+    for (const y of [0.28, 0.62]) cyl(g, 0.14, 0.14, 0.03, '#55555f', 0, y, 0.11, 14).rotation.x = Math.PI / 2;
+    cyl(g, 0.015, 0.015, 1.1, '#9aa0a6', 0.38, 0.55, 0.2, 6); cyl(g, 0.12, 0.14, 0.03, '#44444c', 0.38, 0.02, 0.2, 12); blob(g, 0.06, '#d8b24a', 0.38, 1.14, 0.2);
+  },
+  pooltable(g) {
+    box(g, 2.7, 0.2, 1.5, '#6b4226', 0, 0.72, 0); box(g, 2.46, 0.03, 1.26, '#2f7a52', 0, 0.83, 0);
+    for (const s of [-1, 1]) { box(g, 2.7, 0.08, 0.12, '#8f5a34', 0, 0.86, s * 0.69); box(g, 0.12, 0.08, 1.5, '#8f5a34', s * 1.29, 0.86, 0); for (const t of [-1, 1]) box(g, 0.16, 0.64, 0.16, '#5a3820', s * 1.15, 0.32, t * 0.58); }
+    [['#f3f4f2', -0.7, 0.1], ['#d8392f', 0.5, 0], ['#f1c232', 0.62, 0.1], ['#2b3f73', 0.62, -0.1], ['#222226', 0.74, 0], ['#c9742e', 0.1, -0.38]].forEach(([c, x, z]) => blob(g, 0.05, c, x, 0.89, z, 1));
+    const cue = cyl(g, 0.012, 0.02, 1.3, '#d9b27c', -0.3, 0.92, 0.35, 6); cue.rotation.z = Math.PI / 2; cue.rotation.y = 0.3;
+  },
+  pubsign(g) {
+    box(g, 0.12, 2.4, 0.12, '#4a3020', -0.4, 1.2, 0); box(g, 0.95, 0.08, 0.08, '#4a3020', 0.02, 2.32, 0);
+    box(g, 0.74, 0.74, 0.06, '#2f5a45', 0.08, 1.82, 0); box(g, 0.82, 0.06, 0.08, '#d8b24a', 0.08, 2.2, 0); box(g, 0.82, 0.06, 0.08, '#d8b24a', 0.08, 1.44, 0);
+    for (const s of [-1, 1]) { // a badger, soggy, on both sides
+      blob(g, 0.17, '#e9e4da', 0.08, 1.8, s * 0.04, 1).scale.z = 0.3;
+      for (const x of [-0.08, 0.08]) { box(g, 0.06, 0.26, 0.03, '#2a2a2e', 0.08 + x, 1.83, s * 0.09); blob(g, 0.045, '#2a2a2e', 0.08 + x * 1.6, 1.98, s * 0.05); }
+      blob(g, 0.03, '#2a2a2e', 0.08, 1.68, s * 0.1);
+    }
+  },
   bench(g) {
     box(g, 1.8, 0.08, 0.45, '#b07a4a', 0, 0.43, 0);
     box(g, 1.8, 0.35, 0.06, '#b07a4a', 0, 0.72, -0.22);

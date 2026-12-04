@@ -49,6 +49,8 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
   neighbours. Everyone has a favourite, and what they took shows. Sell too openly (or to Karen) and Officer Dunk comes round.
   Customers text you orders to leave in the hedge, Drunk Dave sells for you while you're away, sprinklers do the watering, and
   you can offer other players something from your stash (they get asked first).
+- **The Soggy Badger 🍺**: the pub, at the top of the 🗺️ map. Everyone online can meet there: buy rounds, sing karaoke, throw darts,
+  feed the fruit machine and chat up the regulars. Nobody can rebuild it, but you can buy the furniture for your own house.
 - **House parties 🎉**: start one at the stereo (🪙100, once per game day, needs power). Dance, pour drinks and talk to the
   guests to keep the mood up. The better it was, the more they leave behind, in cash and on your floor. Visiting friends see it too.
 - **Work shifts**: three situations per shift to deal with. They change your pay and performance, and your career's skill improves your odds.
@@ -124,6 +126,7 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/shifts.js` | What happens during work shifts, per career |
 | `js/trophies.js` | Trophies, their rewards and titles |
 | `js/steps.js` | First steps for new players |
+| `js/pub.js` | The pub: its layout, drinks, songs, and the fruit machine and darts odds |
 | `js/farm.js` | Crops, mixers, prices, the police visit and what customers say |
 | `js/cat.js` | The house cat: wanders, naps on furniture, judges you, knocks things off counters |
 | `assets/models/body.glb` | The character body made in Blender: one skinned mesh with Female / Heavy / Thin shape keys |

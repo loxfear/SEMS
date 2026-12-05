@@ -65,7 +65,7 @@ ICONS = {  # id: (emoji, what to draw)
   'soap': ('🧼', 'a dusty-pink soap bar with bubbles'),
   'muscle': ('💪', 'a flexed cartoon arm/bicep'),
   'cool': ('😎', 'a skin-tone face with dark sunglasses and a smirk, in the sleepy-eyed style of the concepts'),
-  'invite': ('✉️', 'a paper envelope with a brick-red heart seal'),
+  'letter': ('✉️', 'a plain paper envelope, flap closed, slightly tilted (a letter or note, nothing romantic)'),
   'poo': ('💩', 'a cartoon swirl of poo with a cheeky grin'),
   'peach': ('🍑', 'a peach (bum-shaped), orange-pink with a leaf'),
   'plant': ('🌿', 'a green sprig with leaves'),
@@ -73,6 +73,21 @@ ICONS = {  # id: (emoji, what to draw)
   'cat': ('🐈', 'a sitting grey tabby cat, side view (like the sleeping cat in the concept)'),
   'mic': ('🎤', 'a handheld microphone'),
   'duck': ('🦆', 'a mallard duck, side view, muted colours'),
+  # meaning-first additions (2026-12-05): faces for the mood button, build-mode tabs and categories, camera
+  'shower': ('🚿', 'a shower head on a bent pipe with three water drops falling (the Hygiene need, as in the concept needs bar)'),
+  'camera': ('🎥', 'a small film camera with a lens, seen from the side (button: the camera follows your character)'),
+  'hand': ('✋', 'an open hand, palm facing out, skin tone (button: free camera, drag to look around)'),
+  'roller': ('🖌️', 'a paint roller with a rust-red roller and wooden handle, a stripe of paint under it (build mode: Floors / paint)'),
+  'plot': ('🪧', 'a small wooden "for sale" sign stuck in a patch of grass (build mode: buy Land)'),
+  'bricks': ('🧱', 'a short section of brick wall, three rows, rust bricks with cream mortar (build mode: Walls)'),
+  'pottedplant': ('🪴', 'a leafy plant in a terracotta pot (Decor)'),
+  'ladder': ('🪜', 'a wooden step ladder / short flight of stairs, 3/4 view (Stairs)'),
+  'sprout': ('🌱', 'a seedling with two leaves in a mound of soil (Growing)'),
+  'face_great': ('😄', 'MOOD FACE, very happy: a round cartoon head in the style of the concept characters (skin tone, warm outline, heavy-lidded eyes) but with a big open grin and raised brows'),
+  'face_ok': ('🙂', 'MOOD FACE, fine: same head, heavy-lidded sleepy eyes, small content smile (the default look of the concept characters)'),
+  'face_meh': ('😐', 'MOOD FACE, meh: same head, half-closed unimpressed eyes, flat straight mouth'),
+  'face_sad': ('😟', 'MOOD FACE, worried: same head, eyebrows tilted up in the middle, small frown, maybe a sweat drop'),
+  'face_awful': ('😫', 'MOOD FACE, wrecked: same head, eyes squeezed shut, open wailing mouth, bags under the eyes, a little greenish tint'),
 }
 def main():
     src = os.path.join(ROOT, 'assets/icons/src'); out, have = [], {}

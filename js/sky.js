@@ -40,6 +40,9 @@ const KEYS = [
   [24, '#121c3c', '#8ea4ff', 0.75, 0.5],
 ].map(([h, sky, sun, si, hi]) => ({ h, sky: new THREE.Color(sky), sun: new THREE.Color(sun), si, hi }));
 
+const SUN_STEP = Math.PI / 180; // the sun moves 1° at a time (about every 4 real seconds)
+const _UP = new THREE.Vector3(0, 1, 0), _off = new THREE.Vector3(), _d = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _f = new THREE.Vector3();
+
 export class Sky {
   constructor(scene, sun, hemi) {
     Object.assign(this, { scene, sun, hemi });
@@ -73,9 +76,18 @@ export class Sky {
     // Sun travels east → west; at night the "sun" light becomes the moon on the other side.
     let ang = ((hour - 6) / 24) * Math.PI * 2;
     if (Math.sin(ang) < 0.05) ang += Math.PI;
+    ang = Math.round(ang / SUN_STEP) * SUN_STEP; // in small steps: a sun creeping every frame makes shadow edges crawl
     const y = Math.max(0.55, Math.sin(ang)); // never too low: flat ground would go dark
-    this.sun.position.set(focus.x + Math.cos(ang) * 14, y * 18, focus.z + 7);
-    this.sun.target.position.set(focus.x, 0, focus.z);
+    _off.set(Math.cos(ang) * 14, y * 18, 7);
+    // Keep the shadow map's pixels fixed on the ground as the camera moves (snap to whole shadow texels in the
+    // light's view), or wall shadows shimmer and swim along their edges.
+    const cam = this.sun.shadow.camera, texel = (cam.right - cam.left) / this.sun.shadow.mapSize.x;
+    _d.copy(_off).normalize(); _r.crossVectors(_UP, _d).normalize(); _u.crossVectors(_d, _r);
+    _f.set(focus.x, 0, focus.z);
+    const fr = Math.round(_f.dot(_r) / texel) * texel, fu = Math.round(_f.dot(_u) / texel) * texel, fd = _f.dot(_d);
+    _f.copy(_r).multiplyScalar(fr).addScaledVector(_u, fu).addScaledVector(_d, fd);
+    this.sun.target.position.copy(_f);
+    this.sun.position.copy(_f).add(_off);
     this.sun.target.updateMatrixWorld();
 
     const night = nightFactor(hour);

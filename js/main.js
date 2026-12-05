@@ -1250,7 +1250,8 @@ function addMoney(n, msg, fromGoal = false) {
 }
 function renderMoney(delta = 0) {
   const el = $('money');
-  el.textContent = `🪙 ${me.money.toLocaleString()}` + (me.bills.due ? ` · 🧾 ${me.bills.due}` : '');
+  $('cash').textContent = `🪙 ${me.money.toLocaleString()}`;
+  $('bills').hidden = !me.bills.due; $('bills').textContent = me.bills.due ? `🧾 ${me.bills.due.toLocaleString()}` : '';
   el.title = me.bills.due ? `Bills due: 🪙${me.bills.due} — pay them at the mailbox` : '';
   if (delta) { el.classList.remove('flash-up', 'flash-down'); void el.offsetWidth; el.classList.add(delta > 0 ? 'flash-up' : 'flash-down'); }
 }
@@ -2267,9 +2268,23 @@ function renderNeeds() {
     if (v > 30) me.warned[n.key] = false;
   }
   const avg = moodScore();
-  $('mood').textContent = avg > 75 ? '😄' : avg > 55 ? '🙂' : avg > 35 ? '😐' : avg > 18 ? '😟' : '😫';
+  const face = avg > 75 ? '😄' : avg > 55 ? '🙂' : avg > 35 ? '😐' : avg > 18 ? '😟' : '😫';
+  if ($('moodFace').dataset.f !== face) { $('moodFace').dataset.f = face; $('moodFace').textContent = face; }
+  const name = me.name || 'You'; if ($('myName').textContent !== name) $('myName').textContent = name;
+  // the lowest need, when it's getting low, as a chip above the needs
+  const low = NEEDS.reduce((a, n) => (me.needs[n.key] < me.needs[a.key] ? n : a));
+  const v = me.needs[low.key], al = $('needAlert'), txt = v < 30 ? `${low.icon} ${low.label} low` : '';
+  if (al.dataset.t !== txt) { al.dataset.t = txt; al.textContent = txt; al.hidden = !txt; al.classList.toggle('bad', v < 15); }
 }
-$('mood').addEventListener('click', () => document.body.classList.toggle('needs-collapsed'));
+$('needAlert').addEventListener('click', () => { const low = NEEDS.reduce((a, n) => (me.needs[n.key] < me.needs[a.key] ? n : a)); toast(low.icon + ' ' + low.low, 3500); });
+$('mood').addEventListener('click', () => openMe());
+$('liveBtn').addEventListener('click', () => { closeMenu(); document.body.classList.toggle('needs-collapsed'); });
+$('chatBtn').addEventListener('click', () => {
+  const bar = $('chatBar'), open = bar.hidden;
+  bar.hidden = !open; $('chatBtn').classList.toggle('on', open);
+  if (open) { unread = 0; $('unread').hidden = true; $('chatInput').focus(); } else $('chatInput').blur();
+});
+let unread = 0;
 
 // Action chip
 function showActionChip(def) {
@@ -2300,6 +2315,7 @@ function addChatLine(name, text, mine = false) {
   line.append(b, document.createTextNode(text));
   log.appendChild(line);
   while (log.children.length > 5) log.firstChild.remove();
+  if (!mine && $('chatBar').hidden) { unread++; $('unread').textContent = unread > 9 ? '9+' : unread; $('unread').hidden = false; }
   setTimeout(() => line.classList.add('fade'), 9000);
 }
 $('chatBar').addEventListener('submit', (e) => {
@@ -2319,8 +2335,9 @@ $('chatBar').addEventListener('submit', (e) => {
 function setStatus(s) {
   const el = $('status');
   const count = remotes.size + 1;
-  const txt = { solo: '👤 Solo', connecting: '👥 …', online: `👥 ${count}`, offline: '👤 Offline' }[s];
-  el.textContent = txt; el.dataset.state = s;
+  // a badge on the Live tab: how many people are here (only when it's more than just you)
+  el.textContent = count; el.hidden = !(s === 'online' && count > 1); el.dataset.state = s;
+  $('liveBtn').title = { solo: 'Playing solo', connecting: 'Connecting…', online: `${count} here`, offline: 'Offline' }[s] + ' · show/hide needs';
 }
 let netState = 'solo';
 $('shareBtn').addEventListener('click', async () => {

@@ -30,13 +30,10 @@
 
   <div id="hud" hidden>
     <div id="topbar">
-      <button id="mood" class="pill" type="button" title="Show/hide needs">🙂</button>
-      <div id="money" class="pill">🪙 0</div>
+      <button id="mood" class="pill" type="button" title="Me: job, skills, trophies"><span id="moodFace">🙂</span><span id="myName"></span></button>
+      <div id="money" class="pill"><span id="cash">🪙 0</span><span id="bills" hidden></span></div>
       <div id="clock" class="pill">☀️ 8:00 AM</div>
-      <div id="status" class="pill">👤 Solo</div>
-      <button id="buildBtn" class="pill" type="button" title="Build mode">🔨</button>
-      <button id="mapBtn" class="pill" type="button" title="Neighborhood map: friends' houses">🗺️</button>
-      <button id="meBtn" class="pill" type="button" title="Me: job, skills, invite">☰</button>
+      <button id="meBtn" class="pill" type="button" title="Settings and invite" aria-label="More">•••</button>
     </div>
     <div id="stats" hidden></div>
     <div id="floors" aria-label="What to show of the house"></div>
@@ -47,11 +44,18 @@
       <button id="event" type="button" hidden></button>
       <button id="party" class="pill" type="button" hidden></button>
       <div id="queue" hidden></div>
+      <button id="needAlert" type="button" hidden></button>
       <div id="needs"></div>
-      <form id="chatBar" autocomplete="off">
+      <form id="chatBar" autocomplete="off" hidden>
         <input id="chatInput" maxlength="120" placeholder="Say something…" enterkeyhint="send">
         <button type="submit">Send</button>
       </form>
+      <nav id="tabs">
+        <button id="liveBtn" class="tab on" type="button" title="Show/hide needs"><span class="tab-ic">🏠</span>Live<span id="status" class="badge" hidden></span></button>
+        <button id="buildBtn" class="tab" type="button" title="Build mode"><span class="tab-ic">🔨</span>Build</button>
+        <button id="mapBtn" class="tab" type="button" title="Neighborhood map: friends' houses"><span class="tab-ic">🗺️</span>Map</button>
+        <button id="chatBtn" class="tab" type="button" title="Chat"><span class="tab-ic">💬</span>Chat<span id="unread" class="badge" hidden></span></button>
+      </nav>
     </div>
   </div>
 

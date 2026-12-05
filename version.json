@@ -1,6 +1,6 @@
 {
-  "index.html": "63eca1b638",
-  "style.css": "80b7ed8042",
+  "index.html": "3f961a4c79",
+  "style.css": "d4735fd976",
   "manifest.webmanifest": "e43a77f455",
   "icon.svg": "0f2bf91eb8",
   "assets/icons.svg": "3419bf3ace",
@@ -24,7 +24,7 @@
   "js/jobkit.js": "855db76ded",
   "js/jobtiers.js": "fb7ab38fd8",
   "js/lines.js": "0dfd7ddc31",
-  "js/main.js": "84038b28e6",
+  "js/main.js": "18a59860f8",
   "js/moods.js": "514276bfc6",
   "js/neighbors.js": "356fe734aa",
   "js/net.js": "dd3afe225e",

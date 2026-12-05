@@ -1,11 +1,20 @@
-// House flipping: every new lot starts as a randomly wrecked house. The wreck is
-// generated from the lot code (+ how many times it was flipped), so everyone who
-// visits the same lot sees the same mess without having to send it around.
-import { CATALOG, BASE_LAYOUT, DEFAULT_ITEMS, DEFAULT_WINDOWS, openingEdge, footprint, padLayout, LAND_PRICE, BASE_W as W, BASE_H as H } from './world.js';
-import { wallsFromStrings, wallsToStrings, wallBetween } from './walls.js';
-// The wreck is built on the starting lot (22x20) and then placed in the middle of the map.
+// House flipping: every house is generated from the lot code (+ how many times it was flipped, + which kind of
+// house it is), so everyone who visits the same lot sees the same mess without having to send it around.
+// There are three kinds of house to buy (see TIERS): wrecks, fixer-uppers and luxury homes, each on its own
+// floor plan, each with its own run of themes.
+import { CATALOG, BASE_LAYOUT, DEFAULT_ITEMS, DEFAULT_WINDOWS, openingEdge, footprint, padLayout, LAND_PRICE, BASE_W as W, BASE_H as H, FLOOR_TYPES, WALL_FINISHES, DAMP } from './world.js';
+import { wallsFromStrings, wallsToStrings, wallBetween, emptyWalls } from './walls.js';
+// Every house is built on the starting lot (22x20) and then placed in the middle of the map.
+
+/** The kinds of house you can buy. */
+export const TIERS = {
+  wreck: { name: 'Wreck', icon: '🏚️', blurb: 'Cheap, filthy, and a lot of work. Biggest profit if you fix it up.' },
+  fixer: { name: 'Fixer-upper', icon: '🏡', blurb: 'Three bedrooms, a few problems. Somebody tried, once.' },
+  luxury: { name: 'Luxury', icon: '💎', blurb: 'Move straight in. Marble, a pool, and neighbours who hate you.' },
+};
 
 export const THEMES = {
+  // ----- wrecks (these five first and in this order: older houses were generated from this list) -----
   crack: {
     name: 'a former crackhouse', icon: '🏚️',
     intro: 'It smells like regret and burnt spoons. Clean it up, fix it up, flip it for profit.',
@@ -31,7 +40,38 @@ export const THEMES = {
     intro: 'The raccoons think this is THEIR house. Evict the little bastards.',
     junk: { raccoons: 4, trash: 4, stain: 3 }, broken: 0.6, remove: 0.45, rot: 0.2, holes: 5,
   },
+  // ----- fixer-uppers -----
+  divorce: {
+    tier: 'fixer', name: 'a divorce house', icon: '💔',
+    intro: 'She took the sofa, the TV and the dog. He took the kitchen sink. Literally. Everything else is fine. Mostly.',
+    junk: { stain: 2, bottles: 2 }, broken: 0.2, remove: 0.35, rot: 0.04, holes: 1, damp: 0.08, boarded: 0.15,
+  },
+  grandma: {
+    tier: 'fixer', name: "grandma's old place", icon: '🧶',
+    intro: 'Smells of cabbage and Werther’s. Some damp, some doilies, and a bed nobody wants to ask about.',
+    junk: { newspapers: 2, stain: 1 }, broken: 0.3, remove: 0.1, rot: 0.06, holes: 0, damp: 0.25, boarded: 0.1,
+  },
+  landlord: {
+    tier: 'fixer', name: 'a landlord special', icon: '🧾',
+    intro: 'Painted over the mould, called it "characterful", charged six grand a month. Undo his crimes.',
+    junk: { trash: 2, stain: 2 }, broken: 0.35, remove: 0.1, rot: 0.08, holes: 2, damp: 0.35, boarded: 0.25,
+  },
+  // ----- luxury -----
+  footballer: {
+    tier: 'luxury', name: "a footballer's mansion", icon: '⚽',
+    intro: 'Pool, marble, a portrait of himself in the hall. He moved to Saudi. It’s all yours.',
+  },
+  techbro: {
+    tier: 'luxury', name: "a tech bro's smart home", icon: '🤖',
+    intro: 'The fridge has opinions. The doorbell judges your outfit. The previous owner "pivoted" to prison.',
+  },
+  tvchef: {
+    tier: 'luxury', name: "a disgraced TV chef's villa", icon: '👨‍🍳',
+    intro: 'Six-burner range, wine fridge, and a lawsuit-shaped hole in the career. Lovely light in the mornings.',
+  },
 };
+const WRECKS = ['crack', 'hoarder', 'frat', 'foreclosed', 'raccoon']; // (fixed order: older houses were generated from it)
+const themesOf = (tier) => Object.keys(THEMES).filter(k => (THEMES[k].tier || 'wreck') === tier);
 
 /** Small seeded random number generator (mulberry32). */
 function rng(seedStr) {
@@ -46,44 +86,176 @@ function rng(seedStr) {
   };
 }
 
-const KEEP = new Set(['mailbox', 'tree', 'bush', 'wardrobe']); // nobody can carry a wardrobe out, so every wreck has one to change in
-const FLOORS = new Set(['f', 't', 'w']);
+const KEEP = new Set(['mailbox', 'tree', 'bush', 'wardrobe', 'dresser']); // nobody can carry a wardrobe out, so every wreck has one to change in
+const FLOORS = new Set(['f', 't', 'w', 'l', 'c', 'k', 'h', 'm']);
 
-export function generateWreck(code, flips = 0) {
-  const seed = `${code}:${flips}`;
+// ---------------------------------------------------------------------------------------------------------
+// Floor plans. Rooms are rectangles [x, z, w, d, floor, wall finish]; walls go wherever two rooms (or a room
+// and the outside) meet, in the first room's finish (outside walls: `outside`). `open` = wall edges knocked
+// through ([o, x, z], see walls.js). Items are [type, x, z, face]; doors and windows sit in walls like
+// furniture against one (see openingEdge).
+// ---------------------------------------------------------------------------------------------------------
+function planFrom({ rooms, open = [], path = [], outside = 1 }) {
+  const tiles = Array.from({ length: H }, () => Array(W).fill('g'));
+  const id = new Int8Array(W * H);
+  rooms.forEach(([x0, z0, w, d, floor], i) => { for (let z = z0; z < z0 + d; z++) for (let x = x0; x < x0 + w; x++) { tiles[z][x] = floor; id[z * W + x] = i + 1; } });
+  for (const [x, z] of path) tiles[z][x] = 'p';
+  const at = (x, z) => (x < 0 || z < 0 || x >= W || z >= H ? 0 : id[z * W + x]);
+  const fin = (a, b) => (a && b ? rooms[Math.min(a, b) - 1][5] : outside);
+  const walls = emptyWalls(W, H);
+  for (let l = 0; l <= H; l++) for (let x = 0; x < W; x++) { const a = at(x, l - 1), b = at(x, l); if (a !== b) walls.h[l * W + x] = fin(a, b); }
+  for (let z = 0; z < H; z++) for (let l = 0; l <= W; l++) { const a = at(l - 1, z), b = at(l, z); if (a !== b) walls.v[z * (W + 1) + l] = fin(a, b); }
+  for (const [o, x, z] of open) if (o === 'h') walls.h[z * W + x] = 0; else walls.v[z * (W + 1) + x] = 0;
+  return { tiles: tiles.map(r => r.join('')), walls: wallsToStrings(walls, W, H) };
+}
+const span = (o, x, z, n) => Array.from({ length: n }, (_, i) => (o === 'h' ? [o, x + i, z] : [o, x, z + i]));
+const column = (x, z0, z1) => Array.from({ length: z1 - z0 + 1 }, (_, i) => [x, z0 + i]);
+
+/** A three-bed semi: kitchen-diner, living room, two bedrooms, a bathroom off the hall. */
+const SEMI = {
+  ...planFrom({
+    rooms: [
+      [2, 2, 8, 5, 'l', 1],   // kitchen-diner (lino: it's that kind of house)
+      [10, 2, 4, 4, 't', 1],  // bathroom
+      [14, 2, 6, 6, 'w', 6],  // small bedroom
+      [10, 6, 4, 9, 'f', 1],  // hall
+      [2, 7, 8, 8, 'f', 4],   // living room
+      [14, 8, 6, 7, 'w', 4],  // main bedroom
+    ],
+    open: span('h', 5, 7, 2), path: column(11, 15, 19), outside: 2,
+  }),
+  entry: [11, H - 1], inside: [3, 18, 3, 14], yard: [16, 19],
+  items: [
+    ['fridge', 2, 2, 'S'], ['stove', 3, 2, 'S'], ['counter', 4, 2, 'S'], ['ksink', 5, 2, 'S'], ['counter', 6, 2, 'S'], ['coffeemaker', 7, 2, 'S'], ['microwave', 8, 2, 'S'],
+    ['table', 3, 4, 'S'], ['chair', 3, 5, 'N'], ['chair', 4, 5, 'N'], ['chair', 2, 4, 'E'], ['pedalbin', 9, 6, 'W'],
+    ['shower', 10, 2, 'S'], ['toilet', 13, 2, 'S'], ['bsink', 13, 4, 'W'], ['rug_blue', 10, 4, 'S'],
+    ['singlebed', 18, 2, 'S'], ['dresser', 16, 2, 'S'], ['desk', 19, 5, 'W'], ['hamper', 14, 2, 'S'],
+    ['tv', 2, 10, 'E'], ['sofa', 6, 9, 'W'], ['rug', 3, 9, 'S'], ['coffeetable', 4, 10, 'S'], ['bookshelf', 9, 14, 'N'], ['floorlamp', 9, 8, 'S'], ['plant', 2, 14, 'S'], ['armchair', 4, 13, 'N'],
+    ['bed', 17, 12, 'W'], ['nightstand', 19, 11, 'W'], ['wardrobe', 14, 14, 'N'], ['vanity', 19, 8, 'W'], ['rug_lilac', 15, 9, 'S'],
+    ['plant', 13, 14, 'N'], ['wallshelf', 12, 8, 'W'],
+    ['mailbox', 12, 16, 'E'], ['bench', 16, 17, 'S'], ['bbq', 6, 17, 'S'],
+    ['tree', 1, 1, 'S'], ['tree', 20, 0, 'S'], ['tree', 0, 9, 'S'], ['tree', 21, 6, 'S'], ['tree', 1, 18, 'S'], ['tree', 20, 18, 'S'],
+    ['bush', 3, 16, 'S'], ['bush', 9, 16, 'S'], ['bush', 19, 16, 'S'],
+  ],
+  openings: [
+    ['door', 10, 6, 'E'], ['door', 11, 6, 'S'], ['door', 13, 7, 'W'], ['door', 10, 11, 'E'], ['door', 13, 11, 'W'], ['door', 11, 14, 'N'],
+    ['window', 4, 2, 'S'], ['window', 7, 2, 'S'], ['window', 2, 3, 'E'], ['window', 12, 2, 'S'], ['window', 17, 2, 'S'], ['window', 19, 3, 'W'],
+    ['bigwindow', 2, 12, 'E'], ['bigwindow', 6, 14, 'N'], ['window', 19, 13, 'W'], ['window', 16, 14, 'N'],
+  ],
+};
+
+/** A detached villa: open-plan kitchen and dining room, a big living room onto the garden, master suite with an
+ *  ensuite, a second bedroom, a games room, and a pool. */
+const VILLA = {
+  ...planFrom({
+    rooms: [
+      [1, 1, 7, 5, 'm', 7],   // kitchen
+      [8, 1, 5, 5, 'h', 6],   // dining room
+      [13, 1, 8, 6, 'w', 5],  // master bedroom
+      [1, 6, 10, 8, 'h', 4],  // living room
+      [11, 6, 2, 8, 'k', 8],  // hall
+      [17, 7, 4, 4, 'm', 7],  // ensuite
+      [13, 7, 4, 7, 'w', 6],  // second bedroom
+      [17, 11, 4, 3, 'c', 8], // games room
+    ],
+    open: [...span('v', 8, 2, 3), ...span('h', 2, 6, 5), ...span('v', 11, 8, 2)],
+    path: column(11, 14, 19), outside: 7,
+  }),
+  entry: [11, H - 1], inside: [2, 19, 2, 12], yard: [15, 19],
+  items: [
+    ['fridge', 1, 1, 'S'], ['counter', 2, 1, 'S'], ['rangecooker', 3, 1, 'S'], ['counter', 5, 1, 'S'], ['ksink', 6, 1, 'S'], ['winefridge', 7, 1, 'S'],
+    ['island', 3, 3, 'S'], ['coffeemaker', 1, 5, 'E'],
+    ['table', 9, 3, 'S'], ['chair', 9, 2, 'S'], ['chair', 10, 2, 'S'], ['chair', 9, 4, 'N'], ['chair', 10, 4, 'N'], ['mediaunit', 11, 1, 'S'], ['barcart', 12, 4, 'W'],
+    ['kingbed', 16, 1, 'S'], ['nightstand', 15, 1, 'S'], ['nightstand', 18, 1, 'S'], ['wardrobe', 13, 1, 'S'], ['vanity', 20, 4, 'W'], ['armchair', 13, 4, 'E'], ['rug_round', 16, 4, 'S'],
+    ['bigtv', 1, 8, 'E'], ['chesterfield', 6, 8, 'W'], ['coffeetable', 4, 9, 'S'], ['rug', 3, 8, 'S'], ['fireplace', 10, 11, 'W'],
+    ['grandpiano', 8, 6, 'S'], ['olivetree', 1, 12, 'S'], ['floorlamp', 7, 12, 'S'], ['modernart', 9, 13, 'N'], ['armchair', 3, 12, 'N'],
+    ['grandclock', 12, 7, 'W'], ['plant', 12, 12, 'W'],
+    ['clawtub', 20, 7, 'S'], ['rainshower', 17, 7, 'S'], ['bsink', 17, 9, 'E'], ['toilet', 20, 10, 'W'],
+    ['bed', 15, 7, 'S'], ['nightstand', 14, 7, 'S'], ['desk', 16, 10, 'W'], ['wardrobe', 13, 13, 'N'], ['dresser', 14, 13, 'N'],
+    ['arcade', 20, 11, 'W'], ['punchbag', 19, 13, 'N'], ['guitar', 18, 13, 'N'],
+    ['pool', 15, 14, 'S'], ['lounger', 13, 15, 'S'], ['lounger', 19, 15, 'S'], ['hottub', 2, 15, 'S'], ['firepit', 7, 17, 'S'], ['bench', 6, 15, 'S'],
+    ['mailbox', 10, 18, 'E'],
+    ['tree', 0, 17, 'S'], ['tree', 21, 1, 'S'], ['tree', 0, 1, 'S'], ['tree', 21, 19, 'S'], ['bush', 9, 15, 'S'], ['bush', 13, 18, 'S'], ['olivetree', 12, 15, 'S'],
+  ],
+  openings: [
+    ['frontdoor', 11, 13, 'N'], ['door', 11, 6, 'S'], ['door', 12, 6, 'W'], ['door', 18, 7, 'S'], ['door', 12, 10, 'W'], ['door', 16, 12, 'W'],
+    ['glassdoor', 4, 13, 'N'],
+    ['window', 2, 1, 'S'], ['window', 5, 1, 'S'], ['window', 1, 3, 'E'], ['bigwindow', 10, 1, 'S'], ['tallwindow', 14, 1, 'S'], ['tallwindow', 19, 1, 'S'],
+    ['window', 20, 2, 'W'], ['roundwindow', 20, 8, 'W'], ['window', 15, 13, 'N'], ['window', 20, 12, 'W'],
+    ['bigwindow', 1, 10, 'E'], ['tallwindow', 2, 13, 'N'], ['tallwindow', 7, 13, 'N'], ['tallwindow', 8, 13, 'N'],
+  ],
+};
+
+/** The old starting house, as a plan. */
+const STARTER = { tiles: BASE_LAYOUT.tiles, walls: BASE_LAYOUT.walls, entry: [6, H - 1], inside: [3, 19, 3, 15], yard: [16, 19], items: DEFAULT_ITEMS, openings: DEFAULT_WINDOWS };
+const PLANS = { wreck: STARTER, fixer: SEMI, luxury: VILLA };
+
+/**
+ * A house for this lot. tier: 'wreck' | 'fixer' | 'luxury' (none = how houses were made before there were
+ * tiers, so old houses still come out the same when they're started over).
+ */
+export function generateHouse(code, flips = 0, tier) {
+  if (!tier) return generateWreck(code, flips);
+  const seed = tier === 'wreck' ? `${code}:${flips}` : `${code}:${flips}:${tier}`;
   const R = rng(seed);
-  const keys = Object.keys(THEMES);
+  const keys = tier === 'wreck' ? WRECKS : themesOf(tier);
   const themeId = keys[Math.floor(R() * keys.length)];
-  const T = THEMES[themeId];
-  const tiles = BASE_LAYOUT.tiles.map(r => r.split(''));
-  const walls = wallsFromStrings(BASE_LAYOUT.walls, W, H);
-  const wallAt = (ax, az, bx, bz) => wallBetween(walls, W, H, ax, az, bx, bz);
+  const layout = buildHouse(R, THEMES[themeId], PLANS[tier], code, flips, themeId);
+  layout.meta.tier = tier;
+  if (tier !== 'luxury') extraWear(rng(seed + ':wear'), THEMES[themeId], layout);
+  layout.meta.bought = houseValue(layout);
+  return layout;
+}
+
+/** The houses as they were before tiers: the starter plan, wrecked by one of the five wreck themes. */
+export function generateWreck(code, flips = 0) {
+  const R = rng(`${code}:${flips}`);
+  const themeId = WRECKS[Math.floor(R() * WRECKS.length)];
+  const layout = buildHouse(R, THEMES[themeId], STARTER, code, flips, themeId);
+  layout.meta.bought = houseValue(layout);
+  return layout;
+}
+
+function buildHouse(R, T, plan, code, flips, themeId) {
+  const tiles = plan.tiles.map(r => r.split(''));
+  const walls = wallsFromStrings(plan.walls, W, H);
+  const doorEdges = new Set(), wallEdges = new Set();
+  for (const [type, x, z, face] of plan.openings) if (CATALOG[type].opening === 'door') {
+    const { w, d } = footprint(type, face);
+    for (let i = 0; i < Math.max(w, d); i++) doorEdges.add(openingEdge(x + (w > 1 ? i : 0), z + (d > 1 ? i : 0), face).join());
+  }
+  const wallAt = (ax, az, bx, bz) => {
+    if (!wallBetween(walls, W, H, ax, az, bx, bz)) return false;
+    const e = bx > ax ? ['v', bx, az] : bx < ax ? ['v', ax, az] : bz > az ? ['h', ax, bz] : ['h', ax, az];
+    return !doorEdges.has(e.join()); // (you can walk through a door)
+  };
+  for (const [type, x, z, face] of plan.openings) wallEdges.add(openingEdge(x, z, face).join());
 
   // Furniture: some broken, some gone
   const items = [];
-  DEFAULT_ITEMS.forEach(([type, x, z, face], i) => {
-    if (KEEP.has(type)) { items.push({ uid: 'd' + i, type, x, z, face }); return; }
+  plan.items.forEach(([type, x, z, face], i) => {
+    if (KEEP.has(type) || !T.junk) { items.push({ uid: 'd' + i, type, x, z, face }); return; }
     const broken = 'broken_' + type;
     if (CATALOG[broken] && R() < T.broken) items.push({ uid: 'd' + i, type: broken, x, z, face });
     else if (R() >= T.remove) items.push({ uid: 'd' + i, type, x, z, face });
   });
 
-  // Holes in straight stretches of wall (never next to a corner or junction)
+  // Holes in straight stretches of wall (never next to a corner or junction, nor where a door or window goes)
   const hW = (x, l) => x >= 0 && x < W && !!walls.h[l * W + x], vW = (l, z) => z >= 0 && z < H && !!walls.v[z * (W + 1) + l];
   const straight = [];
   for (let l = 0; l <= H; l++) for (let x = 0; x < W; x++) {
-    if (hW(x, l) && hW(x - 1, l) && hW(x + 1, l) && !vW(x, l - 1) && !vW(x, l) && !vW(x + 1, l - 1) && !vW(x + 1, l)) straight.push(['h', x, l]);
+    if (hW(x, l) && hW(x - 1, l) && hW(x + 1, l) && !vW(x, l - 1) && !vW(x, l) && !vW(x + 1, l - 1) && !vW(x + 1, l) && !wallEdges.has(`h,${x},${l}`)) straight.push(['h', x, l]);
   }
   for (let z = 0; z < H; z++) for (let l = 0; l <= W; l++) {
-    if (vW(l, z) && vW(l, z - 1) && vW(l, z + 1) && !hW(l - 1, z) && !hW(l, z) && !hW(l - 1, z + 1) && !hW(l, z + 1)) straight.push(['v', l, z]);
+    if (vW(l, z) && vW(l, z - 1) && vW(l, z + 1) && !hW(l - 1, z) && !hW(l, z) && !hW(l - 1, z + 1) && !hW(l, z + 1) && !wallEdges.has(`v,${l},${z}`)) straight.push(['v', l, z]);
   }
-  for (let i = 0; i < T.holes && straight.length; i++) {
+  for (let i = 0; i < (T.holes || 0) && straight.length; i++) {
     const [o, a, b] = straight.splice(Math.floor(R() * straight.length), 1)[0];
     if (o === 'h') walls.h[b * W + a] = 0; else walls.v[b * (W + 1) + a] = 0;
   }
 
   // Rotten floorboards
-  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (FLOORS.has(tiles[z][x]) && R() < T.rot) tiles[z][x] = 'x';
+  if (T.rot) for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (FLOORS.has(tiles[z][x]) && R() < T.rot) tiles[z][x] = 'x';
 
   // Junk, placed so every room stays reachable
   const occ = () => {
@@ -95,9 +267,10 @@ export function generateWreck(code, flips = 0) {
     }
     return o;
   };
+  const [ex, ez] = plan.entry;
   const reach = (o) => {
-    const seen = new Uint8Array(W * H), q = [[6, H - 1]];
-    seen[(H - 1) * W + 6] = 1; let n = 0;
+    const seen = new Uint8Array(W * H), q = [[ex, ez]];
+    seen[ez * W + ex] = 1; let n = 0;
     while (q.length) {
       const [x, z] = q.pop(); n++;
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -108,13 +281,14 @@ export function generateWreck(code, flips = 0) {
     }
     return { seen, n };
   };
+  const [ix0, ix1, iz0, iz1] = plan.inside, [yz0, yz1] = plan.yard;
   let uid = 0;
-  for (const [type, count] of Object.entries(T.junk)) {
+  for (const [type, count] of Object.entries(T.junk || {})) {
     for (let c = 0; c < count; c++) {
       for (let attempt = 0; attempt < 40; attempt++) {
         const inside = R() < 0.8;
-        const x = inside ? 3 + Math.floor(R() * 16) : Math.floor(R() * W);
-        const z = inside ? 3 + Math.floor(R() * 12) : 16 + Math.floor(R() * 4);
+        const x = inside ? ix0 + Math.floor(R() * (ix1 - ix0)) : Math.floor(R() * W);
+        const z = inside ? iz0 + Math.floor(R() * (iz1 - iz0)) : yz0 + Math.floor(R() * (yz1 - yz0 + 1));
         const face = ['S', 'E', 'N', 'W'][Math.floor(R() * 4)];
         const f = footprint(type, face);
         if (x + f.w > W || z + f.d > H) continue;
@@ -148,41 +322,55 @@ export function generateWreck(code, flips = 0) {
     }
   }
 
-  // The windows survived (wherever there's still a wall to hold them)
-  DEFAULT_WINDOWS.forEach(([type, x, z, face], i) => {
+  // The doors and windows survived (wherever there's still a wall to hold them)
+  plan.openings.forEach(([type, x, z, face], i) => {
     const [o, a, b] = openingEdge(x, z, face);
     if (o === 'h' ? walls.h[b * W + a] : walls.v[b * (W + 1) + a]) items.push({ uid: 'win' + i, type, x, z, face });
   });
 
-  const layout = padLayout({ v: 2, rev: 0, tiles: tiles.map(r => r.join('')), walls: wallsToStrings(walls, W, H), items, meta: { theme: themeId, seed: code, flips, bought: 0 } });
-  layout.meta.bought = houseValue(layout);
-  return layout;
+  return padLayout({ v: 2, rev: 0, tiles: tiles.map(r => r.join('')), walls: wallsToStrings(walls, W, H), items, meta: { theme: themeId, seed: code, flips, bought: 0 } });
+}
+
+/** What newer houses have wrong with them on top: damp walls and boarded-up windows. (On the padded layout.) */
+function extraWear(R, T, layout) {
+  if (T.boarded) for (const it of layout.items) if (it.type === 'window' && R() < T.boarded) it.type = 'broken_window';
+  if (!T.damp) return;
+  const rows = (list) => list.map(r => [...r].map(c => (c !== '0' && c !== '9' && R() < T.damp ? '9' : c)).join(''));
+  layout.walls = { h: rows(layout.walls.h), v: rows(layout.walls.v) };
 }
 
 /** What a buyer would pay: furniture + nice floors + walls, minus every mess. */
+const FLOOR_VALUE = { x: -40, w: 4, t: 4, f: 3, l: 1, c: 3, k: 8, h: 11, m: 18 };
 export function houseValue(layout) {
   let v = 3000;
   for (const it of layout.items) {
     const d = CATALOG[it.type]; if (!d) continue;
-    if (d.fixTo) v -= Math.round(CATALOG[d.fixTo].price * 0.4);
-    else if (d.junk) v -= 80;
+    if (d.fixTo) v -= CATALOG[d.fixTo].price; // (buyers knock off more than it costs you to fix: that's the profit in flipping)
+    else if (d.junk) v -= 250;
     else v += d.price;
   }
   for (const row of layout.tiles) for (const c of row) {
     if (c === 'o') continue;
     v += Math.round(LAND_PRICE * 0.8); // land you own
-    if (c === 'x') v -= 15;
-    else if (c === 'w' || c === 't') v += 4;
-    else if (c === 'f') v += 3;
+    v += FLOOR_VALUE[c] || 0;
   }
-  for (const row of [...(layout.walls?.h || []), ...(layout.walls?.v || [])]) for (const c of row) if (c === '1') v += 5;
+  for (const row of [...(layout.walls?.h || []), ...(layout.walls?.v || [])]) for (const c of row) {
+    if (c === '0') continue;
+    v += c === String(DAMP) ? -30 : 5 + Math.round((WALL_FINISHES[+c]?.price || 0) * 0.6);
+  }
   return Math.max(500, v);
 }
 
 /** What's still left to do before anyone will buy it. */
 export function todo(layout) {
-  let junk = 0, broken = 0, rot = 0;
+  let junk = 0, broken = 0, rot = 0, damp = 0;
   for (const it of layout.items) { const d = CATALOG[it.type]; if (d?.fixTo) broken++; else if (d?.junk) junk++; }
   for (const row of layout.tiles) for (const c of row) if (c === 'x') rot++;
-  return { junk, broken, rot, done: !junk && !broken && !rot };
+  for (const fl of [layout, ...(layout.floors || [])]) for (const row of [...(fl.walls?.h || []), ...(fl.walls?.v || [])]) for (const c of row) if (c === String(DAMP)) damp++;
+  return { junk, broken, rot, damp, done: !junk && !broken && !rot && !damp };
+}
+
+/** The houses for sale when you move out of this one: one of each kind. */
+export function listings(code, flips) {
+  return Object.keys(TIERS).map(tier => generateHouse(code, flips, tier));
 }

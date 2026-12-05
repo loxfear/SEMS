@@ -26,7 +26,7 @@ export function panelled(color, ink = 'xz', corners = false) {
   m.onBeforeCompile = s => {
     // painted panelling from assets/textures/wall.jpg once it has loaded. Read every frame, so walls (and door and
     // window pieces) made before it arrived switch over too, instead of keeping the drawn grooves.
-    s.uniforms.uWall = WALL_TEX; s.uniforms.uPaint = WALL_PAINT;
+    s.uniforms.uWall = WALL_TEX; s.uniforms.uPaint = WALL_PAINT; s.uniforms.uCream = WALL_CREAM_LIN;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nvarying vec3 vEdge;\nvarying vec3 vHalf;\nvarying vec3 vAx;' + (corners ? '\nattribute vec4 aInk;\nvarying vec4 vInk;' : ''))
       .replace('#include <project_vertex>', `#include <project_vertex>${corners ? '\n        vInk = aInk;' : ''}
@@ -40,10 +40,10 @@ export function panelled(color, ink = 'xz', corners = false) {
         vEdge = position * sc; vHalf = 0.5 * sc; // box-local position and half size, in metres
         vAx = abs(normal);`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nvarying vec3 vEdge;\nvarying vec3 vHalf;\nvarying vec3 vAx;\nuniform sampler2D uWall;\nuniform float uPaint;' + (corners ? '\nvarying vec4 vInk;' : ''))
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nvarying vec3 vEdge;\nvarying vec3 vHalf;\nvarying vec3 vAx;\nuniform sampler2D uWall;\nuniform float uPaint;\nuniform vec3 uCream;' + (corners ? '\nvarying vec4 vInk;' : ''))
       .replace('#include <color_fragment>', `#include <color_fragment>
         if (vAx.y > 0.5) {} // top (and bottom) faces: plain paint in the wall's colour, no panelling stretched across them
-        else if (uPaint > 0.5) diffuseColor.rgb = texture2D(uWall, vec2((vWP.x + vWP.z) * 0.75, vWP.y / 0.8)).rgb;
+        else if (uPaint > 0.5) diffuseColor.rgb = texture2D(uWall, vec2((vWP.x + vWP.z) * 0.75, vWP.y / 0.8)).rgb * diffuseColor.rgb / uCream; // (the painting is plaster-coloured: tinted to the wall's finish)
         else {
           float u = (vWP.x + vWP.z) * 6.0;
           float d = abs(fract(u) - 0.5);
@@ -60,6 +60,7 @@ export function panelled(color, ink = 'xz', corners = false) {
   m.customProgramCacheKey = () => 'panelled' + ink + corners;
   return m;
 }
+const WALL_CREAM_LIN = { value: new THREE.Color('#efe2c6') }; // (linear, like diffuseColor)
 const WALL_TEX = { get value() { return TEX.wall; } }, WALL_PAINT = { get value() { return painted.wall ? 1 : 0; } };
 
 // Ink for wall runs (see `corners` above). Sides and ends: their vertical edges, only at the corners flagged in vInk.

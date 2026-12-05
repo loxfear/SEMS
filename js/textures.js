@@ -83,16 +83,72 @@ function carpet() {
   return finish(c);
 }
 
-export const TEX = { wood: wood(), tile: tile(), grass: grass(), path: path(), carpet: carpet(), wall: finish(canvas('#ffffff')[0]) };
+/** Marble: soft cloudy patches and a few long veins that wrap round (so tiles join up). */
+function marble() {
+  const [c, g] = canvas('#f7f7f7');
+  for (let i = 0; i < 40; i++) { g.fillStyle = grey(215 + rnd() * 40, 0.18); g.beginPath(); g.arc(rnd() * S, rnd() * S, 10 + rnd() * 40, 0, 7); g.fill(); }
+  for (let i = 0; i < 4; i++) {
+    g.strokeStyle = grey(110 + rnd() * 60, 0.35 + rnd() * 0.25); g.lineWidth = 0.8 + rnd() * 1.6;
+    let x = rnd() * S, y = 0; g.beginPath(); g.moveTo(x, y);
+    while (y < S) { y += 10 + rnd() * 16; x += (rnd() - 0.5) * 26; g.lineTo(x, y); }
+    g.stroke();
+  }
+  g.strokeStyle = grey(170, 0.6); g.lineWidth = 2; g.strokeRect(0, 0, S, S); // the joint between slabs
+  return finish(c);
+}
+/** Herringbone parquet: little blocks in zigzag rows. */
+function parquet() {
+  const [c, g] = canvas('#e8e8e8');
+  const L = S / 4, Wd = S / 8;
+  for (let row = -1; row < 9; row++) for (let col = -1; col < 5; col++) {
+    const x0 = col * L, y0 = row * Wd * 2;
+    for (const [dx, dy, w, h] of [[0, 0, L, Wd], [L - Wd, Wd, Wd, L]]) {
+      const x = x0 + dx, y = y0 + dy + (col % 2) * Wd;
+      g.fillStyle = grey(200 + Math.floor(rnd() * 50)); g.fillRect(x, y, w, h);
+      g.strokeStyle = grey(110, 0.7); g.lineWidth = 1.5; g.strokeRect(x, y, w, h);
+      g.strokeStyle = grey(160, 0.25); g.lineWidth = 1;
+      for (let k = 0; k < 3; k++) { g.beginPath(); const gy = y + 3 + rnd() * (h - 6), gx = x + 3 + rnd() * (w - 6); if (w > h) { g.moveTo(x, gy); g.lineTo(x + w, gy + 1); } else { g.moveTo(gx, y); g.lineTo(gx + 1, y + h); } g.stroke(); }
+    }
+  }
+  return finish(c);
+}
+/** Polished concrete: speckles and a couple of trowel swirls. */
+function concrete() {
+  const [c, g] = canvas('#e9e9e9');
+  for (let i = 0; i < 2200; i++) { g.fillStyle = grey(150 + rnd() * 100, 0.35); g.fillRect(rnd() * S, rnd() * S, 1 + rnd() * 2, 1 + rnd() * 2); }
+  for (let i = 0; i < 6; i++) { g.strokeStyle = grey(200 + rnd() * 40, 0.25); g.lineWidth = 8 + rnd() * 10; g.beginPath(); g.arc(rnd() * S, rnd() * S, 30 + rnd() * 60, rnd() * 6, rnd() * 6 + 2); g.stroke(); }
+  return finish(c);
+}
+/** Lino: one cheap sheet with a printed fake-tile pattern and scuffs. */
+function lino() {
+  const [c, g] = canvas('#f0f0f0');
+  g.strokeStyle = grey(190, 0.8); g.lineWidth = 2;
+  for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * S / 4, 0); g.lineTo(i * S / 4, S); g.moveTo(0, i * S / 4); g.lineTo(S, i * S / 4); g.stroke(); }
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.fillStyle = grey(205, 0.7); g.beginPath(); g.arc((x + 0.5) * S / 4, (y + 0.5) * S / 4, 9, 0, 7); g.fill(); }
+  for (let i = 0; i < 14; i++) { g.strokeStyle = grey(120, 0.18); g.lineWidth = 1 + rnd() * 2; g.beginPath(); const x = rnd() * S, y = rnd() * S; g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 50, y + (rnd() - 0.5) * 20); g.stroke(); }
+  return finish(c);
+}
+/** Checkerboard: 2×2 black and white tiles per floor tile. */
+function checker() {
+  const [c, g] = canvas('#f4f4f4');
+  for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) if ((x + y) % 2) { g.fillStyle = grey(55); g.fillRect(x * S / 2, y * S / 2, S / 2, S / 2); }
+  g.strokeStyle = grey(140, 0.6); g.lineWidth = 2; g.strokeRect(0, 0, S, S); g.beginPath(); g.moveTo(S / 2, 0); g.lineTo(S / 2, S); g.moveTo(0, S / 2); g.lineTo(S, S / 2); g.stroke();
+  return finish(c);
+}
+
+export const TEX = { wood: wood(), tile: tile(), grass: grass(), path: path(), carpet: carpet(), wall: finish(canvas('#ffffff')[0]),
+  marble: marble(), parquet: parquet(), concrete: concrete(), lino: lino(), checker: checker() };
+const PAINTABLE = ['wood', 'tile', 'grass', 'path', 'carpet', 'wall']; // the ones with a painted version in assets/textures/
 /** Which texture each floor character uses. */
-export const FLOOR_TEX = { g: TEX.grass, o: TEX.grass, f: TEX.wood, x: TEX.wood, t: TEX.tile, p: TEX.path, w: TEX.carpet };
+export const FLOOR_TEX = { g: TEX.grass, o: TEX.grass, f: TEX.wood, x: TEX.wood, t: TEX.tile, p: TEX.path, w: TEX.carpet,
+  m: TEX.marble, h: TEX.parquet, c: TEX.concrete, l: TEX.lino, k: TEX.checker };
 for (const [name, t] of Object.entries(TEX)) t.userData.name = name;
 
 /** Painted textures (made by Codex, in assets/textures/) replace the canvas ones when present. They already carry
  *  their own colour, so `painted` tells the world to tint them (almost) white instead. */
 export const painted = {};
 export function loadPainted(onChange) {
-  for (const name of Object.keys(TEX)) {
+  for (const name of PAINTABLE) {
     const img = new Image();
     img.onload = () => {
       // A new texture rather than swapping the image: the GPU copy can't change size in place

@@ -151,7 +151,7 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `tools/blender/make_character.py` | Rebuilds the body in Blender: `blender --background --python tools/blender/make_character.py -- --render` (also writes `body.blend` to open and tweak, and a `preview.png`) |
 | `js/toon.js` | Cartoon look: cel-shaded materials |
 | `js/scenery.js` | The world outside the lot: street, neighbors' houses, trees, endless grass |
-| `js/flip.js` | Wrecked-house generator, house value, what's left to fix |
+| `js/flip.js` | The houses: three kinds for sale (wreck on the starter plan, fixer-upper semi, luxury villa), their floor plans and themes, house value, what's left to fix (junk, broken things, rotten floors, damp walls), and the listings you pick from when you move |
 | `js/audio.js` | Synthesized music and sound effects (Web Audio, no files) |
 | `js/sky.js` | Shared game clock, sky colours, sun/moon, stars |
 | `js/config.js` | Supabase URL + publishable key (public by design — never put the secret key here) |

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CATALOG, CATEGORIES, FACES, FLOOR_TYPES, CHUNK, LAND_PRICE, W, H, buildModel, footprint, tileToWorld, LEVEL_H, MAX_LEVELS, ROOF_STYLES, ROOF_COLORS } from './world.js';
+import { CATALOG, CATEGORIES, FACES, FLOOR_TYPES, CHUNK, LAND_PRICE, W, H, buildModel, footprint, tileToWorld, LEVEL_H, MAX_LEVELS, ROOF_STYLES, ROOF_COLORS, WALL_FINISHES } from './world.js';
 
 const $ = (id) => document.getElementById(id);
 const newUid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -44,7 +44,8 @@ export class BuildMode {
     this.post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1, 12), noInk(new THREE.MeshBasicMaterial({ color: GOOD })));
     this.post.position.y = 0.5; this.post.visible = false; scene.add(this.post);
     // See-through preview of the run being drawn: one box per grid segment, coloured by what will happen to it
-    this.wallMode = 'build';  // or 'erase'
+    this.wallMode = 'build';  // or 'paint' (refinish walls that are there) or 'erase'
+    this.wallFin = 1;         // the finish new / repainted walls get (see WALL_FINISHES)
     this.wallEnd = null;      // tapped end corner, waiting for ✓
     this.drag = null;         // a finger dragging out a wall
     const N = Math.max(W, H) + 1;
@@ -155,7 +156,7 @@ export class BuildMode {
       return;
     }
     if (this.tab === 'walls') {
-      for (const [mode, icon, name] of [['build', '🧱', `Build 🪙${WALL_COST}/m`], ['erase', '⛏', 'Knock down']]) {
+      for (const [mode, icon, name] of [['build', '🧱', 'Build'], ['paint', '🖌️', 'Repaint'], ['erase', '⛏', 'Knock down']]) {
         const b = document.createElement('button'); b.type = 'button';
         b.className = 'item' + (this.wallMode === mode ? ' sel' : '');
         const ic = document.createElement('span'); ic.className = 'big'; ic.textContent = icon;
@@ -164,9 +165,20 @@ export class BuildMode {
         b.addEventListener('click', () => { this.wallMode = mode; this.showRun(); this.renderItems(); this.renderCtx(); });
         el.appendChild(b);
       }
+      if (this.wallMode !== 'erase') WALL_FINISHES.forEach((f, i) => { // what it's finished in
+        if (!f || f.wreck) return;
+        const b = document.createElement('button'); b.type = 'button';
+        b.className = 'item' + (this.wallFin === i ? ' sel' : '');
+        const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = f.color;
+        const lb = document.createElement('span'); lb.textContent = `${f.name} 🪙${this.wallMode === 'paint' ? f.price : WALL_COST + f.price}/m`;
+        b.append(sw, lb);
+        b.addEventListener('click', () => { this.wallFin = i; this.showRun(); this.renderItems(); this.renderCtx(); });
+        el.appendChild(b);
+      });
       const p = document.createElement('div'); p.className = 'hint';
       p.textContent = this.wallMode === 'erase'
         ? 'Drag along a wall to knock it down (free). Two fingers move the camera.'
+        : this.wallMode === 'paint' ? 'Drag along walls to refinish them (damp walls in old houses need doing before you can sell). Two fingers move the camera.'
         : 'Drag along the grid lines to draw a wall, or tap where it starts and where it ends. Two fingers move the camera.';
       el.appendChild(p); return;
     }
@@ -177,7 +189,7 @@ export class BuildMode {
         const b = document.createElement('button'); b.type = 'button';
         b.className = 'item' + (this.floorType === c ? ' sel' : '');
         const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = f.color;
-        const lb = document.createElement('span'); lb.textContent = c === '.' ? f.name : `${f.name} 🪙${FLOOR_COST}`;
+        const lb = document.createElement('span'); lb.textContent = c === '.' ? f.name : `${f.name} 🪙${f.price ?? FLOOR_COST}`;
         b.append(sw, lb);
         b.addEventListener('click', () => { this.floorType = c; this.renderItems(); });
         el.appendChild(b);
@@ -225,15 +237,15 @@ export class BuildMode {
       const r = this.currentRun();
       hint(r ? this.runLabel(r) : '');
       if (!this.drag && r) {
-        const ok = this.wallMode === 'erase' ? r.have : r.can;
-        if (ok) btn(this.wallMode === 'erase' ? '✓ Knock down' : `✓ Build 🪙${WALL_COST * r.can}`, () => this.confirmWall(), this.wallMode === 'erase' ? 'bad' : 'go');
+        const ok = this.wallMode === 'erase' ? r.have : this.wallMode === 'paint' ? r.paint : r.can;
+        if (ok) btn(this.wallMode === 'erase' ? '✓ Knock down' : this.wallMode === 'paint' ? `✓ Repaint 🪙${this.finPrice() * r.paint}` : `✓ Build 🪙${this.wallPrice() * r.can}`, () => this.confirmWall(), this.wallMode === 'erase' ? 'bad' : 'go');
         btn('✕', () => this.endWall());
       }
     } else if (this.tab === 'walls' && this.wallStart) {
-      hint(this.wallMode === 'erase' ? '⛏ Tap where to stop' : '🧱 Tap where the wall ends');
+      hint(this.wallMode === 'erase' ? '⛏ Tap where to stop' : this.wallMode === 'paint' ? '🖌️ Tap where to stop' : '🧱 Tap where the wall ends');
       btn('✕', () => this.endWall());
     } else if (this.tab === 'walls' || this.tab === 'floors' || this.tab === 'land') {
-      hint(this.tab === 'walls' ? (this.wallMode === 'erase' ? '⛏ Drag along a wall' : '🧱 Drag along the grid') : '🖌️ Paint tool');
+      hint(this.tab === 'walls' ? (this.wallMode === 'erase' ? '⛏ Drag along a wall' : this.wallMode === 'paint' ? '🖌️ Drag along a wall' : '🧱 Drag along the grid') : '🖌️ Paint tool');
     } else if (this.tab === 'roof') {
       hint('🏠 Pick a roof shape and colour (free). Drag to look around.');
     } else {
@@ -411,16 +423,22 @@ export class BuildMode {
     const o = horiz ? 'h' : 'v';
     const from = horiz ? Math.min(s[0], end[0]) : Math.min(s[1], end[1]);
     const n = Math.abs(horiz ? end[0] - s[0] : end[1] - s[1]);
-    const segs = []; let have = 0, can = 0;
+    const segs = []; let have = 0, can = 0, paint = 0;
     for (let i = 0; i < n; i++) {
       const x = horiz ? from + i : s[0], z = horiz ? s[1] : from + i;
-      const st = this.world.hasWall(o, x, z) ? (this.wallMode === 'erase' && this.world.openingAt(o, x, z) ? 'door' : 'have')
+      let st = this.world.hasWall(o, x, z) ? (this.wallMode === 'erase' && this.world.openingAt(o, x, z) ? 'door' : 'have')
         : this.world.canSetWall(o, x, z) ? 'can' : 'bad';
       if (st === 'have') have++; else if (st === 'can') can++;
+      if (this.wallMode === 'paint') {
+        st = st === 'have' || st === 'door' ? (this.world.wallFinish(o, x, z) === this.wallFin ? 'have' : this.world.wallSides(o, x, z).some(t => this.world.owns(...t)) ? 'can' : 'bad') : null;
+        if (st === 'can') paint++;
+      }
       segs.push({ x, z, st });
     }
-    return { o, horiz, end, n, have, can, segs, op: { op: 'walls', o, x: horiz ? from : s[0], z: horiz ? s[1] : from, n } };
+    return { o, horiz, end, n, have, can, paint, segs, op: { op: 'walls', o, x: horiz ? from : s[0], z: horiz ? s[1] : from, n } };
   }
+  finPrice() { return WALL_FINISHES[this.wallFin]?.price || 0; }
+  wallPrice() { return WALL_COST + this.finPrice(); }
   currentRun() {
     if (this.drag?.moved) return this.drag.end && this.run(this.drag.start, this.drag.end);
     if (this.wallStart && this.wallEnd) return this.run(this.wallStart, this.wallEnd);
@@ -429,8 +447,9 @@ export class BuildMode {
   runLabel(r) {
     if (!r.n) return '';
     if (this.wallMode === 'erase') return r.have ? `⛏ ${r.have} m of wall` : 'No wall here';
+    if (this.wallMode === 'paint') return r.paint ? `🖌️ ${r.paint} m of ${WALL_FINISHES[this.wallFin].name.toLowerCase()} · 🪙${this.finPrice() * r.paint}` : 'Nothing to repaint here';
     const blocked = r.n - r.have - r.can;
-    return r.can ? `🧱 ${r.can} m · 🪙${WALL_COST * r.can}${blocked ? ` · ${blocked} m blocked` : ''}` : (r.have === r.n ? 'Already a wall' : "Can't build here — buy the land, and keep clear of furniture");
+    return r.can ? `🧱 ${r.can} m · 🪙${this.wallPrice() * r.can}${blocked ? ` · ${blocked} m blocked` : ''}` : (r.have === r.n ? 'Already a wall' : "Can't build here — buy the land, and keep clear of furniture");
   }
   /** Draw the see-through preview of the current run (and the start post). */
   showRun() {
@@ -441,7 +460,7 @@ export class BuildMode {
       const erase = this.wallMode === 'erase';
       for (const sg of r.segs) {
         const c = r.horiz ? tileToWorld(sg.x + 0.5, sg.z) : tileToWorld(sg.x, sg.z + 0.5);
-        const color = erase ? (sg.st === 'have' ? BAD : null) : { can: GOOD, have: '#d9c7a4', door: '#d9c7a4', bad: BAD }[sg.st];
+        const color = erase ? (sg.st === 'have' ? BAD : null) : sg.st === 'can' && this.wallMode === 'paint' ? WALL_FINISHES[this.wallFin].color : { can: GOOD, have: '#d9c7a4', door: '#d9c7a4', bad: BAD }[sg.st];
         if (!color) continue;
         const h = sg.st === 'have' ? 0.86 : 0.8;
         m.setMatrixAt(m.count, mtx.compose(v.set(c.x, this.level * LEVEL_H + h / 2, c.z), q, sc.set(r.horiz ? 1.02 : 0.2, h, r.horiz ? 0.2 : 1.02)));
@@ -466,12 +485,18 @@ export class BuildMode {
       this.commit({ ...r.op, on: 0, l: this.level });
       return true;
     }
+    if (this.wallMode === 'paint') {
+      if (!r.paint) { this.toast('Nothing to repaint there'); return false; }
+      if (!this.pay(this.finPrice() * r.paint, 'Paint')) return false;
+      this.commit({ ...r.op, on: this.wallFin, paint: 1, l: this.level });
+      return true;
+    }
     if (!r.can) {
       this.toast(r.have === r.n ? "There's already a wall there" : "Can't build there — buy the land first, and walls can't go through furniture");
       return false;
     }
-    if (!this.pay(WALL_COST * r.can, 'A wall')) return false;
-    this.commit({ ...r.op, on: 1, l: this.level });
+    if (!this.pay(this.wallPrice() * r.can, 'A wall')) return false;
+    this.commit({ ...r.op, on: this.wallFin, l: this.level });
     return true;
   }
   wallTap(p) {
@@ -526,7 +551,7 @@ export class BuildMode {
     const c = l < this.world.levels.length ? this.world.levels[l].tiles[z]?.[x] : '.';
     if (c === undefined || c === this.floorType) return;
     if (this.floorType === '.') { this.commit({ op: 'tile', x, z, c: '.', l }); return; } // pulling up floor is free
-    if (this.pay(FLOOR_COST, 'Flooring')) this.commit({ op: 'tile', x, z, c: this.floorType, l });
+    if (this.pay(FLOOR_TYPES[this.floorType]?.price ?? FLOOR_COST, 'Flooring')) this.commit({ op: 'tile', x, z, c: this.floorType, l });
   }
 
   showFoot(x, z, w, d, color) {

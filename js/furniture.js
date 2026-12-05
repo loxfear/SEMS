@@ -81,6 +81,50 @@ export const FURNITURE = {
   painting: { name: 'Landscape painting', icon: '🖼️', cat: 'decor', price: 90, hung: true, block: false },
   portrait: { name: 'Portrait of your own arse', icon: '🍑', cat: 'decor', price: 140, hung: true, block: false },
   wallshelf: { name: 'Wall shelf', icon: '📚', cat: 'decor', price: 45, hung: true, block: false },
+  // ----- posh (luxury houses come with these; anyone can buy them) -----
+  kingbed: { name: 'Four-poster king bed', icon: '👑', cat: 'bedroom', price: 1400, ...BED(2), actions: [
+    act('sleep', 'Sleep like royalty', '😴', 'sleep', 45, { energy: 8 }, { seat: true, untilFull: 'energy' }),
+    act('lieabout', 'Lie there like a Victorian widow', '🥀', 'sleep', 12, { fun: 4, energy: 2 }, { seat: true })] },
+  chesterfield: { name: 'Chesterfield sofa', icon: '🛋️', cat: 'living', price: 1100, like: 'sofa', w: 3, use: [[1, 1], [0, 1], [2, 1]], seat: { p: [0, -0.05], y: 0, face: 'front' }, actions: [{ ...TV, gain: { fun: 6 } },
+    sit('relax', 'Recline like an MP', '🛋️', { energy: 3, fun: 2 }),
+    sit('doze', 'Nod off with a cigar face', '💤', { energy: 5 }, { dur: 20 })] },
+  winefridge: { name: 'Wine fridge', icon: '🍷', cat: 'kitchen', price: 650, actions: [
+    act('wine', 'Pour something with a French name', '🍷', 'use', 6, { fun: 5, bladder: -3 }),
+    act('sommelier', 'Pretend to know about wine', '🧐', 'chat', 10, { fun: 1 }, { skill: { charisma: 0.08 } })] },
+  rangecooker: { name: 'Range cooker', icon: '🍲', cat: 'kitchen', price: 1200, w: 2, use: WIDE, actions: [
+    act('cook', 'Cook something fancy', '🍲', 'use', 12, { hunger: 9, fun: 2 }, { skill: { cooking: 0.11 } }),
+    act('flambe', 'Flambé it (stand back)', '🔥', 'use', 6, { fun: 6, hunger: 2, hygiene: -1 }, { skill: { cooking: 0.05 } })] },
+  clawtub: { name: 'Clawfoot tub', icon: '🛁', cat: 'bath', price: 950, d: 2, use: [[1, 0], [1, 1], [-1, 0], [-1, 1], [0, 2]], seat: { p: [0, -0.35], y: -0.04, face: 'front' }, actions: [
+    sit('bathsoak', 'Soak with a glass of wine', '🛁', { hygiene: 10, fun: 3, energy: 1 }, { untilFull: 'hygiene' }),
+    sit('bathfart', 'Make your own jacuzzi', '🫧', { fun: 6, hygiene: 1 }, { dur: 6 })] },
+  rainshower: { name: 'Rain shower', icon: '🌧️', cat: 'bath', price: 800, seat: { p: [0, 0], y: 0.08, face: 'front' }, actions: [
+    act('shower', 'Stand under the rain like a music video', '🌧️', 'shower', 12, { hygiene: 13, fun: 1 }, { seat: true, untilFull: 'hygiene' }),
+    act('showercry', 'Cry in the expensive shower', '😭', 'shower', 12, { hygiene: 9, fun: 2 }, { seat: true })] },
+  grandpiano: { name: 'Grand piano', icon: '🎹', cat: 'hobby', price: 2400, w: 2, d: 2, use: [[0, 2], [1, 2]], seat: { p: [-0.3, 1.25], y: 0.04, face: 'back' }, actions: [
+    act('piano', 'Play something moody', '🎹', 'sitwork', 18, { fun: 6 }, { seat: true, skill: { creativity: 0.12 } }),
+    act('chopsticks', 'Play chopsticks, loudly', '🥢', 'sitwork', 8, { fun: 7, social: -1 }, { seat: true })] },
+  barcart: { name: 'Drinks trolley', icon: '🍸', cat: 'living', price: 340, use: ROUND, actions: [
+    act('cocktail', 'Mix a cocktail you saw in a film', '🍸', 'use', 7, { fun: 6, bladder: -3, hunger: 1 })] },
+  pool: { name: 'Swimming pool', icon: '🏊', cat: 'outdoor', price: 4500, w: 3, d: 5, use: [[1, 5], [0, 5], [2, 5], [-1, 2], [3, 2], [1, -1]], seat: { p: [0, 0.4], y: 0.12, face: 'front' }, actions: [
+    act('swim', 'Do lengths (badly)', '🏊', 'shower', 14, { fun: 4, hygiene: 3, energy: -1 }, { seat: true, skill: { fitness: 0.1 } }),
+    act('float', 'Float about like a lilo', '🛟', 'sleep', 16, { fun: 5, energy: 2 }, { seat: true }),
+    act('poolpee', 'Pee in the pool', '🫣', 'sleep', 6, { bladder: 25, fun: 3, hygiene: -2 }, { seat: true })] },
+  olivetree: { name: 'Potted olive tree', icon: '🫒', cat: 'decor', price: 260 },
+  modernart: { name: 'Very expensive modern art', icon: '🟥', cat: 'decor', price: 1800, hung: true, block: false, use: [[0, 1]], actions: [
+    act('artgaze', 'Pretend to understand it', '🤔', 'idle', 8, { fun: 2 }, { skill: { creativity: 0.05 } })] },
+  firepit: { name: 'Fire pit', icon: '🔥', cat: 'outdoor', price: 300, light: 1.2, use: ROUND, actions: [
+    act('marshmallow', 'Toast marshmallows', '🍡', 'use', 8, { hunger: 3, fun: 4 }),
+    act('firestare', 'Stare into the fire and reflect', '🔥', 'idle', 12, { fun: 3, energy: 1 })] },
+  // ----- skint (what the cheap houses come with) -----
+  futon: { name: 'Futon', icon: '🛏️', cat: 'living', price: 120, like: 'sofa', w: 2, use: WIDE, seat: { p: [0, 0], y: -0.08, face: 'front' }, actions: [TV,
+    sit('relax', 'Sit on it (it was a bed a minute ago)', '🛋️', { energy: 2, fun: 1 }),
+    act('sleep', 'Sleep on the futon', '😴', 'sleep', 45, { energy: 3.5 }, { seat: true, untilFull: 'energy' })] },
+  minifridge: { name: 'Mini fridge', icon: '🧃', cat: 'kitchen', price: 90, actions: [
+    act('snack', 'Eat a cold sausage', '🌭', 'use', 4, { hunger: 4 }),
+    act('beer', 'Crack open a warmish one', '🍺', 'use', 5, { hunger: 1, fun: 3, bladder: -4 })] },
+  hotplate: { name: 'Hot plate', icon: '🍳', cat: 'kitchen', price: 60, actions: [
+    act('cook', 'Fry an egg on the hot plate', '🍳', 'use', 10, { hunger: 5 }, { skill: { cooking: 0.05 } })] },
+  cratetable: { name: 'Crate table', icon: '📦', cat: 'living', price: 15 },
 };
 
 const OAK = '#b98a5a', WALNUT = '#6f4a32', CREAM = '#f1e6d0', STEEL = '#b8c0c8', INK = '#2b2d35', GOLD = '#d8b24a', PORCELAIN = '#f5f5f0';
@@ -290,6 +334,103 @@ export function furnitureModels({ box, cyl, blob, mat }) {
       for (const y of [1.25, 1.65]) box(g, 0.86, 0.04, 0.22, OAK, 0, y, -0.31);
       [NAVY, RUST, SAGE, MUSTARD, CREAM].forEach((c, i) => { const h = 0.2 + (i % 3) * 0.03; box(g, 0.06, h, 0.14, c, -0.34 + i * 0.07, 1.27 + h / 2, -0.31); });
       cyl(g, 0.07, 0.05, 0.1, RUST, 0.26, 1.32, -0.3, 10); blob(g, 0.11, '#4f9d4a', 0.26, 1.43, -0.3, 1); cyl(g, 0.05, 0.05, 0.12, TEAL, -0.2, 1.73, -0.3, 10); box(g, 0.14, 0.16, 0.03, GOLD, 0.16, 1.75, -0.3);
+    },
+    kingbed(g) {
+      box(g, 1.7, 0.32, 1.95, WALNUT, 0, 0.18, 0); box(g, 1.62, 0.24, 1.86, '#fbf6ec', 0, 0.44, 0);
+      for (const x of [-0.42, 0.42]) box(g, 0.62, 0.14, 0.32, '#ffffff', x, 0.62, -0.7);
+      box(g, 1.66, 0.09, 1.2, '#7d2c3a', 0, 0.58, 0.32); box(g, 1.67, 0.095, 0.16, GOLD, 0, 0.585, -0.22);
+      for (const x of [-0.82, 0.82]) for (const z of [-0.94, 0.94]) { box(g, 0.09, 2.1, 0.09, WALNUT, x, 1.05, z); blob(g, 0.07, GOLD, x, 2.14, z, 1); }
+      for (const z of [-0.94, 0.94]) box(g, 1.72, 0.08, 0.08, WALNUT, 0, 2.06, z); for (const x of [-0.82, 0.82]) box(g, 0.08, 0.08, 1.94, WALNUT, x, 2.06, 0);
+      box(g, 1.66, 1.1, 0.08, '#5a3a26', 0, 0.95, -0.94); for (const x of [-0.85, 0.85]) box(g, 0.05, 1.6, 0.5, '#9b3445', x, 1.25, -0.7);
+    },
+    chesterfield(g) {
+      const L = '#5e2a22', D = '#4a2019';
+      for (const x of [-1.3, 1.3]) for (const z of [-0.3, 0.3]) blob(g, 0.06, GOLD, x, 0.05, z, 1);
+      box(g, 2.8, 0.3, 0.84, L, 0, 0.25, 0); box(g, 2.8, 0.42, 0.2, D, 0, 0.6, -0.33);
+      for (const x of [-1.32, 1.32]) { box(g, 0.24, 0.44, 0.86, D, x, 0.5, 0); cyl(g, 0.13, 0.13, 0.86, D, x, 0.74, 0, 12).rotation.x = Math.PI / 2; }
+      for (const x of [-0.82, 0, 0.82]) box(g, 0.8, 0.1, 0.62, L, x, 0.44, 0.08);
+      for (let i = 0; i < 9; i++) blob(g, 0.022, '#2e120d', -1.1 + i * 0.275, 0.68 + (i % 2) * 0.12, -0.22, 0); // the buttons
+    },
+    winefridge(g) {
+      box(g, 0.66, 1.4, 0.6, INK, 0, 0.7, -0.1); box(g, 0.56, 1.24, 0.02, '#1c1e24', 0, 0.72, 0.205);
+      lit(box(g, 0.5, 1.16, 0.01, '#3c4a5c', 0, 0.72, 0.21), '#26384d');
+      for (let r = 0; r < 5; r++) for (let c = 0; c < 3; c++) disc(g, 0.05, ['#6b1424', '#d9c46a', '#6b1424'][(r + c) % 3], -0.15 + c * 0.15, 0.3 + r * 0.21, 0.22, 0.02, 10);
+      box(g, 0.04, 0.5, 0.04, STEEL, 0.25, 0.9, 0.24);
+    },
+    rangecooker(g) {
+      box(g, 1.9, 0.88, 0.7, '#7a1f2b', 0, 0.46, -0.1); box(g, 1.94, 0.05, 0.74, INK, 0, 0.93, -0.1);
+      for (const x of [-0.5, 0.5]) { box(g, 0.78, 0.5, 0.02, '#8f2a37', x, 0.42, 0.26); box(g, 0.5, 0.26, 0.01, INK, x, 0.42, 0.275); box(g, 0.62, 0.04, 0.05, STEEL, x, 0.72, 0.3); }
+      for (let i = 0; i < 6; i++) cyl(g, 0.035, 0.035, 0.04, STEEL, -0.75 + i * 0.3, 0.8, 0.28, 10).rotation.x = Math.PI / 2;
+      for (const [x, z] of [[-0.6, -0.25], [-0.6, 0.05], [0, -0.25], [0, 0.05], [0.6, -0.1]]) cyl(g, 0.13, 0.13, 0.03, '#3a3a40', x, 0.96, z, 14);
+      cyl(g, 0.14, 0.12, 0.16, STEEL, 0.6, 1.05, -0.1, 14); box(g, 1.9, 0.9, 0.08, '#e9e2d4', 0, 1.4, -0.42); box(g, 1.2, 0.5, 0.5, STEEL, 0, 2.0, -0.2);
+    },
+    clawtub(g) {
+      for (const x of [-0.28, 0.28]) for (const z of [-0.62, 0.62]) { cyl(g, 0.04, 0.06, 0.14, GOLD, x, 0.07, z, 8); blob(g, 0.05, GOLD, x, 0.02, z + 0.03, 1); }
+      box(g, 0.78, 0.5, 1.7, '#2f4b47', 0, 0.39, 0); box(g, 0.66, 0.06, 1.56, PORCELAIN, 0, 0.62, 0);
+      for (const s of [-1, 1]) { box(g, 0.08, 0.1, 1.72, PORCELAIN, s * 0.38, 0.66, 0); box(g, 0.78, 0.1, 0.08, PORCELAIN, 0, 0.66, s * 0.84); }
+      box(g, 0.6, 0.02, 1.5, '#9fd6e4', 0, 0.63, 0); blobs(g, '#ffffff', [[-0.15, 0.66, 0.4, 0.12], [0.12, 0.66, 0.55, 0.13], [0.2, 0.66, 0.25, 0.09]]);
+      cyl(g, 0.025, 0.025, 0.5, GOLD, 0, 0.9, 0.86, 8); box(g, 0.04, 0.04, 0.18, GOLD, 0, 1.14, 0.78);
+    },
+    rainshower(g) {
+      box(g, 0.98, 0.1, 0.98, '#3b3a42', 0, 0.05, 0); for (const z of [-0.47]) box(g, 0.98, 2.2, 0.04, '#d8d4cc', 0, 1.1, z);
+      box(g, 0.04, 2.2, 0.98, '#cfe8f2', 0.47, 1.1, 0, { unique: true, mat: { transparent: true, opacity: 0.35 } });
+      cyl(g, 0.02, 0.02, 0.4, GOLD, 0, 2.15, -0.25, 8).rotation.x = Math.PI / 2; cyl(g, 0.22, 0.22, 0.03, GOLD, 0, 2.06, 0, 18);
+      for (let i = 0; i < 7; i++) box(g, 0.012, 0.3, 0.012, '#a8dcec', Math.sin(i * 2.4) * 0.14, 1.75 - (i % 3) * 0.25, Math.cos(i * 2.4) * 0.14);
+      box(g, 0.2, 0.08, 0.06, CREAM, -0.3, 1.2, -0.43);
+    },
+    grandpiano(g) {
+      const B = '#1d1c21';
+      box(g, 1.3, 0.3, 1.0, B, -0.2, 0.86, 0.35); cyl(g, 0.55, 0.55, 0.3, B, 0.1, 0.86, -0.3, 24); box(g, 0.8, 0.3, 0.8, B, -0.4, 0.86, -0.3);
+      for (const [x, z] of [[-0.75, 0.75], [0.4, 0.75], [0.15, -0.7]]) cyl(g, 0.05, 0.04, 0.72, B, x, 0.36, z, 10);
+      box(g, 1.2, 0.04, 0.2, '#fffaf0', -0.2, 0.92, 0.88); for (let i = 0; i < 12; i++) if (i % 7 !== 2 && i % 7 !== 6) box(g, 0.04, 0.03, 0.1, INK, -0.75 + i * 0.1, 0.95, 0.85);
+      const lid = box(g, 1.3, 0.03, 1.5, B, -0.2, 1.35, 0.05); lid.rotation.z = 0.55; lid.position.x = 0.05; box(g, 0.02, 0.5, 0.02, B, 0.35, 1.1, 0.2);
+      box(g, 0.7, 0.08, 0.36, B, -0.5, 0.48, 1.45); for (const x of [-0.78, -0.22]) box(g, 0.06, 0.44, 0.3, B, x, 0.22, 1.45);
+    },
+    barcart(g) {
+      for (const y of [0.25, 0.72]) box(g, 0.7, 0.03, 0.42, GOLD, 0, y, 0); for (const x of [-0.33, 0.33]) for (const z of [-0.19, 0.19]) cyl(g, 0.015, 0.015, 0.8, GOLD, x, 0.42, z, 6);
+      for (const x of [-0.33, 0.33]) disc(g, 0.08, INK, x, 0.08, 0.22, 0.03, 12);
+      for (const [x, c, h] of [[-0.24, '#6b1424', 0.3], [-0.1, '#d9c46a', 0.26], [0.04, '#3f8f8a', 0.34]]) { cyl(g, 0.04, 0.045, h, c, x, 0.74 + h / 2, -0.05, 10); cyl(g, 0.015, 0.015, 0.08, c, x, 0.78 + h, -0.05, 6); }
+      for (const x of [0.18, 0.28]) cyl(g, 0.035, 0.02, 0.1, '#cfe8f2', x, 0.79, 0.08, 10); box(g, 0.2, 0.1, 0.14, STEEL, 0.2, 0.31, 0);
+    },
+    pool(g) {
+      box(g, 3.0, 0.3, 5.0, '#e8e2d4', 0, 0.15, 0); // the paving round it
+      box(g, 2.5, 0.02, 4.5, '#4fb4d4', 0, 0.3, 0, { unique: true, mat: { emissive: '#1d6f86', emissiveIntensity: 0.3 } });
+      for (let i = 0; i < 5; i++) box(g, 0.6 + (i % 2) * 0.4, 0.005, 0.03, '#bfeaf5', -0.6 + (i % 3) * 0.5, 0.315, -1.8 + i * 0.85);
+      for (const x of [0.9, 1.1]) { box(g, 0.03, 0.7, 0.03, STEEL, x, 0.55, 2.2); } box(g, 0.25, 0.03, 0.03, STEEL, 1.0, 0.85, 2.2);
+      const ring = cyl(g, 0.24, 0.24, 0.07, '#e5533d', -0.6, 0.34, -0.8, 16); ring.scale.set(1, 1, 1); cyl(g, 0.12, 0.12, 0.08, '#4fb4d4', -0.6, 0.345, -0.8, 12);
+    },
+    olivetree(g) {
+      box(g, 0.5, 0.42, 0.5, '#7d7a72', 0, 0.21, 0); box(g, 0.44, 0.03, 0.44, '#4a3325', 0, 0.42, 0);
+      for (const [r, y] of [[0.05, 0.75], [0.035, 1.15]]) cyl(g, r, r + 0.015, 0.45, '#6e5a46', 0, y, 0, 8);
+      for (const [x, y, z, r] of [[0, 1.55, 0, 0.32], [0.22, 1.45, 0.1, 0.22], [-0.2, 1.48, -0.08, 0.24], [0.05, 1.75, -0.05, 0.22]]) blob(g, r, '#8a9a6a', x, y, z, 1);
+      for (const [x, y, z] of [[0.18, 1.35, 0.25], [-0.25, 1.42, 0.15], [0.1, 1.6, 0.28]]) blob(g, 0.03, '#3d3a28', x, y, z, 0);
+    },
+    modernart(g) {
+      box(g, 1.0, 1.0, 0.05, '#f3f1ea', 0, 1.5, -0.4); box(g, 0.5, 0.62, 0.01, '#d8392f', -0.18, 1.6, -0.37); box(g, 0.28, 0.28, 0.01, '#2c5fa8', 0.25, 1.24, -0.37);
+      box(g, 0.06, 0.9, 0.012, INK, 0.12, 1.5, -0.365); box(g, 0.9, 0.06, 0.012, INK, 0, 1.3, -0.365); box(g, 0.22, 0.2, 0.01, '#f3c623', 0.3, 1.78, -0.37);
+    },
+    firepit(g) {
+      cyl(g, 0.42, 0.46, 0.26, '#7d7a72', 0, 0.13, 0, 16); cyl(g, 0.34, 0.34, 0.03, '#2b2420', 0, 0.26, 0, 16);
+      for (let i = 0; i < 4; i++) box(g, 0.5, 0.07, 0.07, '#5a3a26', 0, 0.3, 0).rotation.y = i * 0.8;
+      for (const [x, z, h] of [[0, 0, 0.36], [0.08, 0.06, 0.26], [-0.08, -0.04, 0.24]]) lit(cyl(g, 0.01, 0.09, h, '#ff8a2a', x, 0.3 + h / 2, z, 8), '#ff8a2a');
+    },
+    futon(g) {
+      box(g, 1.9, 0.12, 0.85, '#8b6b4a', 0, 0.12, 0); for (const x of [-0.85, 0.85]) box(g, 0.08, 0.3, 0.85, '#8b6b4a', x, 0.15, 0);
+      box(g, 1.76, 0.16, 0.8, '#55606e', 0, 0.26, 0.02); box(g, 1.76, 0.5, 0.14, '#4b5562', 0, 0.55, -0.33).rotation.x = -0.25;
+      box(g, 0.5, 0.06, 0.3, '#c9b48a', 0.5, 0.36, 0.1).rotation.y = 0.3; blob(g, 0.08, '#d9d2c0', -0.6, 0.38, 0.1, 1); // a sock and something else
+    },
+    minifridge(g) {
+      box(g, 0.56, 0.62, 0.56, '#e8e6df', 0, 0.31, -0.05); box(g, 0.5, 0.56, 0.02, '#f2f0ea', 0, 0.32, 0.24); box(g, 0.03, 0.16, 0.03, STEEL, 0.2, 0.42, 0.26);
+      for (const [x, c] of [[-0.12, '#e5533d'], [0.06, '#3f8f8a']]) box(g, 0.08, 0.08, 0.01, c, x, 0.5, 0.255); cyl(g, 0.035, 0.035, 0.12, '#7fb04a', 0.12, 0.68, -0.05, 8);
+    },
+    hotplate(g) {
+      for (const x of [-0.3, 0.3]) box(g, 0.08, 0.7, 0.4, '#a07850', x, 0.35, -0.1); box(g, 0.75, 0.04, 0.45, '#a07850', 0, 0.72, -0.1);
+      box(g, 0.44, 0.06, 0.3, '#d8d4cc', 0, 0.77, -0.1); cyl(g, 0.09, 0.09, 0.015, '#3a3a40', -0.1, 0.81, -0.1, 12); lit(cyl(g, 0.06, 0.06, 0.012, '#e5533d', 0.12, 0.81, -0.1, 12), '#e5533d');
+      cyl(g, 0.11, 0.09, 0.04, INK, -0.1, 0.84, -0.1, 12); blob(g, 0.04, '#ffffff', -0.1, 0.87, -0.1, 0); blob(g, 0.022, '#f3c623', -0.1, 0.89, -0.1, 0);
+    },
+    cratetable(g) {
+      box(g, 0.6, 0.45, 0.45, '#c9a46a', 0, 0.225, 0); for (const y of [0.08, 0.22, 0.36]) box(g, 0.62, 0.03, 0.47, '#b18b55', 0, y, 0);
+      cyl(g, 0.05, 0.05, 0.2, '#7fb04a', 0.12, 0.55, 0, 8); box(g, 0.2, 0.02, 0.14, '#e5533d', -0.12, 0.46, 0.02);
     },
   };
 }

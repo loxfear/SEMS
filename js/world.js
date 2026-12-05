@@ -52,8 +52,14 @@ export const FLOOR_TYPES = {
   w: { name: 'Carpet', color: '#a99ccf' },
   p: { name: 'Stone', color: '#d8c9a8' },
   g: { name: 'Grass', color: '#7fbf5c' },
+  l: { name: 'Lino', color: '#cfc59a', price: 2 },
+  c: { name: 'Concrete', color: '#a7a7a2', price: 4 },
+  k: { name: 'Checkerboard', color: 'repeating-conic-gradient(#f4f4f4 0 25%, #333 0 50%) 0 0 / 12px 12px', price: 10 },
+  h: { name: 'Parquet', color: '#a8693c', price: 14 },
+  m: { name: 'Marble', color: '#eeeae2', price: 22 },
 };
-const TILE_CHARS = new Set(['g', 'p', 'f', 't', 'w', 'x', 'o']); // x = rotten floorboards, o = land you don't own (yet)
+for (const f of Object.values(FLOOR_TYPES)) f.price ??= 5;
+const TILE_CHARS = new Set(['g', 'p', 'f', 't', 'w', 'x', 'o', 'l', 'c', 'k', 'h', 'm']); // x = rotten floorboards, o = land you don't own (yet)
 const LEGACY_WALL = '#'; // walls used to be tiles; old saves still have them
 
 /** The starting house with its walls on grid lines (tiles + wall strings, starting-lot sized). */
@@ -91,7 +97,7 @@ export const CATEGORIES = [
 ];
 /** Houses can have up to this many floors (ground floor included); each floor is LEVEL_H higher than the last. */
 export const MAX_LEVELS = 3, LEVEL_H = 2.4;
-const UPPER_CHARS = new Set(['.', 'f', 't', 'w', 'p']); // '.' = no floor here
+export const UPPER_CHARS = new Set(['.', 'f', 't', 'w', 'p', 'l', 'c', 'k', 'h', 'm']); // '.' = no floor here
 
 const SIT_AROUND = [[0, 1], [-1, 0], [1, 0], [0, -1]];
 
@@ -240,11 +246,16 @@ export const CATALOG = {
   archway: { name: 'Open doorway', icon: '⛩️', cat: 'openings', opening: 'door', block: false },
   window: { name: 'Window', icon: '🪟', cat: 'openings', opening: 'window', block: false },
   bigwindow: { name: 'Picture window', icon: '🖼️', cat: 'openings', opening: 'window', block: false },
+  frontdoor: { name: 'Posh front door', icon: '🚪', cat: 'openings', opening: 'door', block: false },
+  frenchdoors: { name: 'French doors', icon: '🚪', cat: 'openings', opening: 'door', w: 2, block: false },
+  glassdoor: { name: 'Sliding glass door', icon: '🪟', cat: 'openings', opening: 'door', w: 2, block: false },
+  tallwindow: { name: 'Floor-to-ceiling window', icon: '🪟', cat: 'openings', opening: 'window', block: false },
+  roundwindow: { name: 'Porthole window', icon: '⭕', cat: 'openings', opening: 'window', block: false },
   // Goes up one floor: you walk on at the front and come out on the floor above, behind the top step
   stairs: { name: 'Stairs', icon: '🪜', cat: 'stairs', w: 1, d: 3, stairs: true, use: [[0, 3]] },
 };
 Object.assign(CATALOG, FURNITURE);
-const PRICES_EARLY = {fridge: 300, stove: 250, ksink: 120, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, bed: 400, desk: 450};
+const PRICES_EARLY = {window: 90, fridge: 300, stove: 250, ksink: 120, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, bed: 400, desk: 450};
 // ---------------------------------------------------------------------------
 // Junk and broken stuff found in run-down houses. Not for sale in build mode
 // (cat 'junk'); hauling it away in build mode costs a dumpster fee.
@@ -280,6 +291,7 @@ const BROKEN = {
   desk: ['Smashed computer', 'Replace the screen'],
   bsink: ['Leaky sink', 'Fix the leak'],
   ksink: ['Rusty kitchen sink', 'Replace the pipes'],
+  window: ['Boarded-up window', 'Pull the boards off and reglaze it'],
 };
 export const REPAIR_SHARE = 0.35; // repairs cost this much of the new price
 for (const [base, [name, fixLabel, extra]] of Object.entries(BROKEN)) {
@@ -290,7 +302,7 @@ for (const [base, [name, fixLabel, extra]] of Object.entries(BROKEN)) {
     actions: [{ id: 'repair', label: `${fixLabel} · 🪙${cost} when done`, icon: '🔧', anim: 'use', dur: 14, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost }, ...(extra ? [extra] : [])],
   };
 }
-const PRICES = {doubledoor: 210, gnome: 45, parcel: 0, doornote: 0, firebag: 0, pot: 60, patch: 45, growlamp: 140, sprinkler: 120, bar: 180, bartaps: 350, barshelf: 160, barstool: 60, fruit: 900, dartboard: 90, karaoke: 600, pooltable: 700, pubsign: 120, mixtable: 300, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
+const PRICES = {doubledoor: 210, gnome: 45, parcel: 0, doornote: 0, firebag: 0, pot: 60, patch: 45, growlamp: 140, sprinkler: 120, bar: 180, bartaps: 350, barshelf: 160, barstool: 60, fruit: 900, dartboard: 90, karaoke: 600, pooltable: 700, pubsign: 120, mixtable: 300, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, frontdoor: 320, frenchdoors: 520, glassdoor: 600, tallwindow: 180, roundwindow: 150, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
 for (const [type, def] of Object.entries(CATALOG)) {
   def.price = PRICES[type] ?? def.price;
   def.price ??= 50;
@@ -353,12 +365,12 @@ export function padLayout(l) {
     const hs = [], vs = [];
     for (let line = 0; line <= H; line++) {
       let r = '';
-      for (let x = 0; x < W; x++) { const bx = x - OX, bl = line - OZ; r += bx >= 0 && bx < BASE_W && bl >= 0 && bl <= BASE_H ? (String(l.walls.h[bl] || '')[bx] === '1' ? '1' : '0') : '0'; }
+      for (let x = 0; x < W; x++) { const bx = x - OX, bl = line - OZ; r += bx >= 0 && bx < BASE_W && bl >= 0 && bl <= BASE_H ? (/[1-9]/.test(String(l.walls.h[bl] || '')[bx]) ? String(l.walls.h[bl])[bx] : '0') : '0'; }
       hs.push(r);
     }
     for (let z = 0; z < H; z++) {
       let r = '';
-      for (let line = 0; line <= W; line++) { const bz = z - OZ, bl = line - OX; r += bz >= 0 && bz < BASE_H && bl >= 0 && bl <= BASE_W ? (String(l.walls.v[bz] || '')[bl] === '1' ? '1' : '0') : '0'; }
+      for (let line = 0; line <= W; line++) { const bz = z - OZ, bl = line - OX; r += bz >= 0 && bz < BASE_H && bl >= 0 && bl <= BASE_W ? (/[1-9]/.test(String(l.walls.v[bz] || '')[bl]) ? String(l.walls.v[bz])[bl] : '0') : '0'; }
       vs.push(r);
     }
     walls = { h: hs, v: vs };
@@ -415,6 +427,7 @@ export function sanitizeLayout(l) {
   const meta = m && typeof m === 'object' ? {
     theme: String(m.theme || '').slice(0, 20), seed: String(m.seed || '').slice(0, 40),
     flips: Math.max(0, m.flips | 0), bought: Math.max(0, Math.round(+m.bought || 0)),
+    ...(['wreck', 'fixer', 'luxury'].includes(m.tier) ? { tier: m.tier } : {}),
   } : null;
   const floors = sanitizeFloors(l.floors), roof = sanitizeRoof(l.roof);
   return { v: 2, rev: Number(l.rev) || 0, tiles, walls: wallsToStrings(walls, W, H), items: items.filter(it => (it.l || 0) <= floors.length), meta, ...(floors.length ? { floors } : {}), ...(roof ? { roof } : {}) };
@@ -877,10 +890,11 @@ Object.assign(BUILDERS, {
 });
 // Doors and windows: drawn on the item's back edge (z = -0.5), where the wall is. They replace that bit of wall.
 const WALL_CREAM = '#efe2c6', CAP = '#b5743f';
+let pieceColor = WALL_CREAM; // the finish of the wall the door/window being built sits in (see buildModel)
 function wallPiece(g, y0, y1, w = 1) {
   // a hair thicker than the wall either side, so where they overlap this one wins (no flicker); inked
   // only along its top and bottom, since its ends sit inside the neighbouring walls
-  const m = new THREE.Mesh(unitBoxGeo, panelled(WALL_CREAM, 'y'));
+  const m = new THREE.Mesh(unitBoxGeo, panelled(pieceColor, 'y'));
   m.scale.set(w + WALL_T, y1 - y0, WALL_T + 0.006); m.position.set(0, (y0 + y1) / 2, -0.5);
   m.castShadow = m.receiveShadow = true; g.add(m); return m;
 }
@@ -956,7 +970,42 @@ Object.assign(BUILDERS, {
     for (let i = 0; i <= 4; i++) { const z = 1.5 - i * 0.75, y = (i * 0.75) / 3 * LEVEL_H; box(g, 0.04, 0.85, 0.04, WOOD, 0.45, y + 0.42, z); }
   },
   bigwindow(g) { windowModel(g, 0.3, 1.85); },
+  tallwindow(g) { windowModel(g, 0.08, 2.12); },
+  roundwindow(g) {
+    windowModel(g, 1.0, 1.72);
+    for (const z of [-0.5 + WALL_T / 2 + 0.02, -0.5 - WALL_T / 2 - 0.02]) { // a brass ring on each side
+      const r = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.05, 6, 20), mat('#c9a24a')); r.position.set(0, 1.36, z); r.castShadow = true; r.userData.upper = true; g.add(r);
+    }
+  },
+  frontdoor(g) {
+    for (const x of [-0.46, 0.46]) vbox(g, 0.08, WALL_T + 0.06, '#f3f1ea', x, -0.5, 0, DOOR_H + 0.06);
+    box(g, 1, 0.08, WALL_T + 0.06, '#f3f1ea', 0, DOOR_H + 0.04, -0.5).userData.upper = true;
+    vbox(g, 0.86, WALL_T + 0.02, '#cfe8f2', 0, -0.5, DOOR_H + 0.08, WALL_FULL - 0.08, { unique: true, mat: { transparent: true, opacity: 0.5 } }); // fanlight
+    box(g, 1, 0.06, WALL_T + 0.06, '#f3f1ea', 0, WALL_FULL - 0.05, -0.5).userData.upper = true;
+    const leaf = new THREE.Group(); leaf.position.set(-0.42, 0, -0.5); leaf.rotation.y = -1.1; g.add(leaf);
+    vbox(leaf, 0.84, 0.06, '#2f4466', 0.42, 0, 0, DOOR_H - 0.02);
+    for (const [y, h] of [[0.45, 0.55], [1.25, 0.6]]) for (const x of [0.22, 0.62]) { const p = box(leaf, 0.3, h, 0.02, '#3a5279', x, y, 0.04); if (y > 1) p.userData.upper = true; }
+    blob(leaf, 0.04, '#d8b24a', 0.42, 1.45, 0.06).userData.upper = true; blob(leaf, 0.03, '#d8b24a', 0.76, 0.95, 0.06).userData.upper = true;
+    openingCaps(g);
+  },
+  frenchdoors(g) { glazedPair(g, (leaf, s) => { leaf.rotation.y = s * 1.2; }); },
+  glassdoor(g) { glazedPair(g, (leaf, s) => { if (s > 0) { leaf.rotation.y = 0; leaf.position.x -= 0.88; leaf.position.z += 0.06; } else leaf.rotation.y = 0; }, '#3b3a42'); },
 });
+/** Two glass leaves in a 2-wide opening; `hang` swings or slides each one. */
+function glazedPair(g, hang, frame = '#f3f1ea') {
+  for (const x of [-0.96, 0.96]) vbox(g, 0.08, WALL_T + 0.06, frame, x, -0.5, 0, DOOR_H + 0.06);
+  box(g, 2, 0.08, WALL_T + 0.06, frame, 0, DOOR_H + 0.04, -0.5).userData.upper = true;
+  wallSpan(g, DOOR_H + 0.08, WALL_FULL, 2);
+  for (const s of [-1, 1]) {
+    const leaf = new THREE.Group(); leaf.position.set(s * 0.92, 0, -0.5); g.add(leaf);
+    const cx = -s * 0.45;
+    for (const x of [cx - 0.42, cx + 0.42]) vbox(leaf, 0.06, 0.06, frame, x, 0, 0, DOOR_H - 0.02);
+    for (const y of [0.05, DOOR_H - 0.05]) { const b = box(leaf, 0.9, 0.08, 0.06, frame, cx, y, 0); if (y > 1) b.userData.upper = true; }
+    vbox(leaf, 0.78, 0.02, '#cfe8f2', cx, 0, 0.1, DOOR_H - 0.1, { unique: true, mat: { transparent: true, opacity: 0.4 } });
+    hang(leaf, s);
+  }
+  openingCaps(g, 2);
+}
 function windowModel(g, sill, top) {
   wallSpan(g, 0, sill - 0.02);
   box(g, 1 + WALL_T + 0.06, 0.05, WALL_T + 0.08, CAP, 0, sill, -0.5).userData.upper = sill > WALL_H; // sill
@@ -979,6 +1028,15 @@ for (const type of Object.keys(CATALOG)) {
     g.rotation.z = 0.04; g.position.y = -0.01;
     BUILDERS.stain(g);
     delete g.userData.screen;
+  };
+}
+{ // a boarded-up window: the grimy window, with planks nailed across it
+  BUILDERS.broken_window = (g) => { // (not the usual wonky-and-stained treatment: it has to sit straight in its wall)
+    BUILDERS.window(g);
+    g.traverse(o => { if (o.isMesh && !o.material.transparent && o.geometry !== unitBoxGeo) { o.material = o.material.clone(); o.material.color.lerp(GRIME, 0.45); } }); // (its bit of wall stays the wall's)
+    for (const z of [-0.5 + WALL_T / 2 + 0.03, -0.5 - WALL_T / 2 - 0.03]) for (const [y, r] of [[1.05, 0.12], [1.35, -0.08], [1.6, 0.18]]) {
+      const p = box(g, 1.02, 0.14, 0.03, '#a8875f', 0, y, z); p.rotation.z = r; p.userData.upper = y > WALL_H;
+    }
   };
 }
 BUILDERS.rug_blue = BUILDERS.rug;
@@ -1114,9 +1172,10 @@ function plantModel(crop) {
   }
   return { leaves: mergeStatic(leaves), fruit: mergeStatic(fruit) };
 }
-export function buildModel(type) {
+export function buildModel(type, fin = 1) {
   const g = new THREE.Group();
-  BUILDERS[type]?.(g, CATALOG[type]);
+  pieceColor = (WALL_FINISHES[fin] || WALL_FINISHES[1]).color;
+  try { BUILDERS[type]?.(g, CATALOG[type]); } finally { pieceColor = WALL_CREAM; }
   if (CATALOG[type].hung) g.traverse(o => { if (o.isMesh) o.userData.upper = true; }); // comes and goes with the wall it's on
   return g;
 }
@@ -1155,6 +1214,11 @@ const FLOOR_COLORS = {
   w: ['#9b8fbf', '#958ab9'],
   x: ['#7a6048', '#6b5440', '#836852'],
   o: ['#a9ad74', '#a5a970', '#adb178'],
+  l: ['#d9cf9f', '#d3c998'],
+  c: ['#b4b4ae', '#aeaea8'],
+  k: ['#f2efe8'],
+  h: ['#b5733f', '#ad6c3a'],
+  m: ['#f1ede6', '#ebe7df', '#f4f1ec'],
 };
 // Tints for painted textures (they carry their own colour): mostly white, with a little variation
 const PAINT_TEX = { g: 'grass', o: 'grass', f: 'wood', x: 'wood', t: 'tile', p: 'path', w: 'carpet' };
@@ -1162,6 +1226,20 @@ const PAINT_TINT = {
   g: ['#fbfdf0'], o: ['#ece6c4'], f: ['#f2e6dc', '#ebdfd4'],
   x: ['#8f7d6c', '#7d6d5f', '#988573'], t: ['#ffffff', '#a89a8d'], p: ['#ffffff', '#f6f2ea'], w: ['#ffffff', '#f7f4fa'],
 };
+/** What a wall can be finished in: the value stored on its edge (1-9). price = per metre to paint it; wreck = only
+ *  turns up in run-down houses (counts as something to fix, and isn't in the build menu). */
+export const WALL_FINISHES = [null,
+  { name: 'Plaster', color: '#efe2c6', price: 5 },
+  { name: 'Brick', color: '#b8664a', price: 14 },
+  { name: 'Wood panelling', color: '#a8774f', price: 16 },
+  { name: 'Sage paint', color: '#a3b894', price: 8 },
+  { name: 'Navy paint', color: '#4f6188', price: 8 },
+  { name: 'Blush paint', color: '#e8b4a6', price: 8 },
+  { name: 'Marble', color: '#f4f1ea', price: 34 },
+  { name: 'Black lacquer', color: '#3b3a42', price: 24 },
+  { name: 'Damp and mould', color: '#9d9a72', price: 0, wreck: true },
+];
+export const DAMP = 9;
 // Walls are full height (WALL_FULL) seen from outside; inside, the ones in the way drop to the cutaway height (WALL_H)
 const WALL_H = 0.8, WALL_T = 0.16, WALL_FULL = 2.3, DOOR_H = 1.8;
 const ROOF_SLOPE = 0.62, ROOF_MAX = 3.4, EAVE = 0.35, ROOF_LIFT = 0.25; // (lifted clear of the wall caps)
@@ -1193,7 +1271,7 @@ function roofMaterial() {
   };
   return m;
 }
-const INDOOR = new Set(['f', 't', 'w', 'x']); // floors get a roof; grass, paths and unowned land don't
+const INDOOR = new Set(['f', 't', 'w', 'x', 'l', 'c', 'k', 'h', 'm']); // floors get a roof; grass, paths and unowned land don't
 const floorGeo = new THREE.BoxGeometry(1, 0.1, 1);
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const hitMat = noOutline(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
@@ -1377,8 +1455,15 @@ export class World {
     }
     return true;
   }
+  /** on: a finish (1-9, see WALL_FINISHES; true = plain plaster) or falsy to knock it down. */
   setWall(o, x, z, on) {
-    if (o === 'h') this.walls.h[z * W + x] = on ? 1 : 0; else this.walls.v[z * (W + 1) + x] = on ? 1 : 0;
+    const v = on ? Math.min(9, Math.max(1, on === true ? 1 : on | 0)) : 0;
+    if (o === 'h') this.walls.h[z * W + x] = v; else this.walls.v[z * (W + 1) + x] = v;
+  }
+  /** The finish of the wall on an edge (0 = no wall). */
+  wallFinish(o, x, z) {
+    if (o === 'h') return x >= 0 && x < W && z >= 0 && z <= H ? this.walls.h[z * W + x] : 0;
+    return x >= 0 && x <= W && z >= 0 && z < H ? this.walls.v[z * (W + 1) + x] : 0;
   }
   /** Is a point (world coords) closer than r to any wall? */
   nearWall(wx, wz, r) {
@@ -1515,7 +1600,7 @@ export class World {
       climb: [toWorld(0, def.d / 2 + 0.5), toWorld(0, def.d / 2 - 0.1), toWorld(0, -def.d / 2 + 0.1, LEVEL_H), toWorld(0, -def.d / 2 - 0.5, LEVEL_H)],
     } : null;
 
-    const g = mergeStatic(buildModel(p.type));
+    const g = mergeStatic(buildModel(p.type, def.opening ? this.onLevel(p.l || 0, () => this.wallFinish(...openingEdge(p.x, p.z, p.face))) || 1 : 1));
     // static parts go into the floor's batch (anything flagged — TV screens, cutaway bits — stays live)
     g.traverse(o => {
       if (!o.isMesh || o.isInstancedMesh || Object.keys(o.userData).length || Array.isArray(o.material)) return;
@@ -1640,10 +1725,10 @@ export class World {
     // Walls: one segment per grid line edge, a bit longer so corners close up (heights set in _drawWalls)
     const parts = lvl.wallParts = [];
     for (let z = 0; z <= H; z++) for (let x = 0; x < W; x++) if (lvl.walls.h[z * W + x] && !lvl.openings.get(`h:${x}:${z}`)) {
-      const c = tileToWorld(x + 0.5, z); parts.push({ x: c.x, z: c.z, sx: 1 + WALL_T, sz: WALL_T, o: 'h', ex: x, ez: z });
+      const c = tileToWorld(x + 0.5, z); parts.push({ x: c.x, z: c.z, sx: 1 + WALL_T, sz: WALL_T, o: 'h', ex: x, ez: z, fin: lvl.walls.h[z * W + x] });
     }
     for (let x = 0; x <= W; x++) for (let z = 0; z < H; z++) if (lvl.walls.v[z * (W + 1) + x] && !lvl.openings.get(`v:${x}:${z}`)) { // along each line, so runs are next to each other
-      const c = tileToWorld(x, z + 0.5); parts.push({ x: c.x, z: c.z, sx: WALL_T, sz: 1 + WALL_T, o: 'v', ex: x, ez: z });
+      const c = tileToWorld(x, z + 0.5); parts.push({ x: c.x, z: c.z, sx: WALL_T, sz: 1 + WALL_T, o: 'v', ex: x, ez: z, fin: lvl.walls.v[z * (W + 1) + x] });
     }
     // a painted band round the edge of an upper floor's slab, so the floors read from outside
     if (l) {
@@ -1686,7 +1771,7 @@ export class World {
     if (parts.length) {
       const geo = unitBox.clone(); // (its own copy: it carries which corners of each run get ink)
       geo.setAttribute('aInk', new THREE.InstancedBufferAttribute(new Float32Array(parts.length * 4), 4));
-      lvl.wallMesh = new THREE.InstancedMesh(geo, panelled('#efe2c6', 'xz', true), parts.length);
+      lvl.wallMesh = new THREE.InstancedMesh(geo, panelled('#ffffff', 'xz', true), parts.length); // (coloured per run: its finish)
       lvl.capMesh = new THREE.InstancedMesh(unitBox, toon({ color: '#b5743f' }), parts.length);
       lvl.wallMesh.castShadow = lvl.wallMesh.receiveShadow = true;
       grp.add(lvl.wallMesh, lvl.capMesh);
@@ -1723,7 +1808,7 @@ export class World {
   _drawWalls() {
     const view = this.view;
     this.roofGroup.visible = !view.cut;
-    const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+    const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), finCol = new THREE.Color();
     this.levels.forEach((lvl, l) => {
       lvl.group.visible = !view.cut || l <= view.level;
       if (!lvl.wallMesh) return;
@@ -1753,7 +1838,7 @@ export class World {
       for (let i = 0; i < parts.length;) {
         const a = parts[i], h = hs[i];
         let j = i + 1;
-        while (j < parts.length && hs[j] === h && parts[j].o === a.o &&
+        while (j < parts.length && hs[j] === h && parts[j].o === a.o && parts[j].fin === a.fin &&
           (a.o === 'h' ? parts[j].ez === a.ez && parts[j].ex === a.ex + (j - i) : parts[j].ex === a.ex && parts[j].ez === a.ez + (j - i))) j++;
         const b = parts[j - 1], len = j - i, isH = a.o === 'h';
         const s = isH ? end('h', a.ex, a.ez, `h:${a.ex - 1}:${a.ez}`, hAt(a.ex - 1, a.ez), h)
@@ -1767,6 +1852,7 @@ export class World {
         // x-runs stand 1mm taller, so where two cut-down walls cross, one top is on top (no flicker)
         const ht = h + (isH && h !== WALL_FULL ? 0.001 : 0);
         lvl.wallMesh.setMatrixAt(n, mtx.compose(v.set(cx, y0 + ht / 2, cz), q, sc.set(sx, ht, sz)));
+        lvl.wallMesh.setColorAt(n, finCol.set((WALL_FINISHES[a.fin] || WALL_FINISHES[1]).color));
         // corners, in box order -x-z, +x-z, -x+z, +x+z (start/end run along x for 'h', along z for 'v')
         const c = isH ? [s.ink[0], e.ink[0], s.ink[1], e.ink[1]] : [s.ink[0], s.ink[1], e.ink[0], e.ink[1]];
         inkAttr.setXYZW(n, ...c.map(Number));
@@ -1775,6 +1861,7 @@ export class World {
       }
       lvl.wallMesh.count = n; lvl.capMesh.count = nc;
       lvl.wallMesh.instanceMatrix.needsUpdate = lvl.capMesh.instanceMatrix.needsUpdate = inkAttr.needsUpdate = true;
+      if (lvl.wallMesh.instanceColor) lvl.wallMesh.instanceColor.needsUpdate = true;
       lvl.wallMesh.computeBoundingSphere(); lvl.capMesh.computeBoundingSphere();
     });
     this.batches.forEach((g, l) => { g.visible = !view.cut || l <= view.level; });

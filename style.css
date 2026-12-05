@@ -293,6 +293,15 @@ button { cursor: pointer; }
 /* Neighborhood map */
 #mapPanel { position: fixed; inset: 0; display: flex; align-items: flex-end; justify-content: center; z-index: 12; background: rgba(12, 20, 35, 0.3); }
 #mapPanel .sheet { max-height: 85vh; }
+/* houses for sale */
+#housesPanel { position: fixed; inset: 0; display: flex; align-items: flex-end; justify-content: center; z-index: 12; background: rgba(12, 20, 35, 0.3); }
+#housesPanel .sheet { max-height: 88vh; }
+#housesList { display: flex; flex-direction: column; gap: 10px; }
+.house-card { display: flex; flex-direction: column; gap: 5px; padding: 12px; border-radius: 16px; border: 1px solid var(--line); }
+.house-card.tier-luxury { border: 2px solid #d8b24a; } .house-card.tier-wreck { border-style: dashed; }
+.hc-tier { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.hc-name { font-size: 17px; font-weight: 800; } .hc-intro { font-size: 14px; line-height: 1.4; } .hc-facts, .hc-fix { font-size: 13px; font-weight: 600; color: var(--muted); }
+.house-card .primary { margin-top: 4px; } .house-card .primary:disabled { opacity: .45; }
 #noticePanel { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 13; background: rgba(12, 20, 35, 0.4); padding: 16px; }
 #noticePanel .sheet { border-radius: 22px; max-width: 400px; padding: 20px 18px; } #noticeText { font-size: 16px; line-height: 1.45; }
 #mapView { margin: 8px 0; }

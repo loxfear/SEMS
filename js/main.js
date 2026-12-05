@@ -2928,6 +2928,12 @@ function closeCreator() {
   $('welcome').hidden = true;
   $('hud').hidden = false;
   camera.clearViewOffset();
+  // Back to the game's usual angle over your character: the creator swings the camera low and side-on (and you may
+  // have spun it), which looked odd as your very first view of the house
+  const p = me.avatar.root.position, dist = camera.position.distanceTo(controls.target);
+  controls.target.set(p.x, myLevel() * LEVEL_H + 0.5, p.z);
+  camera.position.copy(controls.target).add(new THREE.Vector3(2, 7, 9).setLength(dist));
+  syncCam();
   zoomTo(vw() < vh() ? 17 : 11); // phones in portrait need to be further out
 }
 $('creatorForm').addEventListener('submit', (e) => {

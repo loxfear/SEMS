@@ -2058,8 +2058,8 @@ const CAT_ACTS = {
 function openCatMenu(x, y) {
   const napping = cat.state === 'nap';
   openMenu(napping ? 'The cat (asleep, judging you in its dreams)' : 'The cat', [
-    { icon: '🐈', label: napping ? 'Pet it anyway' : 'Pet the cat', run: () => catAction('pet') },
-    { icon: '😐', label: 'Stare back', run: () => catAction('stare') },
+    { icon: '🐈', label: napping ? 'Pet it anyway' : 'Pet the cat', run: () => enqueue('🐈', 'Pet the cat', () => catAction('pet')) },
+    { icon: '😐', label: 'Stare back', run: () => enqueue('😐', 'Stare back', () => catAction('stare')) }, // (queued like everything else, so it waits for what you're doing)
   ], x, y);
 }
 function catAction(kind) {
@@ -3392,5 +3392,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else if (me.name) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought }; // handy for debugging in the console
+window.__game = { goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, openCatMenu, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought }; // handy for debugging in the console
 frame();

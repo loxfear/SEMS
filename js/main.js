@@ -268,7 +268,7 @@ const myLevel = () => levelOf(me.avatar);
 // What you see of the house (the floor buttons on the right): the whole thing with the roof on, or a
 // cutaway of one floor. The cutaway follows you up and down the stairs unless you pick another floor.
 let roofView = localStorage.getItem('ll.roofView') === '1', pickedFloor = null, lastMyLevel = 0, floorsKey = '';
-let follow = localStorage.getItem('ll.follow') !== '0'; // the camera sticks to you (the 🎥 button), or moves freely
+let follow = localStorage.getItem('ll.follow2') === '1'; // the camera moves freely (the default) or sticks to you (the 🎥 button). (New key: everyone starts free once, whatever they'd picked before)
 /** The floor being shown: the one you're building on, the one you picked, or the one you're standing on. */
 const viewLevel = () => (build.active ? build.level : Math.min(pickedFloor ?? myLevel(), world.levels.length - 1));
 function renderFloors() {
@@ -282,7 +282,7 @@ function renderFloors() {
     b.textContent = label; b.title = title; b.addEventListener('click', fn); box.append(b); return b;
   };
   mk(follow ? '🎥' : '✋', follow ? 'Camera follows you (tap to look around freely)' : 'Free camera: drag to look around (tap to follow you again)', follow, () => {
-    follow = !follow; localStorage.setItem('ll.follow', follow ? '1' : '0');
+    follow = !follow; localStorage.setItem('ll.follow2', follow ? '1' : '0');
     toast(follow ? '🎥 Camera follows you' : '✋ Free camera: drag to move around, twist two fingers to turn. Tap ✋ to follow you again', 2200);
     renderFloors();
   }).classList.add('follow');

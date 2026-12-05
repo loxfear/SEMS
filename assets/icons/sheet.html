@@ -1,6 +1,6 @@
 <!doctype html><meta charset="utf-8"><style>body{margin:0;font:11px sans-serif}.g{display:flex;flex-wrap:wrap;gap:4px;padding:6px}.c{width:62px;text-align:center;padding:4px 0;border-radius:8px}.d{background:#1c222a;color:#ddd}.l{background:#fff}svg.b{width:40px;height:40px}svg.s{width:20px;height:20px}</style>
 <div id="o"></div><script type="module">
 const t=await (await fetch('../icons.svg',{cache:'reload'})).text();document.body.insertAdjacentHTML('afterbegin','<div hidden>'+t+'</div>');
-const ids=[...t.matchAll(/symbol id="([^"]+)"/g)].map(m=>m[1]);
-for(const cls of ['l','d']){const g=document.createElement('div');g.className='g';for(const id of ids)g.insertAdjacentHTML('beforeend',`<div class="c ${cls}"><svg class="b"><use href="#${id}"/></svg><br><svg class="s"><use href="#${id}"/></svg><br>${id}</div>`);o.append(g)}
+const ids=[...t.matchAll(/symbol id="i-([^"]+)"/g)].map(m=>m[1]);
+for(const cls of ['l','d']){const g=document.createElement('div');g.className='g';for(const id of ids)g.insertAdjacentHTML('beforeend',`<div class="c ${cls}"><svg class="b"><use href="#i-${id}"/></svg><br><svg class="s"><use href="#i-${id}"/></svg><br>${id}</div>`);o.append(g)}
 </script>

@@ -101,7 +101,7 @@ def main():
         body = re.sub(r'<!--.*?-->', '', m.group(2), flags=re.S).strip()
         if attrs: body = '<g ' + ' '.join(f'{k}="{v}"' for k, v in attrs.items()) + '>' + body + '</g>'  # (the outline style sits on <svg>)
         body = re.sub(r'\s*\n\s*', ' ', body)
-        out.append(f'<symbol id="{id_}" viewBox="{box}">{body}</symbol>')
+        out.append(f'<symbol id="i-{id_}" viewBox="{box}">{body}</symbol>')
         have[emo] = id_
     open(os.path.join(ROOT, 'assets/icons.svg'), 'w', encoding='utf-8', newline='\n').write(
         '<svg xmlns="http://www.w3.org/2000/svg">\n' + '\n'.join(out) + '\n</svg>\n')

@@ -14,7 +14,7 @@ const FIND = keys.length ? new RegExp(`(${keys.map(esc).join('|')})️?`, 'gu') 
 function icon(id, emoji) {
   const svg = document.createElementNS(NS, 'svg'), use = document.createElementNS(NS, 'use');
   svg.setAttribute('class', 'ico ico-' + id); svg.setAttribute('aria-label', emoji); svg.setAttribute('role', 'img');
-  use.setAttribute('href', '#' + id); svg.append(use);
+  use.setAttribute('href', '#i-' + id); svg.append(use); // (prefixed: the sprite's ids must never clash with the page's, like #menu)
   return svg;
 }
 

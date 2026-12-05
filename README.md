@@ -143,7 +143,7 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/showhome.js` | The Show Home's layout |
 | `js/doorstep.js` | What you can leave on other players' doorsteps, and what it does to them |
 | `js/farm.js` | Crops, mixers, prices, the police visit and what customers say |
-| `js/icons.js` | Swaps emojis on the page for painted icons (`assets/icons/png/<id>.webp`, or a drawn SVG from `assets/icons.svg` as a fallback); emojis without one stay emojis |
+| `js/icons.js` | Swaps emojis on the page for painted icons (`assets/icons/png/<id>.webp`, or a drawn SVG from `assets/icons.svg` as a fallback); emojis without one stay emojis. Faces come as him and her (`<id>_f.webp`): a face in a character's bubble shows that character, anything else shows yours |
 | `tools/icons.py` | The icon list (emoji → icon) and the build → `js/iconmap.js` (+ `assets/icons.svg` for any icon without a painted PNG). Icons are painted by Codex's image generator as 4×4 sheets (`assets/icons/gen`, style and pipeline in `gen/STYLE.md`), cut up by `tools/slice_icons.py`. See them all at `assets/icons/review.html?p=0`…`8` |
 | `js/cat.js` | The house cat: wanders, naps on furniture, judges you, knocks things off counters |
 | `assets/models/body.glb` | The character body made in Blender: one skinned mesh with Female / Heavy / Thin shape keys |

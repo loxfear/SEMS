@@ -228,6 +228,7 @@ export class Avatar {
   applyShape() {
     const L = this.look; if (!L) return;
     const fem = L.form === 1 ? 1 : 0, heavy = Math.max(0, L.build) / 2, thin = Math.max(0, -L.build) / 2;
+    if (this.bubbleEl) this.bubbleEl.dataset.form = fem ? 'f' : 'm'; // (faces in their bubble show her or him: see icons.js)
     for (const m of this.bodyMeshes || []) {
       const d = m.morphTargetDictionary; if (!d) continue;
       if (d.Female !== undefined) m.morphTargetInfluences[d.Female] = fem;

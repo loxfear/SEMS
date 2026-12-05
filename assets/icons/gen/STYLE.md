@@ -28,3 +28,6 @@ Rude or crude items (middle finger, poo, aubergine, peach) are fine: it's an adu
 - Sheets: gen/sheet_NN.webp (order in gen/sheets.json), gen/pilot.webp, gen/fix_01.webp (mood faces, 😈, 🎀 redone).
 - Cut a sheet: `python tools/slice_icons.py assets/icons/gen/sheet_NN.webp <16 ids, - to skip>` -> assets/icons/png/<id>.webp
   (sheet_17: keyboard and shrug touch; they were split by hand at x=314). Then `python tools/icons.py`.
+- Female faces: gen/fem_00-03.webp are her versions of every face of him (same cells as sheet_00-03; fem_00 cells 2-4 are
+  cowboy hat, crossed-arms no, cheering figure; fem_03 cells 9-16 are the five mood heads, halo, thermometer, horns).
+  Sliced as <id>_f; tools/icons.py lists them in FEM and js/icons.js shows them for female characters.

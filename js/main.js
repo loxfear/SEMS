@@ -37,7 +37,7 @@ import { CROPS, MIXERS, MIX_MAX, DEAL_MAX, product, sanitizeFarm, grown, thirsty
 import { LEAVINGS, LEFT_MAX, SNITCH, SNITCH_LINES } from './doorstep.js';
 import { generateWreck, generateHouse, listings, houseValue, todo, THEMES, TIERS as HOUSE_TIERS } from './flip.js';
 import { Sound, ACT_LOOP, ACT_START, ACT_END } from './audio.js';
-import { startIcons } from './icons.js';
+import { startIcons, setMyForm } from './icons.js';
 
 const sound = new Sound();
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => sound.unlock(), { capture: true });
@@ -2269,6 +2269,7 @@ function renderNeeds() {
   }
   const avg = moodScore();
   const face = avg > 75 ? '😄' : avg > 55 ? '🙂' : avg > 35 ? '😐' : avg > 18 ? '😟' : '😫';
+  setMyForm(me.look?.form === 1 ? 'f' : 'm'); // (faces about you show your character: her or him)
   if ($('moodFace').dataset.f !== face) { $('moodFace').dataset.f = face; $('moodFace').textContent = face; }
   const name = me.name || 'You'; if ($('myName').textContent !== name) $('myName').textContent = name;
   // the lowest need, when it's getting low, as a chip above the needs

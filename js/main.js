@@ -29,7 +29,8 @@ import { EVENTS, pickEvent, oddsOf } from './events.js';
 import { SHOW, SHOW_NAME, showLayout } from './showhome.js';
 import { PUB, PUB_NAME, pubLayout, LANDLADY, PUB_MENU, SONGS, SING_VERDICTS, spin, anyReel, FRUIT_PAYS, dart, DART_SAYS } from './pub.js';
 import { planShift } from './shifts.js';
-import { GAMES, playRound, ROUND_SECS } from './jobgames.js';
+import { playRound, ROUND_SECS } from './jobgames.js';
+import { TIERS, jobGame } from './jobtiers.js';
 import { TROPHIES, trophyTitle, sanitizeTrophies, countTrophies } from './trophies.js';
 import { STEPS, sanitizeStep } from './steps.js';
 import { CROPS, MIXERS, MIX_MAX, DEAL_MAX, product, sanitizeFarm, grown, thirsty, watered, RAID, DEAL_LINES, newOrder, ORDER_LINES, DAVE_AFTER, DAVE_MAX, DAVE_MS, DAVE_CUT } from './farm.js';
@@ -216,7 +217,7 @@ const fmtCode = (c) => c.match(/.{4}/g).join('-');
 me.code = /^[A-Z0-9]{12}$/.test(saved?.code || '') ? saved.code : newCode();
 function clampNeed(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
 function profileData() {
-  return { code: me.code, pid: me.pid, name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job,
+  return { code: me.code, pid: me.pid, name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job, ranks: me.ranks,
     rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, trophies: me.trophies, step: me.step, farm: me.farm, traits: me.traits, freeTraits: me.freeTraits };
 }
 // Only the newest tab plays (and saves) the character. A forgotten one would keep saving its old copy over everything since.
@@ -1396,17 +1397,28 @@ function goalEvent(ev, amount = 1) {
 
 // ----- jobs -----
 function openJobPicker() {
+  const at = [innerWidth / 2, innerHeight * 0.55], rank = (id) => (me.job?.career === id ? me.job.level : me.ranks[id]?.[0] || 0);
   const items = Object.entries(CAREERS).map(([id, c]) => ({
-    icon: c.icon,
-    label: `${c.name} — 🪙${PAY[0]}/shift (${SKILLS.find(s => s.key === c.skill).label})`,
-    run: () => {
-      me.job = { career: id, level: 0, perf: 0, lastShiftDay: 0 };
-      closeMenu(); stopAction(); saveProfile();
-      toast(`💼 You're hired as a ${c.titles[0]}! Take the 🚌 from the mailbox between 6 AM and 8 PM.`, 5000);
-    },
+    icon: c.icon, label: c.name, note: me.job?.career === id ? 'your job' : `🪙${PAY[rank(id)]}`,
+    run: () => openMenu(`${c.icon} ${c.name}`, [
+      ...(me.job?.career === id ? [] : [{ icon: '🤝', label: `Start as ${c.titles[rank(id)]}`, run: () => takeJob(id) }]),
+      { icon: '←', label: 'Other jobs', run: openJobPicker },
+    ], ...at, c.titles.map((t, i) => `${i === rank(id) ? '👉' : `${i + 1}.`} ${t} · 🪙${PAY[i]}`).join('\n')),
   }));
-  if (me.job) items.push({ icon: '🚪', label: `Quit (${jobTitle(me.job)})`, run: () => { me.job = null; closeMenu(); stopAction(); saveProfile(); toast('You quit your job'); } });
-  openMenu('Job listings', items, innerWidth / 2, innerHeight * 0.55);
+  if (me.job) items.push({ icon: '🚪', label: `Quit (${jobTitle(me.job)})`, run: () => { leaveJob(); closeMenu(); stopAction(); saveProfile(); toast('You quit. They\'ll have you back at the same rank.'); } });
+  openMenu('Job listings', items, ...at);
+}
+/** Your rank is kept, in case you come crawling back. So is the day you last worked (it's one shift a day, whoever it's for). */
+function leaveJob() {
+  if (!me.job) return;
+  me.ranks[me.job.career] = [me.job.level, me.job.perf]; me.ranks.day = me.job.lastShiftDay; me.job = null;
+}
+function takeJob(id) {
+  leaveJob();
+  const [level, perf] = me.ranks[id] || [0, 0];
+  me.job = { career: id, level, perf, lastShiftDay: me.ranks.day || 0 };
+  closeMenu(); stopAction(); saveProfile();
+  toast(`💼 You're hired! Your title is ${jobTitle(me.job)}. Take the 🚌 from the mailbox between 6 AM and 8 PM.`, 5000);
 }
 
 function canWork() {
@@ -1442,7 +1454,7 @@ function workPage(lines, buttons) {
   $('workCard').hidden = false; $('workPlay').hidden = true;
 }
 function workIntro() {
-  const g = GAMES[me.job.career];
+  const g = jobGame(me.job);
   $('workHome').hidden = false;
   workPage([g.name, g.how], [['▶️ Start', workRound, '', true]]);
 }
@@ -1450,8 +1462,8 @@ function workRound() {
   const w = me.work, job = me.job, sk = CAREERS[job.career].skill; if (!w || w.stop) return;
   $('workCard').hidden = $('workHome').hidden = true; $('workPlay').hidden = false;
   let shown = '';
-  w.stop = playRound($('workGame'), job.career, {
-    hard: Math.min(1, job.level * 0.13 + w.scores.length * 0.2), help: skillLevel(me.skills, sk) / 10, sound: (n, v) => sound.play(n, v),
+  w.stop = playRound($('workGame'), jobGame(job), {
+    hard: Math.min(1, job.level * 0.08 + w.scores.length * 0.3), help: skillLevel(me.skills, sk) / 10, sound: (n, v) => sound.play(n, v),
     onTick(left, score) {
       $('workBar').style.width = (left / ROUND_SECS * 100).toFixed(1) + '%';
       const t = `Round ${w.scores.length + 1} of ${ROUNDS} · ${Math.ceil(left)}s · ${stars(score)}`; if (t !== shown) $('workLeft').textContent = shown = t;
@@ -1492,21 +1504,31 @@ function finishWork(early = false) {
   const pay = Math.round(PAY[job.level] * frac * (early ? 0.8 : 1) * payRate() * (0.4 + score * 0.9) * (1 + Math.max(-50, Math.min(100, w.pay)) / 100));
   addMoney(pay);
   job.perf = Math.max(0, Math.min(100, job.perf + (early ? 5 : 20 + moodScore() * 0.4) * frac * (0.4 + score * 0.9) + w.perf));
-  let msg = '';
-  if (job.perf >= 100 && job.level < 4) {
-    const need = PROMO_SKILL[job.level];
-    if (skillLevel(me.skills, c.skill) >= need) {
-      job.level++; job.perf = 0; sound.play('jingle');
-      msg = `🎉 Promoted to ${c.titles[job.level]}! New pay: 🪙${PAY[job.level]} a shift.`;
-    } else {
-      const sk = SKILLS.find(s => s.key === c.skill);
-      msg = `Ready for promotion once ${sk.icon} ${sk.label} reaches level ${need}.`;
-    }
-  }
+  const sk = SKILLS.find(s => s.key === c.skill), up = addSkill(me.skills, c.skill, frac * (0.4 + score * 0.8) * learnRate() * skillRate(me.traits, c.skill)); // you learn on the job
+  const game = jobGame(job), promoted = promote(), msg = promoted ? '' : promoText(job);
   saveProfile();
-  if (early) { leaveWork(); toast(`Left early! Earned 🪙${pay}. ${msg}`, 5000); return; }
+  if (early) { leaveWork(); toast(`Left early! Earned 🪙${pay}. ${promoted ? `🎉 And promoted to ${jobTitle(job)}, somehow.` : msg}`, 5000); return; }
   $('workHome').hidden = true;
-  workPage([`Shift done! ${stars(score)}`, GAMES[job.career].end[score >= 0.75 ? 2 : score >= 0.35 ? 1 : 0], `You earned 🪙${pay}.`, msg], [['🏠 Go home', leaveWork, '', true]]);
+  workPage([`Shift done! ${stars(score)}`, game.end[score >= 0.75 ? 2 : score >= 0.35 ? 1 : 0], `You earned 🪙${pay}.`, up && `${sk.icon} ${sk.label} is now level ${up}!`, msg], [promoted ? ['✉️ The boss wants to see you', () => workPromoted(promoted), '', true] : ['🏠 Go home', leaveWork, '', true]]);
+}
+/** Moves you up a tier if you've earned it. Returns your bonus. */
+function promote() {
+  const job = me.job;
+  if (job.perf < 100 || job.level >= 4 || skillLevel(me.skills, CAREERS[job.career].skill) < PROMO_SKILL[job.level]) return 0;
+  job.level++; job.perf = 0; addMoney(PAY[job.level]);
+  return PAY[job.level];
+}
+function promoText(job) {
+  if (job.level >= 4) return '👑 Top of the ladder. There is nowhere left to go but down.';
+  const sk = SKILLS.find(s => s.key === CAREERS[job.career].skill), need = PROMO_SKILL[job.level], next = CAREERS[job.career].titles[job.level + 1];
+  const short = skillLevel(me.skills, sk.key) < need ? ` It also takes ${sk.icon} ${sk.label} ${need}.` : '';
+  return `📈 ${Math.round(job.perf)}% of the way to ${next}.${short}`;
+}
+const BOSS_SAYS = ["\"I don't like you, but you've got something on me.\"", '"The last one exploded. The job is yours."', '"My wife picked you out of a hat."', '"You were the only one who turned up."', '"Sign here. Don\'t read it."', '"Frankly, we\'ve mixed you up with somebody."', '"You\'ve got the right kind of face for it."', '"Nobody else fits the trousers."'];
+function workPromoted(bonus) {
+  const job = me.job, g = jobGame(job); sound.play('jingle'); feel('smug');
+  $('workTitle').textContent = `${CAREERS[job.career].icon} Tier ${job.level + 1} of 5`;
+  workPage([`🎉 PROMOTED! You are now: ${jobTitle(job)}`, pickOne(BOSS_SAYS), `🪙${PAY[job.level - 1]} → 🪙${PAY[job.level]} a shift, plus a 🪙${bonus} bonus.`, `🆕 New work tomorrow: ${g.name}`], [['🏠 Go home and brag', leaveWork, '', true]]);
 }
 
 /** How good life is right now (0-100): your needs, plus whatever mood you're in. */
@@ -2258,16 +2280,20 @@ function openMe() {
   const info = document.createElement('div'); info.className = 'hint';
   if (me.job) {
     const c = CAREERS[me.job.career];
-    t.textContent = `${c.icon} ${jobTitle(me.job)} · ${c.name} (level ${me.job.level + 1}/5)`;
-    const sk = SKILLS.find(s => s.key === c.skill);
-    const next = me.job.level < 4 ? ` Promotion needs ${sk.icon} ${sk.label} ${PROMO_SKILL[me.job.level]}.` : ' Top of your career!';
-    const worked = me.job.lastShiftDay === clock.day;
-    info.textContent = `Pay 🪙${PAY[me.job.level]}/shift · performance ${Math.round(me.job.perf)}%.${next} ${worked ? 'Done for today ✅' : 'Shift available today: take the 🚌 at the mailbox (6 AM–8 PM).'}`;
+    t.textContent = `${c.icon} ${c.name}`;
+    for (let i = 4; i >= 0; i--) { // the ladder, top job first
+      const row = document.createElement('div'), now = i === me.job.level; row.className = 'rung' + (now ? ' now' : i < me.job.level ? ' done' : '');
+      const add = (cls, text) => { const s = document.createElement('span'); s.className = cls; s.textContent = text; row.append(s); };
+      add('n', i < me.job.level ? '✓' : i + 1); add('t', c.titles[i]); add('p', `🪙${PAY[i]}`); add('g', i <= me.job.level ? `🎮 ${TIERS[me.job.career][i].name}` : '🔒');
+      if (now && i < 4) { const b = document.createElement('div'), f = document.createElement('div'); b.className = 'bar'; f.className = 'fill'; f.style.width = me.job.perf + '%'; f.style.background = 'var(--accent)'; b.append(f); row.append(b); }
+      job.append(row);
+    }
+    info.textContent = `${promoText(me.job)} ${me.job.lastShiftDay === clock.day ? 'Done for today ✅' : 'You can work today: take the 🚌 at the mailbox (6 AM–8 PM).'}`;
   } else {
     t.textContent = '🛋️ Unemployed';
     info.textContent = 'Find a job on the computer 💻. Meanwhile: freelance on the computer or sell paintings 🎨.';
   }
-  job.append(lab, t, info);
+  job.prepend(lab, t); job.append(info);
   const tr = $('meTraits'); tr.replaceChildren();
   for (const id of me.traits) {
     const d = document.createElement('div'), b = document.createElement('b'); d.className = 'trait';

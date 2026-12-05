@@ -41,7 +41,7 @@ export const CAREERS = {
 };
 export const PAY = [120, 200, 320, 500, 800];
 /** Skill level needed to be promoted *out of* career level i. */
-export const PROMO_SKILL = [1, 3, 5, 7];
+export const PROMO_SKILL = [1, 2, 4, 6];
 
 export function skillLevel(skills, key) { return Math.floor(skills[key] || 0); }
 
@@ -55,13 +55,18 @@ export function addSkill(skills, key, amount) {
 }
 
 export function sanitizeCareerState(s) {
-  const out = { money: START_MONEY, skills: {}, job: null };
+  const out = { money: START_MONEY, skills: {}, job: null, ranks: {} }; // ranks: how far you'd got in jobs you've left { career: [level, perf] }, and the last day you worked
   if (!s || typeof s !== 'object') return out;
   if (Number.isFinite(+s.money)) out.money = Math.max(0, Math.min(1e7, Math.round(+s.money)));
   for (const { key } of SKILLS) {
     const v = +s.skills?.[key];
     out.skills[key] = Number.isFinite(v) ? Math.max(0, Math.min(MAX_SKILL, v)) : 0;
   }
+  for (const id in CAREERS) {
+    const r = s.ranks?.[id];
+    if (Array.isArray(r)) out.ranks[id] = [Math.max(0, Math.min(4, r[0] | 0)), Math.max(0, Math.min(100, +r[1] || 0))];
+  }
+  out.ranks.day = s.ranks?.day | 0;
   const j = s.job;
   if (j && CAREERS[j.career]) {
     out.job = {

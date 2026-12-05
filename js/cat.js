@@ -78,7 +78,8 @@ export class Cat {
     const [sx, sz] = this.tile;
     const p = findPath(this.world.isFree, W, H, sx, sz, tx, tz, this.world.canStep);
     if (!p) return false;
-    this.path = p.map(([x, z]) => tileCenter(x, z).add(new THREE.Vector3(rnd(-0.2, 0.2), 0, rnd(-0.2, 0.2))));
+    // a little wobble on the way (not much: a cat's nose to tail is half a tile, and walls start 0.42 from the middle), none where it stops
+    this.path = p.map(([x, z], i) => tileCenter(x, z).add(i < p.length - 1 ? new THREE.Vector3(rnd(-0.06, 0.06), 0, rnd(-0.06, 0.06)) : new THREE.Vector3()));
     this.state = 'walk'; this.then = then; this.y = 0;
     return true;
   }
@@ -96,7 +97,7 @@ export class Cat {
       const beds = items.filter(it => BEDS[it.type] !== undefined);
       const it = beds.length && pick(beds);
       const spot = it && this.besideItem(it);
-      if (spot && this.walkTo(spot[0], spot[1], () => this.hop(it))) return;
+      if (spot && this.walkTo(spot[0], spot[1], () => this.hop(it, spot))) return;
     } else if (r < 0.42 && player) { // come and judge the human
       const [px, pz] = worldToTile(player.root.position);
       const near = this.world.nearestFree(px, pz, ...this.tile);
@@ -117,7 +118,8 @@ export class Cat {
   }
 
   /** Jump up onto the furniture and curl up. */
-  hop(it) {
+  hop(it, from) {
+    this.hopFrom = from; // where it jumps back down to
     const seat = it.seat?.pos || it.center;
     this.root.position.set(seat.x + rnd(-0.15, 0.15), 0, seat.z + rnd(-0.1, 0.1));
     this.y = BEDS[it.type] ?? 0;
@@ -128,11 +130,18 @@ export class Cat {
 
   faceTo(v) { const p = this.root.position; this.yaw = Math.atan2(v.x - p.x, v.z - p.z); }
 
+  /** Down off the furniture, onto the tile it climbed up from (not whichever free tile is nearest: that can be the far side of a wall). */
+  hopDown() {
+    this.y = 0; this.root.position.y = 0;
+    const f = this.hopFrom; this.hopFrom = null;
+    if (f && this.world.isFree(...f)) this.root.position.copy(tileCenter(...f));
+  }
+
   /** You pet the cat. Returns how it went. */
   pet(by) {
     this.faceTo(by.root.position);
     if (this.state === 'nap' ? Math.random() < 0.45 : Math.random() < 0.25) {
-      this.y = 0;
+      this.hopDown();
       const [cx, cz] = this.tile;
       const away = [[cx + 4, cz], [cx - 4, cz], [cx, cz + 4], [cx, cz - 4]].filter(([x, z]) => this.world.isFree(x, z));
       this.setState('idle', 1);
@@ -148,10 +157,10 @@ export class Cat {
     this.t += dt;
     const t = this.t, p = this.root.position;
     // furniture moved or the lot changed under it: find somewhere else to be
-    if (this.state === 'nap' && !this.world.items.has(this.napOn)) { this.y = 0; this.setState('idle', 1); }
-    if (this.state !== 'nap' && !this.world.isFree(...this.tile)) {
+    if (this.state === 'nap' && !this.world.items.has(this.napOn)) { this.hopDown(); this.setState('idle', 1); }
+    if (this.state !== 'nap' && !this.world.isFree(...this.tile)) { // somehow inside something: out, and forget the old route (it started in the wrong place)
       const n = this.world.nearestFree(...this.tile, ...this.tile);
-      if (n) p.copy(tileCenter(...n)); else this.placeSomewhere();
+      if (n) { p.copy(tileCenter(...n)); this.setState('idle', 0.5); } else this.placeSomewhere();
     }
 
     if (this.state === 'walk') {
@@ -166,7 +175,7 @@ export class Cat {
       this.speedUp = 0;
       this.timer -= dt;
       if (this.state === 'knock' && this.timer < 1.2 && this.knockOf) { const it = this.knockOf; this.knockOf = null; this.onEvent?.('knock', it); }
-      if (this.timer <= 0) { if (this.state === 'nap') { p.y = 0; this.y = 0; } this.decide(player); }
+      if (this.timer <= 0) { if (this.state === 'nap') this.hopDown(); this.decide(player); }
     }
 
     // pose

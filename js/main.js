@@ -1263,7 +1263,7 @@ function pay(cost, what) {
 // ----- house flipping -----
 const homeLot = () => 'home-' + me.pid;
 
-// ----- bills: every game day the house costs money; ignore them for two days and the power goes off -----
+// ----- bills: the house costs money every game day. One bill at a time: while it's unpaid no new one comes, the days just count against you, and after two the power goes off -----
 const POWERED = new Set(['tv_watch', 'games', 'freelance', 'docs', 'browse', 'dance', 'twerk', 'cook', 'workout', 'party', 'nuke', 'laundry', 'washersit', 'arcade', 'guitar', 'pubsing', 'pubfruit']);
 const powerOut = () => room === homeLot() && me.bills.late >= 2;
 function dailyBill() { return Math.min(250, 30 + Math.round(houseValue(world.getLayout()) * 0.004)); }
@@ -1271,13 +1271,20 @@ function billsTick(day) {
   if (room !== homeLot() || creatorOpen) return; // the bills find you when you get home
   if (!me.bills.day) { me.bills.day = day; return; }
   if (day <= me.bills.day) return;
-  const days = Math.min(3, day - me.bills.day), amount = days * dailyBill(), wasOut = powerOut();
-  if (me.bills.due) me.bills.late += days;
-  me.bills.day = day; me.bills.due += amount;
+  const days = Math.min(3, day - me.bills.day), wasOut = powerOut();
+  me.bills.day = day;
+  if (me.bills.due) { // still unpaid: no new bill, just later
+    me.bills.late += days;
+    renderMoney(); saveProfile();
+    if (powerOut() && !wasOut) toast(`🔌 The power's been cut. You owe 🪙${me.bills.due}. Pay at the 📫 mailbox to get it back.`, 6000);
+    else if (!powerOut()) toast(`🧾 Reminder: you still owe 🪙${me.bills.due}. Pay at the 📫 mailbox before they cut the power.`, 5000);
+    return;
+  }
+  const amount = days * dailyBill();
+  me.bills.due = amount;
   renderMoney(); saveProfile();
   sound.play('cash');
-  if (powerOut() && !wasOut) toast(`🔌 The power's been cut. You owe 🪙${me.bills.due}. Pay at the 📫 mailbox to get it back.`, 6000);
-  else toast(`🧾 The bills came: 🪙${amount}. Pay them at the 📫 mailbox${me.bills.late ? ' — before they cut the power' : ''}.`, 5000);
+  toast(`🧾 The bills came: 🪙${amount}. Pay them at the 📫 mailbox.`, 5000);
 }
 function payBills() {
   const due = me.bills.due;
@@ -3392,5 +3399,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else if (me.name) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, openCatMenu, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought }; // handy for debugging in the console
+window.__game = { goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, openCatMenu, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, sellHouse, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought }; // handy for debugging in the console
 frame();

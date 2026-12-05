@@ -637,7 +637,7 @@ const leftHere = () => [...world.items.values()].filter(it => it.b);
 function doorstep() {
   let best = null;
   for (const d of world.items.values()) {
-    if ((d.type !== 'door' && d.type !== 'archway') || d.l) continue;
+    if (d.def.opening !== 'door' || d.l) continue;
     for (const [dx, dz] of [[0, 0], [0, 1], [1, 0], [-1, 0], [0, -1]]) {
       const x = d.x + dx, z = d.z + dz, far = Math.hypot(x - BUS[0], z - BUS[1]);
       if (world.onLevel(0, () => isFree(x, z)) && !world.isIndoor(x, z, 0) && (!best || far < best[2])) best = [x, z, far];

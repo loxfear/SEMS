@@ -123,6 +123,9 @@ button { cursor: pointer; }
   display: flex; gap: 8px; align-items: center; }
 #buildTop > * { pointer-events: auto; }
 #buildReset { margin-left: auto; }
+/* your money stays where it always is; the rest of the normal screen makes way */
+#hud.building > :not(#topbar) { display: none !important; }
+#hud.building #topbar > :not(#money) { visibility: hidden; }
 .pill.done { background: var(--accent); color: var(--accent-ink); }
 #buildPanel { position: absolute; left: 0; right: 0; bottom: 0; pointer-events: auto; background: var(--panel-solid);
   border-radius: 20px 20px 0 0; box-shadow: 0 -6px 24px rgba(20, 40, 60, 0.2);

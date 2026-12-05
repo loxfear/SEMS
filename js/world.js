@@ -236,6 +236,7 @@ export const CATALOG = {
   ] },
   // Doors and windows go into a wall: they sit on the edge behind the tile they're placed on
   door: { name: 'Door', icon: '🚪', cat: 'openings', opening: 'door', block: false },
+  doubledoor: { name: 'Double door', icon: '🚪', cat: 'openings', opening: 'door', w: 2, block: false },
   archway: { name: 'Open doorway', icon: '⛩️', cat: 'openings', opening: 'door', block: false },
   window: { name: 'Window', icon: '🪟', cat: 'openings', opening: 'window', block: false },
   bigwindow: { name: 'Picture window', icon: '🖼️', cat: 'openings', opening: 'window', block: false },
@@ -289,7 +290,7 @@ for (const [base, [name, fixLabel, extra]] of Object.entries(BROKEN)) {
     actions: [{ id: 'repair', label: `${fixLabel} · 🪙${cost} when done`, icon: '🔧', anim: 'use', dur: 14, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost }, ...(extra ? [extra] : [])],
   };
 }
-const PRICES = {gnome: 45, parcel: 0, doornote: 0, firebag: 0, pot: 60, patch: 45, growlamp: 140, sprinkler: 120, bar: 180, bartaps: 350, barshelf: 160, barstool: 60, fruit: 900, dartboard: 90, karaoke: 600, pooltable: 700, pubsign: 120, mixtable: 300, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
+const PRICES = {doubledoor: 210, gnome: 45, parcel: 0, doornote: 0, firebag: 0, pot: 60, patch: 45, growlamp: 140, sprinkler: 120, bar: 180, bartaps: 350, barshelf: 160, barstool: 60, fruit: 900, dartboard: 90, karaoke: 600, pooltable: 700, pubsign: 120, mixtable: 300, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
 for (const [type, def] of Object.entries(CATALOG)) {
   def.price = PRICES[type] ?? def.price;
   def.price ??= 50;
@@ -876,11 +877,11 @@ Object.assign(BUILDERS, {
 });
 // Doors and windows: drawn on the item's back edge (z = -0.5), where the wall is. They replace that bit of wall.
 const WALL_CREAM = '#efe2c6', CAP = '#b5743f';
-function wallPiece(g, y0, y1) {
+function wallPiece(g, y0, y1, w = 1) {
   // a hair thicker than the wall either side, so where they overlap this one wins (no flicker); inked
   // only along its top and bottom, since its ends sit inside the neighbouring walls
   const m = new THREE.Mesh(unitBoxGeo, panelled(WALL_CREAM, 'y'));
-  m.scale.set(1 + WALL_T, y1 - y0, WALL_T + 0.006); m.position.set(0, (y0 + y1) / 2, -0.5);
+  m.scale.set(w + WALL_T, y1 - y0, WALL_T + 0.006); m.position.set(0, (y0 + y1) / 2, -0.5);
   m.castShadow = m.receiveShadow = true; g.add(m); return m;
 }
 const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -893,14 +894,14 @@ function vbox(g, w, d, color, x, z, y0, y1, opts) {
   if (y1 > hi + 0.001) { const m = box(g, w, y1 - hi, d, color, x, (hi + y1) / 2, z, opts); m.userData.upper = true; out.push(m); }
   return out;
 }
-function wallSpan(g, y0, y1) {
+function wallSpan(g, y0, y1, w) {
   const lo = Math.min(y1, WALL_H), hi = Math.max(y0, WALL_H);
-  if (lo > y0 + 0.001) wallPiece(g, y0, lo);
-  if (y1 > hi + 0.001) wallPiece(g, hi, y1).userData.upper = true;
+  if (lo > y0 + 0.001) wallPiece(g, y0, lo, w);
+  if (y1 > hi + 0.001) wallPiece(g, hi, y1, w).userData.upper = true;
 }
-function openingCaps(g) {
-  box(g, 1 + WALL_T + 0.06, 0.06, WALL_T + 0.06, CAP, 0, WALL_H + 0.03, -0.5).userData.cutcap = true;
-  box(g, 1 + WALL_T + 0.06, 0.06, WALL_T + 0.06, CAP, 0, WALL_FULL + 0.03, -0.5).userData.upper = true;
+function openingCaps(g, w = 1) {
+  box(g, w + WALL_T + 0.06, 0.06, WALL_T + 0.06, CAP, 0, WALL_H + 0.03, -0.5).userData.cutcap = true;
+  box(g, w + WALL_T + 0.06, 0.06, WALL_T + 0.06, CAP, 0, WALL_FULL + 0.03, -0.5).userData.upper = true;
 }
 Object.assign(BUILDERS, {
   door(g) {
@@ -914,6 +915,22 @@ Object.assign(BUILDERS, {
     box(leaf, 0.7, 0.5, 0.015, '#8a5c3a', 0.42, 0.4, 0.03);
     blob(leaf, 0.025, '#d9b45a', 0.76, 0.85, 0.05).userData.upper = true;
     openingCaps(g);
+  },
+  doubledoor(g) {
+    for (const x of [-0.96, 0.96]) vbox(g, 0.08, WALL_T + 0.06, CAP, x, -0.5, 0, DOOR_H + 0.06);
+    box(g, 2, 0.08, WALL_T + 0.06, CAP, 0, DOOR_H + 0.04, -0.5).userData.upper = true;
+    wallSpan(g, DOOR_H + 0.08, WALL_FULL, 2);
+    // a leaf each side, both left open into the room
+    for (const s of [-1, 1]) {
+      const leaf = new THREE.Group(); leaf.position.set(s * 0.92, 0, -0.5); leaf.rotation.y = s * 1.25; g.add(leaf);
+      vbox(leaf, 0.9, 0.05, '#9a6a44', -s * 0.45, 0, 0, DOOR_H - 0.02);
+      for (const z of [-0.03, 0.03]) {
+        box(leaf, 0.72, 0.5, 0.015, '#8a5c3a', -s * 0.45, 1.25, z).userData.upper = true;
+        box(leaf, 0.72, 0.5, 0.015, '#8a5c3a', -s * 0.45, 0.4, z);
+        blob(leaf, 0.025, '#d9b45a', -s * 0.82, 0.85, z * 1.7).userData.upper = true;
+      }
+    }
+    openingCaps(g, 2);
   },
   archway(g) {
     for (const x of [-0.46, 0.46]) vbox(g, 0.08, WALL_T + 0.06, CAP, x, -0.5, 0, DOOR_H + 0.06);
@@ -1107,6 +1124,17 @@ export function buildModel(type) {
 /** The wall edge a door/window sits in: the edge behind its tile (it faces out of the wall, like furniture against one). */
 export function openingEdge(x, z, face) {
   return { S: ['h', x, z], N: ['h', x, z + 1], E: ['v', x, z], W: ['v', x + 1, z] }[face];
+}
+
+/** Every wall edge it takes up (a double door is two wide). */
+function openingEdges(type, x, z, face) {
+  const { w, d } = footprint(type, face), out = [];
+  for (let i = 0; i < Math.max(w, d); i++) out.push(openingEdge(x + (w > 1 ? i : 0), z + (d > 1 ? i : 0), face));
+  return out;
+}
+/** The edges where a wall would run into the middle of a double door. */
+function acrossOpening(edges) {
+  return edges.slice(1).flatMap(([o, x, z]) => (o === 'h' ? [['v', x, z - 1], ['v', x, z]] : [['h', x - 1, z], ['h', x, z]]));
 }
 
 /** World footprint size of a type for a facing. */
@@ -1309,8 +1337,7 @@ export class World {
     for (const lvl of this.levels) lvl.openings.clear();
     for (const it of this.items.values()) {
       if (!it.def.opening) continue;
-      const [o, x, z] = openingEdge(it.x, it.z, it.face);
-      this.levels[it.l || 0]?.openings.set(`${o}:${x}:${z}`, { kind: it.def.opening, uid: it.uid });
+      for (const [o, x, z] of openingEdges(it.type, it.x, it.z, it.face)) this.levels[it.l || 0]?.openings.set(`${o}:${x}:${z}`, { kind: it.def.opening, uid: it.uid });
     }
   }
   openingAt(o, x, z) { return this.openings.get(`${o}:${x}:${z}`) || null; }
@@ -1346,6 +1373,7 @@ export class World {
       if ((it.l || 0) !== this.lv) continue;
       const inside = ([tx, tz]) => tx >= it.x && tx < it.x + it.w && tz >= it.z && tz < it.z + it.d;
       if (inside(a) && inside(b)) return false;
+      if (it.def.opening && acrossOpening(openingEdges(it.type, it.x, it.z, it.face)).some(e => e[0] === o && e[1] === x && e[2] === z)) return false;
     }
     return true;
   }
@@ -1385,9 +1413,11 @@ export class World {
     if (x < 0 || z < 0 || x + w > W || z + d > H) return false;
     if (def.opening) {
       // needs a wall behind it that doesn't already have a door or window in it
-      const [o, ex, ez] = openingEdge(x, z, face);
-      const there = this.openingAt(o, ex, ez);
-      return this.owns(x, z) && this.hasWall(o, ex, ez) && (!there || there.uid === ignoreUid);
+      const edges = openingEdges(type, x, z, face);
+      return this.owns(x, z) && this.owns(x + w - 1, z + d - 1) && !acrossOpening(edges).some(e => this.hasWall(...e)) && edges.every(e => {
+        const there = this.openingAt(...e);
+        return this.hasWall(...e) && (!there || there.uid === ignoreUid);
+      });
     }
     if (def.hung) { const [o, ex, ez] = openingEdge(x, z, face); if (!this.hasWall(o, ex, ez) || this.openingAt(o, ex, ez)) return false; } // needs a wall to hang on
     if (def.stairs && this.lv >= MAX_LEVELS - 1) return false; // nowhere left to go up to
@@ -1494,7 +1524,7 @@ export class World {
     });
     g.position.copy(center);
     g.rotation.y = yaw;
-    const hit = def.opening ? new THREE.Mesh(new THREE.BoxGeometry(0.95, WALL_H, 0.3), hitMat) // tap target stays low: works cut or not
+    const hit = def.opening ? new THREE.Mesh(new THREE.BoxGeometry(def.w - 0.05, WALL_H, 0.3), hitMat) // tap target stays low: works cut or not
       : new THREE.Mesh(new THREE.BoxGeometry(def.w * 0.95, def.block ? 1.3 : 0.1, def.d * 0.95), hitMat);
     if (def.opening) hit.position.set(0, WALL_H / 2, -0.5);
     else hit.position.y = def.block ? 0.65 : 0.05;
@@ -1756,8 +1786,7 @@ export class World {
       const l = it.l || 0, moving = it.group.userData.moving;
       it.group.visible = moving ? false : !view.cut || l <= view.level;
       if (!it.def.opening && !it.def.hung) continue;
-      const [o, x, z] = openingEdge(it.x, it.z, it.face);
-      const cut = this._wallCut(l, o, x, z);
+      const cut = (it.def.opening ? openingEdges(it.type, it.x, it.z, it.face) : [openingEdge(it.x, it.z, it.face)]).some(e => this._wallCut(l, ...e));
       it.group.updateMatrixWorld(true);
       it.group.traverse(m => {
         if (!m.userData.upper && !m.userData.cutcap) return;

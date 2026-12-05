@@ -68,7 +68,7 @@ export class BuildMode {
     this.level = level;
     this.setLevel(level, true);
     this.grid.visible = true;
-    $('hud').hidden = true; $('buildHud').hidden = false;
+    $('hud').classList.add('building'); $('buildHud').hidden = false;
     const c = this.controls;
     c.enablePan = true; c.screenSpacePanning = false;
     this.applyControls();
@@ -85,7 +85,7 @@ export class BuildMode {
     this.cancelPlacing(); this.deselect(); this.endWall();
     this.grid.visible = false;
     this.active = false;
-    $('hud').hidden = false; $('buildHud').hidden = true;
+    $('hud').classList.remove('building'); $('buildHud').hidden = true;
     const c = this.controls;
     c.enablePan = false;
     c.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
@@ -279,22 +279,34 @@ export class BuildMode {
     const p = this.placing;
     if (CATALOG[p.type].opening) {
       // doors and windows snap into whichever wall around the tapped tile has room
-      p.x = tx; p.z = tz;
-      const faces = [p.face, ...FACES.filter(f => f !== p.face)];
-      p.face = faces.find(f => this.world.canPlace(p.type, tx, tz, f, p.moving ? p.uid : null)) || p.face;
-      this.updateGhost(); return;
+      p.tap = [tx, tz];
+      this.snapToWall(FACES.indexOf(p.face));
+      return;
     }
     const { w, d } = footprint(p.type, p.face);
     p.x = tx - Math.floor((w - 1) / 2);
     p.z = tz - Math.floor((d - 1) / 2);
     this.updateGhost();
   }
+  /** Put a door or window in the first wall around the tapped tile that has room, starting with facing number `from`. */
+  snapToWall(from) {
+    const p = this.placing, [tx, tz] = p.tap || [p.x, p.z];
+    let to = null;
+    for (let i = 0; i < 4 && !to; i++) {
+      const face = FACES[(from + i) % 4], { w, d } = footprint(p.type, face);
+      for (let k = 0; k < Math.max(w, d) && !to; k++) { // a double door can have either half on the tapped tile
+        const x = tx - (w > 1 ? k : 0), z = tz - (d > 1 ? k : 0);
+        if (this.world.canPlace(p.type, x, z, face, p.moving ? p.uid : null)) to = { x, z, face };
+      }
+    }
+    Object.assign(p, to || { x: tx, z: tz, face: FACES[from % 4] });
+    this.updateGhost();
+  }
   rotatePlacing() {
     const p = this.placing; if (!p) return;
-    p.face = FACES[(FACES.indexOf(p.face) + 1) % 4];
-    if (CATALOG[p.type].opening) { // spin to the next wall around this tile that fits
-      for (let i = 0; i < 3 && !this.world.canPlace(p.type, p.x, p.z, p.face, p.moving ? p.uid : null); i++) p.face = FACES[(FACES.indexOf(p.face) + 1) % 4];
-    }
+    const next = FACES.indexOf(p.face) + 1;
+    if (CATALOG[p.type].opening) { this.snapToWall(next); return; } // the next wall around this tile that fits
+    p.face = FACES[next % 4];
     this.updateGhost();
   }
   updateGhost() {

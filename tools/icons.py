@@ -525,8 +525,10 @@ ICONS = {  # id: (emoji, what to draw)
   'office_building': ('🏢', 'the "office building" emoji, drawn as its everyday meaning'),
 }
 def main():
-    src = os.path.join(ROOT, 'assets/icons/src'); out, have = [], {}
+    src = os.path.join(ROOT, 'assets/icons/src'); out, have, png = [], {}, []
     for id_, (emo, _) in ICONS.items():
+        if os.path.exists(os.path.join(ROOT, 'assets/icons/png', id_ + '.webp')):  # painted icon wins
+            png.append(id_); have[emo] = id_; continue
         p = os.path.join(src, id_ + '.svg')
         if not os.path.exists(p): continue
         s = open(p, encoding='utf-8').read()
@@ -541,8 +543,9 @@ def main():
     open(os.path.join(ROOT, 'assets/icons.svg'), 'w', encoding='utf-8', newline='\n').write(
         '<svg xmlns="http://www.w3.org/2000/svg">\n' + '\n'.join(out) + '\n</svg>\n')
     open(os.path.join(ROOT, 'js/iconmap.js'), 'w', encoding='utf-8', newline='\n').write(
-        '// Made by tools/icons.py — which emojis have a drawn icon in assets/icons.svg.\nexport const ICON_OF = ' + json.dumps(have, ensure_ascii=False, indent=0) + ';\n')
-    print(len(have), 'icons; missing:', ' '.join(i for i in ICONS if not os.path.exists(os.path.join(src, i + '.svg'))) or 'none')
+        '// Made by tools/icons.py — which emojis have an icon: painted (assets/icons/png/<id>.webp, listed in PNG) or drawn (assets/icons.svg).\n'
+        'export const ICON_OF = ' + json.dumps(have, ensure_ascii=False, indent=0) + ';\nexport const PNG = new Set(' + json.dumps(png) + ');\n')
+    print(len(have), 'icons,', len(png), 'painted; missing:', ' '.join(i for i in ICONS if i not in have.values()) or 'none')
 if __name__ == '__main__':
     import sys
     if sys.argv[1:] == ['brief']:

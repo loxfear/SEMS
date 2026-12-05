@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#2a2622;font:12px sans-serif}.g{display:grid;grid-template-columns:repeat(10,1fr);gap:6px;padding:6px}.c{background:#f3ede2;color:#222;border-radius:8px;text-align:center;padding:4px;overflow:hidden;white-space:nowrap}.c b{color:#900}img{width:96px;height:96px;display:block;margin:0 auto}</style>
+<div class="g" id="o"></div><script type="module">
+import { ICON_OF, PNG } from '../../js/iconmap.js';
+const emo=Object.fromEntries(Object.entries(ICON_OF).map(([e,i])=>[i,e]));
+const ids=[...PNG];const p=+(new URLSearchParams(location.search).get('p')||0);
+ids.slice(p*60,p*60+60).forEach((id,i)=>o.insertAdjacentHTML('beforeend',`<div class="c"><img src="png/${id}.webp?${Date.now()}"><b>${p*60+i}</b> ${emo[id]} ${id.slice(0,16)}</div>`));
+</script>

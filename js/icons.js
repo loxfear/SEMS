@@ -2,16 +2,23 @@
 // swapped for it wherever it shows up as text on the page: buttons, menus, toasts, speech bubbles. The code
 // keeps writing plain emojis; anything without an icon yet just stays an emoji. (Games drawn on a canvas don't
 // go through here.)
-import { ICON_OF } from './iconmap.js';
+import { ICON_OF, PNG } from './iconmap.js';
 
-const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'SELECT', 'OPTION', 'CANVAS', 'svg', 'title']);
+const SKIP = new Set(['IMG', 'SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'SELECT', 'OPTION', 'CANVAS', 'svg', 'title']);
 const NS = 'http://www.w3.org/2000/svg';
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const keys = Object.keys(ICON_OF).map(k => k.replace(/️/g, '')).sort((a, b) => b.length - a.length);
 const of = Object.fromEntries(Object.entries(ICON_OF).map(([k, v]) => [k.replace(/️/g, ''), v]));
 const FIND = keys.length ? new RegExp(`(${keys.map(esc).join('|')})️?`, 'gu') : null;
 
+const PNG_DIR = new URL('../assets/icons/png/', import.meta.url).href;
+
 function icon(id, emoji) {
+  if (PNG.has(id)) { // painted icon
+    const img = document.createElement('img');
+    img.className = 'ico ico-' + id; img.alt = emoji; img.src = PNG_DIR + id + '.webp'; img.decoding = 'async'; img.draggable = false;
+    return img;
+  }
   const svg = document.createElementNS(NS, 'svg'), use = document.createElementNS(NS, 'use');
   svg.setAttribute('class', 'ico ico-' + id); svg.setAttribute('aria-label', emoji); svg.setAttribute('role', 'img');
   use.setAttribute('href', '#i-' + id); svg.append(use); // (prefixed: the sprite's ids must never clash with the page's, like #menu)

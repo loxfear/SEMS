@@ -53,6 +53,22 @@ from any show; draw original things in that general spirit.
   bulgy, heavy upper lids, a clear brow line and an expressive mouth: adult-cartoon, deadpan or manic, never cute.
   Mood faces must differ mainly in the mouth and brows so they read at 20px.
 - Animals: clear species silhouette from the side or front, same deadpan bulgy eye.
+- LOOK AT YOUR WORK: render with `python tools/iconshot.py <out.png> <id> <id> ...` and view the PNG. It shows each
+  icon at 96px on cream and dark, plus at real phone size (20px). Redraw anything that a stranger couldn't name
+  at 20px. Keep iterating until every icon passes.
+- Lessons from round one (these were the failures):
+  - Full-body people (runner, dancer, juggler, cyclist, kneeling, swimmer...) came out as tangled stick limbs. Prefer a
+    head-and-shoulders bust doing the thing (bust + the key prop: bust with a juggling ball arc, bust with a bike helmet
+    and handlebars, bust in swim cap with water line). If you draw a full figure, give it a solid torso, chunky limbs,
+    and a clear pose silhouette, like a TV-cartoon character, never thin stick lines.
+  - Hands (wave, point, fist, peace, middle finger, palm down) were lumpy. Draw a clear cartoon hand: palm block +
+    separated rounded fingers with gaps, cuff/sleeve at the wrist, 4 fingers. The gesture must be unmistakable.
+  - Animals were blobs. Draw the species' defining features big (giraffe neck and spots, snail shell spiral,
+    turtle shell pattern, goat horns and beard, poodle pom-poms, rooster comb and tail fan, octopus tentacles)
+    with the same bulgy deadpan eye.
+  - Food and objects: show the most iconic angle (hot dog: sausage in bun side view with mustard zigzag; croissant:
+    crescent with ridges; sushi: rice block with fish slice and nori band; pie: slice or whole pie with lattice).
+  - Abstract emoji (dash, bubbles, eyes, tongue, dotted_line_face, melting_face): exaggerate the one key idea.
 
 ## Icons (id: what it is). Redraw ALL of them (replace every existing file).
 Colour words below are from v1: map them to the nearest v2 palette colour (muted brass -> mustard, sea blue -> sky blue, stone grey -> grey, rust -> orange, brick red -> red, dusty pink -> pink).

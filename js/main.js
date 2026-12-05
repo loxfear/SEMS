@@ -193,6 +193,7 @@ const me = {
   trophies: sanitizeTrophies(saved?.trophies),
   farm: sanitizeFarm(saved?.farm),          // what you've grown and mixed, and how interested the cops are
   partyDay: saved?.partyDay | 0,            // the last game day you threw a party
+  welcomed: String(saved?.welcomed || '').slice(0, 80), // the house you've had the welcome speech for
   traits: sanitizeTraits(saved?.traits), freeTraits: saved?.freeTraits | 0, // who they are (see traits.js), and how many they've picked for free
   moods: sanitizeMoods(saved?.moods),       // [{ id, until }]: how you're feeling, see moods.js
   bills: sanitizeBills(saved?.bills),       // { day: last day billed, due: 🪙 owed, late: days ignored }
@@ -220,7 +221,7 @@ me.code = /^[A-Z0-9]{12}$/.test(saved?.code || '') ? saved.code : newCode();
 function clampNeed(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
 function profileData() {
   return { code: me.code, pid: me.pid, name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job, ranks: me.ranks,
-    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, trophies: me.trophies, step: me.step, farm: me.farm, traits: me.traits, freeTraits: me.freeTraits };
+    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, welcomed: me.welcomed, trophies: me.trophies, step: me.step, farm: me.farm, traits: me.traits, freeTraits: me.freeTraits };
 }
 // Only the newest tab plays (and saves) the character. A forgotten one would keep saving its old copy over everything since.
 const TAB_KEY = 'll.tab';
@@ -1371,9 +1372,18 @@ function welcomeHome() {
   const th = THEMES[world.meta?.theme];
   if (!th || room !== homeLot()) return;
   const t = todo(world.getLayout());
-  if (t.done) toast(`🏡 Home sweet home. It's fixed up and worth 🪙${houseValue(world.getLayout()).toLocaleString()}.`, 4000);
-  else toast(`${th.icon} Welcome to your new home: ${th.name}. ${th.intro}`, 7000);
+  if (t.done) { toast(`🏡 Home sweet home. It's fixed up and worth 🪙${houseValue(world.getLayout()).toLocaleString()}.`, 4000); return; }
+  const id = `${world.meta.theme}:${world.meta.seed}`; // each house gets the speech once, the first time you walk in
+  if (me.welcomed === id) return;
+  me.welcomed = id; saveProfile();
+  notice(`${th.icon} Welcome to your new home`, `${th.name[0].toUpperCase() + th.name.slice(1)}. ${th.intro}`, "🔨 Let's do this");
 }
+/** A message that stays up until you tap the button (for things worth reading). */
+function notice(title, text, ok = 'OK') {
+  $('noticeTitle').textContent = title; $('noticeText').textContent = text; $('noticeOk').textContent = ok;
+  $('noticePanel').hidden = false; sound.play('ding');
+}
+$('noticeOk').addEventListener('click', () => { $('noticePanel').hidden = true; });
 
 // ----- daily goals -----
 function todaysGoals() {
@@ -2643,7 +2653,7 @@ async function loadCharacter(code) {
   me.goals = sanitizeGoals(data.goals);
   me.owned = sanitizeOwned(data.owned);
   me.friends = sanitizeFriends(data.friends);
-  me.bills = sanitizeBills(data.bills); me.moods = sanitizeMoods(data.moods); me.partyDay = data.partyDay | 0;
+  me.bills = sanitizeBills(data.bills); me.moods = sanitizeMoods(data.moods); me.partyDay = data.partyDay | 0; me.welcomed = String(data.welcomed || '').slice(0, 80);
   me.step = sanitizeStep(data.step, false); me.farm = sanitizeFarm(data.farm);
   me.trophies = sanitizeTrophies(data.trophies); me.avatar.setTitle(trophyTitle(me.trophies.title));
   me.traits = sanitizeTraits(data.traits); me.freeTraits = data.freeTraits | 0; ccTraits = [...me.traits]; askedTraits = true;

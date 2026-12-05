@@ -293,6 +293,8 @@ button { cursor: pointer; }
 /* Neighborhood map */
 #mapPanel { position: fixed; inset: 0; display: flex; align-items: flex-end; justify-content: center; z-index: 12; background: rgba(12, 20, 35, 0.3); }
 #mapPanel .sheet { max-height: 85vh; }
+#noticePanel { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 13; background: rgba(12, 20, 35, 0.4); padding: 16px; }
+#noticePanel .sheet { border-radius: 22px; max-width: 400px; padding: 20px 18px; } #noticeText { font-size: 16px; line-height: 1.45; }
 #mapView { margin: 8px 0; }
 .map-svg { display: block; }
 .map-house { cursor: pointer; }

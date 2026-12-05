@@ -434,13 +434,13 @@ export class Avatar {
     const now = performance.now();
     if (isText) ms = Math.min(12000, Math.max(ms, 2000 + String(text).length * 70));
     if (isText && now < this.readUntil) {
-      if (text !== this.bubbleEl.textContent && !this.bubbleQueue.some(b => b.text === text)) {
+      if (text !== this.bubbleText && !this.bubbleQueue.some(b => b.text === text)) {
         this.bubbleQueue.push({ text, ms, isText });
         if (this.bubbleQueue.length > 2) this.bubbleQueue.shift(); // only the latest couple: stale chatter isn't worth the wait
       }
       return;
     }
-    this.bubbleEl.textContent = text;
+    this.bubbleEl.textContent = this.bubbleText = text; // (kept: the page swaps emojis in it for drawn icons)
     this.bubbleEl.className = 'bubble' + (isText ? ' text' : '');
     this.bubbleUntil = now + ms;
     this.readUntil = isText ? now + Math.min(ms, 1500 + String(text).length * 55) : 0; // the bit nobody may interrupt
@@ -471,7 +471,7 @@ export class Avatar {
     const now = performance.now();
     if (this.bubbleQueue.length && now >= this.readUntil) { const b = this.bubbleQueue.shift(); this.readUntil = 0; this.showBubble(b.text, b.ms, b.isText); }
     if (now < this.bubbleUntil) { /* keep */ }
-    else if (this.activity) { this.bubbleEl.textContent = this.activity; this.bubbleEl.className = 'bubble activity'; }
+    else if (this.activity) { if (this.bubbleText !== this.activity || this.bubbleEl.className !== 'bubble activity') { this.bubbleEl.textContent = this.bubbleText = this.activity; this.bubbleEl.className = 'bubble activity'; } }
     else if (!this.bubbleEl.classList.contains('hidden')) this.bubbleEl.className = 'bubble hidden';
 
     // Particles: green clouds while farting, hearts while WooHoo-ing, tears while crying

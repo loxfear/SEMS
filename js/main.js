@@ -37,12 +37,14 @@ import { CROPS, MIXERS, MIX_MAX, DEAL_MAX, product, sanitizeFarm, grown, thirsty
 import { LEAVINGS, LEFT_MAX, SNITCH, SNITCH_LINES } from './doorstep.js';
 import { generateWreck, houseValue, todo, THEMES } from './flip.js';
 import { Sound, ACT_LOOP, ACT_START, ACT_END } from './audio.js';
+import { startIcons } from './icons.js';
 
 const sound = new Sound();
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => sound.unlock(), { capture: true });
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
 const $ = (id) => document.getElementById(id);
+startIcons(); // drawn icons in place of emojis, as they arrive
 
 // ---------------------------------------------------------------------------
 // Needs & social definitions

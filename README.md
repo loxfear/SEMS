@@ -143,6 +143,8 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/showhome.js` | The Show Home's layout |
 | `js/doorstep.js` | What you can leave on other players' doorsteps, and what it does to them |
 | `js/farm.js` | Crops, mixers, prices, the police visit and what customers say |
+| `js/icons.js` | Swaps emojis on the page for drawn icons from `assets/icons.svg`; emojis without one stay emojis |
+| `tools/icons.py` | The icon list (emoji → icon) and the build: SVGs in `assets/icons/src` (drawn by Codex from `assets/icons/BRIEF.md`) → `assets/icons.svg` + `js/iconmap.js` (see them all at `assets/icons/sheet.html`). Add an entry, draw it, run `python tools/icons.py` |
 | `js/cat.js` | The house cat: wanders, naps on furniture, judges you, knocks things off counters |
 | `assets/models/body.glb` | The character body made in Blender: one skinned mesh with Female / Heavy / Thin shape keys |
 | `tools/measure.js` | Times how long a frame takes to draw (how to run it is at the top of the file) |

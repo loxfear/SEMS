@@ -383,3 +383,6 @@ html.app #game { bottom: auto; height: var(--app-h, 100%); }
 /* Debug frame counter (☰ → 📊) */
 #stats { position: absolute; left: calc(10px + var(--safe-l)); top: calc(52px + var(--safe-t)); white-space: pre; pointer-events: none !important;
   font: 600 11px/1.35 ui-monospace, Menlo, monospace; color: #fff; background: rgba(0,0,0,0.55); padding: 5px 8px; border-radius: 8px; }
+
+/* drawn icons standing in for emojis (js/icons.js) */
+.ico { display: inline-block; width: 1.2em; height: 1.2em; vertical-align: -0.22em; flex: none; overflow: visible; }

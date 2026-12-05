@@ -1,0 +1,62 @@
+// Drawn icons in place of emojis. Every emoji that has an icon in assets/icons.svg (see tools/icons.py) is
+// swapped for it wherever it shows up as text on the page: buttons, menus, toasts, speech bubbles. The code
+// keeps writing plain emojis; anything without an icon yet just stays an emoji. (Games drawn on a canvas don't
+// go through here.)
+import { ICON_OF } from './iconmap.js';
+
+const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'SELECT', 'OPTION', 'CANVAS', 'svg', 'title']);
+const NS = 'http://www.w3.org/2000/svg';
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const keys = Object.keys(ICON_OF).map(k => k.replace(/️/g, '')).sort((a, b) => b.length - a.length);
+const of = Object.fromEntries(Object.entries(ICON_OF).map(([k, v]) => [k.replace(/️/g, ''), v]));
+const FIND = keys.length ? new RegExp(`(${keys.map(esc).join('|')})️?`, 'gu') : null;
+
+function icon(id, emoji) {
+  const svg = document.createElementNS(NS, 'svg'), use = document.createElementNS(NS, 'use');
+  svg.setAttribute('class', 'ico ico-' + id); svg.setAttribute('aria-label', emoji); svg.setAttribute('role', 'img');
+  use.setAttribute('href', '#' + id); svg.append(use);
+  return svg;
+}
+
+function swapText(node) {
+  const s = node.nodeValue;
+  FIND.lastIndex = 0;
+  if (!s || !FIND.test(s)) return;
+  for (let p = node.parentNode; p && p !== document.body; p = p.parentNode) if (SKIP.has(p.nodeName) || p.dataset?.noicon != null) return;
+  const out = document.createDocumentFragment();
+  let at = 0;
+  FIND.lastIndex = 0;
+  for (const m of s.matchAll(FIND)) {
+    if (m.index > at) out.append(s.slice(at, m.index));
+    out.append(icon(of[m[1]], m[0]));
+    at = m.index + m[0].length;
+  }
+  if (at < s.length) out.append(s.slice(at));
+  node.replaceWith(out);
+}
+
+function swapIn(root) {
+  if (root.nodeType === 3) return swapText(root);
+  if (root.nodeType !== 1 || SKIP.has(root.nodeName)) return;
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), found = [];
+  while (walk.nextNode()) found.push(walk.currentNode);
+  found.forEach(swapText);
+}
+
+/** Loads the drawn icons and keeps swapping emojis for them from now on. */
+export async function startIcons() {
+  if (!FIND) return;
+  try {
+    const text = await (await fetch(new URL('../assets/icons.svg', import.meta.url))).text();
+    const box = document.createElement('div');
+    box.hidden = true; box.innerHTML = text; // (our own file)
+    document.body.prepend(box);
+  } catch { return; } // offline with nothing cached: emojis it is
+  swapIn(document.body);
+  new MutationObserver((changes) => {
+    for (const c of changes) {
+      if (c.type === 'characterData') swapText(c.target);
+      else c.addedNodes.forEach(swapIn);
+    }
+  }).observe(document.body, { childList: true, characterData: true, subtree: true });
+}

@@ -12,6 +12,8 @@
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
 }
+/* Home Screen app: iOS blurs a band under the status bar that reaches past the safe area, so keep the top UI clear of it */
+@media (display-mode: standalone) { :root { --safe-t: calc(env(safe-area-inset-top, 0px) + 14px); } }
 @media (prefers-color-scheme: dark) {
   :root {
     --panel: rgba(28, 34, 42, 0.92);

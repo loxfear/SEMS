@@ -107,6 +107,96 @@ export const CONVOS = {
       ['Trousers are optional on this street.', "That's what I told the bus driver! That's what I TOLD him!", 10, { trait: 'shameless' }],
       ['No, Dave.', "Fair enough. I'll ask the scarecrow again.", 0]] },
   ],
+  tash: [
+    { say: "Quick, say something relatable. We're live. Four people are watching. One is my mum.", re: [
+      ['Hi Tash\'s mum!', "She's left. She always leaves. Content.", 6],
+      ['I have never been on camera.', "Raw. Authentic. Unfiltered. Say it again but sadder.", 5],
+      ['Get that out of my face.', "And THAT, guys, is what we call engagement.", 3],
+      ['*does a little dance*', "We're trending! In this postcode! Marry me. For the views.", 11, { trait: 'shameless' }]] },
+    { say: "A brand sent me a free mattress. I have to sleep on it in public. Can I use your lawn?", re: [
+      ['Go on, then.', "You're a legend. I'll tag your house. Your house has followers now.", 8],
+      ['What do I get?', "Exposure. And a ten percent off code for mattresses.", 4],
+      ['Absolutely not.', "Fine. I'll do it on Gary's. He'll FLIP.", 2]] },
+    { say: "Be honest. Is my face doing the thing? The influencer thing?", re: [
+      ['It is doing the thing.', "Thank GOD. It took eight months and a ring light.", 6],
+      ['What thing?', "*the thing* ...Yeah. That.", 3],
+      ['You look like a normal human.', "Oh no. Oh no, that's the worst thing anyone has ever said.", -3],
+      ['Your face is perfect.', "Stop. No, go on. Say it to the camera.", 9, { r: 2 }]] },
+  ],
+  derek: [
+    { say: "Mind if I sweep your front? The signal round here's suggestive.", re: [
+      ['Go for it.', "*beep* ...Bottle cap. *beep* ...Bottle cap. I'm on a streak.", 7],
+      ['What are you hoping to find?', "Gold. Purpose. My wedding ring. In that order.", 6],
+      ['Get off my lawn.', "Technically I'm UNDER your lawn. Spiritually.", -2],
+      ['I built my own detector once.', "From WHAT? ...A toaster? You mad, beautiful genius.", 11, { trait: 'bodger' }]] },
+    { say: "Found a Victorian coin this morning. Well. A 2004 coin. But it was old-ish.", re: [
+      ['Congratulations!', "Thank you. Nobody ever says that. My wife says 'Derek'.", 8],
+      ['Worth anything?', "Ten pence. Exactly ten pence. It was a ten pence.", 4],
+      ['You need a new hobby.', "I need a new LIFE. This is the hobby.", 2]] },
+    { say: "Between us: there's something big under the bus stop. I've told nobody. Except the council. And my blog.", re: [
+      ["I'll help you dig.", "At night. Bring a spoon. Big spoon.", 9],
+      ['Is it a pipe?', "...It's probably a pipe.", 3],
+      ['I can keep a secret.', "I KNEW you were the right sort. You've got a quiet face.", 8, { trait: 'loner' }]] },
+  ],
+  joan: [
+    { say: "You've got kind eyes. Lend us twenty quid till Thursday.", re: [
+      ['Which Thursday?', "A Thursday. There's loads of 'em.", 5],
+      ['Here you go, Nana.', "Lovely. You'll never see this again. Good lesson for you.", 8],
+      ['No.', "Hard as nails. I like you. I'm still taking your bins.", 3],
+      ['Double or nothing on a coin toss?', "Now you're TALKING. Heads, I win. Tails, you lose.", 11, { trait: 'chancer' }]] },
+    { say: "I had five husbands, you know. Not all at the same time. Mostly.", re: [
+      ["What happened to them?", "Two died, two ran, one's in the shed. He likes it in there.", 6],
+      ['You legend.', "I was a FOX. I'm still a fox. An old one with a hip.", 8],
+      ['Number six?', "Cheeky! ...What are you doing Saturday?", 9, { r: 3 }]] },
+    { say: "Some lad on a scooter nearly hit me. So I hit him first. With the trolley.", re: [
+      ['Good.', "That's what I said! Then I said worse.", 8],
+      ['That was probably Kyle.', "KYLE. I'll remember that. I'll remember it at the funeral.", 7],
+      ['You can\'t just hit people.', "I'm ninety-three, darling. I can do what I like.", 2],
+      ['Teach me.', "Elbows. It's all in the elbows. And the element of surprise.", 10, { trait: 'menace' }]] },
+  ],
+  kyle: [
+    { say: "Yo! You got a charger? Phone's dead and so's the scooter. And I think my knee.", re: [
+      ['Come in, plug in.', "Bruv. You're like my nan. But you've got Wi-Fi.", 8],
+      ['Whose scooter is that?', "...Mine. Since about four o'clock.", 2],
+      ['You need a helmet.', "My helmet is CONFIDENCE.", 3]] },
+    { say: "Rate my trick. Watch. Watch. WATCH. ...That wasn't it. Watch again.", re: [
+      ['Ten out of ten.', "BRUV. I'm putting that on my CV.", 8],
+      ['You fell off.', "That's PART of it. It's called the drop.", 3],
+      ['Let me have a go.', "No way. ...Okay, one go. Don't tell anyone I'm being nice.", 9, { mood: 'hyped' }],
+      ['Watch THIS.', "*stares* ...Did you just... teach me?", 11, { trait: 'party' }]] },
+    { say: "Nana Joan hit me with a trolley. Like, FULLY. Is that legal?", re: [
+      ['You probably deserved it.', "I did, though. I did deserve it.", 6],
+      ["That's assault, Kyle.", "That's what I said! She said 'that's life, Kyle'.", 4],
+      ['Respect Nana Joan.', "I do now, bro. I do now.", 7]] },
+  ],
+  bob: [
+    { say: "Haven't seen you at church. That's fine. He sees you. Everywhere. Even in the shower.", re: [
+      ['That is horrifying.', "I know! I've never had a peaceful wash in thirty years.", 6],
+      ["I'll come on Sunday.", "Wonderful! Sit at the back. The front's for the shouters.", 8],
+      ['I worship the sofa.', "Honestly? Me too, on Mondays.", 5]] },
+    { say: "I'm doing a sponsored silence for the church roof. I'm on minute four. It's agony.", re: [
+      ['...', "...You're very good at this. Teach me.", 8],
+      ['How much have you raised?', "Eleven pounds and a button. People pay MORE if I keep talking.", 5],
+      ['Who talks most in your congregation?', "Karen. Every hymn, a complaint. She sings them in harmony.", 9, { trait: 'gossip' }]] },
+    { say: "Do you believe in love at first sight? Asking for me. The lady at the cake stall.", re: [
+      ['Go for it, Bob.', "Right. Yes. I'll pray on it. Then I'll buy every cake.", 8],
+      ['Are vicars allowed?', "Oh yes. We're allowed loads. Ask me about the wine.", 6],
+      ['Practise on me.', "...Your eyes are like... a well-kept churchyard. Was that good?", 10, { trait: 'romantic', r: 2 }]] },
+  ],
+  roxy: [
+    { say: "I've been awake for nineteen hours. If I fall asleep standing up, just lean me on something.", re: [
+      ['Come sit on my step.', "Bless you. If I start snoring, it's medical.", 8],
+      ['Coffee?', "Marry me. Then make the coffee.", 9],
+      ["I'm awake at night too!", "A fellow vampire! We should start a club. Nobody would come.", 10, { trait: 'night' }]] },
+    { say: "Don't eat the sausage rolls at the hospital canteen. Just. Trust me.", re: [
+      ['Why?', "I've seen the bit that comes out after. That's all I'll say.", 6],
+      ['Too late.', "Ah. You'll want to stay near a toilet till Friday.", 3, { mood: 'queasy' }],
+      ['What CAN I eat?', "Toast. Toast has never hurt anyone. Except Derek. Long story.", 7]] },
+    { say: "Hypothetically. How many grapes do you think can fit in a nose? No reason. Today.", re: [
+      ['Three?', "Eleven. ELEVEN. A grown man. On a dare.", 7],
+      ['Was it Dave?', "I can't say. ...It was Dave.", 9],
+      ["I'm worried that's possible.", "Me too, love. Me too. Every single shift.", 8, { trait: 'worrier' }]] },
+  ],
   postie: [
     { say: "I don't read your post. But if I did, I'd say ring your sister.", re: [
       ['I have a sister?', "You've got two. One's got lovely handwriting.", 5],
@@ -287,6 +377,15 @@ export const CHATS = [
   { who: ['linda', 'pickles'], say: ["Are you married, handsome?", "Four times. All to the same lady. She kept forgetting.", "I can work with that."] },
   { who: ['brad', 'magnus'], say: ["Play something I know, bro!", "What do you know?", "...The doorbell."] },
   { who: ['cop', 'dave'], say: ["Sir, is this your vehicle?", "That's a sofa, officer.", "And how fast were you going?"] },
+  { who: ['joan', 'kyle'], say: ["YOU.", "Nana Joan, I swear I didn't—", "I've still got the trolley, Kyle."] },
+  { who: ['kyle', 'joan'], say: ["Sorry about the scooter thing.", "Twenty quid and we're square.", "I've got four.", "Four it is. And the scooter."] },
+  { who: ['tash', 'karen'], say: ["Karen! Say hi to my followers!", "Delete that.", "She's camera shy, guys. And a bit rude."] },
+  { who: ['tash', 'derek'], say: ["Ooh, can I film you finding treasure?", "Could be a while.", "How long?", "Thirty-eight years so far."] },
+  { who: ['bob', 'dave'], say: ["David. We missed you on Sunday.", "I was there, Vicar. Under the pew.", "...That explains the snoring in the sermon."] },
+  { who: ['bob', 'joan'], say: ["Morning, Joan. Off to the bookies?", "Off to the library, Vicar.", "...The bookies.", "The bookies."] },
+  { who: ['roxy', 'dave'], say: ["Dave. How many grapes is it today?", "None! ...In the nose.", "Right. Don't tell me. I'm off duty."] },
+  { who: ['derek', 'gary'], say: ["Can I sweep your lawn?", "If you leave one hole, Derek, ONE HOLE—", "It'll be one hole. A big one."] },
+  { who: ['kyle', 'jen'], say: ["Race you!", "You're on a SCOOTER, Kyle.", "...Race you though?"] },
   { say: ["Do you come here often?", "I live here.", "Do you?", "...No."] },
   { say: ["My doctor says I've got to cut down.", "On what?", "She just pointed at all of me."] },
   { say: ["Whose baby is that?", "That's a ham.", "It's got your nose."] },

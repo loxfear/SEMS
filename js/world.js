@@ -892,6 +892,7 @@ Object.assign(BUILDERS, {
 const WALL_CREAM = '#efe2c6', CAP = '#b5743f';
 // Door and window trim (frames, headers, sills, the wall-top trim over them): no ink outline, like the trim along
 // the top of the walls. The outlines of these thin pieces showed as dark stubs and dashed lines next to the wall.
+const TOP_TRIM = toon({ color: CAP }); // (the same as the trim along the tops of walls, in _drawWalls)
 const TRIM = { userData: { outlineParameters: { visible: false } } }; // (box / vbox opts)
 let pieceColor = WALL_CREAM; // the finish of the wall the door/window being built sits in (see buildModel)
 function wallPiece(g, y0, y1, w = 1) {
@@ -921,7 +922,13 @@ function wallSpan(g, y0, y1, w) {
 }
 function openingCaps(g, w = 1) {
   box(g, w + WALL_T + 0.06, 0.06, WALL_T + 0.06, CAP, 0, WALL_H + 0.03, -0.5, TRIM).userData.cutcap = true;
-  box(g, w + WALL_T + 0.06, 0.06, WALL_T + 0.06, CAP, 0, WALL_FULL + 0.03, -0.5, TRIM).userData.upper = true;
+  // the wall-top trim over the opening: made exactly like the trim along the walls, an instanced box (its outline
+  // is drawn before the instance's scale, so it's a hairline along the top and bottom, not a thick line), so the
+  // outline along the top carries on over doors and windows without a dark line under the trim.
+  const top = new THREE.InstancedMesh(unitBoxGeo, TOP_TRIM, 1);
+  top.setMatrixAt(0, new THREE.Matrix4().compose(new THREE.Vector3(0, WALL_FULL + 0.03, -0.5), new THREE.Quaternion(), new THREE.Vector3(w + WALL_T + 0.06, 0.06, WALL_T + 0.06)));
+  top.computeBoundingBox(); top.computeBoundingSphere(); // (else it's culled as if it sat at the origin)
+  top.castShadow = top.receiveShadow = true; top.userData.upper = true; g.add(top);
 }
 Object.assign(BUILDERS, {
   door(g) {
@@ -1884,6 +1891,7 @@ export class World {
       it.group.traverse(m => {
         if (!m.userData.upper && !m.userData.cutcap) return;
         const on = m.userData.upper ? !cut : false; // (no trim along the cut line either)
+        if (m.isInstancedMesh) { m.visible = on; return; } // (the wall-top trim: drawn as it is, never batched)
         m.visible = on && !!moving;
         if (on && !moving) (perLevel[l] ||= []).push({ o: m, matrix: m.matrixWorld });
       });

@@ -4,13 +4,13 @@
 #
 #   blender --background --python tools/blender/make_character_fbx.py -- [--render] [--out DIR]
 #
-# Output: body.glb (for the game) and body.blend in assets/models (or --out).
+# Output: body.glb and body.blend in assets/models/dev (or --out): the game only uses it locally or with ?body=dev.
 import bpy, bmesh, math, os, sys
 from mathutils import Vector
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-OUT = ARGS[ARGS.index('--out') + 1] if '--out' in ARGS else os.path.join(ROOT, 'assets', 'models')
+OUT = ARGS[ARGS.index('--out') + 1] if '--out' in ARGS else os.path.join(ROOT, 'assets', 'models', 'dev')
 SRC = os.path.join(ROOT, 'tools', 'blender', 'src', 'character_male.fbx')
 RENDER = '--render' in ARGS
 os.makedirs(OUT, exist_ok=True)

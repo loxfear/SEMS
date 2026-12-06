@@ -614,7 +614,9 @@ function chooseEvent(def, c, odds) {
   if (r.mood) feel(r.mood);
   if (r.junk) dropMess(r.junk, ...myTile(), myLevel());
   if (odds < 1 && won) sound.play('jingle');
-  toast(`${def.icon} ${r.text}`, 6000);
+  // how it went stays up until you've read it
+  const sign = (n) => (n > 0 ? '+' : '') + n, got = [r.money && `🪙 ${sign(r.money)}`, ...Object.entries(r.needs || {}).map(([k, v]) => `${NEEDS.find(n => n.key === k)?.icon || k} ${sign(v)}`)].filter(Boolean).join('  ');
+  openMenu(`${def.icon} ${def.title}`, [{ icon: '👍', label: 'OK', run: closeMenu }], innerWidth / 2, innerHeight / 2, `${c.icon} ${c.label}\n\n${r.text}${got ? '\n\n' + got : ''}`);
   saveProfile();
 }
 /** Leave something nasty on the floor near a spot. Never in anyone's way, and never more than a dozen. */
@@ -2493,7 +2495,10 @@ function converse(def, av, after) {
       const before = relLabel(relOf(me.rels, npcPid(def.id))), now = relLabel(bumpNpc(def, { f, r: x.r || 0 }));
       if (x.mood) feel(x.mood);
       sound.play(f < 0 ? 'grumble' : 'ding');
-      toast(now !== before ? `You & ${name}: ${now}` : f >= 8 ? `💛 ${name} loved that` : f > 0 ? `🙂 ${name} liked that` : f < 0 ? `😒 ${name} did not like that` : `😐 ${name} shrugged`, 2500);
+      const how = now !== before ? `You & ${name}: ${now}` : f >= 8 ? `💛 ${name} loved that` : f > 0 ? `🙂 ${name} liked that` : f < 0 ? `😒 ${name} did not like that` : `😐 ${name} shrugged`;
+      // what they said back stays up until you've read it (the bubble alone was gone too fast)
+      if ($('menu').hidden) openMenu(name, [{ icon: '👍', label: 'OK', run: closeMenu }], innerWidth / 2, innerHeight, `You: “${say}”\n${name}: “${back}”\n\n${how}`);
+      else toast(how, 2500);
       saveProfile(); after?.();
     }, 1200 + say.length * 30);
   } })), innerWidth / 2, innerHeight, c.say); // (at the bottom, so you can see them both)

@@ -434,7 +434,7 @@ export class Avatar {
    */
   showBubble(text, ms = 4000, isText = false) {
     const now = performance.now();
-    if (isText) ms = Math.min(12000, Math.max(ms, 2000 + String(text).length * 70));
+    if (isText) ms = Math.min(18000, Math.max(ms * 1.5, 3000 + String(text).length * 100)); // (time to read it on a phone)
     if (isText && now < this.readUntil) {
       if (text !== this.bubbleText && !this.bubbleQueue.some(b => b.text === text)) {
         this.bubbleQueue.push({ text, ms, isText });
@@ -445,7 +445,7 @@ export class Avatar {
     this.bubbleEl.textContent = this.bubbleText = text; // (kept: the page swaps emojis in it for drawn icons)
     this.bubbleEl.className = 'bubble' + (isText ? ' text' : '');
     this.bubbleUntil = now + ms;
-    this.readUntil = isText ? now + Math.min(ms, 1500 + String(text).length * 55) : 0; // the bit nobody may interrupt
+    this.readUntil = isText ? now + Math.min(ms, 2500 + String(text).length * 75) : 0; // the bit nobody may interrupt
   }
 
   update(dt) {

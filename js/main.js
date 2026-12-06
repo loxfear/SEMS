@@ -3247,6 +3247,10 @@ const twist = { pts: new Map(), last: null, sum: 0 };
 const twistAngle = () => { const [a, b] = [...twist.pts.values()]; return Math.atan2(b.y - a.y, b.x - a.x); };
 function twistOn() { return !build.active && !creatorOpen && !me.work; }
 const freeCam = () => !follow && !build.active && !creatorOpen && !me.work;
+// The camera you move by hand (below): the free camera, and build mode too. In build mode's wall tool one finger
+// draws walls, so there it's two fingers (or the mouse's right button) only.
+const handCam = () => freeCam() || (build.active && !creatorOpen && !me.work);
+const wallTool = () => build.active && build.tab === 'walls' && !build.placing;
 
 // Free camera, by hand (like a map): the spot of ground you put a finger on stays under that finger. Two fingers
 // pinch, twist and move around the point between them. (OrbitControls only does this loosely, so it's switched
@@ -3278,7 +3282,7 @@ const GLIDE_MAX = 4.5; // metres
 /** Each frame: the glide, its speed fading smoothly to nothing (the same at any frame rate). */
 function updateGlide(dt) {
   if (!grab.glide.lengthSq()) return;
-  if (!freeCam() || grab.pts.size) { grab.glide.set(0, 0, 0); return; }
+  if (!handCam() || grab.pts.size) { grab.glide.set(0, 0, 0); return; }
   const left = Math.exp(-dt * grab.ease), step = (1 - left) / grab.ease;
   camera.position.addScaledVector(grab.glide, step); controls.target.addScaledVector(grab.glide, step);
   grab.glide.multiplyScalar(left);
@@ -3324,7 +3328,7 @@ function grabMove(prev, now) {
   syncCam();
 }
 renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (!freeCam() || !(e.pointerType === 'touch' || e.button === 0)) return;
+  if (!handCam() || !(e.pointerType === 'touch' || e.button === 0) || (wallTool() && e.pointerType !== 'touch')) return;
   grab.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   grab.glide.set(0, 0, 0); grab.hist = []; // (touching again catches it)
   if (grab.pts.size === 1) grab.pinchEnd = -Infinity; // a fresh touch
@@ -3337,8 +3341,9 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   const ids = [...grab.pts.keys()].slice(0, 2);
   const prev = ids.map(id => ({ ...grab.pts.get(id) }));
   p.x = e.clientX; p.y = e.clientY;
-  if (!freeCam()) return;
+  if (!handCam()) return;
   const now = ids.map(id => grab.pts.get(id));
+  if (now.length === 1 && wallTool()) return; // (that finger is drawing a wall)
   if (now.length === 2 && twoFingers(prev, now)) return;
   grabStep(prev, now);
 }, true);
@@ -3368,7 +3373,7 @@ function twoFingers(prev, now) {
 for (const ev of ['pointerup', 'pointercancel']) renderer.domElement.addEventListener(ev, (e) => {
   const p = grab.pts.get(e.pointerId); if (!p) return;
   // the last bit of a quick flick (between the last move and letting go) still counts
-  if (ev === 'pointerup' && freeCam() && grab.two !== 'tilt' && (p.x !== e.clientX || p.y !== e.clientY)) {
+  if (ev === 'pointerup' && handCam() && grab.two !== 'tilt' && !(grab.pts.size === 1 && wallTool()) && (p.x !== e.clientX || p.y !== e.clientY)) {
     const ids = [...grab.pts.keys()].slice(0, 2), prev = ids.map(id => ({ ...grab.pts.get(id) }));
     p.x = e.clientX; p.y = e.clientY;
     grabStep(prev, ids.map(id => grab.pts.get(id)));
@@ -3376,7 +3381,7 @@ for (const ev of ['pointerup', 'pointercancel']) renderer.domElement.addEventLis
   const last = grab.pts.size === 1;
   grab.pts.delete(e.pointerId); grab.two = null;
   if (grab.pts.size === 1) { grab.pinchEnd = performance.now(); grab.hist = []; }
-  if (!grab.pts.size) { controls.enabled = true; if (last && ev === 'pointerup' && freeCam()) startGlide(); else grab.hist = []; }
+  if (!grab.pts.size) { controls.enabled = true; if (last && ev === 'pointerup' && handCam()) startGlide(); else grab.hist = []; }
 }, true);
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
@@ -3401,7 +3406,8 @@ for (const ev of ['pointerup', 'pointercancel']) renderer.domElement.addEventLis
 }, true);
 function updateCamera(dt) {
   if (build.active) {
-    // Free camera, but keep it over the lot
+    // The free camera's gestures (see grab), kept over the lot
+    updateGlide(dt);
     const t = controls.target;
     const cx = THREE.MathUtils.clamp(t.x, -W / 2, W / 2), cz = THREE.MathUtils.clamp(t.z, -H / 2, H / 2);
     const delta = new THREE.Vector3(cx - t.x, 0, cz - t.z);

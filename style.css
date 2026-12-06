@@ -468,9 +468,10 @@ html.app #game { bottom: auto; height: var(--app-h, 100%); }
   #buildTop .pill { height: 38px; padding: 0 9px; font-size: 14px; gap: 5px; } #buildTop .ico { width: 19px; height: 19px; }
 }
 @media (max-width: 380px) { #buildTitle { display: none; } }
-#buildPanel { background: var(--hud); color: var(--hud-ink); font-family: var(--hud-font); border-radius: 26px 26px 0 0;
-  border-top: 1px solid var(--hud-line); box-shadow: 0 -6px 24px rgba(20, 12, 6, 0.35); padding-top: 22px; gap: 10px; }
-#buildPanel::before { content: ''; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--hud-muted); opacity: .6; }
+/* a floating card like the play screen's needs / tabs: same 20px corners, same 10px gap from the edges */
+#buildPanel { background: var(--hud); color: var(--hud-ink); font-family: var(--hud-font); border-radius: 20px;
+  left: calc(10px + var(--safe-l)); right: calc(10px + var(--safe-r)); bottom: calc(10px + var(--safe-b));
+  box-shadow: 0 3px 12px rgba(20, 12, 6, 0.35); padding: 12px 0; gap: 10px; }
 #buildPanel .hint { color: var(--hud-muted); }
 #buildCtx { min-height: 0; }
 #buildCtx:empty { display: none; }
@@ -489,7 +490,7 @@ html.app #game { bottom: auto; height: var(--app-h, 100%); }
 #buildPanel .item .price { color: var(--hud-muted); font-size: 12px; }
 #buildPanel .item.sel { border-color: #d9c3a2; box-shadow: 0 0 0 2px var(--hud-on); }
 /* the floor picker: its own pill above the panel, bottom right */
-#buildFloor { position: absolute; bottom: calc(100% + 12px); right: calc(12px + var(--safe-r)); }
+#buildFloor { position: absolute; bottom: calc(100% + 10px); right: 0; }
 #buildFloor:empty { display: none; }
 #buildFloor .floor-pick { margin: 0; background: var(--hud); border: 1px solid var(--hud-line); border-radius: 999px; padding: 3px; box-shadow: 0 3px 12px rgba(20, 12, 6, 0.35); }
 #buildFloor .tab { background: transparent; color: var(--hud-ink); padding: 7px 12px; font-size: 13px; }

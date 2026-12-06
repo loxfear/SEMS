@@ -504,8 +504,13 @@ function roundBox(w, h, d) {
   }
   return geoCache.get(key);
 }
+const sharpGeo = new Map();
 function box(g, w, h, d, color, x, y, z, opts) {
-  const m = new THREE.Mesh(roundBox(w, h, d), opts?.unique ? toon({ color, roughness: 0.6, ...opts.mat }) : mat(color, opts));
+  // sharp: square edges (pieces that butt up against each other, like a window frame: rounded ends left notches)
+  let geo;
+  if (opts?.sharp) { const k = `${w},${h},${d}`; if (!sharpGeo.has(k)) sharpGeo.set(k, new THREE.BoxGeometry(w, h, d)); geo = sharpGeo.get(k); opts = opts.rest; }
+  else geo = roundBox(w, h, d);
+  const m = new THREE.Mesh(geo, opts?.unique ? toon({ color, roughness: 0.6, ...opts.mat }) : mat(color, opts));
   if (opts?.unique) m.userData.unique = true; // (its own material, maybe changed later: never merged)
   m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
   g.add(m); return m;
@@ -1025,7 +1030,7 @@ Object.assign(BUILDERS, {
   tallwindow(g) { windowModel(g, 0.08, 2.12); },
   roundwindow(g) {
     windowModel(g, 1.0, 1.72);
-    for (const z of [-0.5 + WALL_T / 2 + 0.02, -0.5 - WALL_T / 2 - 0.02]) { // a brass ring on each side
+    for (const z of [-0.5 + winD() / 2 + 0.03, -0.5 - winD() / 2 - 0.03]) { // a brass ring on each side (in front of the frame)
       const r = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.05, 6, 20), mat('#c9a24a')); r.position.set(0, 1.36, z); r.castShadow = true; r.userData.upper = true; g.add(r);
     }
   },
@@ -1069,14 +1074,21 @@ function hinge(leaf, open) {
   leaf.userData.leaf = { shut, wide };
   leaf.rotation.y = shut.r; leaf.position.x = shut.x; leaf.position.z = shut.z;
 }
+// One even frame round the opening: the sides and the head the same width and depth, flush with the edges of the
+// opening (so they meet the wall either side, not run into it) and standing a little proud of both faces of the
+// wall; only the sill sticks out further, as a ledge. (The head and sill used to be long planks running into the
+// wall past thin posts set back in the opening: the edges never lined up.)
+const WIN_F = 0.08, winD = () => WALL_T + 0.05; // (a function: WALL_T is defined further down)
+const FRAME = { sharp: true, rest: TRIM }; // (square-edged, so the corners meet cleanly; no ink, like all trim)
 function windowModel(g, sill, top) {
   wallSpan(g, 0, sill - 0.02);
-  box(g, 1 + WALL_T + 0.06, 0.05, WALL_T + 0.08, CAP, 0, sill, -0.5, TRIM).userData.upper = sill > WALL_H; // sill
-  for (const x of [-0.46, 0.46]) vbox(g, 0.07, WALL_T + 0.02, CAP, x, -0.5, sill, top, TRIM);
-  vbox(g, 0.04, 0.04, CAP, 0, -0.5, sill, top, TRIM);
-  glass(vbox(g, 0.86, 0.02, '#cfe8f2', 0, -0.5, sill, top, { unique: true, mat: { transparent: true, opacity: 0.42 } }));
-  box(g, 1 + WALL_T + 0.04, 0.06, WALL_T + 0.04, CAP, 0, top + 0.03, -0.5, TRIM).userData.upper = true;
-  wallSpan(g, top + 0.06, WALL_FULL);
+  box(g, 1 + 0.08, 0.05, winD() + 0.06, CAP, 0, sill, -0.5, TRIM).userData.upper = sill > WALL_H; // the sill: a ledge
+  const y0 = sill + 0.025, y1 = top;
+  for (const s of [-1, 1]) vbox(g, WIN_F, winD(), CAP, s * (0.5 - WIN_F / 2), -0.5, y0, y1, FRAME);
+  box(g, 1, WIN_F, winD(), CAP, 0, top + WIN_F / 2, -0.5, FRAME).userData.upper = true; // the head
+  vbox(g, 0.035, 0.05, CAP, 0, -0.5, y0, y1, FRAME); // the glazing bar
+  glass(vbox(g, 1 - 2 * WIN_F + 0.01, 0.02, '#cfe8f2', 0, -0.5, y0, y1, { unique: true, mat: { transparent: true, opacity: 0.42 } }));
+  wallSpan(g, top + WIN_F, WALL_FULL);
   openingCaps(g);
 }
 /** Broken furniture: the real model, grimy and slightly wonky. */
@@ -1097,7 +1109,7 @@ for (const type of Object.keys(CATALOG)) {
   BUILDERS.broken_window = (g) => { // (not the usual wonky-and-stained treatment: it has to sit straight in its wall)
     BUILDERS.window(g);
     g.traverse(o => { if (o.isMesh && !o.material.transparent && o.geometry !== unitBoxGeo) { o.material = o.material.clone(); o.material.color.lerp(GRIME, 0.45); } }); // (its bit of wall stays the wall's)
-    for (const z of [-0.5 + WALL_T / 2 + 0.03, -0.5 - WALL_T / 2 - 0.03]) for (const [y, r] of [[1.05, 0.12], [1.35, -0.08], [1.6, 0.18]]) {
+    for (const z of [-0.5 + winD() / 2 + 0.02, -0.5 - winD() / 2 - 0.02]) for (const [y, r] of [[1.05, 0.12], [1.35, -0.08], [1.6, 0.18]]) {
       const p = box(g, 1.02, 0.14, 0.03, '#a8875f', 0, y, z); p.rotation.z = r; p.userData.upper = y > WALL_H;
     }
   };

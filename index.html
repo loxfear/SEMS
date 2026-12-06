@@ -13,6 +13,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/appicon/icon-64.png" type="image/png">
   <link rel="apple-touch-icon" href="assets/appicon/icon-180.png">
+  <link rel="preload" as="image" href="assets/splash/street.webp">
+  <link rel="preload" as="image" href="assets/splash/logo.webp">
   <link rel="stylesheet" href="style.css">
   <script type="importmap">
   {
@@ -26,7 +28,30 @@
 </head>
 <body>
   <div id="game"></div>
-  <div id="loading">Building your house…</div>
+  <!-- The start screen: up until you're in your house (main.js calls __splash.done()) -->
+  <div id="loading">
+    <img id="loadLogo" src="assets/splash/logo.webp" alt="Little Lives: Room for Improvement" draggable="false">
+    <div id="loadFoot"><div id="loadLine">Putting the kettle on…</div><div id="loadBar"><div id="loadFill"></div></div></div>
+  </div>
+  <script>
+  (() => {
+    const LINES = ['Putting the kettle on…', 'Hiding the bins…', 'Feeding the cat. Again.', 'Finding the remote…', 'Pretending to tidy up…',
+      'Airing out the sofa…', 'Ignoring the post…', 'Waking up the neighbours…', 'Fixing the tarp on the roof…', 'Looking for the other sock…'];
+    const el = document.getElementById('loading'), fill = document.getElementById('loadFill'), line = document.getElementById('loadLine');
+    let p = 4, target = 60, i = 0, over = false;
+    const rot = setInterval(() => { line.textContent = LINES[++i % LINES.length]; }, 2200);
+    const tick = setInterval(() => { p += (target - p) * 0.035; fill.style.width = p.toFixed(1) + '%'; }, 50); // (creeps; never quite gets there on its own)
+    window.__splash = {
+      step(v) { target = Math.max(target, v); },
+      done() {
+        if (over) return; over = true;
+        clearInterval(tick); clearInterval(rot); fill.style.width = '100%';
+        setTimeout(() => { el.classList.add('done'); setTimeout(() => el.remove(), 700); }, 350);
+      },
+    };
+    setTimeout(() => window.__splash.done(), 25000); // (whatever happens, don't stand in the way forever)
+  })();
+  </script>
 
   <div id="hud" hidden>
     <div id="topbar">

@@ -3659,7 +3659,7 @@ $('creatorForm').addEventListener('submit', (e) => {
     room = ($('roomInput').value || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24) || homeLot();
     history.replaceState(null, '', `?lot=${encodeURIComponent(room)}`);
     startNetwork();
-    loadHouse();
+    Promise.resolve(loadHouse()).finally(() => requestAnimationFrame(splashDone)); // (gone once the house is there)
     cloudSave();
     toast(`Welcome to the neighborhood, ${name}!`, 3000);
   } else {
@@ -4371,6 +4371,7 @@ addEventListener('resize', onResize);
 new ResizeObserver(onResize).observe(container); // also catches the home-screen app settling to its real size
 
 // Boot
+function splashDone() { if (window.__splash) window.__splash.done(); else $('loading')?.remove(); }
 const urlRoom = new URLSearchParams(location.search).get('lot');
 $('roomInput').value = (urlRoom || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24);
 if (urlRoom === homeLot()) $('roomInput').value = '';
@@ -4381,14 +4382,17 @@ me.avatar.targetYaw = me.avatar.root.rotation.y = 0; // face the camera while cu
 openCreator('join');
 // New players see the welcome card first; the creator opens from it
 if (!me.name) { $('creator').hidden = true; $('welcome').hidden = false; }
-$('loading')?.remove();
+window.__splash?.step(85);
 renderMoney();
 net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
 {
   const pc = new URLSearchParams(location.search).get('player');
   // You only make your character once: after that you walk straight in (change your look at a mirror or wardrobe)
-  if (pc) loadCharacter(pc).then(ok => { if (ok && creatorOpen && creatorMode === 'join') $('creatorForm').requestSubmit(); });
-  else if (me.name) $('creatorForm').requestSubmit();
+  // (the start screen stays up until you're in: it goes once the house has loaded, or once there's something to do here)
+  const walkIn = () => { if (creatorOpen && creatorMode === 'join') $('creatorForm').requestSubmit(); if (creatorOpen) splashDone(); };
+  if (pc) loadCharacter(pc).then(ok => { if (ok) walkIn(); else splashDone(); }, splashDone);
+  else if (me.name) walkIn();
+  else splashDone();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
 window.__game = { get leader() { return simLeader; }, livesHere, goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, pets, openPetMenu, petsState, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick, moveIn, moveOut, rentTick, checkLodger, evict, get lodger() { return lodger; } }; // handy for debugging in the console

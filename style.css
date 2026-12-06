@@ -39,7 +39,18 @@ button { cursor: pointer; }
 .labels > * { will-change: transform; backface-visibility: hidden; }
 .labels * { pointer-events: none; }
 #parked { position: fixed; inset: 0; z-index: 9999; border: 0; background: rgba(20, 22, 30, .88); color: #fff; font: inherit; font-size: 18px; font-weight: 700; line-height: 1.6; white-space: pre-line; }
-#loading { position: fixed; inset: 0; display: grid; place-items: center; font-weight: 600; color: #fff; }
+/* The start screen: the street at dusk, the title over the sky, a loading bar on the road */
+#loading { position: fixed; inset: 0; z-index: 10000; background: #50162f url(assets/splash/street.webp) center 58% / cover no-repeat;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; transition: opacity .6s ease;
+  padding: calc(env(safe-area-inset-top) + 4vh) 24px calc(env(safe-area-inset-bottom) + 5vh); box-sizing: border-box;
+  -webkit-user-select: none; user-select: none; }
+#loading.done { opacity: 0; pointer-events: none; }
+#loadLogo { width: min(84vw, 560px); max-height: 31vh; object-fit: contain; filter: drop-shadow(0 4px 14px rgba(30, 6, 18, .55)); }
+#loadFoot { width: min(84vw, 460px); text-align: center; }
+#loadLine { color: #fde9c6; font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Charter, Georgia, serif;
+  font-size: clamp(19px, 5.4vw, 28px); margin-bottom: 14px; text-shadow: 0 2px 8px rgba(30, 6, 18, .7); }
+#loadBar { height: 18px; border: 3px solid #fde9c6; border-radius: 999px; background: #3a0f22; overflow: hidden; box-sizing: border-box; }
+#loadFill { width: 4%; height: 100%; background: #3e9b8b; border-radius: 999px; transition: width .1s linear; }
 
 /* Name tags & bubbles above avatars */
 .nametag { font-size: 12px; font-weight: 600; padding: 2px 7px; border-radius: 999px;

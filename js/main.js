@@ -49,6 +49,8 @@ startIcons(); // drawn icons in place of emojis, as they arrive
 // ---------------------------------------------------------------------------
 // Needs & social definitions
 // ---------------------------------------------------------------------------
+/** How fast every need drops, on top of each one's own rate (and your traits). 0.5 = half the original speed: it was stressful. */
+const NEED_PACE = 0.5;
 const NEEDS = [
   { key: 'hunger', icon: '🍔', label: 'Hunger', decay: 0.14, low: "You're so hungry you'd eat ass. Hit the fridge!" },
   { key: 'energy', icon: '⚡', label: 'Energy', decay: 0.09, low: "You're fucking exhausted. Go to bed." },
@@ -3397,7 +3399,7 @@ function frame(now = performance.now()) {
 
   if (!creatorOpen || creatorMode === 'edit') {
     if (!$('hud').hidden || build.active) {
-      for (const n of NEEDS) me.needs[n.key] = clampNeed(me.needs[n.key] - n.decay * needRate(me.traits, n.key, clock.hour) * dt);
+      for (const n of NEEDS) me.needs[n.key] = clampNeed(me.needs[n.key] - n.decay * NEED_PACE * needRate(me.traits, n.key, clock.hour) * dt);
     }
     updateAction(dt);
     runQueue();

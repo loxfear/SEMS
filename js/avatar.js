@@ -474,7 +474,7 @@ export class Avatar {
     if (this.bubbleQueue.length && now >= this.readUntil) { const b = this.bubbleQueue.shift(); this.readUntil = 0; this.showBubble(b.text, b.ms, b.isText); }
     if (now < this.bubbleUntil) { /* keep */ }
     else if (this.activity) { if (this.bubbleText !== this.activity || this.bubbleEl.className !== 'bubble activity') { this.bubbleEl.textContent = this.bubbleText = this.activity; this.bubbleEl.className = 'bubble activity'; } }
-    else if (!this.bubbleEl.classList.contains('hidden')) this.bubbleEl.className = 'bubble hidden';
+    else if (!this.bubbleEl.classList.contains('hidden')) this.bubbleEl.classList.add('hidden'); // (keeps its size while it fades)
 
     // Particles: green clouds while farting, hearts while WooHoo-ing, tears while crying
     const emit = { fart: ['#9bc53d', 0.07, 0.35], woohoo: ['#ff5d8f', 0.12, 1.0], kiss: ['#ff8fb1', 0.3, 1.5], cry: ['#6fb7ff', 0.12, 1.25] }[this.anim];

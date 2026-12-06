@@ -502,9 +502,13 @@ export function furnitureModels({ box, cyl, blob, mat }) {
       box(g, 0.01, 0.25, 0.01, CREAM, 0.34, 0.47, 0.25); blob(g, 0.04, BLUSH, 0.34, 0.33, 0.25, 0); // dangly mouse
     },
     litterbox(g) {
-      box(g, 0.62, 0.14, 0.46, TEAL, 0, 0.07, 0); box(g, 0.56, 0.02, 0.4, '#d8cdb5', 0, 0.13, 0);
-      for (const [x, z] of [[-0.1, 0.05], [0.12, -0.08]]) blob(g, 0.035, '#6b4a2b', x, 0.15, z, 0); // ...
-      box(g, 0.08, 0.02, 0.2, '#4a4a4c', 0.38, 0.01, 0.1).rotation.y = 0.4; // the scoop
+      // a tray with walls and the litter inside, below the rim (not level with the top: the two would flicker)
+      box(g, 0.58, 0.03, 0.42, TEAL, 0, 0.015, 0);
+      for (const z of [-0.21, 0.21]) box(g, 0.62, 0.14, 0.04, TEAL, 0, 0.07, z);
+      for (const x of [-0.285, 0.285]) box(g, 0.04, 0.14, 0.38, TEAL, x, 0.07, 0);
+      box(g, 0.52, 0.08, 0.36, '#d8cdb5', 0, 0.07, 0); // (top at 0.11, 3 cm under the rim)
+      for (const [x, z] of [[-0.1, 0.05], [0.12, -0.08]]) blob(g, 0.035, '#6b4a2b', x, 0.12, z, 0); // ...
+      box(g, 0.08, 0.02, 0.2, '#4a4a4c', 0.38, 0.014, 0.1).rotation.y = 0.4; // the scoop (just off the floor)
     },
     petbowl(g) {
       box(g, 0.56, 0.015, 0.34, BLUSH, 0, 0.008, 0);

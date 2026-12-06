@@ -1,4 +1,4 @@
-// Little Lives: push notifications to players who aren't in the game right now.
+// Mind the Neighbours: push notifications to players who aren't in the game right now.
 // The game calls this with the sender's secret character code, who to tell and what kind of thing happened.
 // The text is written here (never taken from the caller), and each kind is rate-limited per sender and recipient.
 // Keys: the VAPID key pair lives in the locked push_config table; phones' subscriptions in push_subs.

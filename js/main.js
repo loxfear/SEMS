@@ -2875,7 +2875,7 @@ let netState = 'solo', roomSince = Date.now();
 $('shareBtn').addEventListener('click', async () => {
   const url = `${location.origin}${location.pathname}?lot=${encodeURIComponent(room)}`;
   try {
-    if (navigator.share) await navigator.share({ title: 'Little Lives', text: 'Come hang out at my place!', url });
+    if (navigator.share) await navigator.share({ title: 'Mind the Neighbours', text: 'Come hang out at my place!', url });
     else { await navigator.clipboard.writeText(url); toast('Invite link copied!'); }
   } catch { /* cancelled */ }
 });

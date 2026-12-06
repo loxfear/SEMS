@@ -23,14 +23,14 @@ function steps() {
       ['⬆️', safari ? 'Tap the Share button. It\'s at the bottom of Safari (on newer iPhones, tap ••• first, then Share).'
         : 'Tap the Share button (next to the address bar, or under the ••• menu).'],
       ['➕', 'Scroll down and tap “Add to Home Screen”. Not there? Tap “More” or “Edit Actions” and add it.'],
-      ['✅', 'Tap “Add”. Then open Little Lives from your Home Screen, like any other app.'],
+      ['✅', 'Tap “Add”. Then open Mind the Neighbours from your Home Screen, like any other app.'],
     ];
   }
   if (android) {
     return [
       ['⋮', 'Tap the browser menu (the three dots, top right; in Samsung Internet, the menu button at the bottom).'],
       ['📲', 'Tap “Add to Home screen” or “Install app”.'],
-      ['✅', 'Tap “Add” or “Install”. Then open Little Lives from your Home Screen.'],
+      ['✅', 'Tap “Add” or “Install”. Then open Mind the Neighbours from your Home Screen.'],
     ];
   }
   return [['📲', 'Look for the install icon at the right of the address bar, or “Install” in the browser menu.']];
@@ -41,7 +41,7 @@ function sheet() {
   if (panel) return panel;
   panel = document.createElement('div'); panel.id = 'installPanel'; panel.hidden = true;
   panel.innerHTML = `<div class="sheet">
-    <div class="sheet-head"><h1>📲 Add Little Lives to your Home Screen</h1><button type="button" class="secondary" data-x aria-label="Close">✕</button></div>
+    <div class="sheet-head"><h1>📲 Add Mind the Neighbours to your Home Screen</h1><button type="button" class="secondary" data-x aria-label="Close">✕</button></div>
     <div class="why">It opens full screen like a proper app, no browser bars, and it can tell you when a friend turns up.</div>
     <ol class="steps"></ol>
     <button type="button" class="primary" data-go></button>
@@ -91,7 +91,7 @@ export function maybeNudge() {
   if (s.done || (s.times || 0) >= 3 || now - (s.at || 0) < 864e5) return;
   remember({ at: now, times: (s.times || 0) + 1 });
   const card = document.createElement('div'); card.id = 'installNudge';
-  card.innerHTML = '<span class="ic">📲</span><span class="txt"><b>Play it like an app</b><small>Add Little Lives to your Home Screen</small></span><button type="button" class="primary" data-go>How</button><button type="button" class="secondary" data-x aria-label="Not now">✕</button>';
+  card.innerHTML = '<span class="ic">📲</span><span class="txt"><b>Play it like an app</b><small>Add Mind the Neighbours to your Home Screen</small></span><button type="button" class="primary" data-go>How</button><button type="button" class="secondary" data-x aria-label="Not now">✕</button>';
   const gone = () => { card.classList.add('out'); setTimeout(() => card.remove(), 400); };
   card.querySelector('[data-go]').onclick = () => { gone(); openInstall(); };
   card.querySelector('[data-x]').onclick = gone;

@@ -1,4 +1,4 @@
-# Builds the Little Lives base body in Blender and exports it for the game.
+# Builds the Mind the Neighbours base body in Blender and exports it for the game.
 #
 #   blender --background --python tools/blender/make_character.py -- [--render]
 #

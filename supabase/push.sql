@@ -1,4 +1,4 @@
--- Little Lives: notifications while you're away (already applied to the live project).
+-- Mind the Neighbours: notifications while you're away (already applied to the live project).
 -- Phones' push subscriptions, a log for rate limits, and the VAPID key pair the `notify` edge function
 -- (supabase/functions/notify) signs with. All locked: only that function (service role) reads them.
 -- The key pair is NOT in this file: generate one and insert it by hand (k = 'vapid_public' / 'vapid_private');

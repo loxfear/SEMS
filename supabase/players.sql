@@ -1,4 +1,4 @@
--- Little Lives: characters that follow you between devices.
+-- Mind the Neighbours: characters that follow you between devices.
 -- Run once in Supabase → SQL Editor → New query → paste → Run.
 --
 -- Each character has a secret 12-character code. The table itself is locked;

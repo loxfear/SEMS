@@ -1,4 +1,4 @@
-# Little Lives
+# Mind the Neighbours
 
 A small multiplayer life-sim for adults that runs in the browser — phone or desktop.
 🔞 Crude humor, swearing and (cartoon, fade-to-hearts) WooHoo.

@@ -1,4 +1,4 @@
-# Painted icon sheets (PNG) for Little Lives
+# Painted icon sheets (PNG) for Mind the Neighbours
 
 Each sheet is ONE square image: a 4x4 grid of 16 separate game UI icons, evenly spaced, each centred in its cell,
 each with clear empty space around it (no icon touches another or the cell edge).

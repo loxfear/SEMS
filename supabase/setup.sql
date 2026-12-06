@@ -1,4 +1,4 @@
--- Little Lives: house storage.
+-- Mind the Neighbours: house storage.
 -- Run once in Supabase → SQL Editor → New query → paste → Run.
 -- Each neighborhood code gets one row holding its house layout (walls, floors, furniture).
 

@@ -1,7 +1,7 @@
-# Little Lives icon set (v2: adult-cartoon style)
+# Mind the Neighbours icon set (v2: adult-cartoon style)
 
 Hand-drawn SVG icons that replace emojis in the game's interface (top bar, menus, buttons, toasts, speech bubbles).
-Little Lives is a cheerful, crude-humoured cartoon life sim. Every icon must look like it came from ONE set,
+Mind the Neighbours is a cheerful, crude-humoured cartoon life sim. Every icon must look like it came from ONE set,
 drawn by one artist on one afternoon.
 
 ## What was wrong with v1 (don't repeat it)

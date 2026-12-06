@@ -148,7 +148,7 @@ button { cursor: pointer; }
 #buildCtx { display: flex; gap: 6px; align-items: center; padding: 0 12px; min-height: 40px; flex-wrap: wrap; }
 #buildCtx .hint { flex: 1; min-width: 120px; }
 .hint { color: var(--muted); font-size: 13px; font-weight: 600; }
-#buildItems .hint { padding: 12px 4px; }
+#buildItems .hint { padding: 0 4px; flex: 0 0 240px; align-self: center; font-size: 12px; line-height: 1.3; } /* (a sentence at the end of the row; without a width it squeezes into a tall column) */
 .ctx { border: 1px solid var(--line); background: transparent; border-radius: 12px; padding: 8px 12px; font-weight: 700; white-space: nowrap; }
 .ctx.go { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .ctx.bad { color: #c0392b; }

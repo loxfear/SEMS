@@ -40,7 +40,8 @@ import { STEPS, sanitizeStep } from './steps.js';
 import { CROPS, MIXERS, MIX_MAX, DEAL_MAX, product, sanitizeFarm, grown, thirsty, watered, RAID, DEAL_LINES, newOrder, ORDER_LINES, DAVE_AFTER, DAVE_MAX, DAVE_MS, DAVE_CUT } from './farm.js';
 import { LEAVINGS, LEFT_MAX, SNITCH, SNITCH_LINES } from './doorstep.js';
 import { pushState, enablePush, disablePush, refreshPush, notifyAway } from './push.js';
-import { canInstall, openInstall, maybeNudge } from './install.js';
+import { canInstall, openInstall, maybeNudge, onSaveKey } from './install.js';
+import { knownChars, rememberChar, forgetChar, openSaveKey, openLoadKey } from './keys.js';
 import { generateWreck, generateHouse, listings, houseValue, todo, THEMES, TIERS as HOUSE_TIERS } from './flip.js';
 import { Sound, ACT_LOOP, ACT_START, ACT_END } from './audio.js';
 import { startIcons, setMyForm } from './icons.js';
@@ -3355,13 +3356,13 @@ let cloud = 'unknown'; // 'ok' once a cloud save worked, 'missing' if the server
 async function cloudSave() {
   if (!me.name || isParked()) return;
   const { error } = await net.savePlayer(me.code, profileData());
-  if (!error) cloud = 'ok';
+  if (!error) { cloud = 'ok'; rememberChar(me); } // (the characters this phone has played: see keys.js)
   else if (cloud !== 'ok') { cloud = 'missing'; console.warn('Character not saved to the cloud:', error); }
 }
-async function loadCharacter(code) {
+async function loadCharacter(code, fetched = null) {
   code = cleanCode(code);
   if (code.length !== 12) { toast('A character code has 12 letters/numbers'); return false; }
-  const { data, error } = await net.getPlayer(code);
+  const { data, error } = fetched ? { data: fetched } : await net.getPlayer(code);
   if (error) { toast("Couldn't load characters — the server isn't set up for it yet", 4000); console.warn(error); return false; }
   if (!data) { toast('No character found for that code'); return false; }
   me.code = code;
@@ -3388,7 +3389,37 @@ async function loadCharacter(code) {
   if (creatorMode === 'join') $('goBtn').textContent = me.name ? `Move in as ${me.name}` : 'Move in';
   net.retrack();
   toast(`Welcome back, ${me.name}! 👋`, 3000);
+  rememberChar(me);
   return true;
+}
+/**
+ * Switch to another character (by its key), after showing who it is: their name, money and when they were last
+ * played. The one you're leaving is saved first and stays on this phone, one tap away. True if it switched.
+ */
+async function switchTo(code) {
+  code = cleanCode(code);
+  if (code.length !== 12) { toast('A key has 12 letters/numbers'); return false; }
+  if (me.name && code === me.code) { toast(`You're already ${me.name}.`); return true; }
+  const { data, error } = await net.getPlayer(code);
+  if (error) { toast("Couldn't reach the server. Try again in a minute.", 3500); return false; }
+  if (!data) { toast('No character has that key. Check it and try again.', 3500); return false; }
+  const go = async () => {
+    closeMenu();
+    if (me.name) { await cloudSave(); rememberChar(me); }
+    if (!(await loadCharacter(code, data))) return false;
+    if (creatorOpen && creatorMode === 'join') $('creatorForm').requestSubmit(); // (first screen: straight in)
+    else { $('mePanel').hidden = true; location.href = `?lot=${encodeURIComponent(homeLot())}`; } // (their own house, from a clean start)
+    return true;
+  };
+  if (!me.name) return go(); // (nobody to leave: no need to ask)
+  const name = String(data.name || '?').slice(0, 16), money = Math.round(+data.money || 0);
+  const when = knownChars().find(c => c.code === code)?.at, ago = when ? ` · played here ${Math.max(1, Math.round((Date.now() - when) / 864e5))}d ago` : '';
+  return new Promise((done) => {
+    openMenu(`Switch to ${name}?`, [
+      { icon: '✅', label: `Play as ${name}`, primary: true, run: async () => done(await go()) },
+      { icon: '✋', label: `Stay as ${me.name}`, run: () => { closeMenu(); done(false); } },
+    ], innerWidth / 2, innerHeight / 2, `${name} · 🪙${money}${ago}\n\nYou'll leave ${me.name}, who stays on this phone: switch back any time from ••• → Characters on this phone.`);
+  });
 }
 function renderDevicePanel() {
   const el = $('meDevice'); el.replaceChildren();
@@ -3401,8 +3432,15 @@ function renderDevicePanel() {
   el.appendChild(lab);
   const hint = (t) => { const h = document.createElement('div'); h.className = 'hint'; h.textContent = t; el.appendChild(h); };
   if (cloud === 'missing') { hint('Needs a one-time server setup (supabase/players.sql). Your character is saved on this device.'); return; }
-  const code = document.createElement('div'); code.className = 'code'; code.textContent = fmtCode(me.code);
+  // the key: hidden until you ask (it's a password, and phones get screenshotted)
+  const code = document.createElement('button'); code.type = 'button'; code.className = 'code';
+  const hidden = () => `${fmtCode(me.code).replace(/[A-Z0-9]/g, '•')}  👁️`;
+  code.textContent = hidden(); code.title = 'Show the key';
+  code.addEventListener('click', () => { code.textContent = code.textContent.includes('•') ? fmtCode(me.code) : hidden(); });
   el.appendChild(code);
+  const save = document.createElement('button'); save.type = 'button'; save.className = 'primary wide'; save.textContent = '🔑 Save to my passwords';
+  save.addEventListener('click', async () => { await cloudSave(); openSaveKey(me.name, me.code, (t, ms) => toast(t, ms || 3000)); });
+  el.appendChild(save);
   const row = document.createElement('div'); row.className = 'row2';
   const copy = document.createElement('button'); copy.type = 'button'; copy.className = 'secondary'; copy.textContent = '📋 Copy link';
   copy.addEventListener('click', async () => {
@@ -3412,16 +3450,22 @@ function renderDevicePanel() {
     catch { prompt('Copy this link:', url); }
   });
   row.appendChild(copy); el.appendChild(row);
-  hint('Open the link (or enter the code) on another device to continue as this character. Keep it secret!');
-  const row2 = document.createElement('div'); row2.className = 'row2';
-  const inp = document.createElement('input'); inp.placeholder = 'Enter a code'; inp.autocapitalize = 'characters'; inp.maxLength = 16;
-  const go = document.createElement('button'); go.type = 'button'; go.className = 'secondary'; go.textContent = 'Load';
-  go.addEventListener('click', async () => {
-    if (!inp.value.trim()) return;
-    if (!confirm('Switch to that character? This device will forget the current one unless you saved its code.')) return;
-    if (await loadCharacter(inp.value)) { $('mePanel').hidden = true; }
-  });
-  row2.append(inp, go); el.appendChild(row2);
+  hint('The key is how you get this character back on another phone (or if this one loses it). Keep it secret: anyone with it can play as you.');
+  const others = knownChars().filter(c => c.code !== me.code);
+  if (others.length) {
+    const lab2 = document.createElement('div'); lab2.className = 'me-label'; lab2.textContent = 'Characters on this phone'; el.appendChild(lab2);
+    for (const c of others) {
+      const r = document.createElement('div'); r.className = 'row2 charrow';
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'secondary'; b.textContent = `🔁 ${c.name} · 🪙${c.money}`;
+      b.addEventListener('click', () => switchTo(c.code));
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'secondary forget'; x.textContent = '✕'; x.title = `Forget ${c.name} on this phone`;
+      x.addEventListener('click', () => { if (confirm(`Forget ${c.name} on this phone? (They're still on the server: you'd need their key to play them again.)`)) { forgetChar(c.code); renderDevicePanel(); } });
+      r.append(b, x); el.appendChild(r);
+    }
+  }
+  const load = document.createElement('button'); load.type = 'button'; load.className = 'secondary wide'; load.textContent = '🔑 Load another character';
+  load.addEventListener('click', () => openLoadKey(switchTo));
+  el.appendChild(load);
 }
 /** ☰ Me: 🔔 notifications while you're away. */
 async function renderPushRow(el) {
@@ -3576,10 +3620,8 @@ function renderTraitCards(group, cards, mk) {
 function buildShop() { renderCreator(); }
 function applyLook() { me.avatar.setLook(me.look); renderCreator(); }
 renderCreator();
-$('codeBtn').addEventListener('click', async () => {
-  const c = prompt('Enter your character code (e.g. ABCD-EFGH-JKLM):');
-  if (c && await loadCharacter(c) && creatorMode === 'join') $('creatorForm').requestSubmit(); // straight in
-});
+$('codeBtn').addEventListener('click', () => openLoadKey(switchTo, knownChars()));
+onSaveKey(() => me.name && me.code ? () => { cloudSave(); openSaveKey(me.name, me.code, (t, ms) => toast(t, ms || 3000)); } : null); // (the iPhone install help offers it first)
 // First visit: a welcome card, then the creator. Returning players skip both.
 $('wlNew').addEventListener('click', () => { $('welcome').hidden = true; $('creator').hidden = false; ccTab = 'body'; ccSub = 'form'; renderCreator(); });
 $('wlCode').addEventListener('click', () => $('codeBtn').click());

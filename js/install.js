@@ -67,9 +67,22 @@ export async function openInstall() {
     const t = document.createElement('span'); t.textContent = text; // (one piece, even when an emoji in it becomes a picture)
     li.append(ic, t); return li;
   }));
+  // iPhone: the Home Screen app doesn't share storage with Safari, so it starts with no character. Save the key first
+  // and the app's "I already have a character" offers it back (see keys.js).
+  const save = ios && saveKey?.();
+  if (save) {
+    const li = document.createElement('li'), ic = document.createElement('span'); ic.className = 'ic'; ic.textContent = '🔑';
+    const t = document.createElement('span'); t.textContent = 'First, save your key, so the Home Screen app can find your character. ';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'secondary inline'; b.textContent = 'Save my key';
+    b.addEventListener('click', () => { close(); save(); });
+    t.append(b); li.append(ic, t); list.prepend(li);
+  }
   go.textContent = 'Got it'; go.onclick = close;
   el.hidden = false;
 }
+let saveKey = null;
+/** main.js: fn() → a function that opens "save your key" (or null if there's no character yet). */
+export function onSaveKey(fn) { saveKey = fn; }
 
 /** The nudge, now and then: a little card at the top; tap for how. */
 export function maybeNudge() {

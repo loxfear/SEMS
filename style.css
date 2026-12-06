@@ -79,7 +79,7 @@ button { cursor: pointer; }
 .pill { background: var(--panel); border: 0; border-radius: 999px; padding: 7px 12px; box-shadow: var(--shadow);
   font-size: 14px; font-weight: 600; }
 /* The play HUD (top bar, side buttons, needs, tabs): dark brown cards, cream serif type */
-#hud, #buildHud, #workOverlay, #pubGame, #installPanel, #installNudge, #toast { --hud: rgba(42, 34, 29, 0.94); --hud-ink: #f6ead6; --hud-muted: #cdb99c; --hud-line: rgba(255, 236, 205, 0.12); --hud-on: #3e7a72;
+#hud, #buildHud, #workOverlay, #pubGame, #installPanel, #installNudge, #toast, #keyPanel { --hud: rgba(42, 34, 29, 0.94); --hud-ink: #f6ead6; --hud-muted: #cdb99c; --hud-line: rgba(255, 236, 205, 0.12); --hud-on: #3e7a72;
   --hud-font: "Iowan Old Style", "Palatino Linotype", Palatino, Charter, Georgia, serif; }
 #topbar .pill, #buildTop .pill, #floors .pill, #needs, #tabs .tab, #needAlert { background: var(--hud); color: var(--hud-ink); font-family: var(--hud-font);
   font-weight: 700; box-shadow: 0 3px 12px rgba(20, 12, 6, 0.35); }
@@ -611,3 +611,23 @@ html.app #game { bottom: auto; height: var(--app-h, 100%); }
 #installNudge .primary { background: var(--hud-on); color: #fff; }
 #installNudge .secondary { color: var(--hud-ink); border-color: var(--hud-line); padding: 8px 11px; }
 @keyframes nudgeIn { from { opacity: 0; transform: translate(-50%, -14px); } }
+
+/* 🔑 your character's key (keys.js): save it to the phone's passwords, or load one */
+#keyPanel { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 22; background: rgba(20, 8, 14, 0.55); padding: 16px; }
+#keyPanel[hidden] { display: none; }
+#keyPanel .sheet { background: var(--hud); color: var(--hud-ink); font-family: var(--hud-font); border: 1px solid var(--hud-line);
+  border-radius: 22px; max-width: 420px; padding: 20px 18px; box-shadow: 0 14px 40px rgba(20, 6, 12, .55); }
+#keyPanel h1 { font: 700 21px/1.25 var(--hud-font); }
+#keyPanel .secondary { color: var(--hud-ink); border-color: var(--hud-line); font-family: var(--hud-font); }
+#keyPanel .why { font-size: 15px; line-height: 1.4; color: var(--hud-muted); }
+#keyPanel .why.small { font-size: 13px; }
+#keyPanel .known { display: flex; flex-direction: column; gap: 8px; }
+#keyPanel .keyform { display: flex; flex-direction: column; gap: 10px; }
+#keyPanel label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; color: var(--hud-muted); }
+#keyPanel input { border: 1px solid var(--hud-line); border-radius: 12px; padding: 11px 12px; font: 600 17px var(--hud-font); background: rgba(0, 0, 0, .25); color: var(--hud-ink); min-width: 0; }
+#keyPanel input[type=password], #keyPanel .keyrow input { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .06em; }
+#keyPanel .keyrow { display: flex; gap: 6px; } #keyPanel .keyrow input { flex: 1; } #keyPanel .eye { flex: none; padding: 8px 12px; }
+#keyPanel .primary { background: var(--hud-on); color: #fff; font-family: var(--hud-font); font-size: 17px; }
+#installPanel .inline { display: inline-block; margin-top: 6px; padding: 6px 12px; font: 600 14px var(--hud-font); color: var(--hud-ink); border-color: var(--hud-line); }
+button.code { width: 100%; border: 0; color: inherit; cursor: pointer; user-select: text; }
+.charrow .forget { flex: none; padding: 8px 12px; }

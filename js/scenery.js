@@ -89,13 +89,16 @@ export class Scenery {
       spots.push([-HALF_W - 8, z + (R() - 0.5) * 2, -Math.PI / 2]);                                 // left
       spots.push([HALF_W + 8, z + (R() - 0.5) * 2, Math.PI / 2]);                                   // right
     }
+    const homes = new THREE.Group(); // (inked like the concept: merged on their own, below, so the outline only goes round the houses)
     spots.forEach(([x, z, ry], i) => {
       const hs = house(R, i % 7 === 3); // every so often another wreck someone gave up on
       hs.position.set(x, 0, z); hs.rotation.y = ry;
       if (hs.userData.glass && !this.windows.includes(hs.userData.glass)) this.windows.push(hs.userData.glass);
       delete hs.userData.glass;
-      this.group.add(hs);
+      homes.add(hs);
     });
+    mergeStatic(homes, true); homes.userData.ink = true;
+    this.group.add(homes);
 
     // Trees scattered around (not on the lot, road or houses), drawn like the first concept (trees.js) with the ink
     // outline. Merged into one trunk mesh and one leaf mesh per slice of the circle (so the ones off screen, and out

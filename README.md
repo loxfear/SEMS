@@ -187,6 +187,7 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/lightmap.js` | Inside vs outside light without real lights: a small texture per floor (sun, sky, lamp light) every cartoon material reads. Rooms and windows are worked out in `World.updateLight` (world.js): no sun indoors except patches through windows and doors, rooms with a lamp glow at night, lit windows shine out. Sun through windows is exact per pixel: the map only says which windows might reach a spot, and the shader traces back to the window (sharp at any zoom, on floors, walls and furniture; glass casts no shadow so the frame's bars do). Ceiling lights light a room but sit on camera layer 1 (`CEILING_LAYER`), so they only show (and can be tapped) in build mode |
 | `js/scenery.js` | The world outside the lot: street, neighbors' houses, trees, endless grass |
 | `js/trees.js` | Trees like the first concept: a forked trunk under a lumpy canopy of olive leaf clumps, ink-outlined (the neighbourhood's and the ones you plant) |
+| `js/pointer.js` | The bouncing arrow (and ring on the floor) over the thing the first steps want you to tap |
 | `js/flip.js` | The houses: three kinds for sale (wreck on the starter plan, fixer-upper semi, luxury villa), their floor plans and themes, house value, what's left to fix (junk, broken things, rotten floors, damp walls), and the listings you pick from when you move |
 | `js/audio.js` | Synthesized music and sound effects (Web Audio, no files) |
 | `js/sky.js` | Shared game clock, sky colours, sun/moon, stars |

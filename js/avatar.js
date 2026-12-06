@@ -58,6 +58,36 @@ const EYE_GEO = new THREE.SphereGeometry(0.03, 12, 8);
 const PUPIL_GEO = new THREE.SphereGeometry(0.011, 8, 6);
 const LID_GEO = new THREE.SphereGeometry(0.031, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); // top half: a half-closed lid
 const EYE_WHITE = toon({ color: '#ffffff' });
+// Mouths (each made once, shared by everyone) and a brow
+const arc = (up) => { const g = new THREE.TorusGeometry(0.034, 0.0065, 4, 12, Math.PI); if (up) g.rotateZ(Math.PI); return g; };
+const MOUTH_GEO = {
+  flat: new THREE.BoxGeometry(0.075, 0.012, 0.02),
+  smile: arc(true).translate(0, 0.018, 0),
+  frown: arc(false).translate(0, -0.016, 0),
+  grin: new THREE.CircleGeometry(0.042, 14, Math.PI, Math.PI).scale(1, 0.85, 1).translate(0, 0.008, 0),
+  teeth: new THREE.BoxGeometry(0.07, 0.012, 0.004),
+  o: new THREE.CircleGeometry(0.019, 12).scale(1, 1.3, 1).translate(0, -0.004, 0),
+};
+const BROW_GEO = new THREE.BoxGeometry(0.056, 0.017, 0.014);
+// dark ink-brown like the concept's, and drawn over a fringe (pulled towards the camera in the depth test, not in space)
+const BROW_MAT = toon({ color: '#3a2a20', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -60 });
+/** Faces: which mouth, the brows (raise, tilt: + = the inner ends up, worried; - = down, cross), eyes shut. */
+const FACES = {
+  deadpan: { mouth: 'flat', raise: 0, tilt: 0 },
+  smile: { mouth: 'smile', raise: 0.006, tilt: 0.05 },
+  grin: { mouth: 'grin', raise: 0.012, tilt: 0.1 },
+  sad: { mouth: 'frown', raise: 0.004, tilt: 0.45 },
+  cross: { mouth: 'frown', raise: -0.008, tilt: -0.45 },
+  shock: { mouth: 'o', raise: 0.02, tilt: 0.12 },
+  gross: { mouth: 'frown', raise: 0.006, tilt: -0.2 },
+  smug: { mouth: 'smile', raise: 0.002, tilt: -0.2 },
+  asleep: { mouth: 'flat', raise: -0.004, tilt: 0, shut: true },
+  talk: { mouth: 'o', raise: 0.004, tilt: 0.05 }, // (flaps between this and the mood's mouth)
+};
+/** What the face does for an animation or an action (action ids win). */
+const ANIM_FACE = { dance: 'grin', twerk: 'grin', woohoo: 'grin', flex: 'smug', wave: 'smile', hug: 'smile', kiss: 'shock', cry: 'sad', fart: 'smug', slap: 'cross', sleep: 'asleep', run: 'shock', chat: 'talk' };
+const ACT_FACE = [[/insult|slap|fight|rage|games/, 'cross'], [/joke|laugh|party|beer|shot|drink/, 'grin'], [/gross|puke|poop|scoop|clean|unclog|plunge/, 'gross'],
+  [/scream|scare|raid|fire/, 'shock'], [/cry|sad|dump$/, 'sad'], [/flirt|compliment|pet|cuddle/, 'smile']];
 // Body measurements. Seats in the world are built for hips at 0.42, so sitting lowers the body.
 const HIP = 0.6, HEAD = 0.82, LABEL_Y = 1.72, SEAT_DROP = 0.42 - HIP;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -142,8 +172,21 @@ export class Avatar {
       const lid = new THREE.Mesh(LID_GEO, this.m.skin); lid.position.set(x, 0.168, 0.172); lid.scale.set(1.08, 1.15, 0.8); lid.rotation.x = 0.18; this.headParts.push(lid);
     }
     fuse(this.eyes);
-    // deadpan: a short, flat, unimpressed line
-    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.012, 0.02), this.m.dark); mouth.position.set(0.012, 0.072, 0.17); this.headParts.push(mouth);
+    // The face: deadpan at rest (a short, flat, unimpressed line under heavy lids, like the concept), but with brows
+    // and a mouth that follow what you're up to and how you feel (see FACES). Its own pieces: they change.
+    this.face = new THREE.Group(); this.head.add(this.face);
+    this.mouths = {};
+    for (const [k, geo] of Object.entries(MOUTH_GEO)) {
+      const m = new THREE.Mesh(geo, k === 'teeth' ? EYE_WHITE : this.m.dark); m.visible = k === 'flat'; m.castShadow = false;
+      m.position.set(0.012, 0.072, 0.168); m.rotation.x = -0.45; // (on the face, tilted with it)
+      this.mouths[k] = m; this.face.add(m);
+    }
+    this.mouths.teeth.position.y += 0.003; this.mouths.teeth.position.z += 0.004;
+    this.brows = [-1, 1].map(sx => {
+      const b = new THREE.Mesh(BROW_GEO, BROW_MAT); b.position.set(sx * 0.064, 0.207, 0.19); b.rotation.x = -0.25; b.userData.sx = sx;
+      b.castShadow = false; this.face.add(b); return b;
+    });
+    this.mood = 'deadpan'; this.faceNow = null;
     this.hairGroup = new THREE.Group(); this.gear = new THREE.Group(); // what goes on the head: it's all drawn as one piece (see setLook)
     this.skull = new THREE.Group(); this.head.add(this.skull);
 
@@ -405,6 +448,23 @@ export class Avatar {
     if (!this.path.length) { this.anim = 'idle'; const cb = this.onArrive; this.onArrive = null; cb && cb(); }
   }
 
+  /** The face for now: what you're doing beats how you feel (mood: 'deadpan', 'smile', 'sad'... set from outside). */
+  updateFace(dt, t, blinking) {
+    let id = ANIM_FACE[this.anim] || this.mood;
+    const act = this.act || '';
+    for (const [re, f] of ACT_FACE) if (re.test(act)) { id = f; break; }
+    if (this.anim === 'sleep') id = 'asleep';
+    if (id === 'talk' && Math.sin(t * 13) < 0) id = FACES[this.mood] ? this.mood : 'deadpan'; // (yap yap)
+    const f = FACES[id] || FACES.deadpan;
+    if (this.faceNow !== f.mouth) { for (const [k, m] of Object.entries(this.mouths)) m.visible = k === f.mouth || (k === 'teeth' && f.mouth === 'grin'); this.faceNow = f.mouth; }
+    const k = 1 - Math.exp(-dt * 10);
+    for (const b of this.brows) {
+      b.position.y += (0.207 + f.raise - b.position.y) * k;
+      b.rotation.z += (-b.userData.sx * f.tilt - b.rotation.z) * k;
+    }
+    this.eyes.scale.y = blinking || f.shut ? 0.12 : 1;
+  }
+
   /** Snap into a pose (sitting, sleeping, ...). */
   setPose(pos, yaw, anim, act = null, icon = null) {
     this.path = []; this.onArrive = null;
@@ -531,7 +591,7 @@ export class Avatar {
     this.blinkAt -= dt;
     const blinking = this.blinkAt < 0;
     if (this.blinkAt < -0.16) this.blinkAt = 2.5 + Math.random() * 4;
-    this.eyes.scale.y = blinking ? 0.12 : 1;
+    this.updateFace(dt, t, blinking);
     if (idle) {
       this.sighAt -= dt;
       if (this.sighAt < 0) { this.sighAt = 14 + Math.random() * 16; this.sighT = 0; }

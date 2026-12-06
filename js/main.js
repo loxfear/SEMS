@@ -37,6 +37,7 @@ import { playRound, ROUND_SECS } from './jobgames.js';
 import { TIERS, jobGame } from './jobtiers.js';
 import { TROPHIES, trophyTitle, sanitizeTrophies, countTrophies } from './trophies.js';
 import { STEPS, sanitizeStep } from './steps.js';
+import { Pointer } from './pointer.js';
 import { CROPS, MIXERS, MIX_MAX, DEAL_MAX, product, sanitizeFarm, grown, thirsty, watered, RAID, DEAL_LINES, newOrder, ORDER_LINES, DAVE_AFTER, DAVE_MAX, DAVE_MS, DAVE_CUT } from './farm.js';
 import { LEAVINGS, LEFT_MAX, SNITCH, SNITCH_LINES } from './doorstep.js';
 import { pushState, enablePush, disablePush, refreshPush, notifyAway } from './push.js';
@@ -549,6 +550,7 @@ let moodKey = '';
 function renderMoods() {
   const now = Date.now();
   if (me.moods.some(m => m.until <= now)) me.moods = me.moods.filter(m => m.until > now);
+  const sum = moodSum(me.moods); me.avatar.mood = sum >= 12 ? 'smile' : sum <= -12 ? 'sad' : 'deadpan'; // (your face)
   const key = me.moods.map(m => m.id).join(); if (key === moodKey) return;
   moodKey = key;
   const box = $('moods'); box.replaceChildren(); box.hidden = !me.moods.length;
@@ -994,6 +996,19 @@ function dealTo(av, def, key) {
 }
 
 // ----- first steps for new players (see steps.js) -----
+// Each step shows you what to do (the "how" pops up by itself the first time) and an arrow bobs over the thing to tap.
+const pointer = new Pointer(scene);
+const near = (list) => { const p = me.avatar.root.position; return list.sort((a, b) => a.position.distanceToSquared(p) - b.position.distanceToSquared(p))[0] || null; };
+const itemsWhere = (f) => [...world.items.values()].filter(i => i.group && (i.l || 0) === myLevel() && f(i)).map(i => i.group);
+const STEP_TARGET = {
+  cleaned: () => near(itemsWhere(i => i.type === 'trash')) || near(itemsWhere(i => i.def.actions?.some(a => a.clean))), // (the bags, as the step says; then anything you can haul out, not holes and rot: those are build mode)
+  repaired: () => near(itemsWhere(i => i.def.actions?.some(a => a.fix && (a.cost || 0) <= me.money))) || near(itemsWhere(i => i.def.actions?.some(a => a.fix))),
+  'act:npcchat': () => near(neighbors.roots.filter(r => r.visible)),
+  'act:findjob': () => near(itemsWhere(i => i.def.actions?.some(a => a.id === 'findjob'))),
+  work: () => near(itemsWhere(i => i.type === 'mailbox')),
+  party: () => near(itemsWhere(i => i.def.actions?.some(a => a.id === 'party'))),
+};
+let stepAim = 0, stepShown = -1, stepCalm = 0;
 function renderStep() {
   const s = STEPS[me.step], b = $('step');
   // (someone who already has a job doesn't need to go looking for one)
@@ -1001,15 +1016,35 @@ function renderStep() {
   b.hidden = !s || room !== homeLot() || party.on || !!event;
   const label = s ? `👉 ${s.text} · 🪙${s.pay}` : '';
   if (b.textContent !== label) b.textContent = label;
+  // the arrow: over the nearest one (looked for again every couple of seconds: people walk off, junk gets hauled)
+  const show = !b.hidden && !build.active && !me.work && !creatorOpen;
+  if (!show) { pointer.point(null); return; }
+  const now = performance.now();
+  if (now > stepAim || !pointer.target) { stepAim = now + 2000; pointer.point(STEP_TARGET[s.on]?.() || null); }
+  // what to do, once per step, when nothing else is up (a few seconds after the house is in: the welcome card goes first)
+  if (document.getElementById('loading')?.hidden === false) stepCalm = 0; else stepCalm ||= now; // (the splash goes away for good once it's done)
+  if (stepShown !== me.step && stepCalm && now - stepCalm > 3000 && $('menu').hidden && $('noticePanel').hidden && !me.action && now - lastInput > 1500) {
+    let seen = -1; try { seen = +(localStorage.getItem('ll.stepSeen.' + me.pid) ?? -1); } catch { /* private mode */ }
+    stepShown = me.step;
+    if (seen !== me.step) { try { localStorage.setItem('ll.stepSeen.' + me.pid, me.step); } catch { /* private mode */ } setTimeout(openStep, 600); }
+  }
 }
-$('step').addEventListener('click', () => {
-  const s = STEPS[me.step], r = $('step').getBoundingClientRect(); if (!s) return;
+function openStep() {
+  const s = STEPS[me.step], r = $('step').getBoundingClientRect(); if (!s || $('step').hidden) return;
   openMenu(`${s.icon} ${s.text}`, [
-    { icon: '👍', label: 'Got it', run: closeMenu },
+    { icon: '👍', label: 'Got it', run: () => { closeMenu(); showStepTarget(); } },
     { icon: '⏭️', label: 'Skip this one', run: () => { closeMenu(); me.step++; saveProfile(); } },
     { icon: '🙉', label: 'Stop telling me what to do', run: () => { closeMenu(); me.step = STEPS.length; saveProfile(); } },
-  ], innerWidth / 2, r.top, s.how);
-});
+  ], innerWidth / 2, r.top, `${s.how}${pointer.target ? '\n\n👇 Look for the bouncing arrow.' : ''}`);
+}
+$('step').addEventListener('click', openStep);
+/** Off screen? Glide the camera over to it (the free camera only: with 🎥 on, it stays on you). */
+function showStepTarget() {
+  const o = pointer.target; if (!o || follow || build.active) return;
+  const c = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()), v = c.clone().project(camera);
+  if (Math.abs(v.x) < 0.75 && Math.abs(v.y) < 0.6) return;
+  grab.ease = 3.5; grab.glide.set((c.x - controls.target.x) * grab.ease, 0, (c.z - controls.target.z) * grab.ease); // (it glides glide/ease in all)
+}
 
 // ----- the pub (see pub.js) -----
 let landlady = null, nextRegular = 0, toldPub = false;
@@ -1564,7 +1599,8 @@ function welcomeHome() {
   const id = `${world.meta.theme}:${world.meta.seed}:${world.meta.flips || 0}`; // each house gets the speech once, the first time you walk in
   if (me.welcomed === id) return;
   me.welcomed = id; saveProfile();
-  notice(`${th.icon} Welcome to your new home`, `${th.name[0].toUpperCase() + th.name.slice(1)}. ${th.intro}`, "🔨 Let's do this");
+  const first = me.step === 0 ? "\n\nYou've got a few quid, a hangover and no plan. Here's one: do the 👉 at the bottom, one thing at a time, and follow the bouncing arrow. Each one pays." : '';
+  notice(`${th.icon} Welcome to your new home`, `${th.name[0].toUpperCase() + th.name.slice(1)}. ${th.intro}${first}`, "🔨 Let's do this");
 }
 /** A message that stays up until you tap the button (for things worth reading). */
 function notice(title, text, ok = 'OK') {
@@ -3723,7 +3759,7 @@ $('creatorForm').addEventListener('submit', (e) => {
 function myState() {
   const a = me.avatar, p = a.root.position;
   return {
-    pos: [r2(p.x), r2(p.y), r2(p.z)], yaw: r2(a.targetYaw), anim: a.anim, act: a.act, dr: r2(a.drunk || 0), fx: a.fx || null,
+    pos: [r2(p.x), r2(p.y), r2(p.z)], yaw: r2(a.targetYaw), anim: a.anim, act: a.act, dr: r2(a.drunk || 0), fx: a.fx || null, md: a.mood,
     path: a.path.map(v => (v.y ? [r2(v.x), r2(v.z), r2(v.y)] : [r2(v.x), r2(v.z)])),
   };
 }
@@ -3749,6 +3785,7 @@ const safeAct = (a) => (typeof a === 'string' && ACTION_ICONS[a] ? a : null);
 
 function applyState(r, s) {
   const av = r.avatar;
+  av.mood = ['smile', 'sad', 'deadpan'].includes(s.md) ? s.md : 'deadpan'; // (their face: see avatar.js)
   const pts = path2(s.path);
   if (pts.length) {
     av.root.position.copy(vec(s.pos));
@@ -3943,7 +3980,14 @@ function startNetwork() {
     },
   });
 }
-setInterval(() => { if (netState === 'online') net.send('state', myState()); }, 4000);
+// Where you are, now and then (in case one went missing): only if it changed, or every 12 s
+let stateSent = '', stateSentAt = 0;
+setInterval(() => {
+  if (netState !== 'online' || !remotes.size) return;
+  const s = myState(), key = JSON.stringify(s), now = performance.now();
+  if (key === stateSent && now - stateSentAt < 12000) return;
+  net.send('state', s); stateSent = key; stateSentAt = now;
+}, 4000);
 
 // ----- shared houses: the pets and people in them -----
 // Everyone in a house sees the same pets, passers-by and guests. One player's game runs them and sends where they all
@@ -3951,7 +3995,8 @@ setInterval(() => { if (netState === 'online') net.send('state', myState()); }, 
 // invite someone in, throw a guest out). It's whoever's been in the house longest (everyone knows when everyone came
 // in, so everyone agrees), so someone walking in sees the house as it is rather than resetting it to theirs. If they
 // go quiet (phone locked, signal gone), the next longest takes over from where things are.
-const SIM_MS = 250, QUIET_MS = 4000;
+const SIM_MS = 500, SIM_KEEP = 2500, QUIET_MS = 4000; // (realtime messages are counted: 2 a second at most, and none when nothing moves)
+let simSent = '', simSentAt = 0;
 const PET_STATES = new Set(['idle', 'walk', 'stare', 'purr', 'groom', 'knock', 'beg', 'litter', 'eat', 'dig', 'rummage', 'hump', 'nap', 'perch', 'talk']);
 const NPC_DEFS = new Map([...LOCALS, POSTIE, ...CRASHERS, COP].map(d => [d.id, d]));
 let simLeader = myId, simSince = 0, simNext = 0, wasLeading = true, lastSimTick = 0;
@@ -3984,7 +4029,10 @@ function simTick() {
   if (lead && netState === 'online' && remotes.size && now > simNext) {
     simNext = now + SIM_MS;
     const p = {}; for (const q of allPets()) p[petKey(q)] = q.snapshot();
-    net.send('sim', { p, f: petsState.food, lt: petsState.litter, n: neighbors.snapshot(), g: party.snapshot() });
+    const msg = { p, f: petsState.food, lt: petsState.litter, n: neighbors.snapshot(), g: party.snapshot() }, key = JSON.stringify(msg);
+    // only what changed (a sleeping cat and an empty street cost nothing), and now and then anyway: that's how the
+    // others know this game is still running them (QUIET_MS)
+    if (key !== simSent || now - simSentAt > SIM_KEEP) { net.send('sim', msg); simSent = key; simSentAt = now; }
   }
 }
 const clampN = (v, a, b) => Math.min(b, Math.max(a, num(v)));
@@ -4337,6 +4385,7 @@ function frame(now = performance.now()) {
     runQueue();
   }
   me.avatar.update(dt);
+  pointer.update(t);
   avatarSounds(me.avatar, 'me', dt);
   simTick();
   petCtx.hour = clock.hour; petCtx.strangers = [...neighbors.roots, ...party.roots].map(r => r.position);

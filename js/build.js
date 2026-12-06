@@ -343,10 +343,11 @@ export class BuildMode {
     if (!p.ok) { this.toast(CATALOG[p.type].opening ? 'Doors and windows go in a wall — tap the floor right next to one' : "There's something in the way"); return; }
     const item = { uid: p.uid, type: p.type, x: p.x, z: p.z, face: p.face, l: this.level };
     if (!p.moving && !this.pay(CATALOG[p.type].price, CATALOG[p.type].name)) return;
-    const keepType = p.moving ? null : p.type;
+    // Keep placing more of the same thing (handy for counters, chairs, plants…), but not wall pictures: one is plenty
+    const def = CATALOG[p.type], keepType = p.moving || def.hung ? null : p.type;
     this.clearGhost();
     this.commit({ op: 'put', item });
-    // Keep placing more of the same thing — handy for counters, chairs, plants…
+    if (!p.moving) this.toast(`${def.icon} ${def.name} · −🪙${def.price}${keepType ? ' · tap ✕ when you have enough' : ''}`, 2500);
     if (keepType) this.startPlacing(keepType); else this.renderCtx();
   }
   cancelPlacing() {

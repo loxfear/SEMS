@@ -2022,13 +2022,13 @@ export class World {
    * Walls up and roof on (seen from outside), or the cutaway view of floor `level`: roof off, floors
    * above it hidden, and every wall on it with indoor floor behind it (from the camera) down to knee height.
    */
-  setView(camPos, target, cut, level = 0) {
+  setView(camPos, target, cut, level = 0, hung = false) {
     const v = this.view, dx = camPos.x - target.x, dz = camPos.z - target.z;
     level = Math.min(level, this.levels.length - 1);
     // only flip sides once the camera is clearly round the other side (no flicker when it's overhead)
     const sx = Math.abs(dx) < 1.5 && v.sx ? v.sx : Math.sign(dx) || 1, sz = Math.abs(dz) < 1.5 && v.sz ? v.sz : Math.sign(dz) || 1;
-    if (v.cut === cut && v.level === level && (!cut || (v.sx === sx && v.sz === sz))) return;
-    v.cut = cut; v.sx = sx; v.sz = sz; v.level = level;
+    if (v.cut === cut && v.level === level && v.hung === hung && (!cut || (v.sx === sx && v.sz === sz))) return;
+    v.cut = cut; v.sx = sx; v.sz = sz; v.level = level; v.hung = hung; // hung: pictures etc. stay up on cut-away walls (build mode)
     this._drawWalls();
   }
   _wallCut(l, o, x, z) {
@@ -2110,7 +2110,7 @@ export class World {
       const l = it.l || 0, moving = it.group.userData.moving;
       it.group.visible = moving ? false : !view.cut || l <= view.level;
       if (!it.def.opening && !it.def.hung) continue;
-      const cut = (it.def.opening ? openingEdges(it.type, it.x, it.z, it.face) : [openingEdge(it.x, it.z, it.face)]).some(e => this._wallCut(l, ...e));
+      const cut = !(it.def.hung && view.hung) && (it.def.opening ? openingEdges(it.type, it.x, it.z, it.face) : [openingEdge(it.x, it.z, it.face)]).some(e => this._wallCut(l, ...e));
       it.group.updateMatrixWorld(true);
       it.group.traverse(m => {
         if (!m.userData.upper && !m.userData.cutcap) return;

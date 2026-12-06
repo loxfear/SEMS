@@ -4018,7 +4018,7 @@ function frame(now = performance.now()) {
   world.lv = vl;
   const cut = build.active ? build.tab !== 'roof' : !roofView;
   renderFloors();
-  world.setView(camera.position, controls.target, cut, vl);
+  world.setView(camera.position, controls.target, cut, vl, build.active); // (in build mode, pictures on cut-away walls stay in sight)
   for (const r of remotes.values()) {
     if (r.avatar.anim === 'away') continue;
     const show = !cut || levelOf(r.avatar) <= vl, a = r.avatar;

@@ -219,10 +219,13 @@ export class BuildMode {
     const hint = (t) => { const s = document.createElement('span'); s.className = 'hint'; s.textContent = t; el.appendChild(s); };
     if (this.placing) {
       const op = CATALOG[this.placing.type].opening;
-      hint(op ? `Tap the floor next to a wall${this.placing.moving ? '' : ` · 🪙${CATALOG[this.placing.type].price}`}`
-        : this.placing.moving ? 'Tap the floor to move it' : `Tap the floor to move it · 🪙${CATALOG[this.placing.type].price}`);
+      const p = this.placing, it = p.moving && this.world.items.get(p.uid);
+      hint((it ? `${it.def.icon} ${it.name} · ` : '') + (op ? `Tap the floor next to a wall${p.moving ? '' : ` · 🪙${CATALOG[p.type].price}`}`
+        : p.moving ? 'Tap the floor to move it' : `Tap the floor to move it · 🪙${CATALOG[p.type].price}`));
       btn('⟳ Rotate', () => this.rotatePlacing());
       btn('✓ Place', () => this.confirmPlacing(), 'go');
+      // picking furniture up starts a move, so selling lives here too
+      if (it) btn(it.def.junk ? `🗑 Dumpster 🪙${it.def.haul}` : `🗑 Sell 🪙${Math.round(it.def.price * REFUND)}`, () => { this.cancelPlacing(); this.selected = it.uid; this.deleteSelected(); }, 'bad');
       btn('✕', () => this.cancelPlacing());
     } else if (this.selected) {
       const it = this.world.items.get(this.selected);
@@ -252,7 +255,7 @@ export class BuildMode {
     } else if (this.tab === 'roof') {
       hint('🏠 Pick a roof shape and colour (free). Drag to look around.');
     } else {
-      hint('Pick an item below, or tap furniture to edit it. Drag to look around.');
+      hint('Pick an item below, or tap furniture to move it. Drag to look around.');
     }
   }
 
@@ -264,7 +267,7 @@ export class BuildMode {
     if (this.tab === 'floors' && !this.placing) { if (tile) this.paint(tile); return; }
     if (this.tab === 'roof') return;
     if (this.placing) { if (tile) this.moveGhostTo(tile); return; }
-    if (uid) this.select(uid); else this.deselect();
+    if (uid) { this.select(uid); this.startMoving(); } else this.deselect(); // tapping furniture picks it up to move
   }
 
   // ----- placing new / moved items -----

@@ -50,6 +50,7 @@ button { cursor: pointer; }
 #loadLine { color: #fde9c6; font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Charter, Georgia, serif;
   font-size: clamp(19px, 5.4vw, 28px); margin-bottom: 14px; text-shadow: 0 2px 8px rgba(30, 6, 18, .7); }
 #loadBar { height: 18px; border: 3px solid #fde9c6; border-radius: 999px; background: #3a0f22; overflow: hidden; box-sizing: border-box; }
+#loadLine.fail { font-size: clamp(16px, 4.4vw, 21px); line-height: 1.35; background: rgba(58, 15, 34, .82); border: 3px solid #fde9c6; border-radius: 16px; padding: 14px 18px; }
 #loadFill { width: 4%; height: 100%; background: #3e9b8b; border-radius: 999px; transition: width .1s linear; }
 
 /* Name tags & bubbles above avatars */

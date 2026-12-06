@@ -48,6 +48,10 @@
         clearInterval(tick); clearInterval(rot); fill.style.width = '100%';
         setTimeout(() => { el.classList.add('done'); setTimeout(() => el.remove(), 700); }, 350);
       },
+      fail(msg) { // (the game can't start at all: stay up and say why)
+        over = true; clearInterval(tick); clearInterval(rot);
+        document.getElementById('loadBar').hidden = true; line.textContent = msg; line.classList.add('fail');
+      },
     };
     setTimeout(() => window.__splash.done(), 25000); // (whatever happens, don't stand in the way forever)
   })();

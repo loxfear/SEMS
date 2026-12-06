@@ -1,4 +1,4 @@
-import { lastErrors } from './errors.js'; // (first, so it catches errors while everything else loads)
+import { lastErrors, report } from './errors.js'; // (first, so it catches errors while everything else loads)
 import { Scenery } from './scenery.js';
 import { vw, vh } from './viewport.js';
 import * as THREE from 'three';
@@ -77,7 +77,16 @@ for (const s of SELF_ACTIONS) ACTION_ICONS[s.id] = s.icon;
 const container = $('game');
 // Phones: no multisampling on the screen itself. The game draws into its own buffer and only copies the finished
 // picture to the screen, so it would just be an extra, wasted resolve of a full-screen buffer every frame.
-const renderer = new THREE.WebGLRenderer({ antialias: !matchMedia('(pointer: coarse)').matches, powerPreference: 'high-performance' });
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: !matchMedia('(pointer: coarse)').matches, powerPreference: 'high-performance' });
+} catch (err) {
+  // No 3D on this browser (graphics switched off, no graphics card, some bots and remote browsers): say so on the
+  // start screen instead of leaving it to spin and then go blank.
+  report(err, 'webgl');
+  window.__splash?.fail('This browser can’t draw 3D graphics (WebGL is off or missing), so the game can’t start here. Try another browser, or turn on hardware acceleration in its settings.');
+  throw err;
+}
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(vw(), vh());
 renderer.shadowMap.enabled = true;

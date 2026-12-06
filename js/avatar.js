@@ -92,9 +92,9 @@ const ACT_FACE = [[/insult|slap|fight|rage|games/, 'cross'], [/joke|laugh|party|
 const HIP = 0.6, HEAD = 0.82, LABEL_Y = 1.72, SEAT_DROP = 0.42 - HIP;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-// The body mesh made in Blender (tools/blender/make_character.py): one smooth skinned mesh with
-// Female / Heavy / Thin shape keys. Until (or unless) it loads, avatars use the simple built-in body.
-let BODY = null, BODY_PARTS = [];
+// The body mesh made in Blender (tools/blender/make_character_fbx.py, or the older make_character.py): one smooth skinned
+// mesh with Female / Heavy / Thin (and Blink) shape keys. Until (or unless) it loads, avatars use the simple built-in body.
+let BODY = null, BODY_PARTS = [], BODY_HEAD = false;
 const BODY_MAT = toon({ color: '#ffffff', vertexColors: true });
 const waitingForBody = new Set();
 new GLTFLoader().loadAsync('assets/models/body.glb').then((g) => {
@@ -104,6 +104,7 @@ new GLTFLoader().loadAsync('assets/models/body.glb').then((g) => {
   const parts = []; BODY.traverse(o => { if (o.isSkinnedMesh) parts.push(o); });
   let from = 0;
   BODY_PARTS = parts.map(p => { const n = p.geometry.attributes.position.count; from += n; return { name: p.material.name, from: from - n, n }; });
+  BODY_HEAD = BODY_PARTS.some(p => p.name === 'Eye'); // (the body from make_character_fbx.py brings its own head: see fitModel)
   const whole = mergeGeometries(parts.map(p => p.geometry));
   whole.morphTargetsRelative = parts[0].geometry.morphTargetsRelative; // (merging forgets this, and any body shape but the plain one vanishes)
   parts[0].geometry = whole;
@@ -158,12 +159,13 @@ export class Avatar {
     this.oldBody = [];
     this.pose.traverse(o => { if (o.isMesh) this.oldBody.push(o); });
     // Head
-    this.head = new THREE.Group(); this.head.position.y = 0.52; this.head.scale.setScalar(HEAD); this.torso.add(this.head);
+    this.head = new THREE.Group(); this.head.position.y = 0.52; this.torso.add(this.head);
+    this.headFit = new THREE.Group(); this.headFit.scale.setScalar(HEAD); this.head.add(this.headFit); // (where the face sits: see fitModel)
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.1, 8), this.m.skin); neck.position.y = 0.53; this.torso.add(neck); this.oldBody.push(neck);
     const hm = new THREE.Mesh(new THREE.SphereGeometry(0.19, 24, 18), this.m.skin);
     hm.position.y = 0.17; hm.scale.set(0.93, 1.12, 0.95); // a bit of an egg
     // Small cartoon eyes: white with a dot pupil, under heavy, tired eyelids
-    this.eyes = new THREE.Group(); this.eyes.position.y = 0.168; this.head.add(this.eyes); // (they blink, so they're separate)
+    this.eyes = new THREE.Group(); this.eyes.position.y = 0.168; this.headFit.add(this.eyes); // (they blink, so they're separate)
     this.headParts = [hm];
     for (const x of [-0.062, 0.062]) {
       const e = new THREE.Mesh(EYE_GEO, EYE_WHITE); e.position.set(x, 0, 0.172); e.scale.set(1, 1.1, 0.6);
@@ -174,7 +176,7 @@ export class Avatar {
     fuse(this.eyes);
     // The face: deadpan at rest (a short, flat, unimpressed line under heavy lids, like the concept), but with brows
     // and a mouth that follow what you're up to and how you feel (see FACES). Its own pieces: they change.
-    this.face = new THREE.Group(); this.head.add(this.face);
+    this.face = new THREE.Group(); this.headFit.add(this.face);
     this.mouths = {};
     for (const [k, geo] of Object.entries(MOUTH_GEO)) {
       const m = new THREE.Mesh(geo, k === 'teeth' ? EYE_WHITE : this.m.dark); m.visible = k === 'flat'; m.castShadow = false;
@@ -186,9 +188,9 @@ export class Avatar {
       const b = new THREE.Mesh(BROW_GEO, BROW_MAT); b.position.set(sx * 0.064, 0.207, 0.19); b.rotation.x = -0.25; b.userData.sx = sx;
       b.castShadow = false; this.face.add(b); return b;
     });
-    this.mood = 'deadpan'; this.faceNow = null;
+    this.mood = 'deadpan'; this.faceNow = null; this.browY = 0.207;
     this.hairGroup = new THREE.Group(); this.gear = new THREE.Group(); // what goes on the head: it's all drawn as one piece (see setLook)
-    this.skull = new THREE.Group(); this.head.add(this.skull);
+    this.skull = new THREE.Group(); this.headFit.add(this.skull);
 
     // A coffee mug, for carrying around looking tired
     this.mug = new THREE.Group(); this.mug.position.set(0.01, -0.5, 0.045); this.mug.visible = false; this.armR.add(this.mug);
@@ -257,11 +259,25 @@ export class Avatar {
     });
     for (const o of this.oldBody) o.visible = false;
     this.body = body;
+    if (BODY_HEAD) this.fitModel();
     this.applyShape(); this.paintBody();
+  }
+  /** The newer body has its own head with big tired eyes (and longer arms): drop the drawn head and eyes, and move
+   *  the joints, mouth, brows, hair and hats onto it. Numbers measured off the model (tools/blender/make_character_fbx.py). */
+  fitModel() {
+    this.fitted = true;
+    this.headParts = []; this.eyes.visible = false;
+    this.headFit.position.set(0, 0.059, 0.02); this.headFit.scale.set(0.75, 0.8, 0.8);
+    for (const [k, m] of Object.entries(this.mouths)) m.position.set(0.006, k === 'teeth' ? 0.048 : 0.045, k === 'teeth' ? 0.179 : 0.175);
+    this.browY = 0.245;
+    for (const b of this.brows) b.position.set(b.userData.sx * 0.073, this.browY, 0.175);
+    this.armL.position.set(-0.171, 0.414, 0); this.armR.position.set(0.171, 0.414, 0);
+    this.blinks = this.bodyMeshes.map(m => [m, m.morphTargetDictionary?.Blink]).filter(([, i]) => i !== undefined);
+    if (this.look) this.setLook(this.look);
   }
   /** Skin, shirt, trousers and shoe colours. */
   paintBody() {
-    const mats = { Skin: this.m.skin, Shirt: this.m.shirt, Pants: this.m.pants, Shoes: this.m.shoe };
+    const mats = { Skin: this.m.skin, Shirt: this.m.shirt, Pants: this.m.pants, Shoes: this.m.shoe, Eye: EYE_WHITE, Iris: this.m.dark };
     for (const { geometry: { attributes: { color } } } of this.bodyMeshes || []) {
       for (const { name, from, n } of BODY_PARTS) { const c = (mats[name] || this.m.shirt).color; for (let i = from; i < from + n; i++) color.setXYZ(i, c.r, c.g, c.b); }
       color.needsUpdate = true;
@@ -329,6 +345,7 @@ export class Avatar {
         add(new THREE.SphereGeometry(0.07, 10, 8), 0, 0.12, -0.24).scale.set(0.8, 1.6, 0.8); break;
       case 5: add(new THREE.SphereGeometry(0.197, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.42), 0, 0.185, -0.005); break;
     }
+    if (this.fitted) for (const m of this.hairGroup.children) m.position.y += 0.05; // (clear of the bigger eyes)
     // Everything that moves together is drawn together: 3 days of stubble alone was 26 things to draw
     for (const o of this.skull.children) o.geometry.dispose();
     this.skull.clear(); this.skull.add(...this.headParts, ...this.hairGroup.children, ...this.gear.children);
@@ -339,6 +356,14 @@ export class Avatar {
   torsoAt(y) {
     const L = this.look, f = L.form === 1 ? 1 : 0, h = Math.max(0, L.build) / 2, t = Math.max(0, -L.build) / 2;
     const R = (b, fe, he, th) => b + (fe - b) * f + (he - b) * h + (th - b) * t;
+    if (this.fitted) { // the newer body (raycast off its shapes): y, half width, front depth
+      const rows = [[0.66, R(0.102, 0.112, 0.135, 0.088), R(0.056, 0.056, 0.104, 0.046)], [0.8, R(0.095, 0.087, 0.142, 0.079), R(0.069, 0.075, 0.152, 0.057)],
+        [0.87, R(0.091, 0.089, 0.131, 0.076), R(0.063, 0.089, 0.12, 0.052)], [0.95, R(0.09, 0.085, 0.124, 0.076), R(0.057, 0.066, 0.088, 0.046)],
+        [1.04, R(0.107, 0.096, 0.142, 0.09), R(0.042, 0.042, 0.061, 0.035)]];
+      let i = 0; while (i < rows.length - 2 && y > rows[i + 1][0]) i++;
+      const [y0, w0, d0] = rows[i], [y1, w1, d1] = rows[i + 1], k = Math.max(0, Math.min(1, (y - y0) / (y1 - y0)));
+      return [w0 + (w1 - w0) * k, d0 + (d1 - d0) * k];
+    }
     const rows = [ // y, half width, depth, forward offset
       [0.66, R(0.118, 0.132, 0.15, 0.1), R(0.088, 0.095, 0.125, 0.075), 0],
       [0.80, R(0.104, 0.09, 0.16, 0.088), R(0.08, 0.072, 0.15, 0.068), 0.035 * h * 0.6],
@@ -386,7 +411,7 @@ export class Avatar {
       const [w, d] = this.torsoAt(0.69);
       const hem = mk(this.clothes, new THREE.CylinderGeometry(1, 1, 0.04, 20, 1, true), dark, 0, 0.69 - HIP, 0.0); hem.scale.set(w * 1.06, 1, d * 1.08);
     }
-    const cuffY = top.rolled ? -0.32 : -0.43, cuffR = (top.rolled ? 0.04 : 0.033) * arm;
+    const cuffY = top.rolled ? -0.32 : -0.43, cuffR = (top.rolled ? 0.04 : 0.033) * arm * (this.fitted ? 0.85 : 1);
     for (const g of this.armWear) mk(g, new THREE.CylinderGeometry(cuffR, cuffR, top.rolled ? 0.06 : 0.035, 12), dark, 0.008, cuffY, 0);
     // trousers: rolled cuffs; shoes: soles, boot tops
     for (const g of this.legWear) {
@@ -421,13 +446,14 @@ export class Avatar {
         for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; add(new THREE.ConeGeometry(0.035, 0.08, 4), '#f2c230', Math.sin(a) * 0.16, 0.5, Math.cos(a) * 0.16, { metal: 0.8, rough: 0.3 }); }
         break;
     }
+    if (this.fitted) for (const m of this.gear.children) m.position.y += 0.05; // (hats up with the hair: see setLook)
     switch (L.glasses) {
       case 1: add(new THREE.BoxGeometry(0.3, 0.085, 0.03), '#111', 0, 0.18, 0.2, { rough: 0.2 }); break;
       case 2: for (const x of [-0.065, 0.065]) add(new THREE.BoxGeometry(0.1, 0.08, 0.015), '#dfefff', x, 0.19, 0.19, { opacity: 0.55 });
         add(new THREE.BoxGeometry(0.24, 0.015, 0.02), '#222', 0, 0.23, 0.19); break;
     }
     if (L.earrings) for (const x of [-0.172, 0.172]) add(new THREE.TorusGeometry(0.028, 0.006, 6, 14), '#d9a441', x, 0.1, 0.0, { metal: 0.6, rough: 0.35 }).rotation.y = Math.PI / 2;
-    const hair = PALETTE.hair[L.hair];
+    const hair = PALETTE.hair[L.hair], faceFrom = this.gear.children.length;
     switch (L.face) {
       case 1: add(new THREE.BoxGeometry(0.15, 0.035, 0.03), hair, 0, 0.128, 0.185); break;
       case 2: add(new THREE.BoxGeometry(0.27, 0.16, 0.12), hair, 0, 0.07, 0.11); break;
@@ -436,6 +462,8 @@ export class Avatar {
         add(new THREE.SphereGeometry(0.006, 4, 3), hair, Math.sin(a) * 0.168, y + Math.cos(a * 2) * 0.01, Math.cos(a) * 0.168);
       } break;
     }
+    // the newer head's nose sits lower and its jaw is narrower: facial hair goes under the nose
+    if (this.fitted) for (const m of this.gear.children.slice(faceFrom)) { m.position.y -= L.face === 1 ? 0.045 : 0.065; m.position.x *= 0.85; }
   }
 
   /** Walk along world-space points. */
@@ -459,10 +487,12 @@ export class Avatar {
     if (this.faceNow !== f.mouth) { for (const [k, m] of Object.entries(this.mouths)) m.visible = k === f.mouth || (k === 'teeth' && f.mouth === 'grin'); this.faceNow = f.mouth; }
     const k = 1 - Math.exp(-dt * 10);
     for (const b of this.brows) {
-      b.position.y += (0.207 + f.raise - b.position.y) * k;
+      b.position.y += (this.browY + f.raise - b.position.y) * k;
       b.rotation.z += (-b.userData.sx * f.tilt - b.rotation.z) * k;
     }
-    this.eyes.scale.y = blinking || f.shut ? 0.12 : 1;
+    const shut = blinking || f.shut;
+    if (this.blinks) for (const [m, i] of this.blinks) m.morphTargetInfluences[i] = shut ? 1 : 0;
+    else this.eyes.scale.y = shut ? 0.12 : 1;
   }
 
   /** Snap into a pose (sitting, sleeping, ...). */

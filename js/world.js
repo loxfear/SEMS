@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toon, noOutline, panelled } from './toon.js';
-import { LM, LM_RES, LM_LEVELS, lmPatch } from './lightmap.js';
+import { LM, LM_RES, LM_LEVELS, lmPatch, opsTexture } from './lightmap.js';
 import { CROPS, sanitizePlant, grown } from './farm.js';
 import { sanitizeLeft } from './doorstep.js';
 import { FURNITURE, furnitureModels } from './furniture.js';
@@ -927,7 +927,7 @@ const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
 // Anything above the cutaway line is tagged 'upper' and hides when the walls are cut down;
 // the 'cutcap' trim only shows while they are.
 /** Glass: no ink outline (seen through itself, half behind the frame, it only made stray lines). */
-function glass(meshes) { for (const m of meshes) { noOutline(m.material); m.material.userData.lmGlass = true; } return meshes; } // (glows when the room behind is lit)
+function glass(meshes) { for (const m of meshes) { noOutline(m.material); m.material.userData.lmGlass = true; m.castShadow = false; } return meshes; } // (glows when the room behind is lit; lets the sun through)
 function vbox(g, w, d, color, x, z, y0, y1, opts) {
   const out = [];
   const lo = Math.min(y1, WALL_H), hi = Math.max(y0, WALL_H);
@@ -1617,25 +1617,28 @@ export class World {
     const tx = Math.floor(x + W / 2), tz = Math.floor(z + H / 2);
     return INDOOR.has(this.levels[0].tiles[tz]?.[tx]);
   }
-  /** The light map: the rooms and what's lit only change with the house (cached until then); the sun patches
-   *  through windows move with the sun, so they're redrawn as it goes (a few times a game hour). */
+  /** The light map: the rooms and what's lit only change with the house (cached until then); which windows the sun
+   *  can shine through onto which spots moves with the sun, so that's redone as it goes (a few times a game hour). */
   updateLight(sunDir, allLit = false) {
     const TW = W * LM_RES, TH = H * LM_RES;
     if (!this.lmTex) {
       this.lmData = new Uint8Array(TW * TH * LM_LEVELS * 4);
       this.lmTex = new THREE.DataTexture(this.lmData, TW, TH * LM_LEVELS, THREE.RGBAFormat);
       this.lmTex.magFilter = this.lmTex.minFilter = THREE.LinearFilter;
-      LM.map.value = this.lmTex; LM.dims.value.set(W, H, LM_LEVELS, LEVEL_H);
+      this.lmIdx = new Uint8Array(TW * TH * LM_LEVELS * 4);
+      this.lmIdxTex = new THREE.DataTexture(this.lmIdx, TW, TH * LM_LEVELS, THREE.RGBAFormat);
+      this.lmIdxTex.magFilter = this.lmIdxTex.minFilter = THREE.NearestFilter;
+      LM.map.value = this.lmTex; LM.idx.value = this.lmIdxTex; LM.dims.value.set(W, H, LM_LEVELS, LEVEL_H);
     }
     const key = `${this.lightRev}|${allLit}`;
-    if (this.lmKey !== key) { this.lmKey = key; this._lightRooms(allLit); this.lmSun = null; }
-    // the sun moves a degree or so between redraws: not worth redrawing for less
+    if (this.lmKey !== key) { this.lmKey = key; this._lightRooms(allLit); this.lmData.set(this.lmStatic); this.lmTex.needsUpdate = true; this.lmSun = null; }
+    // the sun moves a degree or so between redraws: not worth redoing for less
     const sd = this.lmSun;
     if (sd && Math.abs(sd.x - sunDir.x) + Math.abs(sd.y - sunDir.y) + Math.abs(sd.z - sunDir.z) < 0.02) return;
     this.lmSun = sunDir.clone();
-    this.lmData.set(this.lmStatic);
+    LM.sun.value.copy(sunDir);
     this._sunPatches(sunDir);
-    this.lmTex.needsUpdate = true;
+    this.lmIdxTex.needsUpdate = true;
   }
   /** Something about the house changed: work the rooms out again next time. */
   lightChanged() { this.lightRev = (this.lightRev || 0) + 1; }
@@ -1707,31 +1710,51 @@ export class World {
       this.lmRooms[l] = { room, rooms };
     }
     this.lmStatic = out;
+    // the sun's openings: neighbouring bits of one window, door or gap (same room, wall, heights) as one, up to 255
+    const beams = [];
+    for (const op of [...this.lmOpenings].sort((a, b) => a.l - b.l || a.room - b.room || a.n[0] - b.n[0] || a.n[1] - b.n[1] || a.y0 - b.y0 || a.y1 - b.y1
+      || (a.n[0] ? a.e0[0] - b.e0[0] || a.e0[1] - b.e0[1] : a.e0[1] - b.e0[1] || a.e0[0] - b.e0[0]))) {
+      const last = beams[beams.length - 1];
+      if (last && last.l === op.l && last.room === op.room && last.n[0] === op.n[0] && last.n[1] === op.n[1] && last.y0 === op.y0 && last.y1 === op.y1
+        && last.e1[0] === op.e0[0] && last.e1[1] === op.e0[1]) { last.e1 = op.e1; continue; }
+      if (beams.length < 255) beams.push({ ...op, e0: [...op.e0], e1: [...op.e1] });
+    }
+    const ops = new Float32Array(Math.max(1, beams.length) * 8), n = Math.max(1, beams.length);
+    beams.forEach((b, k) => {
+      ops.set([b.e0[0] - W / 2, b.e0[1] - H / 2, b.e1[0] - W / 2, b.e1[1] - H / 2], k * 4);
+      ops.set([b.l * LEVEL_H + b.y0, b.l * LEVEL_H + b.y1, 0, 0], (n + k) * 4);
+    });
+    LM.ops.value.dispose(); LM.ops.value = opsTexture(ops, n);
+    this.lmBeams = beams;
   }
-  /** Sunlight through windows and doors: each opening throws a slanted patch on the floor of its room. */
+  /** Sunlight through windows and doors: marks, for each opening, every spot in its room its beam can reach (on the
+   *  floor, up the walls and on furniture). The shader then works out exactly which of those are lit. */
   _sunPatches(sun) {
+    const TW = W * LM_RES, TH = H * LM_RES, idx = this.lmIdx;
+    idx.fill(0);
     if (sun.y < 0.06) return;
-    const TW = W * LM_RES, TH = H * LM_RES, data = this.lmData;
     const hl = Math.hypot(sun.x, sun.z); if (hl < 1e-3) return;
-    const hx = sun.x / hl, hz = sun.z / hl, cot = Math.min(6, hl / sun.y), Dx = -hx * cot, Dz = -hz * cot;
-    for (const op of this.lmOpenings) {
-      const facing = hx * op.n[0] + hz * op.n[1]; // (1 = the sun shines straight in)
-      if (facing < 0.05) continue;
-      const Ex = op.e1[0] - op.e0[0], Ez = op.e1[1] - op.e0[1], det = Ex * Dz - Ez * Dx;
-      if (Math.abs(det) < 1e-4) continue;
-      const pts = [[0, op.y0], [1, op.y0], [0, op.y1], [1, op.y1]].map(([t, y]) => [op.e0[0] + t * Ex + y * Dx, op.e0[1] + t * Ez + y * Dz]);
+    const hx = sun.x / hl, hz = sun.z / hl, cot = Math.min(6, hl / sun.y), Dx = -hx * cot, Dz = -hz * cot, M = 0.15; // (M: a little spare round the edges)
+    this.lmBeams.forEach((op, k) => {
+      if (hx * op.n[0] + hz * op.n[1] < 0.05) return; // the sun's behind this wall
+      const Ex = op.e1[0] - op.e0[0], Ez = op.e1[1] - op.e0[1], det = Ex * Dz - Ez * Dx, len = Math.hypot(Ex, Ez);
+      if (Math.abs(det) < 1e-4) return;
+      // a spot at height h is lit through it if it's (y - h) back along the sun from the opening's y: the reach is
+      // the opening slid 0 to its top height back along the sun
+      const tm = M / len, s0 = -M, s1 = op.y1 + M;
+      const pts = [[-tm, s0], [1 + tm, s0], [-tm, s1], [1 + tm, s1]].map(([t, y]) => [op.e0[0] + t * Ex + y * Dx, op.e0[1] + t * Ez + y * Dz]);
       const i0 = Math.max(0, Math.floor(Math.min(...pts.map(p => p[0])) * LM_RES)), i1 = Math.min(TW - 1, Math.ceil(Math.max(...pts.map(p => p[0])) * LM_RES));
       const j0 = Math.max(0, Math.floor(Math.min(...pts.map(p => p[1])) * LM_RES)), j1 = Math.min(TH - 1, Math.ceil(Math.max(...pts.map(p => p[1])) * LM_RES));
-      const { room } = this.lmRooms[op.l], v = 255; // (in the patch or not: the shader makes the edge crisp)
+      const { room } = this.lmRooms[op.l], id = k + 1, pad = 0.75 / LM_RES; // (a texel's half-diagonal and a bit)
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         if (room[Math.floor(j / LM_RES) * W + Math.floor(i / LM_RES)] !== op.room) continue;
         const px = (i + 0.5) / LM_RES - op.e0[0], pz = (j + 0.5) / LM_RES - op.e0[1];
         const t = (px * Dz - pz * Dx) / det, y = (Ex * pz - Ez * px) / det;
-        if (t < 0 || t > 1 || y < op.y0 || y > op.y1) continue;
-        const k = ((op.l * TH + j) * TW + i) * 4;
-        if (v > data[k]) data[k] = v;
+        if (t < -tm - pad / len || t > 1 + tm + pad / len || y < s0 - pad * (1 + cot) || y > s1 + pad) continue;
+        const kk = ((op.l * TH + j) * TW + i) * 4;
+        for (let c = 0; c < 4; c++) if (!idx[kk + c]) { idx[kk + c] = id; break; }
       }
-    }
+    });
   }
   get tvScreens() { return [...this.items.values()].map(it => it.group.userData.screen).filter(Boolean); }
 

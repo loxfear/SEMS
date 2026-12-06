@@ -51,6 +51,8 @@
     };
     setTimeout(() => window.__splash.done(), 25000); // (whatever happens, don't stand in the way forever)
   })();
+  // Android/desktop Chrome offer to install once, early: keep it for the 📲 button (see install.js)
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.__installPrompt = e; });
   </script>
 
   <div id="hud" hidden>

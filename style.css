@@ -556,3 +556,23 @@ html.app #game { bottom: auto; height: var(--app-h, 100%); }
   border-radius: 999px; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 5px; }
 #buildModes .mode.sel { background: var(--hud-on); box-shadow: 0 0 0 1px #d9c3a2 inset; }
 #buildModes .ico { width: 20px; height: 20px; }
+
+/* 📲 Add to Home Screen (install.js): the how-to sheet, and the little nudge at the top */
+#installPanel { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 14; background: rgba(12, 20, 35, 0.45); padding: 16px; }
+#installPanel[hidden] { display: none; }
+#installPanel .sheet { border-radius: 22px; max-width: 420px; padding: 20px 18px; }
+#installPanel .why { font-size: 15px; line-height: 1.4; color: var(--muted); font-weight: 600; }
+#installPanel .steps { margin: 0; padding: 0; list-style: none; counter-reset: st; display: flex; flex-direction: column; gap: 12px; }
+#installPanel .steps li { display: flex; gap: 12px; align-items: flex-start; font-size: 16px; line-height: 1.4; counter-increment: st; }
+#installPanel .steps .ic { flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-size: 20px; background: rgba(62, 155, 139, .16); }
+#installNudge { position: fixed; z-index: 30; left: 50%; top: calc(var(--safe-t, env(safe-area-inset-top)) + 64px); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; width: min(92vw, 420px); box-sizing: border-box; padding: 10px 10px 10px 14px;
+  background: rgba(42, 34, 29, 0.96); color: #f6ead6; border-radius: 18px; box-shadow: 0 8px 26px rgba(0, 0, 0, .35);
+  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Charter, Georgia, serif; animation: nudgeIn .45s ease both; transition: opacity .35s, transform .35s; }
+#installNudge.out { opacity: 0; transform: translate(-50%, -12px); }
+#installNudge .ic { font-size: 26px; }
+#installNudge .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; font-size: 16px; }
+#installNudge small { font-size: 13px; color: #cdb99c; }
+#installNudge button { flex: none; width: auto; min-width: 0; margin: 0; padding: 8px 14px; font-size: 15px; }
+#installNudge button[data-x] { padding: 8px 11px; }
+@keyframes nudgeIn { from { opacity: 0; transform: translate(-50%, -14px); } }

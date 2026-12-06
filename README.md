@@ -150,6 +150,7 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/main.js` | Game loop, needs, tapping, menus, chat, character creator |
 | `js/net.js` | Supabase Realtime (presence + broadcast), house + character storage |
 | `js/push.js` | Notifications while you're away: subscribing the phone (☰ Me → 🔔) and asking the `notify` edge function to ping friends |
+| `js/install.js` | 📲 Add to Home Screen: the browser's one-tap install where there is one (Android, desktop Chrome), step-by-step help on iPhone; a nudge now and then and a button in ☰ Me |
 | `js/career.js` | Skills, careers, pay and promotion rules |
 | `js/weather.js` | Weather and seasons: the shared forecast, rain and snow (not indoors), the gloomier sky |
 | `js/life.js` | Life goals: the dreams and their stages |

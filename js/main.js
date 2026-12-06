@@ -40,6 +40,7 @@ import { STEPS, sanitizeStep } from './steps.js';
 import { CROPS, MIXERS, MIX_MAX, DEAL_MAX, product, sanitizeFarm, grown, thirsty, watered, RAID, DEAL_LINES, newOrder, ORDER_LINES, DAVE_AFTER, DAVE_MAX, DAVE_MS, DAVE_CUT } from './farm.js';
 import { LEAVINGS, LEFT_MAX, SNITCH, SNITCH_LINES } from './doorstep.js';
 import { pushState, enablePush, disablePush, refreshPush, notifyAway } from './push.js';
+import { canInstall, openInstall, maybeNudge } from './install.js';
 import { generateWreck, generateHouse, listings, houseValue, todo, THEMES, TIERS as HOUSE_TIERS } from './flip.js';
 import { Sound, ACT_LOOP, ACT_START, ACT_END } from './audio.js';
 import { startIcons, setMyForm } from './icons.js';
@@ -3392,6 +3393,10 @@ async function loadCharacter(code) {
 function renderDevicePanel() {
   const el = $('meDevice'); el.replaceChildren();
   renderPushRow(el);
+  if (canInstall()) { // (top of the list: it's the one that makes everything else nicer)
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'primary wide'; b.textContent = '📲 Add to Home Screen';
+    b.addEventListener('click', openInstall); el.prepend(b);
+  }
   const lab = document.createElement('div'); lab.className = 'me-label'; lab.textContent = 'Play on another device';
   el.appendChild(lab);
   const hint = (t) => { const h = document.createElement('div'); h.className = 'hint'; h.textContent = t; el.appendChild(h); };
@@ -3426,9 +3431,9 @@ async function renderPushRow(el) {
   const hint = document.createElement('div'); hint.className = 'hint';
   box.append(lab, btn, hint);
   const show = (st) => {
-    btn.disabled = st === 'install' || st === 'unsupported' || st === 'denied';
-    btn.textContent = st === 'on' ? '🔔 On — turn off' : '🔕 Off — turn on';
-    hint.textContent = st === 'install' ? 'Add the game to your Home Screen first (Share → Add to Home Screen), then turn them on from there.'
+    btn.disabled = st === 'unsupported' || st === 'denied';
+    btn.textContent = st === 'install' ? '📲 Add to Home Screen first' : st === 'on' ? '🔔 On — turn off' : '🔕 Off — turn on';
+    hint.textContent = st === 'install' ? 'iPhones only do notifications for games on the Home Screen. Add it, open it from there, then turn them on.'
       : st === 'unsupported' ? "This browser can't do notifications."
       : st === 'denied' ? "Notifications are blocked for the game. Allow them in your phone's settings, then come back here."
       : st === 'error' ? "Couldn't save that. Try again in a minute."
@@ -3437,6 +3442,7 @@ async function renderPushRow(el) {
   };
   show(await pushState().catch(() => 'unsupported'));
   btn.addEventListener('click', async () => {
+    if (btn.dataset.st === 'install') { openInstall(); return; }
     const client = net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
     if (!client) { toast("Can't reach the server right now"); return; }
     btn.disabled = true;
@@ -3662,6 +3668,7 @@ $('creatorForm').addEventListener('submit', (e) => {
     Promise.resolve(loadHouse()).finally(() => requestAnimationFrame(splashDone)); // (gone once the house is there)
     cloudSave();
     toast(`Welcome to the neighborhood, ${name}!`, 3000);
+    setTimeout(maybeNudge, 120000); // (once they've had a look round: put it on your Home Screen?)
   } else {
     net.retrack();
     if (me.action?.def.outfit) stopAction();

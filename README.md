@@ -56,6 +56,10 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **The Soggy Badger 🍺**: the pub, at the top of the 🗺️ map. Everyone online can meet there: buy rounds, sing karaoke, throw darts,
   feed the fruit machine and chat up the regulars. Nobody can rebuild it, but you can buy the furniture for your own house.
 - **The Show Home 🏡**: on the 🗺️ map under the pub. A fully furnished house for trying out the furniture before you buy it.
+- **Around town** (🗺️ map): **Pump & Dump Gym** 🏋️ (treadmills, punchbags, Gaz sells shakes and personal training),
+  **Pigeon Park** 🌳 (benches, an unheated lido, Derek's kiosk), **Booze & Bits** 🏪 (meal deals, energy drinks,
+  scratchcards from Bev) and **Club Sticky** 🪩 (dance floor, a VIP hot tub, Tonya overcharging at the bar).
+  Anyone online can meet there; nobody can rebuild them.
 - **The doorstep 🎁**: tap the mailbox at somebody else's house to leave a note, a present or something much worse. It waits there until
   they come home. Pranks don't say who they're from, but Karen saw everything, and she takes cash.
 - **House parties 🎉**: start one at the stereo (🪙100, once per game day, needs power). Dance, pour drinks and talk to the
@@ -152,6 +156,7 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/steps.js` | First steps for new players |
 | `js/pub.js` | The pub: its layout, drinks, songs, and the fruit machine and darts odds |
 | `js/showhome.js` | The Show Home's layout |
+| `js/places.js` | The gym, park, corner shop and club: layouts, who's behind the counter, what they sell |
 | `js/doorstep.js` | What you can leave on other players' doorsteps, and what it does to them |
 | `js/farm.js` | Crops, mixers, prices, the police visit and what customers say |
 | `js/icons.js` | Swaps emojis on the page for painted icons (`assets/icons/png/<id>.webp`, or a drawn SVG from `assets/icons.svg` as a fallback); emojis without one stay emojis. Faces come as him and her (`<id>_f.webp`): a face in a character's bubble shows that character, anything else shows yours |

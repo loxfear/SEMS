@@ -28,6 +28,7 @@ import { TRAITS, TRAIT_GROUPS, TRAIT_MAX, TRAIT_PRICE, TRAIT_ACTS, sanitizeTrait
 import { nextConvo, situational } from './talk.js';
 import { EVENTS, pickEvent, oddsOf } from './events.js';
 import { SHOW, SHOW_NAME, showLayout } from './showhome.js';
+import { PLACES, placeOf, scratch } from './places.js';
 import { PUB, PUB_NAME, pubLayout, LANDLADY, PUB_MENU, SONGS, SING_VERDICTS, spin, anyReel, FRUIT_PAYS, dart, DART_SAYS } from './pub.js';
 import { planShift } from './shifts.js';
 import { playRound, ROUND_SECS } from './jobgames.js';
@@ -639,7 +640,7 @@ function spotNear(type, x, z, l = 0) {
 // ----- the doorstep: presents and pranks for other players, waiting until they come home (see doorstep.js) -----
 ACTION_ICONS.leave = '🎁'; ACTION_ICONS.doorstep = '🎁';
 /** Places that belong to the town: always the same, whoever's there. */
-const fixedLot = () => room === PUB || room === SHOW;
+const fixedLot = () => room === PUB || room === SHOW || !!placeOf(room);
 const visiting = () => /^home-/.test(room) && room !== homeLot();
 const leftHere = () => [...world.items.values()].filter(it => it.b);
 /** Just outside the front door (or by the bus stop, if there's no door left). */
@@ -923,18 +924,56 @@ function openPub() {
   scene.add(landlady.root);
 }
 function pubTick() {
-  party.pub = room === PUB;
-  if (!party.pub || creatorOpen || !landlady) return;
+  party.pub = room === PUB || !!placeOf(room)?.crowd;
+  const host = landlady || staff;
+  if (!party.pub || creatorOpen || !host) return;
   const now = performance.now(), p = me.avatar.root.position;
-  sound.loop('pub', 'party', Math.max(0.03, 0.4 - landlady.root.position.distanceTo(p) / 40));
-  if (!toldPub) { toldPub = true; pubSince = now; toast(`🍺 ${PUB_NAME}. Everyone online can meet here. Tap the bar, the karaoke, the darts...`, 5500); }
+  sound.loop('pub', 'party', Math.max(0.03, (room === 'club' ? 0.6 : room === 'park' ? 0.15 : 0.4) - host.root.position.distanceTo(p) / 40));
+  if (!toldPub && room === PUB) { toldPub = true; pubSince = now; toast(`🍺 ${PUB_NAME}. Everyone online can meet here. Tap the bar, the karaoke, the darts...`, 5500); }
   if (now < nextRegular || party.guests.size >= 5) return;
   const def = pickOne([...LOCALS, ...CRASHERS].filter(d => !party.has(d.id) && !neighbors.walkers.has(d.id)));
   const early = party.guests.size < 3 && now - pubSince < 8000, ms = 120000 + Math.random() * 240000;
   if (def) early ? party.seat(def, ms) : party.visit(def, new THREE.Vector3((Math.random() < 0.5 ? -1 : 1) * 24, 0, H / 2 + 0.3), ms);
   nextRegular = now + (early ? 300 : 15000 + Math.random() * 20000);
 }
-let pubSince = 0; // when you walked in
+let pubSince = performance.now(); // when you walked in
+// ----- the other places in town (see places.js): someone behind the counter, selling things -----
+let staff = null;
+function openStaff(here) {
+  const s = here.staff, till = [...world.items.values()].find(i => i.type === s.till); if (!till) return;
+  staff = new Avatar('npc-' + s.id, s.name, sanitizeLook(s.look));
+  staff.root.position.copy(tileCenter(s.at[0] + OX, s.at[1] + OZ));
+  staff.targetYaw = { S: 0, N: Math.PI, E: Math.PI / 2, W: -Math.PI / 2 }[till.face] ?? 0; // (looking the same way as the counter)
+  staff.root.userData.objId = till.uid; // (tapping them is tapping the counter)
+  scene.add(staff.root);
+}
+function openShop(here, item, x, y) {
+  const s = here.staff;
+  if (mayBark(8000)) staff?.showBubble(pickOne(s.hi), 4000, true);
+  openMenu(here.name, [
+    ...Object.entries(here.menu).map(([k, m]) => ({ icon: m.icon, label: m.name, note: m.cost ? `🪙${m.cost}` : 'free', run: () => buy(here, item, k) })),
+    { icon: '💬', label: `Have a word with ${s.name}`, run: () => enqueue('💬', `A word with ${s.name}`, () => doObjectAction(item, { ...NPC_ACTS.chat, open: () => setTimeout(() => staff && converse(s, staff), 1000) })) },
+  ], x, y);
+}
+function buy(here, item, k) {
+  const m = here.menu[k];
+  enqueue(m.icon, m.name, () => {
+    if (me.money < m.cost) { closeMenu(); toast(`That's 🪙${m.cost}. You have 🪙${me.money} and a button.`, 3000); return; }
+    doObjectAction(item, { id: 'buy_' + k, label: m.name, icon: m.icon, anim: m.anim || 'use', dur: m.dur || 4, gain: m.gain, skill: m.skill, mug: m.booze > 0, done: () => {
+      if (m.cost && !pay(m.cost, 'That')) return;
+      if (m.booze) drinkUp(m.booze);
+      staff?.showBubble(pickOne(here.staff.serve), 3500, true);
+      if (m.mood) feel(m.mood);
+      if (m.dodgy && Math.random() < m.dodgy) { feel('queasy'); toast(`${m.icon} Something in that was moving.`, 3000); }
+      if (m.scratch) {
+        const won = scratch();
+        if (won) { addMoney(won); feel('lucky'); toast(won >= 250 ? `🎫 JACKPOT! 🪙${won}! Bev looks furious.` : `🎫 Winner! 🪙${won}. Don't spend it all on scratchcards.`, 4000); }
+        else toast(pickOne(['🎫 Nothing. Shocking.', '🎫 "Better luck next time." There is no next time. There is always a next time.', '🎫 Two out of three. So, nothing.']), 3000);
+      }
+      saveProfile();
+    } });
+  });
+}
 function sheila(lines) { if (landlady) landlady.showBubble(pickOne(lines), 4000, true); }
 function openBar(item, x, y) {
   const heads = party.guests.size + remotes.size, cost = 5 * (heads + 1);
@@ -1998,6 +2037,8 @@ function scheduleSave() {
   }, 1200);
 }
 async function loadHouse() {
+  const here = placeOf(room);
+  if (here) { world.setLayout(here.layout()); afterLayoutChange(); cat.placeSomewhere(); openStaff(here); toast(here.hello, 6000); return; }
   if (room === SHOW) { world.setLayout(showLayout()); afterLayoutChange(); cat.placeSomewhere(); toast(`🏡 ${SHOW_NAME}. Try out all the furniture. Please don't tell anyone which bed.`, 5000); return; }
   if (room === PUB) { world.setLayout(pubLayout()); afterLayoutChange(); cat.placeSomewhere(); openPub(); return; }
   // Brand-new lots start as a wreck (the same one for everybody, it's seeded by the lot code)
@@ -2071,7 +2112,7 @@ function handleTap(x, y) {
   if (!$('menu').hidden) { closeMenu(); return; }
   if (creatorOpen || me.work) return;
   if (build.active) { build.onTap(x, y); return; }
-  const targets = [...world.tapGroups, ...neighbors.roots, ...party.roots.filter(r => r.visible), ...(landlady ? [landlady.root] : []), ...(cat.root.visible ? [cat.root] : []), me.avatar.root, ...[...remotes.values()].filter(r => r.avatar.root.visible).map(r => r.avatar.root)];
+  const targets = [...world.tapGroups, ...neighbors.roots, ...party.roots.filter(r => r.visible), ...(landlady ? [landlady.root] : []), ...(staff ? [staff.root] : []), ...(cat.root.visible ? [cat.root] : []), me.avatar.root, ...[...remotes.values()].filter(r => r.avatar.root.visible).map(r => r.avatar.root)];
   /** What's under (x, y) that has something to do: a function opening its menu, 'decor', or null. */
   const targetAt = (px, py) => {
     castFrom(px, py);
@@ -2203,6 +2244,8 @@ function openPersonMenu(p, items) {
 
 function openObjectMenu(item, x, y) {
   if (item.b) return openLeft(item, x, y);
+  const here = placeOf(room);
+  if (here && staff && (item.type === here.staff.till || (item.type === 'bar' && here.staff.till === 'bartaps'))) return openShop(here, item, x, y);
   if (item.def.grow) return openPlantMenu(item, x, y);
   if (item.type === 'mixtable') return openMixMenu(x, y);
   if (item.type === 'bar' || item.type === 'bartaps') return openBar(item, x, y);
@@ -2706,6 +2749,7 @@ function whereIs(pid) {
   if (r === homeLot()) return 'at your place';
   if (r === PUB) return 'down the pub 🍺';
   if (r === SHOW) return 'at the Show Home 🏡';
+  if (placeOf(r)) return placeOf(r).where;
   const host = r.startsWith('home-') && me.friends[r.slice(5)];
   return host ? `at ${host.n}'s` : 'out somewhere';
 }
@@ -2720,7 +2764,7 @@ function svg(tag, attrs, parent) {
 // as streets: the pub and the Show Home at the top, then everybody's houses facing each other across the roads.
 const MAP_DIR = new URL('../assets/map/', import.meta.url).href;
 const MAP_SPR = { house1: 300 / 284, house2: 246 / 300, house3: 273 / 300, house4: 300 / 284, house5: 300 / 232, house6: 300 / 273, house7: 300 / 240, house8: 300 / 268,
-  pub: 300 / 274, showhome: 300 / 273, tree: 275 / 300, pine: 229 / 300, bush: 300 / 204, bin: 281 / 300, car: 300 / 209, pin: 227 / 300 }; // (width / height)
+  pub: 300 / 274, showhome: 300 / 273, gym: 300 / 255, park: 300 / 279, shop: 300 / 279, club: 300 / 283, tree: 275 / 300, pine: 229 / 300, bush: 300 / 204, bin: 281 / 300, car: 300 / 209, pin: 227 / 300 }; // (width / height)
 /** A sprite standing on (x, y), at most w wide and h tall. */
 function mapSprite(parent, id, x, y, w, h, cls) {
   const r = MAP_SPR[id], sw = Math.min(w, h * r), sh = sw / r;
@@ -2740,7 +2784,10 @@ function renderMap() {
     { id: 'showhome', n: SHOW_NAME, sub: room === SHOW ? "You're here" : inShow ? `${inShow} in there now` : 'Try the furniture', on: inShow > 0, here: room === SHOW,
       go: () => (room === SHOW ? toast("You're already here. Stop bouncing on the beds.") : visitLot(SHOW)) },
   ];
-  const rows = [places];
+  const here = (id) => townList.filter(p => p.room === id).length;
+  const more = Object.entries(PLACES).map(([id, p]) => ({ id, n: p.name, sub: room === id ? "You're here" : here(id) ? `${here(id)} in there now` : p.sub, on: here(id) > 0, here: room === id,
+    go: () => (room === id ? toast("You're already here") : visitLot(id)) }));
+  const rows = [[places[0], more[3], places[1]], more.slice(0, 3)];
   for (let i = 0; i < homes.length; i += 3) rows.push(homes.slice(i, i + 3).map(h => {
     const where = h.mine ? null : whereIs(h.pid), here = room === 'home-' + h.pid;
     return { id: 'house' + (1 + houseOf(h.pid)), n: h.mine ? `${h.n} (you)` : h.n, sub: h.mine ? '' : where || 'offline', on: !!where, dot: !h.mine, here,
@@ -2757,7 +2804,7 @@ function renderMap() {
   let y = 8, seed = 7;
   const rand = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
   rows.forEach((row, i) => {
-    const slots = i === 0 ? [95, 265] : [62, 180, 298], w = i === 0 ? 150 : 104, base = y + 92;
+    const slots = row.length === 2 ? [95, 265] : [62, 180, 298], w = i < 2 ? 112 : 104, base = y + 92;
     slots.forEach((x, k) => {
       const p = row[k];
       if (!p) { mapSprite(art, rand() < 0.6 ? 'tree' : 'pine', x + (rand() - 0.5) * 30, base, 70, 80); if (rand() < 0.7) mapSprite(art, 'bush', x + 30, base + 4, 46, 30); return; }
@@ -2965,7 +3012,7 @@ const build = new BuildMode({
   world, scene, controls, pick, commit: commitBuild, toast, pay,
   centerTile: () => { castFrom(innerWidth / 2, innerHeight * 0.45); return groundTile() || myTile(); },
 });
-$('buildBtn').addEventListener('click', () => { closeMenu(); if (room === PUB) { toast('🔨 Sheila has a bigger hammer. Build at your own place.', 3000); return; } if (room === SHOW) { toast('🔨 Look, sit, lie down. But the furniture stays. Build at your own place.', 3000); return; } build.enter(myLevel()); zoomTo(vw() < vh() ? 22 : 15); });
+$('buildBtn').addEventListener('click', () => { closeMenu(); if (room === PUB) { toast('🔨 Sheila has a bigger hammer. Build at your own place.', 3000); return; } if (room === SHOW) { toast('🔨 Look, sit, lie down. But the furniture stays. Build at your own place.', 3000); return; } if (placeOf(room)) { toast(placeOf(room).nobuild, 3500); return; } build.enter(myLevel()); zoomTo(vw() < vh() ? 22 : 15); });
 
 // ---------------------------------------------------------------------------
 // Character creator
@@ -3646,7 +3693,7 @@ function frame(now = performance.now()) {
   avatarSounds(me.avatar, 'me', dt);
   world.onLevel(0, () => cat.update(dt, me.avatar.root.visible && myLevel() === 0 ? me.avatar : null)); // the cat doesn't do stairs
   neighbors.update(dt, clock.hour, clock.day, me.avatar.root.visible ? me.avatar : null);
-  party.update(dt); landlady?.update(dt);
+  party.update(dt); landlady?.update(dt); staff?.update(dt);
   let tvOn = me.avatar.act === 'tv_watch';
   for (const r of remotes.values()) { r.avatar.update(dt); avatarSounds(r.avatar, r.id, dt); if (r.avatar.act === 'tv_watch') tvOn = true; }
 

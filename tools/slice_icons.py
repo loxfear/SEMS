@@ -1,6 +1,7 @@
 """Cuts a painted icon sheet (4x4 grid on flat magenta, see assets/icons/gen/STYLE.md) into icons.
 python tools/slice_icons.py sheet.webp id1 id2 ... id16   (row by row; use - to skip a cell)
 Writes assets/icons/png/<id>.webp: 96x96, transparent, magenta keyed out.
+  --grid N: an NxN sheet instead of 4x4.
   --out DIR --size N: somewhere else, N px on the long side, keeping the shape (not squared), e.g. map sprites."""
 import os, sys
 from PIL import Image, ImageFilter
@@ -23,12 +24,13 @@ def key(im):
     return out
 
 def main():
-    global OUT, SIZE
+    global OUT, SIZE, GRID
     args, tight = sys.argv[1:], False
     while args[0].startswith('--'):
         k, v = args.pop(0), args.pop(0)
         if k == '--out': OUT = os.path.join(ROOT, v); os.makedirs(OUT, exist_ok=True)
         elif k == '--size': SIZE, tight = int(v), True
+        elif k == '--grid': GRID = int(v)
     sheet, ids = args[0], args[1:]
     im = Image.open(sheet); W, H = im.size
     small = im.convert('RGB')

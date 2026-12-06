@@ -1,0 +1,122 @@
+// More places in town, on the 🗺️ map next to the pub: the gym, the park, the corner shop and the club. Like the pub,
+// each is built from here (nothing in it is saved, nobody can rebuild it), anyone online can meet there, and someone
+// behind the counter sells you things. Pure data + helpers (no DOM).
+import { BASE_W, BASE_H, padLayout } from './world.js';
+
+/** A building (or just a bit of land): floor codes per tile, walls on the outside with a gap at the front for the
+ *  path in, and any inner walls. inside(x, z) -> floor code or null (outdoors). */
+function lot({ box, floor, inner = [], path = (x, z) => x === 6 || x === 7 }, items, roof) {
+  const [X0, X1, Z0, Z1] = box || [99, -1, 99, -1], inBox = (x, z) => x >= X0 && x <= X1 && z >= Z0 && z <= Z1;
+  const tiles = Array.from({ length: BASE_H }, (_, z) => Array.from({ length: BASE_W }, (_, x) => (inBox(x, z) ? floor(x, z) : path(x, z) && z > Z1 ? 'p' : floor.out?.(x, z) || 'g')).join(''));
+  const h = Array.from({ length: BASE_H + 1 }, () => Array(BASE_W).fill('0')), v = Array.from({ length: BASE_H }, () => Array(BASE_W + 1).fill('0'));
+  if (box) {
+    for (let x = X0; x <= X1; x++) { h[Z0][x] = '1'; if (x !== 6 && x !== 7) h[Z1 + 1][x] = '1'; }
+    for (let z = Z0; z <= Z1; z++) { v[z][X0] = '1'; v[z][X1 + 1] = '1'; }
+  }
+  for (const [kind, a, b0, b1] of inner) for (let b = b0; b <= b1; b++) (kind === 'h' ? h[a][b] = '1' : v[b][a] = '1'); // ['h', z, x0, x1] / ['v', x, z0, z1]
+  return { ...padLayout({ v: 2, rev: 0, tiles, walls: { h: h.map(r => r.join('')), v: v.map(r => r.join('')) },
+    items: items.map(([type, x, z, face], i) => ({ uid: 'pl' + i, type, x, z, face })) }), meta: null, ...(roof ? { roof } : {}) };
+}
+
+export const PLACES = {
+  gym: {
+    name: 'Pump & Dump Gym', icon: '🏋️', where: 'at the gym 🏋️', sub: 'No pain, no... no.', crowd: false,
+    hello: '🏋️ Pump & Dump. Run, punch things, take a shower that isn\'t yours. Gaz on the desk sells shakes and personal training.',
+    nobuild: "🔨 Gaz says you can lift the weights but you can't move them. Build at your own place.",
+    layout: () => lot({ box: [3, 18, 3, 14], floor: (x, z) => (x >= 15 && z <= 6 ? 't' : 'c'), inner: [['v', 15, 3, 6], ['h', 7, 16, 18]] }, [
+      ['treadmill', 4, 3, 'S'], ['treadmill', 6, 3, 'S'], ['treadmill', 8, 3, 'S'], ['treadmill', 10, 3, 'S'], ['treadmill', 12, 3, 'S'],
+      ['punchbag', 4, 8, 'S'], ['punchbag', 6, 8, 'S'], ['punchbag', 8, 8, 'S'],
+      ['bench', 11, 8, 'S'], ['bench', 11, 10, 'S'],
+      ['shower', 16, 3, 'S'], ['shower', 17, 3, 'S'], ['toilet', 18, 3, 'S'], ['bsink', 18, 5, 'W'], ['towels', 16, 6, 'N'],
+      ['counter', 14, 12, 'S'], ['counter', 15, 12, 'S'], ['counter', 16, 12, 'S'], ['minifridge', 17, 11, 'W'], ['plant', 18, 14, 'N'],
+      ['floorlamp', 3, 14, 'N'], ['stereo', 14, 3, 'S'], ['bigwindow', 10, 14, 'N'], ['bigwindow', 13, 14, 'N'], ['window', 4, 14, 'N'], ['window', 3, 10, 'E'],
+      ['tree', 1, 4, 'S'], ['tree', 20, 9, 'S'], ['bush', 2, 17, 'S'], ['bush', 19, 17, 'S'], ['bench', 10, 17, 'S'],
+    ], { s: 'flat', c: 3 }),
+    staff: { id: 'gaz', name: 'Gaz', till: 'counter', at: [15, 11], traits: ['gym', 'menace'], look: { skin: 2, hair: 1, shirt: 3, pants: 1, style: 0, form: 0, build: 2, height: 1, top: 0 },
+      hi: ['You lifting or just looking?', 'Never skip leg day. I skip it every day.', "Protein? Protein. Protein.", "Don't grunt at me. Grunt at the weights.", 'That treadmill has seen things.', 'Spot me, bro. Not literally. Bro.'],
+      serve: ["Get it down you, champ.", 'Gains incoming.', "Shake it. No, the bottle.", "That's 40% protein, 60% regret."] },
+    menu: {
+      shake: { name: 'Protein shake (chocolate-ish)', icon: '🥤', cost: 8, gain: { hunger: 6, energy: 1 } },
+      pre: { name: 'Pre-workout (probably legal)', icon: '⚡', cost: 6, gain: { energy: 10, fun: 1 }, mood: 'wired' },
+      pt: { name: 'Personal training with Gaz', icon: '🏋️', cost: 40, dur: 12, anim: 'run', gain: { energy: -2, hygiene: -1.5, fun: 0.5 }, skill: { fitness: 0.45 }, mood: 'pumped' },
+    },
+  },
+  park: {
+    name: 'Pigeon Park', icon: '🌳', where: 'in the park 🌳', sub: 'Mind the pigeons', crowd: true,
+    hello: '🌳 Pigeon Park. Benches, a lido nobody heats, and Derek in the kiosk. Try not to get arrested.',
+    nobuild: "🔨 It's a public park. The council would have you shot. Build at your own place.",
+    layout: () => lot({ floor: () => 'g', path: (x, z) => x === 6 || x === 7 || z === 11 }, [
+      ['pool', 13, 2, 'S'], ['lounger', 17, 3, 'W'], ['lounger', 17, 5, 'W'],
+      ['statue', 9, 5, 'S'], ['bench', 3, 9, 'S'], ['bench', 9, 9, 'S'], ['bench', 3, 13, 'N'], ['bench', 10, 13, 'N'],
+      ['bbq', 15, 13, 'N'], ['firepit', 18, 14, 'S'], ['telescope', 2, 3, 'S'], ['easel', 4, 5, 'S'], ['gnome', 8, 15, 'S'],
+      ['counter', 13, 9, 'S'], ['counter', 14, 9, 'S'], ['minifridge', 15, 9, 'S'],
+      ['tree', 1, 1, 'S'], ['tree', 4, 1, 'S'], ['tree', 10, 1, 'S'], ['tree', 20, 1, 'S'], ['tree', 1, 7, 'S'], ['tree', 12, 6, 'S'], ['tree', 20, 9, 'S'],
+      ['tree', 1, 16, 'S'], ['tree', 12, 17, 'S'], ['tree', 20, 18, 'S'], ['tree', 16, 16, 'S'],
+      ['bush', 3, 7, 'S'], ['bush', 9, 7, 'S'], ['bush', 2, 15, 'S'], ['bush', 10, 16, 'S'], ['bush', 18, 11, 'S'], ['bush', 19, 7, 'S'], ['bush', 4, 18, 'S'],
+    ]),
+    staff: { id: 'derek', name: 'Derek', till: 'counter', at: [14, 8], traits: ['gossip', 'slob'], look: { skin: 0, hair: 2, shirt: 0, pants: 2, style: 2, form: 0, build: 1, height: 0, top: 0 },
+      hi: ['Lovely day for it. For what, I\'m not saying.', "The ducks are unionised now. Don't feed them without a receipt.", "Don't ask what's in the hot dogs. I don't.", "I've been in this kiosk since 1997. It's a lifestyle.", 'The pigeons know your face now.'],
+      serve: ['There you go, my love.', "Don't let the pigeons see.", 'Eat it before the seagulls do.', 'No refunds. No questions. No.'] },
+    menu: {
+      ice: { name: '99 with a flake', icon: '🍦', cost: 4, gain: { fun: 4, hunger: 3 } },
+      dog: { name: 'Hot dog of no fixed origin', icon: '🌭', cost: 5, gain: { hunger: 9 }, dodgy: 0.25 },
+      cans: { name: 'Four cans for the bench', icon: '🍺', cost: 8, booze: 20, gain: { fun: 4, bladder: -3 } },
+      bread: { name: 'Bread for the ducks', icon: '🍞', cost: 2, dur: 8, anim: 'use', gain: { fun: 4, social: 1 }, mood: 'element' },
+    },
+  },
+  shop: {
+    name: 'Booze & Bits', icon: '🏪', where: 'at the corner shop 🏪', sub: 'Open till late-ish', crowd: false,
+    hello: "🏪 Booze & Bits. Meal deals, energy drinks and scratchcards. Bev's at the till. Don't make eye contact.",
+    nobuild: "🔨 Bev's had this shop the same way since 1986. Build at your own place.",
+    layout: () => lot({ box: [4, 17, 5, 14], floor: () => 'm' }, [
+      ['barshelf', 12, 5, 'S'], ['barshelf', 13, 5, 'S'], ['barshelf', 14, 5, 'S'], ['wallshelf', 15, 5, 'S'],
+      ['counter', 12, 7, 'S'], ['counter', 13, 7, 'S'], ['counter', 14, 7, 'S'],
+      ['fridge', 4, 5, 'E'], ['fridge', 4, 6, 'E'], ['winefridge', 4, 7, 'E'], ['minifridge', 4, 8, 'E'],
+      ['pantry', 7, 7, 'S'], ['pantry', 8, 7, 'S'], ['pantry', 9, 7, 'S'], ['pantry', 7, 10, 'S'], ['pantry', 8, 10, 'S'], ['pantry', 9, 10, 'S'],
+      ['bookshelf', 17, 9, 'W'], ['bookshelf', 17, 10, 'W'], ['plant', 17, 14, 'N'], ['floorlamp', 4, 14, 'N'],
+      ['bigwindow', 10, 14, 'N'], ['bigwindow', 13, 14, 'N'], ['window', 4, 12, 'E'],
+      ['bench', 10, 16, 'S'], ['bush', 2, 16, 'S'], ['bush', 19, 16, 'S'], ['tree', 1, 3, 'S'], ['tree', 20, 4, 'S'], ['tree', 20, 12, 'S'], ['tree', 1, 11, 'S'],
+    ], { s: 'flat', c: 1 }),
+    staff: { id: 'bev', name: 'Bev', till: 'counter', at: [13, 6], traits: ['gossip', 'neat'], look: { skin: 1, hair: 3, shirt: 5, pants: 1, style: 4, form: 1, build: 1, height: -1, top: 1 },
+      hi: ["You buying or browsing? Because this isn't a library.", "Scratchcards are on the left. Your dignity's on the right.", "We don't do cashback. We don't do cash forward either.", "If it's out of date, it's vintage.", "I know what you did. Everyone knows. Small town."],
+      serve: ['That all, love?', 'Bag? Five pence. No, I am not joking.', 'Mind how you go.', "Don't open it in here."] },
+    menu: {
+      deal: { name: 'Meal deal (sad sandwich, crisps, drink)', icon: '🥪', cost: 7, gain: { hunger: 12, fun: 0.5 } },
+      energy: { name: 'Energy drink (banned in 4 countries)', icon: '⚡', cost: 4, gain: { energy: 14, bladder: -4 }, mood: 'wired' },
+      wine: { name: 'Wine (£3.99, screw top)', icon: '🍷', cost: 9, booze: 28, gain: { fun: 5 } },
+      scratch: { name: 'Scratchcard', icon: '🎫', cost: 5, dur: 3, gain: { fun: 2 }, scratch: true },
+    },
+  },
+  club: {
+    name: 'Club Sticky', icon: '🪩', where: 'at Club Sticky 🪩', sub: 'Shoes optional. Floor sticky.', crowd: true,
+    hello: '🪩 Club Sticky. The floor is sticky, the music is loud, and Tonya at the bar is overcharging everyone. Go and dance.',
+    nobuild: "🔨 The bouncer has asked you to stop touching the walls. Build at your own place.",
+    layout: () => lot({ box: [3, 18, 3, 14], floor: (x, z) => (x <= 5 && z <= 5 ? 't' : 'x'), inner: [['v', 6, 3, 5], ['h', 6, 3, 4]] }, [
+      ['toilet', 3, 3, 'S'], ['toilet', 4, 3, 'S'], ['bsink', 5, 4, 'W'],
+      ['stereo', 10, 3, 'S'], ['floorlamp', 8, 3, 'S'], ['floorlamp', 13, 3, 'S'], ['karaoke', 12, 3, 'S'],
+      ['rug', 8, 6, 'S'], ['rug', 10, 6, 'S'], ['rug', 12, 6, 'S'],
+      ['bar', 16, 5, 'W'], ['bar', 16, 6, 'W'], ['bartaps', 16, 7, 'W'], ['bar', 16, 8, 'W'], ['bar', 16, 9, 'W'], ['barshelf', 18, 6, 'W'], ['barshelf', 18, 8, 'W'],
+      ['barstool', 15, 6, 'E'], ['barstool', 15, 8, 'E'],
+      ['sofa', 3, 11, 'E'], ['coffeetable', 5, 12, 'S'], ['hottub', 16, 12, 'N'], ['plant', 18, 14, 'N'], ['arcade', 9, 14, 'N'], ['fruit', 11, 14, 'N'],
+      ['bush', 4, 16, 'S'], ['bush', 12, 16, 'S'], ['floorlamp', 8, 15, 'S'], ['floorlamp', 5, 15, 'S'], ['tree', 1, 4, 'S'], ['tree', 20, 9, 'S'], ['tree', 1, 13, 'S'],
+    ], { s: 'flat', c: 4 }),
+    staff: { id: 'tonya', name: 'Tonya', till: 'bartaps', at: [17, 7], traits: ['menace', 'party'], look: { skin: 3, hair: 4, shirt: 7, pants: 0, style: 5, form: 1, build: 0, height: 0, top: 1 },
+      hi: ['WHAT? I CAN\'T HEAR YOU. JUST POINT.', "Water's a fiver. It's a club.", "If you're going to cry, do it in the toilets like everyone else.", 'The hot tub is VIP. VIP means "very inadvisable".', 'Card machine is down. Card machine is always down.'],
+      serve: ['Enjoy. Or don\'t.', 'Next!', "That'll be the rent.", "Drink it fast, it's warm."] },
+    menu: {
+      bomb: { name: 'Stag Bomb', icon: '🦌', cost: 10, booze: 30, gain: { fun: 7, energy: 4 } },
+      blue: { name: 'The blue one', icon: '🧊', cost: 8, booze: 20, gain: { fun: 6 } },
+      water: { name: 'Tap water (it\'s a club)', icon: '💧', cost: 5, booze: -18, gain: { bladder: -2 } },
+    },
+  },
+};
+export const placeOf = (room) => (Object.hasOwn(PLACES, room) ? PLACES[room] : null);
+
+/** Scratchcards: mostly nothing, now and then something. */
+export function scratch(rand = Math.random()) {
+  if (rand < 0.01) return 250;
+  if (rand < 0.06) return 50;
+  if (rand < 0.2) return 10;
+  if (rand < 0.35) return 5;
+  return 0;
+}

@@ -21,6 +21,14 @@ export const SOCIAL = {
             askText: 'wants to WooHoo 😏🔥', yes: 'Hell yes 🔥', no: 'Not tonight, I have a headache' },
   share:  { id: 's_share', label: 'Share something from your stash', icon: '🌿', anim: 'use', dur: 4, gain: { social: 5, fun: 6 }, recv: { social: 12, fun: 20 }, rel: { f: 5 }, ask: true, verb: 'shared something suspicious with',
             askText: 'is offering you something from a little bag 🌿', yes: 'What could go wrong', no: "No thanks, I've seen you afterwards" },
+  // Milestones (to: the status you both get. need.s: what you have to be now. cost: what you pay)
+  date:   { id: 's_date', label: 'Ask them out', icon: '💕', anim: 'hug', dur: 4, gain: { social: 8, fun: 4 }, recv: { social: 15, fun: 6 }, rel: { r: 8, f: 3 }, need: { r: 40, s: ['', 'ex'] }, ask: true, to: 'dating', mood: 'loved', verb: 'is now dating',
+            askText: 'wants to go out with you. Like, officially 💕', yes: "Fine. Yes. Don't make it weird", no: 'I see you more as a cousin' },
+  propose:{ id: 's_propose', label: 'Propose', icon: '💍', anim: 'hug', dur: 5, gain: { social: 10, fun: 6 }, recv: { social: 20, fun: 10 }, rel: { r: 10, f: 5 }, need: { r: 75, f: 40, s: ['dating'] }, cost: 200, ask: true, to: 'engaged', mood: 'loved', verb: 'got engaged to',
+            askText: 'is down on one knee with a 🪙200 ring 💍', yes: 'YES. Obviously. Get up', no: 'Oh god. Oh no. Everyone is looking' },
+  wed:    { id: 's_wed', label: 'Get married', icon: '💒', anim: 'kiss', dur: 8, gain: { social: 12, fun: 10 }, recv: { social: 25, fun: 12 }, rel: { r: 12, f: 8 }, need: { r: 80, s: ['engaged'] }, cost: 300, ask: true, to: 'married', mood: 'wed', verb: 'just married',
+            askText: 'wants to get married. Right here. Right now 💒', yes: 'I do. God help me', no: "Let's... let's wait" },
+  dump:   { id: 's_dump', label: 'Break up', icon: '💔', anim: 'chat', dur: 4, gain: { social: -4 }, recv: { social: -10, fun: -12 }, rel: { r: -45, f: -15 }, need: { s: ['dating', 'engaged', 'married'] }, to: 'ex', mood: 'heartbroken', verb: 'dumped', react: { id: 'solo_cry', anim: 'cry', icon: '😭', dur: 5 } },
   insult: { id: 's_insult', label: 'Insult their mom', icon: '🤬', anim: 'chat', dur: 4, gain: { fun: 3, social: 2 }, recv: { fun: -6, social: -4 }, rel: { f: -8, r: -3 }, verb: 'insulted the mother of', react: { id: 'solo_talk', anim: 'chat', icon: '😤', dur: 3 } },
   fart:   { id: 's_fart', label: 'Fart in their face', icon: '💨', anim: 'fart', dur: 3, gain: { fun: 6 }, recv: { hygiene: -12, fun: -4 }, rel: { f: -5, r: -4 }, verb: 'farted right in the face of', react: { id: 'solo_wave', anim: 'wave', icon: '🤢', dur: 3 } },
   slap:   { id: 's_slap', label: 'Slap', icon: '🖐️', anim: 'slap', dur: 2, gain: { fun: 2 }, recv: { fun: -8, social: -2 }, rel: { f: -12, r: -6 }, verb: 'slapped', react: { id: 'solo_cry', anim: 'cry', icon: '😢', dur: 4 } },
@@ -49,12 +57,18 @@ export function changeRel(rels, pid, name, d) {
   cur.r = clamp(cur.r + (d.r || 0), 0, REL_MAX);
   cur.t = Date.now();
   rels[pid] = cur;
-  // keep the save small: drop the least recent if there are too many
-  const ids = Object.keys(rels);
+  // keep the save small: drop the least recent if there are too many (never someone you're with)
+  const ids = Object.keys(rels).filter(k => !TOGETHER.includes(rels[k].s));
   if (ids.length > 40) { ids.sort((a, b) => (rels[a].t || 0) - (rels[b].t || 0)); delete rels[ids[0]]; }
   return cur;
 }
+/** Where you two are: '' | 'dating' | 'engaged' | 'married' | 'ex'. */
+export const STATUS = { dating: '💕 Dating', engaged: '💍 Engaged', married: '💒 Married', ex: '💔 Exes' };
+export const TOGETHER = ['dating', 'engaged', 'married'];
+/** The person you're engaged or married to, if any (you can only do that with one). */
+export function spouseOf(rels) { return Object.keys(rels).find(k => rels[k].s === 'engaged' || rels[k].s === 'married') || null; }
 export function relLabel(rel) {
+  if (STATUS[rel.s] && (rel.s !== 'ex' || rel.r < 30)) return STATUS[rel.s];
   if (rel.r >= 60) return '❤️‍🔥 Lovers';
   if (rel.r >= 30) return '😍 Crushing hard';
   if (rel.f >= 60) return '👯 Best friends';
@@ -69,12 +83,13 @@ export function sanitizeRels(x) {
   for (const [k, v] of Object.entries(x).slice(0, 40)) {
     if (!/^[a-z0-9]{6,16}$/.test(k) || !v || typeof v !== 'object') continue;
     out[k] = { n: String(v.n || '').slice(0, 16), f: clamp(+v.f || 0, -REL_MAX, REL_MAX), r: clamp(+v.r || 0, 0, REL_MAX), t: +v.t || 0 };
+    if (STATUS[v.s]) out[k].s = v.s;
   }
   return out;
 }
 export function meetsNeed(rel, need) {
   if (!need) return true;
-  return (need.f === undefined || rel.f >= need.f) && (need.r === undefined || rel.r >= need.r);
+  return (need.f === undefined || rel.f >= need.f) && (need.r === undefined || rel.r >= need.r) && (!need.s || need.s.includes(rel.s || ''));
 }
 
 // ----- inner monologue -----

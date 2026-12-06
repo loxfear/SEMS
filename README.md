@@ -78,6 +78,9 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **Relationships**: friendship 💛 and romance ❤️ with every player, saved with your character. Chat, tell dirty
   jokes, flirt (too early is creepy), make out and WooHoo on a bed — those two ask the other player first.
   Or insult their mom, slap them, or fart in their face.
+- **Milestones**: ask someone out 💕 (romance 40+), propose 💍 (🪙200 ring) and get married 💒 (🪙300) — each
+  one asks first. Flirting with someone else in front of your other half gets you caught. Break up in person,
+  or dump them by text from ☰ Me (they get a notification, or find out next time you meet).
 - **Free will**: leave your character alone for 15 seconds and they look after their own needs. They also think
   out loud (everyone sees the bubbles), and now and then comment on whatever they're doing.
 - **Daily goals 🎯**: three silly goals per game day, each pays out 🪙.

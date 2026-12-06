@@ -19,7 +19,7 @@ import { Sky, gameTime, formatClock } from './sky.js';
 import { SKILLS, CAREERS, PAY, PROMO_SKILL, SHIFT_HOURS, addSkill, skillLevel,
   sanitizeCareerState, jobTitle } from './career.js';
 import { Net } from './net.js';
-import { SOCIAL, SELF_ACTIONS, relOf, changeRel, relLabel, sanitizeRels, meetsNeed,
+import { SOCIAL, SELF_ACTIONS, relOf, changeRel, relLabel, sanitizeRels, meetsNeed, STATUS, TOGETHER, spouseOf,
   NEED_THOUGHTS, IDLE_THOUGHTS, ACTION_THOUGHTS, pick as pickOne } from './social.js';
 import { goalsForDay, sanitizeGoals } from './goals.js';
 import { MOODS, MOOD_AFTER, sanitizeMoods, addMood, moodSum } from './moods.js';
@@ -1632,7 +1632,8 @@ function bumpRel(pid, name, d, theirs = [...remotes.values()].find(r => r.pid ==
   return r;
 }
 function relWith(remote) { return relOf(me.rels, remote.pid); }
-function needText(def) {
+function needText(def, rel) {
+  if (def.need?.s && !def.need.s.includes(rel?.s || '')) return { dating: "You're already together, you muppet 💕", engaged: "You're already engaged. Book the venue.", married: "You're married. That's it now. Forever.", ex: "That ship has sailed 💔" }[rel?.s] || 'Not yet. Take it one step at a time 💕';
   if (def.need?.r) return `You two aren't close enough for that yet (romance ${def.need.r}+ needed). Flirt more 😏`;
   return `You need to be friends first (friendship ${def.need.f}+). Chat them up!`;
 }
@@ -1644,7 +1645,10 @@ function doSocial(remote, kind, accepted = false) {
   const name = remote.avatar.name;
   const rel = relWith(remote);
   const failed = !accepted && def.need && !meetsNeed(rel, def.need);
-  if (failed && !def.fail) { toast(needText(def), 3500); return; }
+  if (failed && !def.fail) { toast(needText(def, rel), 3500); return; }
+  if (!accepted && def.cost && me.money < def.cost) { toast(`You need 🪙${def.cost} for that. Romance isn't free 💸`, 3500); return; }
+  const spouse = spouseOf(me.rels);
+  if (!accepted && (kind === 'propose' || kind === 'wed') && spouse && spouse !== remote.pid) { toast(`You're spoken for. ${me.rels[spouse].n || 'They'} would kill you 🔪`, 3500); return; }
   let bed = null;
   if (def.bed) {
     bed = world.nearestOfType('bed', remote.avatar.root.position, Infinity);
@@ -1667,6 +1671,7 @@ function doSocial(remote, kind, accepted = false) {
     net.send('social', { to: remote.id, kind, fail: failed || undefined, bed: bed?.uid, key: gift });
     remote.avatar.showBubble(failed ? '😬' : def.icon, 2500);
     const r = bumpRel(remote.pid, name, failed ? def.fail.rel : def.rel);
+    if (!failed && def.to) { milestone(remote.pid, name, kind, true); saveProfile(); return; }
     if (failed) toast(`${name} ${def.fail.msg}`, 3500);
     else if (def.rel?.r > 0 || Math.abs(def.rel?.f || 0) >= 5) toast(`${def.icon} You & ${name}: ${relLabel(r)}`, 2500);
     saveProfile();
@@ -1700,12 +1705,63 @@ function onAsk(r, kind) {
 }
 
 const RECV_MOODS = { slap: 'slapped', insult: 'insulted' };
+const CHEAT = new Set(['flirt', 'kiss', 'woohoo', 'date', 'propose', 'wed']);
+/** Your other half just did something with someone else, in front of you. */
+function caught(r, other, def) {
+  const now = performance.now(); if (now < (r.caughtAt || 0)) return;
+  r.caughtAt = now + 20000;
+  bumpRel(r.pid, r.avatar.name, { r: -12, f: -8 }); feel('jealous');
+  me.avatar.showBubble('😡', 3000);
+  toast(`😡 ${r.avatar.name} ${def.verb} ${other?.avatar.name || 'someone'}. Right in front of you.`, 4500);
+  think(pickOne(["I'm not jealous. I'm just going to key their car.", 'Cool. Cool cool cool. Cool.', "I hope they're very happy together. In hell.", "That's fine. I've got a cat. Well. Access to a cat."]));
+  saveProfile();
+}
+const MILESTONE_TEXT = {
+  date: (n) => [`💕 You and ${n} are dating now. Officially. God help you both.`],
+  propose: (n, mine) => [mine ? `💍 ${n} said YES. You're engaged!` : `💍 You're engaged to ${n}! Show everyone the ring.`],
+  wed: (n) => [`💒 You married ${n}! Till death, or boredom, do you part.`],
+  dump: (n, mine) => [mine ? `💔 You dumped ${n}. Brutal. Effective.` : `💔 ${n} dumped you. Have a little cry.`],
+};
+/** Dating, engaged, married or exes now (both of you run this, each for your own half). */
+function milestone(pid, name, kind, mine) {
+  const def = SOCIAL[kind], rel = me.rels[pid]; if (!def?.to || !rel) return;
+  if (mine && def.cost) addMoney(-def.cost);
+  if (def.to === 'married' || def.to === 'engaged') for (const [k, v] of Object.entries(me.rels)) if (k !== pid && TOGETHER.includes(v.s)) v.s = 'ex'; // (everyone else: it's over)
+  rel.s = def.to; rel.since = Date.now();
+  if (def.mood) feel(def.mood);
+  sound.play(def.to === 'ex' ? 'blip' : 'jingle');
+  me.avatar.showBubble(def.icon, 4000);
+  toast(MILESTONE_TEXT[kind](name, mine)[0], 5000);
+  goalEvent('rel:' + def.to);
+}
+/** They ended it from somewhere else (a text, or found out when you next met). */
+function gotDumped(pid, name) {
+  const rel = me.rels[pid]; if (!rel || !TOGETHER.includes(rel.s)) return;
+  rel.s = 'ex'; rel.r = Math.max(0, rel.r - 45); rel.f = Math.max(-100, rel.f - 15);
+  feel('heartbroken'); sound.play('blip');
+  notice('💔 Dumped', `${name} has ended things with you. By text. Coward. They kept the telly.`, 'Have a little cry');
+  saveProfile();
+}
+/** End it with someone who isn't here. */
+function dumpByText(pid) {
+  const rel = me.rels[pid]; if (!rel || !TOGETHER.includes(rel.s)) return;
+  rel.s = 'ex'; rel.r = Math.max(0, rel.r - 45); rel.f = Math.max(-100, rel.f - 15);
+  if (townList.some(t => t.pid === pid)) net.townSend({ to: pid, from: me.pid, name: me.name, kind: 'dumped' });
+  else tellAway([pid], 'dumped');
+  toast(`💔 Sent. You dumped ${rel.n || 'them'} by text. Classy.`, 4000);
+  saveProfile(); renderRels();
+}
 /** Do the receiving half of a social action. */
 function onSocial(r, m) {
   const def = SOCIAL[m.kind]; if (!def) return;
   const av = r.avatar;
   av.showBubble(m.fail ? '😬' : def.icon, 2500);
-  if (m.to !== myId) { remotes.get(m.to)?.avatar.showBubble(def.icon, 2500); return; }
+  if (m.to !== myId) {
+    const other = remotes.get(m.to);
+    other?.avatar.showBubble(def.icon, 2500);
+    if (!m.fail && CHEAT.has(m.kind) && TOGETHER.includes(relOf(me.rels, r.pid).s) && other?.pid !== r.pid) caught(r, other, def);
+    return;
+  }
   if (m.fail) {
     bumpRel(r.pid, av.name, def.fail.rel);
     toast(`${av.name} ${def.fail.verb} you 😬`, 3000);
@@ -1713,10 +1769,11 @@ function onSocial(r, m) {
   }
   for (const [k, v] of Object.entries(def.recv)) me.needs[k] = clampNeed(me.needs[k] + v);
   const rel = bumpRel(r.pid, av.name, def.rel);
+  if (def.to) milestone(r.pid, av.name, m.kind, false);
   if (RECV_MOODS[m.kind]) feel(RECV_MOODS[m.kind]);
   if (m.kind === 'share') { feel('high'); me.avatar.setFx(product(m.key)?.mixKey, 60); sendPose(); }
   me.avatar.showBubble(def.icon, 2500);
-  toast(`${av.name} ${def.verb} you ${def.icon} · ${relLabel(rel)}`, 3000);
+  if (!def.to) toast(`${av.name} ${def.verb} you ${def.icon} · ${relLabel(rel)}`, 3000);
   saveProfile();
   if (build.active || me.work || creatorOpen) return;
   const bed = m.bed && world.items.get(m.bed);
@@ -2143,9 +2200,9 @@ function openObjectMenu(item, x, y) {
 }
 function openSocialMenu(r, x, y) {
   const rel = relWith(r);
-  const items = Object.entries(SOCIAL).filter(([k]) => k !== 'share').map(([k, s]) => {
+  const items = Object.entries(SOCIAL).filter(([k, s]) => k !== 'share' && (!s.to || s.need.s.includes(rel.s || ''))).map(([k, s]) => {
     const locked = s.need && !meetsNeed(rel, s.need) && !s.fail;
-    return { icon: locked ? '🔒' : s.icon, label: s.label + (s.ask ? ' (asks first)' : ''), primary: k === 'chat', run: () => enqueue(s.icon, `${s.label} · ${r.avatar.name}`, () => remotes.get(r.id) === r && doSocial(r, k)) };
+    return { icon: locked ? '🔒' : s.icon, label: s.label + (s.cost ? ` (🪙${s.cost})` : '') + (s.ask ? ' (asks first)' : ''), primary: k === 'chat', run: () => enqueue(s.icon, `${s.label} · ${r.avatar.name}`, () => remotes.get(r.id) === r && doSocial(r, k)) };
   });
   const bag = Object.keys(me.farm.stash).map(product).filter(p => !p.legal);
   if (bag.length) items.push({ icon: SOCIAL.share.icon, label: `${SOCIAL.share.label} (asks first)`, run: () => openMenu('Share what?', bag.map(p => ({ icon: p.icon, label: `${p.name} × ${me.farm.stash[p.key]}`,
@@ -2511,9 +2568,10 @@ function renderTrophies() {
 }
 function renderRels() {
   const el = $('meRels'); el.replaceChildren();
-  const list = Object.entries(me.rels).sort((a, b) => (b[1].f + b[1].r * 2) - (a[1].f + a[1].r * 2));
+  const score = (x) => x.f + x.r * 2 + (TOGETHER.includes(x.s) ? 1000 : 0);
+  const list = Object.entries(me.rels).sort((a, b) => score(b[1]) - score(a[1]));
   if (!list.length) { const h = document.createElement('div'); h.className = 'hint'; h.textContent = "No one yet. Go chat someone up, or insult their mom — your call."; el.appendChild(h); return; }
-  for (const [, rel] of list.slice(0, 12)) {
+  for (const [pid, rel] of list.slice(0, 12)) {
     const row = document.createElement('div'); row.className = 'rel';
     const who = document.createElement('span'); who.className = 'who'; who.textContent = rel.n || 'Someone';
     const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = relLabel(rel);
@@ -2526,7 +2584,16 @@ function renderRels() {
     };
     mk(rel.f < 0 ? '🖕' : '💛', rel.f, rel.f < 0 ? '#e5533d' : '#f3b33d');
     mk('❤️', rel.r, '#ff5d8f');
-    row.append(who, tag, bars); el.appendChild(row);
+    row.append(who, tag, bars);
+    if (TOGETHER.includes(rel.s) && ![...remotes.values()].some(r => r.pid === pid)) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'dump'; b.textContent = '💔 Dump by text';
+      b.addEventListener('click', () => openMenu(`Dump ${rel.n || 'them'} by text?`, [
+        { icon: '💔', label: "Do it. It's over", run: () => { closeMenu(); dumpByText(pid); } },
+        { icon: '🙈', label: 'No, I panicked', run: closeMenu },
+      ], innerWidth / 2, innerHeight * 0.5));
+      row.append(b);
+    }
+    el.appendChild(row);
   }
 }
 // ---------------------------------------------------------------------------
@@ -2560,6 +2627,8 @@ function onFriendMsg(m) {
     const now = Date.now(); if (now < leftAt || creatorOpen) return;
     leftAt = now + 20000; sound.play('ding');
     toast(`📫 Somebody just left something on your doorstep${room === homeLot() ? '. They ran.' : '.'}`, 4500);
+  } else if (m.kind === 'dumped') {
+    gotDumped(m.from, name);
   } else if (m.kind === 'req') {
     if (me.friends[m.from]) { addFriend(m.from, name); net.townSend({ to: m.from, from: me.pid, name: me.name, kind: 'yes' }); return; }
     const now = Date.now();
@@ -3169,6 +3238,7 @@ function onMessage(ev, m) {
       break;
     }
     case 'ask': if (m.to === myId) onAsk(r, m.kind); break;
+    case 'rs': if (m.to === myId && m.s === 'ex') gotDumped(r.pid, av.name); break;
     case 'answer': {
       if (m.to !== myId) break;
       const def = SOCIAL[m.kind]; if (!def?.ask) break;
@@ -3207,6 +3277,7 @@ function onPresence(list) {
       nr.avatar.setTitle(trophyTitle(p.title));
       const rel = relOf(me.rels, nr.pid);
       addChatLine('🏠', `${nr.avatar.name} is here` + (me.rels[nr.pid] ? ` (${relLabel(rel)})` : ''));
+      if (rel.s === 'ex') setTimeout(() => remotes.get(nr.id) === nr && net.send('rs', { to: nr.id, s: 'ex' }), 2000); // (in case they missed the breakup)
     } else {
       r.traits = sanitizeTraits(p.traits);
       if (PID_RE.test(p.pid || '')) r.pid = p.pid;
@@ -3615,5 +3686,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else if (me.name) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, openCatMenu, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought }; // handy for debugging in the console
+window.__game = { goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, openCatMenu, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId }; // handy for debugging in the console
 frame();

@@ -125,6 +125,12 @@ export const FURNITURE = {
   hotplate: { name: 'Hot plate', icon: '🍳', cat: 'kitchen', price: 60, actions: [
     act('cook', 'Fry an egg on the hot plate', '🍳', 'use', 10, { hunger: 5 }, { skill: { cooking: 0.05 } })] },
   cratetable: { name: 'Crate table', icon: '📦', cat: 'living', price: 15 },
+  // ----- shop fittings (the bakery, the charity shop) -----
+  cakecase: { name: 'Cake display', icon: '🍰', cat: 'kitchen', price: 380, actions: [
+    act('glassface', 'Press your face on the glass', '🤤', 'use', 5, { fun: 2 })] },
+  clothesrail: { name: 'Clothes rail', icon: '👕', cat: 'bedroom', price: 140, actions: [
+    act('rummage', 'Rummage through it', '👕', 'use', 8, { fun: 3 }),
+    act('sniffcoat', "Sniff a stranger's coat", '🧥', 'use', 4, { fun: 1, hygiene: -0.5 })] },
 };
 
 const OAK = '#b98a5a', WALNUT = '#6f4a32', CREAM = '#f1e6d0', STEEL = '#b8c0c8', INK = '#2b2d35', GOLD = '#d8b24a', PORCELAIN = '#f5f5f0';
@@ -427,6 +433,24 @@ export function furnitureModels({ box, cyl, blob, mat }) {
       for (const x of [-0.3, 0.3]) box(g, 0.08, 0.7, 0.4, '#a07850', x, 0.35, -0.1); box(g, 0.75, 0.04, 0.45, '#a07850', 0, 0.72, -0.1);
       box(g, 0.44, 0.06, 0.3, '#d8d4cc', 0, 0.77, -0.1); cyl(g, 0.09, 0.09, 0.015, '#3a3a40', -0.1, 0.81, -0.1, 12); lit(cyl(g, 0.06, 0.06, 0.012, '#e5533d', 0.12, 0.81, -0.1, 12), '#e5533d');
       cyl(g, 0.11, 0.09, 0.04, INK, -0.1, 0.84, -0.1, 12); blob(g, 0.04, '#ffffff', -0.1, 0.87, -0.1, 0); blob(g, 0.022, '#f3c623', -0.1, 0.89, -0.1, 0);
+    },
+    cakecase(g) {
+      box(g, 0.96, 0.78, 0.7, WALNUT, 0, 0.39, -0.05); box(g, 0.9, 0.06, 0.02, GOLD, 0, 0.7, 0.305); box(g, 0.98, 0.04, 0.72, CREAM, 0, 0.8, -0.05);
+      box(g, 0.94, 0.46, 0.68, '#cfe8f2', 0, 1.05, -0.05, { unique: true, mat: { transparent: true, opacity: 0.3 } });
+      box(g, 0.98, 0.03, 0.72, GOLD, 0, 1.29, -0.05); box(g, 0.9, 0.02, 0.6, '#f5f5f0', 0, 1.04, -0.08);
+      cyl(g, 0.14, 0.14, 0.14, BLUSH, -0.26, 0.89, -0.05, 16); cyl(g, 0.145, 0.145, 0.03, '#fffaf0', -0.26, 0.97, -0.05, 16); blob(g, 0.03, '#d8392f', -0.26, 1.0, -0.05, 1);
+      cyl(g, 0.12, 0.12, 0.12, '#6b3e26', 0.06, 0.88, -0.05, 16); cyl(g, 0.125, 0.125, 0.02, '#f5f5f0', 0.06, 0.95, -0.05, 16);
+      for (const [x, z, c] of [[0.3, 0.05, '#e58ab0'], [0.3, -0.15, '#f3c623'], [0.18, 0.12, '#8ed3e6']]) { cyl(g, 0.05, 0.04, 0.06, CREAM, x, 0.85, z, 10); blob(g, 0.055, c, x, 0.9, z, 1); }
+      for (const [x, z] of [[-0.28, -0.05], [-0.08, 0.02], [0.14, -0.08], [0.32, 0.0]]) blob(g, 0.08, '#d9a14e', x, 1.09, z, 1).scale.set(1.4, 0.6, 0.8);
+    },
+    clothesrail(g) {
+      for (const x of [-0.44, 0.44]) { box(g, 0.04, 1.5, 0.04, STEEL, x, 0.78, 0); box(g, 0.06, 0.04, 0.5, STEEL, x, 0.05, 0); }
+      cyl(g, 0.02, 0.02, 0.92, STEEL, 0, 1.52, 0, 8).rotation.z = Math.PI / 2;
+      [MUSTARD, NAVY, '#7d2c3a', SAGE, CREAM, '#5e4b3c', TEAL, RUST].forEach((c, i) => {
+        const x = -0.36 + i * 0.103, long = i % 3 === 1;
+        box(g, 0.05, long ? 0.95 : 0.72, 0.44, c, x, long ? 1.02 : 1.14, 0); box(g, 0.012, 0.08, 0.012, STEEL, x, 1.5, 0);
+      });
+      box(g, 0.2, 0.05, 0.1, '#ffffff', 0.38, 1.3, 0.24); // a price tag
     },
     cratetable(g) {
       box(g, 0.6, 0.45, 0.45, '#c9a46a', 0, 0.225, 0); for (const y of [0.08, 0.22, 0.36]) box(g, 0.62, 0.03, 0.47, '#b18b55', 0, y, 0);

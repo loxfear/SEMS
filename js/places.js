@@ -1,4 +1,5 @@
-// More places in town, on the 🗺️ map next to the pub: the gym, the park, the corner shop and the club. Like the pub,
+// More places in town, on the 🗺️ map: the gym, the park, the corner shop and the club on the High Street, and the
+// launderette, the café, the bakery and the charity shop on Market Square. Like the pub,
 // each is built from here (nothing in it is saved, nobody can rebuild it), anyone online can meet there, and someone
 // behind the counter sells you things. Pure data + helpers (no DOM).
 import { BASE_W, BASE_H, padLayout } from './world.js';
@@ -109,8 +110,110 @@ export const PLACES = {
       water: { name: 'Tap water (it\'s a club)', icon: '💧', cost: 5, booze: -18, gain: { bladder: -2 } },
     },
   },
+  // ----- Market Square -----
+  laundry: {
+    name: 'Wash & Fold', icon: '🧺', where: 'at the launderette 🧺', sub: 'Lost socks found here', crowd: false,
+    hello: "🧺 Wash & Fold. Eight machines, three work. Pat's behind the counter reading everyone's pants like tea leaves.",
+    nobuild: "🔨 Pat says if you touch the machines you're paying for the machines. Build at your own place.",
+    layout: () => lot({ box: [4, 17, 5, 14], floor: () => 'l' }, [
+      ['washer', 4, 5, 'S'], ['washer', 5, 5, 'S'], ['washer', 6, 5, 'S'], ['washer', 7, 5, 'S'], ['washer', 8, 5, 'S'], ['washer', 9, 5, 'S'], ['washer', 10, 5, 'S'],
+      ['washer', 4, 8, 'E'], ['washer', 4, 9, 'E'], ['washer', 4, 10, 'E'],
+      ['wallshelf', 13, 5, 'S'], ['towels', 14, 5, 'S'], ['pantry', 15, 5, 'S'],
+      ['counter', 13, 7, 'S'], ['counter', 14, 7, 'S'], ['counter', 15, 7, 'S'],
+      ['chair', 8, 9, 'S'], ['chair', 9, 9, 'S'], ['chair', 10, 9, 'S'], ['coffeetable', 9, 11, 'S'],
+      ['minifridge', 17, 9, 'W'], ['plant', 17, 14, 'N'], ['floorlamp', 4, 14, 'N'],
+      ['bigwindow', 10, 14, 'N'], ['bigwindow', 13, 14, 'N'], ['window', 17, 11, 'W'],
+      ['bench', 10, 16, 'S'], ['bush', 2, 16, 'S'], ['bush', 19, 16, 'S'], ['tree', 1, 3, 'S'], ['tree', 20, 4, 'S'], ['tree', 20, 12, 'S'], ['tree', 1, 11, 'S'],
+    ], { s: 'flat', c: 2 }),
+    staff: { id: 'pat', name: 'Pat', till: 'counter', at: [14, 6], traits: ['gossip', 'neat'], look: { skin: 0, hair: 3, shirt: 6, pants: 2, style: 4, form: 1, build: 2, height: -1, top: 1 },
+      hi: ["Number four eats socks. It's had eleven this week.", "I can tell a lot about a person from their skid marks, love.", "Don't put trainers in. I will hear it and I will find you.", "Your neighbour's been washing a lot of bedsheets lately. Just saying.", "It's not a laundrette, it's a community. A damp community."],
+      serve: ['Fresh as a daisy. A damp daisy.', "I didn't look. I looked.", "Folded with love. And judgement.", 'Next time separate your colours, you animal.'] },
+    menu: {
+      service: { name: 'Service wash (Pat sniffs it first)', icon: '🧺', cost: 6, dur: 10, gain: { hygiene: 9 }, mood: 'fresh' },
+      dryer: { name: 'Lean on a hot dryer for warmth', icon: '🔥', cost: 1, dur: 12, anim: 'idle', gain: { energy: 1.5, fun: 1 } },
+      vend: { name: 'Crisps from the machine (it keeps the change)', icon: '🍟', cost: 2, gain: { hunger: 5 } },
+    },
+  },
+  cafe: {
+    name: 'Early Bird', icon: '☕', where: 'at the café ☕', sub: 'All-day breakfast', crowd: true,
+    hello: "☕ The Early Bird. Grease you can see from space. Maureen does a full English that's been linked to three divorces.",
+    nobuild: "🔨 Maureen threw the last person who moved a table into the bins. Build at your own place.",
+    layout: () => lot({ box: [4, 17, 4, 14], floor: () => 'k' }, [
+      ['stove', 11, 4, 'S'], ['coffeemaker', 12, 4, 'S'], ['fridge', 13, 4, 'S'], ['ksink', 14, 4, 'S'], ['microwave', 15, 4, 'S'], ['wallshelf', 16, 4, 'S'],
+      ['counter', 11, 6, 'S'], ['counter', 12, 6, 'S'], ['counter', 13, 6, 'S'], ['counter', 14, 6, 'S'],
+      ['bistro', 6, 7, 'S'], ['chair', 5, 7, 'E'], ['chair', 7, 7, 'W'],
+      ['bistro', 6, 11, 'S'], ['chair', 5, 11, 'E'], ['chair', 7, 11, 'W'],
+      ['bistro', 11, 10, 'S'], ['chair', 10, 10, 'E'], ['chair', 12, 10, 'W'],
+      ['bistro', 15, 10, 'S'], ['chair', 14, 10, 'E'], ['chair', 16, 10, 'W'],
+      ['plant', 4, 14, 'N'], ['plant', 17, 14, 'N'], ['floorlamp', 4, 4, 'S'], ['stereo', 17, 7, 'W'],
+      ['bigwindow', 10, 14, 'N'], ['bigwindow', 13, 14, 'N'], ['window', 4, 9, 'E'], ['window', 17, 12, 'W'],
+      ['bistro', 10, 16, 'S'], ['chair', 9, 16, 'E'], ['chair', 11, 16, 'W'], ['bush', 2, 16, 'S'], ['bush', 19, 16, 'S'], ['tree', 1, 3, 'S'], ['tree', 20, 4, 'S'], ['tree', 20, 12, 'S'],
+    ], { s: 'gable', c: 1 }),
+    staff: { id: 'maureen', name: 'Maureen', till: 'counter', at: [12, 5], traits: ['gossip', 'menace'], look: { skin: 1, hair: 4, shirt: 4, pants: 1, style: 4, form: 1, build: 2, height: -1, top: 1 },
+      hi: ["Sit down, you're making the place look untidy.", "Eggs are runny. Everything's runny. It's a café.", "We don't do oat milk. We do milk.", "Cutlery's on the side. Wipe it yourself if you're fussy.", "I've seen you in here hungover more times than my husband."],
+      serve: ['Get that down you, petal.', 'Mind, the plate is hot. And sticky.', "If you want ketchup you'll fight for it.", "That'll put hairs on your chest. More hairs."] },
+    menu: {
+      fry: { name: 'Full English (yes, all of it)', icon: '🍳', cost: 12, dur: 8, gain: { hunger: 20, fun: 1 }, mood: 'fed', dodgy: 0.08 },
+      butty: { name: 'Bacon butty, brown sauce', icon: '🥪', cost: 6, gain: { hunger: 11, fun: 1 } },
+      tea: { name: "Builder's tea (teabag still in)", icon: '🥤', cost: 3, gain: { energy: 6, fun: 1 } },
+      flat: { name: 'Flat white ("the posh one")', icon: '☕', cost: 5, gain: { energy: 10 }, mood: 'wired' },
+    },
+  },
+  bakery: {
+    name: 'The Crumb', icon: '🥐', where: 'at the bakery 🥐', sub: 'Warm buns. Grow up.', crowd: false,
+    hello: "🥐 The Crumb. It smells like heaven and Ken's armpits. The sausage rolls are warm. Don't ask why.",
+    nobuild: "🔨 Ken says there's flour on everything and he likes it that way. Build at your own place.",
+    layout: () => lot({ box: [4, 17, 5, 14], floor: () => 't' }, [
+      ['rangecooker', 11, 5, 'S'], ['pantry', 13, 5, 'S'], ['pantry', 14, 5, 'S'], ['island', 15, 5, 'S'], ['wallshelf', 10, 5, 'S'],
+      ['cakecase', 10, 7, 'S'], ['cakecase', 11, 7, 'S'], ['cakecase', 12, 7, 'S'], ['counter', 13, 7, 'S'], ['counter', 14, 7, 'S'],
+      ['bistro', 6, 11, 'S'], ['chair', 5, 11, 'E'], ['chair', 7, 11, 'W'], ['bistro', 15, 11, 'S'], ['chair', 14, 11, 'E'], ['chair', 16, 11, 'W'],
+      ['plant', 4, 5, 'S'], ['plant', 17, 14, 'N'], ['floorlamp', 4, 14, 'N'], ['bookshelf', 4, 7, 'E'],
+      ['bigwindow', 10, 14, 'N'], ['bigwindow', 13, 14, 'N'], ['window', 4, 10, 'E'], ['window', 17, 9, 'W'],
+      ['bench', 10, 16, 'S'], ['bush', 2, 16, 'S'], ['bush', 19, 16, 'S'], ['bush', 5, 16, 'S'], ['bush', 16, 16, 'S'], ['tree', 1, 3, 'S'], ['tree', 20, 4, 'S'], ['tree', 20, 12, 'S'],
+    ], { s: 'flat', c: 0 }),
+    staff: { id: 'ken', name: 'Ken', till: 'cakecase', at: [12, 6], traits: ['slob', 'party'], look: { skin: 2, hair: 0, shirt: 0, pants: 2, style: 1, form: 0, build: 2, height: 0, top: 0 },
+      hi: ["Get your hands off my buns. Unless you're buying.", "Been up since four. Kneading. It's all I know.", "The doughnuts are yesterday's. So am I.", "I put a bit of love in every loaf. And a bit of Ken.", "Gluten free? Get out."],
+      serve: ["Fresh out the oven. Well, out of an oven.", 'Mind, the jam is lava.', "Don't eat it in the car. Do eat it in the car.", 'One for you, two for me.'] },
+    menu: {
+      roll: { name: 'Sausage roll (suspiciously warm)', icon: '🌭', cost: 3, gain: { hunger: 8 } },
+      bun: { name: 'Iced bun', icon: '🍩', cost: 3, gain: { hunger: 4, fun: 3 }, mood: 'sugar' },
+      bake: { name: 'Steak bake (molten core)', icon: '🥧', cost: 5, gain: { hunger: 13 }, dodgy: 0.15 },
+      cake: { name: 'A whole cake. For one.', icon: '🎂', cost: 18, dur: 10, gain: { hunger: 14, fun: 6 }, mood: 'sugar' },
+    },
+  },
+  charity: {
+    name: 'Second Hand', icon: '👕', where: 'in the charity shop 👕', sub: "Dead men's clothes", crowd: false,
+    hello: "👕 Second Hand. Everything smells of somebody's nan. Hilary volunteers here so she can judge you for free.",
+    nobuild: "🔨 Hilary says the furniture is for sale, not for moving. Build at your own place.",
+    layout: () => lot({ box: [4, 17, 5, 14], floor: () => 'w' }, [
+      ['wallshelf', 13, 5, 'S'], ['bookshelf', 14, 5, 'S'], ['bookshelf', 15, 5, 'S'], ['stereo', 16, 5, 'S'],
+      ['counter', 13, 7, 'S'], ['counter', 14, 7, 'S'], ['counter', 15, 7, 'S'],
+      ['clothesrail', 6, 7, 'S'], ['clothesrail', 8, 7, 'S'], ['clothesrail', 6, 10, 'S'], ['clothesrail', 8, 10, 'S'], ['clothesrail', 10, 10, 'S'],
+      ['wardrobe', 4, 6, 'E'], ['bookshelf', 17, 9, 'W'], ['bookshelf', 17, 10, 'W'],
+      ['armchair', 12, 12, 'N'], ['floorlamp', 11, 12, 'N'], ['rug_lilac', 12, 10, 'S'], ['plant', 17, 14, 'N'], ['plant', 4, 14, 'N'],
+      ['bigwindow', 10, 14, 'N'], ['bigwindow', 13, 14, 'N'], ['window', 4, 11, 'E'],
+      ['bench', 10, 16, 'S'], ['bush', 2, 16, 'S'], ['bush', 19, 16, 'S'], ['tree', 1, 3, 'S'], ['tree', 20, 4, 'S'], ['tree', 20, 12, 'S'], ['tree', 1, 11, 'S'],
+    ], { s: 'gable', c: 3 }),
+    staff: { id: 'hilary', name: 'Hilary', till: 'counter', at: [14, 6], traits: ['neat', 'gossip'], look: { skin: 0, hair: 2, shirt: 1, pants: 0, style: 2, form: 1, build: 0, height: 0, top: 1 },
+      hi: ["Everything's a pound. Except the things that aren't.", "That jumper belonged to a lovely man. He died in it.", "We don't take mattresses. Stop asking. Gary.", "I volunteer here for the community. And the gossip.", "Try it on, the curtain mostly covers you."],
+      serve: ["It's for a good cause. Probably cats.", 'No returns. He certainly isn\'t.', 'Wear it in good health. He didn\'t.', "Bag? We've got about four hundred."] },
+    menu: {
+      bag: { name: 'Mystery bin bag', icon: '🗑️', cost: 5, dur: 6, gain: { fun: 2 }, bag: true },
+      suit: { name: "Try on a dead man's suit", icon: '👔', cost: 8, dur: 8, gain: { fun: 3 }, mood: 'deadmans' },
+      book: { name: 'A paperback with notes in the margin', icon: '📕', cost: 2, dur: 12, anim: 'idle', gain: { fun: 3 }, skill: { creativity: 0.05 } },
+      donate: { name: 'Donate a bag of your old tat', icon: '🎁', cost: 0, dur: 4, gain: { social: 3 }, mood: 'saint' },
+    },
+  },
 };
 export const placeOf = (room) => (Object.hasOwn(PLACES, room) ? PLACES[room] : null);
+
+/** A mystery bin bag from the charity shop: what's in it. */
+export function binBag(rand = Math.random()) {
+  if (rand < 0.3) return { money: 10 + Math.floor(rand * 150), text: (m) => `💷 There was 🪙${m} in a coat pocket. Finders keepers.` };
+  if (rand < 0.55) return { mood: 'deadmans', text: () => "👔 A dead man's suit. Fits like a glove. Like his glove." };
+  if (rand < 0.8) return { mood: 'ick', text: () => "🧦 Somebody's used socks. Still warm." };
+  return { mood: 'bargain', text: () => '🎸 A guitar with two strings. Absolute bargain.' };
+}
 
 /** Scratchcards: mostly nothing, now and then something. */
 export function scratch(rand = Math.random()) {

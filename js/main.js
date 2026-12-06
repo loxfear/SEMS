@@ -29,7 +29,7 @@ import { TRAITS, TRAIT_GROUPS, TRAIT_MAX, TRAIT_PRICE, TRAIT_ACTS, sanitizeTrait
 import { nextConvo, situational } from './talk.js';
 import { EVENTS, pickEvent, oddsOf } from './events.js';
 import { SHOW, SHOW_NAME, showLayout } from './showhome.js';
-import { PLACES, placeOf, scratch, TENANTS, pickTenant, rentFor } from './places.js';
+import { PLACES, placeOf, scratch, binBag, TENANTS, pickTenant, rentFor } from './places.js';
 import { PUB, PUB_NAME, pubLayout, LANDLADY, PUB_MENU, SONGS, SING_VERDICTS, spin, anyReel, FRUIT_PAYS, dart, DART_SAYS } from './pub.js';
 import { planShift } from './shifts.js';
 import { playRound, ROUND_SECS } from './jobgames.js';
@@ -1006,6 +1006,7 @@ function buy(here, item, k) {
       staff?.showBubble(pickOne(here.staff.serve), 3500, true);
       if (m.mood) feel(m.mood);
       if (m.dodgy && Math.random() < m.dodgy) { feel('queasy'); toast(`${m.icon} Something in that was moving.`, 3000); }
+      if (m.bag) { const b = binBag(); if (b.money) addMoney(b.money); if (b.mood) feel(b.mood); toast(b.text(b.money), 4000); }
       if (m.scratch) {
         const won = scratch();
         if (won) { addMoney(won); feel('lucky'); toast(won >= 250 ? `🎫 JACKPOT! 🪙${won}! Bev looks furious.` : `🎫 Winner! 🪙${won}. Don't spend it all on scratchcards.`, 4000); }
@@ -2935,7 +2936,7 @@ function svg(tag, attrs, parent) {
 // as streets: the pub and the Show Home at the top, then everybody's houses facing each other across the roads.
 const MAP_DIR = new URL('../assets/map/', import.meta.url).href;
 const MAP_SPR = { house1: 300 / 284, house2: 246 / 300, house3: 273 / 300, house4: 300 / 284, house5: 300 / 232, house6: 300 / 273, house7: 300 / 240, house8: 300 / 268,
-  pub: 300 / 274, showhome: 300 / 273, gym: 300 / 255, park: 300 / 279, shop: 300 / 279, club: 300 / 283, tree: 275 / 300, pine: 229 / 300, bush: 300 / 204, bin: 281 / 300, car: 300 / 209, pin: 227 / 300 }; // (width / height)
+  pub: 300 / 274, showhome: 300 / 273, gym: 300 / 255, park: 300 / 279, shop: 300 / 279, club: 300 / 283, laundry: 300 / 290, cafe: 263 / 300, bakery: 272 / 300, charity: 295 / 300, tree: 275 / 300, pine: 229 / 300, bush: 300 / 204, bin: 281 / 300, car: 300 / 209, pin: 227 / 300 }; // (width / height)
 /** A sprite standing on (x, y), at most w wide and h tall. */
 function mapSprite(parent, id, x, y, w, h, cls) {
   const r = MAP_SPR[id], sw = Math.min(w, h * r), sh = sw / r;
@@ -2958,6 +2959,12 @@ function mapPlaces() {
     P('club'), spot('showhome', SHOW, SHOW_NAME, inShow ? '' : 'Try the furniture', "You're already here. Stop bouncing on the beds."),
     P('gym'), P('park'), P('shop')];
 }
+const MARKET = ['laundry', 'cafe', 'bakery', 'charity'];
+function mapMarket() {
+  return MARKET.map(id => ({ key: id, id, n: PLACES[id].name, count: hereCount(id), here: room === id,
+    sub: room === id ? "You're here" : hereCount(id) ? `${hereCount(id)} in there now` : PLACES[id].sub,
+    go: () => (room === id ? toast("You're already here") : visitLot(id)) }));
+}
 function mapHomes() {
   const homes = [{ pid: me.pid, n: me.name || 'You', mine: true },
     ...Object.entries(me.friends).map(([pid, f]) => ({ pid, n: f.n }))
@@ -2971,10 +2978,11 @@ function mapHomes() {
   });
 }
 const DISTRICTS = [
-  { id: 'high', n: 'High Street', spots: mapPlaces, what: (n) => `${n} places` },
+  { id: 'high', n: 'High Street', spots: mapPlaces, what: (n) => `${n} places`, show: ['club', 'pub', 'showhome'] },
+  { id: 'market', n: 'Market Square', spots: mapMarket, what: (n) => `${n} shops`, show: ['cafe', 'laundry', 'bakery'] },
   { id: 'homes', n: 'Residential', spots: mapHomes, what: (n) => `${n} ${n === 1 ? 'house' : 'houses'}` },
 ];
-const districtOf = (lot) => (String(lot).startsWith('home-') ? 'homes' : 'high');
+const districtOf = (lot) => (String(lot).startsWith('home-') ? 'homes' : MARKET.includes(lot) ? 'market' : 'high');
 const measure = document.createElement('canvas').getContext('2d');
 /** A cream name plaque centred on (x, y), wrapped onto two lines when it's wider than `max`. */
 function plaque(parent, x, y, text, max, cls = '') {
@@ -3013,26 +3021,27 @@ function tapSpot(g, spot) {
 }
 /** The town from above: a river, a road, and the districts as little clusters. */
 function renderTown() {
-  const W2 = 360, H2 = 400, art = mapSvg(W2, H2);
+  const W2 = 360, H2 = 548, art = mapSvg(W2, H2);
   let seed = 11; const rand = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
-  // the river down the right, the road snaking up the middle
-  const river = 'M 300 -20 C 260 60, 345 120, 318 190 S 250 300, 300 420';
+  // the river down the right, two roads across
+  const river = 'M 345 -20 C 312 70, 368 150, 342 240 S 312 400, 350 560', riverX = (y) => 340 + Math.sin(y / 70) * 14;
   svg('path', { d: river, class: 'map-river-bank' }, art); svg('path', { d: river, class: 'map-river' }, art); svg('path', { d: river, class: 'map-river-shine' }, art);
-  const road = 'M -20 236 C 80 226, 150 250, 180 200 S 200 90, 250 40 S 300 10, 380 4';
-  svg('path', { d: road, class: 'map-road-edge' }, art); svg('path', { d: road, class: 'map-road' }, art); svg('path', { d: road, class: 'map-road-line' }, art);
-  const spots = { high: { x: 104, y: 160 }, homes: { x: 178, y: 352 } };
-  const near = (x, y) => Object.values(spots).some(s => Math.abs(x - s.x) < 112 && y > s.y - 120 && y < s.y + 50);
-  for (let i = 0; i < 26; i++) { // trees, not on top of anything
-    const x = 10 + rand() * 340, y = 30 + rand() * 380;
-    if (near(x, y) || Math.abs(x - (300 + Math.sin(y / 60) * 30)) < 34) continue;
+  for (const road of ['M -20 236 C 90 226, 170 252, 250 222 S 330 196, 390 200', 'M -20 404 C 100 396, 200 418, 280 398 S 340 386, 390 392']) {
+    svg('path', { d: road, class: 'map-road-edge' }, art); svg('path', { d: road, class: 'map-road' }, art); svg('path', { d: road, class: 'map-road-line' }, art);
+  }
+  const spots = { high: { x: 108, y: 168 }, market: { x: 208, y: 345 }, homes: { x: 112, y: 505 } };
+  const near = (x, y) => Object.values(spots).some(s => Math.abs(x - s.x) < 116 && y > s.y - 128 && y < s.y + 46);
+  for (let i = 0; i < 40; i++) { // trees, not on top of anything
+    const x = 10 + rand() * 340, y = 30 + rand() * 500;
+    if (near(x, y) || Math.abs(x - riverX(y)) < 36 || Math.abs(y - 236) < 30 || Math.abs(y - 404) < 30) continue;
     mapSprite(art, ['tree', 'pine', 'bush', 'tree'][Math.floor(rand() * 4)], x, y, 44, 48);
   }
-  mapSprite(art, 'car', 150, 238, 40, 26);
+  mapSprite(art, 'car', 150, 248, 40, 26); mapSprite(art, 'car', 250, 412, 40, 26);
   for (const d of DISTRICTS) {
     const s = spots[d.id], list = d.spots(), people = list.reduce((t, p) => t + p.count, 0), mine = districtOf(room) === d.id;
     const g = svg('g', { class: 'map-house map-district' + (mapSel === 'd:' + d.id ? ' sel' : ''), tabindex: 0, role: 'button' }, art);
     svg('ellipse', { cx: s.x, cy: s.y - 4, rx: 108, ry: 28, class: 'map-shadow' }, g);
-    const ids = d.id === 'high' ? ['club', 'pub', 'showhome'] : [...new Set(list.map(p => p.id))].concat(['house2', 'house5', 'house7']).slice(0, 3);
+    const ids = d.show || [...new Set(list.map(p => p.id))].concat(['house2', 'house5', 'house7']).slice(0, 3);
     mapSprite(g, ids[0], s.x, s.y - 34, 88, 80); // back
     mapSprite(g, ids[1], s.x - 60, s.y, 100, 90); mapSprite(g, ids[2], s.x + 60, s.y, 100, 90);
     if (people) herePill(g, s.x + 56, s.y - 116, people);
@@ -3044,7 +3053,7 @@ function renderTown() {
     d.open = open; d.people = people; d.count = list.length;
   }
   const d = DISTRICTS.find(x => 'd:' + x.id === mapSel);
-  mapBar(d ? { id: d.id === 'high' ? 'pub' : 'house1', n: d.n, sub: d.what(d.count) + (d.people ? ` · ${d.people} here` : ''), on: d.people > 0, btn: 'Explore', go: d.open }
+  mapBar(d ? { id: d.show?.[1] || 'house1', n: d.n, sub: d.what(d.count) + (d.people ? ` · ${d.people} here` : ''), on: d.people > 0, btn: 'Explore', go: d.open }
     : { hint: 'Tap a district to see what’s there' });
 }
 /** One district: three to a row, a road between the rows. */

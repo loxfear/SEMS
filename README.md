@@ -17,7 +17,8 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - Friends can visit (and help, or make things worse) by opening your 🔗 Invite link or entering your house code.
 - **🤝 Friends & 🗺️ map**: tap someone and pick *Add as friend*, or swap friend codes in the 🗺️ map. Once they say
   yes, their house shows up on your neighborhood map with a 🟢 when they're online and where they're hanging out.
-  The map opens on the whole town (**High Street** with all the places, **Residential** with everybody's houses);
+  The map opens on the whole town (**High Street** with the pub, club, Show Home, gym, park and corner shop; **Market Square** with the
+  launderette, café, bakery and charity shop; **Residential** with everybody's houses);
   tap a district and *Explore* to see its streets, tap a place to see who's in, and *Visit* (or tap it again) to go.
   Friends and friend codes are on the map's *Friends* tab.
   Tap a house to go there.
@@ -63,6 +64,10 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
   **Pigeon Park** 🌳 (benches, an unheated lido, Derek's kiosk), **Booze & Bits** 🏪 (meal deals, energy drinks,
   scratchcards from Bev) and **Club Sticky** 🪩 (dance floor, a VIP hot tub, Tonya overcharging at the bar).
   Anyone online can meet there; nobody can rebuild them.
+- **Market Square** (🗺️ map): **Wash & Fold** 🧺 (Pat does a service wash, sniffs it first; the machines are free to
+  lean on), **Early Bird** ☕ (Maureen's full English, bacon butties, builder's tea), **The Crumb** 🥐 (Ken's sausage
+  rolls, iced buns, a whole cake for one) and **Second Hand** 👕 (Hilary sells mystery bin bags: money in a coat pocket,
+  a dead man's suit, or somebody's socks; you can donate your old tat too).
 - **The doorstep 🎁**: tap the mailbox at somebody else's house to leave a note, a present or something much worse. It waits there until
   they come home. Pranks don't say who they're from, but Karen saw everything, and she takes cash.
 - **House parties 🎉**: start one at the stereo (🪙100, once per game day, needs power). Dance, pour drinks and talk to the

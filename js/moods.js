@@ -44,6 +44,10 @@ export const MOODS = {
   heartbroken: { icon: '💔', label: 'Heartbroken', v: -16, min: 12 },
   jealous: { icon: '😡', label: 'Saw what you did', v: -12, min: 8 },
   haunted: { icon: '👻', label: 'Heard something', v: -6, min: 6 },
+  sugar: { icon: '🍩', label: 'Sugar rush', v: 7, min: 4 },
+  bargain: { icon: '🎸', label: 'Got a bargain', v: 7, min: 6 },
+  deadmans: { icon: '👔', label: "Wearing a dead man's suit", v: 5, min: 8 },
+  saint: { icon: '😇', label: 'A good person, technically', v: 8, min: 8 },
 };
 
 /** Finishing one of these (by action id) leaves you in a mood. */

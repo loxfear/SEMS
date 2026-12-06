@@ -3998,6 +3998,8 @@ function frame(now = performance.now()) {
   party.update(dt); landlady?.update(dt); staff?.update(dt); lodger?.av.update(dt);
   let tvOn = me.avatar.act === 'tv_watch';
   for (const r of remotes.values()) { r.avatar.update(dt); avatarSounds(r.avatar, r.id, dt); if (r.avatar.act === 'tv_watch') tvOn = true; }
+  // doors open for whoever's walking through, people and the cat alike
+  world.tickDoors(dt, [me.avatar.root, ...neighbors.roots, ...party.roots, ...(landlady ? [landlady.root] : []), ...(staff ? [staff.root] : []), ...(lodger ? [lodger.av.root] : []), ...(cat.root.visible ? [cat.root] : []), ...[...remotes.values()].filter(r => r.avatar.anim !== 'away').map(r => r.avatar.root)]);
 
   // TV flicker
   for (const s of tvScreens) {

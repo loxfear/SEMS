@@ -963,7 +963,8 @@ Object.assign(BUILDERS, {
     box(g, 1, 0.08, WALL_T + 0.06, CAP, 0, DOOR_H + 0.04, -0.5, TRIM).userData.upper = true;
     wallSpan(g, DOOR_H + 0.08, WALL_FULL);
     // the door itself, left ajar into the room
-    const leaf = new THREE.Group(); leaf.position.set(-0.42, 0, -0.5); leaf.rotation.y = -1.25; g.add(leaf);
+    const leaf = new THREE.Group(); leaf.position.set(-0.42, 0, -0.5); g.add(leaf);
+    hinge(leaf, l => { l.rotation.y = -1.25; }); // swings open into the room when someone comes by (World.tickDoors)
     vbox(leaf, 0.84, 0.05, '#9a6a44', 0.42, 0, 0, DOOR_H - 0.02);
     box(leaf, 0.7, 0.5, 0.015, '#8a5c3a', 0.42, 1.25, 0.03).userData.upper = true;
     box(leaf, 0.7, 0.5, 0.015, '#8a5c3a', 0.42, 0.4, 0.03);
@@ -976,7 +977,8 @@ Object.assign(BUILDERS, {
     wallSpan(g, DOOR_H + 0.08, WALL_FULL, 2);
     // a leaf each side, both left open into the room
     for (const s of [-1, 1]) {
-      const leaf = new THREE.Group(); leaf.position.set(s * 0.92, 0, -0.5); leaf.rotation.y = s * 1.25; g.add(leaf);
+      const leaf = new THREE.Group(); leaf.position.set(s * 0.92, 0, -0.5); g.add(leaf);
+      hinge(leaf, l => { l.rotation.y = s * 1.25; });
       vbox(leaf, 0.9, 0.05, '#9a6a44', -s * 0.45, 0, 0, DOOR_H - 0.02);
       for (const z of [-0.03, 0.03]) {
         box(leaf, 0.72, 0.5, 0.015, '#8a5c3a', -s * 0.45, 1.25, z).userData.upper = true;
@@ -1022,7 +1024,8 @@ Object.assign(BUILDERS, {
     box(g, 1, 0.08, WALL_T + 0.06, '#f3f1ea', 0, DOOR_H + 0.04, -0.5).userData.upper = true;
     glass(vbox(g, 0.86, WALL_T + 0.02, '#cfe8f2', 0, -0.5, DOOR_H + 0.08, WALL_FULL - 0.08, { unique: true, mat: { transparent: true, opacity: 0.5 } })); // fanlight
     box(g, 1, 0.06, WALL_T + 0.06, '#f3f1ea', 0, WALL_FULL - 0.05, -0.5).userData.upper = true;
-    const leaf = new THREE.Group(); leaf.position.set(-0.42, 0, -0.5); leaf.rotation.y = -1.1; g.add(leaf);
+    const leaf = new THREE.Group(); leaf.position.set(-0.42, 0, -0.5); g.add(leaf);
+    hinge(leaf, l => { l.rotation.y = -1.1; });
     vbox(leaf, 0.84, 0.06, '#2f4466', 0.42, 0, 0, DOOR_H - 0.02);
     for (const [y, h] of [[0.45, 0.55], [1.25, 0.6]]) for (const x of [0.22, 0.62]) { const p = box(leaf, 0.3, h, 0.02, '#3a5279', x, y, 0.04); if (y > 1) p.userData.upper = true; }
     blob(leaf, 0.04, '#d8b24a', 0.42, 1.45, 0.06).userData.upper = true; blob(leaf, 0.03, '#d8b24a', 0.76, 0.95, 0.06).userData.upper = true;
@@ -1042,9 +1045,19 @@ function glazedPair(g, hang, frame = '#f3f1ea') {
     for (const x of [cx - 0.42, cx + 0.42]) vbox(leaf, 0.06, 0.06, frame, x, 0, 0, DOOR_H - 0.02);
     for (const y of [0.05, DOOR_H - 0.05]) { const b = box(leaf, 0.9, 0.08, 0.06, frame, cx, y, 0); if (y > 1) b.userData.upper = true; }
     glass(vbox(leaf, 0.78, 0.02, '#cfe8f2', cx, 0, 0.1, DOOR_H - 0.1, { unique: true, mat: { transparent: true, opacity: 0.4 } }));
-    hang(leaf, s);
+    hinge(leaf, l => hang(l, s));
   }
   openingCaps(g, 2);
+}
+function isAncestor(a, o) { for (let p = o.parent; p; p = p.parent) if (p === a) return true; return false; }
+/** A door leaf that opens and shuts: `open` poses it open; it's built shut, and World.tickDoors moves it between the two. */
+function hinge(leaf, open) {
+  const shut = { r: leaf.rotation.y, x: leaf.position.x, z: leaf.position.z };
+  open(leaf);
+  const wide = { r: leaf.rotation.y, x: leaf.position.x, z: leaf.position.z };
+  if (wide.r === shut.r && wide.x === shut.x && wide.z === shut.z) return; // (one that never moves, like the fixed half of a slider)
+  leaf.userData.leaf = { shut, wide };
+  leaf.rotation.y = shut.r; leaf.position.x = shut.x; leaf.position.z = shut.z;
 }
 function windowModel(g, sill, top) {
   wallSpan(g, 0, sill - 0.02);
@@ -1819,13 +1832,40 @@ export class World {
     }
     this.scene.add(g);
 
+    const leaves = []; g.traverse(o => { if (o.userData.leaf) leaves.push(o); });
     this.items.set(p.uid, {
       uid: p.uid, type: p.type, x: p.x, z: p.z, face: p.face, w, d, l,
       def, name: def.name, actions: def.actions, center, useTiles, seat, stairs, group: g, g: p.g || null, b: p.b || null, plant,
+      door: leaves.length ? { leaves, at: toWorld(0, -0.5), t: 0 } : null,
     });
     if (p.g) this.growPlants();
     g.visible = !this.view.cut || l <= this.view.level;
     this.rebatch();
+  }
+  /**
+   * Doors open when someone (a person or the cat) comes near and shut again behind them. `walkers` are the
+   * root groups of everyone who walks about; each door eases between shut and open.
+   */
+  tickDoors(dt, walkers) {
+    for (const it of this.items.values()) {
+      const dr = it.door; if (!dr) continue;
+      const y0 = (it.l || 0) * LEVEL_H, R = it.w / 2 + 0.85;
+      let near = false;
+      for (const w of walkers) {
+        const p = w.position, dx = p.x - dr.at.x, dz = p.z - dr.at.z, dy = p.y - y0;
+        if (dy > -0.6 && dy < 1.6 && dx * dx + dz * dz < R * R) { near = true; break; }
+      }
+      const t = Math.max(0, Math.min(1, dr.t + (near ? 3.5 : -2) * dt));
+      if (t === dr.t) continue;
+      dr.t = t;
+      const k = t * t * (3 - 2 * t);
+      for (const lf of dr.leaves) {
+        const { shut, wide } = lf.userData.leaf;
+        lf.rotation.y = shut.r + (wide.r - shut.r) * k;
+        lf.position.x = shut.x + (wide.x - shut.x) * k;
+        lf.position.z = shut.z + (wide.z - shut.z) * k;
+      }
+    }
   }
   _removeGroup(uid) {
     const it = this.items.get(uid);
@@ -2076,6 +2116,7 @@ export class World {
         if (!m.userData.upper && !m.userData.cutcap) return;
         const on = m.userData.upper ? !cut : false; // (no trim along the cut line either)
         if (m.isInstancedMesh) { m.visible = on; return; } // (the wall-top trim: drawn as it is, never batched)
+        if (it.door?.leaves.some(lf => lf !== m && isAncestor(lf, m))) { m.visible = on; return; } // (door leaves move: drawn live)
         m.visible = on && !!moving;
         if (on && !moving) (perLevel[l] ||= []).push({ o: m, matrix: m.matrixWorld });
       });

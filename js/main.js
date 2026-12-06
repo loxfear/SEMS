@@ -3,6 +3,7 @@ import { Scenery } from './scenery.js';
 import { vw, vh } from './viewport.js';
 import * as THREE from 'three';
 import { toon, noOutline } from './toon.js';
+import { LM } from './lightmap.js';
 import { Graphics } from './graphics.js';
 import { loadPainted } from './textures.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -3947,6 +3948,8 @@ function updateCamera(dt) {
 // Main loop
 // ---------------------------------------------------------------------------
 const frameClock = new THREE.Clock();
+const indoorAt = (x, z) => world.indoorAt(x, z); // (no rain indoors)
+const _sunDir = new THREE.Vector3(), LAMP_GLOW = new THREE.Color('#ffc46b');
 let uiTimer = 0, freeWillTimer = 2;
 let clock = gameTime();
 let lastFrameAt = 0, frameCap = 0, frameIdle = false;
@@ -3989,7 +3992,7 @@ function frame(now = performance.now()) {
 
   if (marker.material.opacity > 0) { marker.material.opacity = Math.max(0, marker.material.opacity - dt * 1.5); marker.scale.multiplyScalar(1 + dt * 0.6); }
 
-  if (weather.update(dt, controls.target) === 'flash') setTimeout(() => sound.play('thunder', 0.8), 400 + Math.random() * 1500);
+  if (weather.update(dt, controls.target, indoorAt) === 'flash') setTimeout(() => sound.play('thunder', 0.8), 400 + Math.random() * 1500);
   updateCamera(dt);
   // The floor buttons pick the view: roof on (the whole house), or one floor cut away, with the floors above
   // it hidden and the walls in the way dropped. Build mode cuts away the floor being built (not on the roof tab).
@@ -4018,7 +4021,10 @@ function frame(now = performance.now()) {
     if (weather.check()) weatherChanged(was);
     weather.shade(night);
     if (weather.state.wet && !me.work) sound.loop('weather', 'rain', weather.state.id === 'storm' ? 0.7 : 0.45); else sound.stop('weather');
-    world.setNight(powerOut() ? 0 : night, controls.target);
+    // indoor light (see lightmap.js): lamps glow by night (and a little by day, in gloomy rooms), not in a power cut
+    _sunDir.copy(sun.position).sub(sun.target.position).normalize();
+    world.updateLight(_sunDir, fixedLot());
+    LM.glow.value.copy(LAMP_GLOW).multiplyScalar(powerOut() ? 0 : 0.2 + 1.45 * night);
     billsTick(clock.day); rentTick(clock.day); lodgerTick();
     scenery.setNight(night > 0.5);
     sound.setNight(night > 0.5);

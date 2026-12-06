@@ -151,7 +151,7 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/net.js` | Supabase Realtime (presence + broadcast), house + character storage |
 | `js/push.js` | Notifications while you're away: subscribing the phone (☰ Me → 🔔) and asking the `notify` edge function to ping friends |
 | `js/career.js` | Skills, careers, pay and promotion rules |
-| `js/weather.js` | Weather and seasons: the shared forecast, rain and snow, the gloomier sky |
+| `js/weather.js` | Weather and seasons: the shared forecast, rain and snow (not indoors), the gloomier sky |
 | `js/life.js` | Life goals: the dreams and their stages |
 | `js/social.js` | Social actions, relationships, self actions, thoughts |
 | `js/goals.js` | Daily goals |
@@ -182,6 +182,7 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `tools/measure.js` | Times how long a frame takes to draw (how to run it is at the top of the file) |
 | `tools/blender/make_character.py` | Rebuilds the body in Blender: `blender --background --python tools/blender/make_character.py -- --render` (also writes `body.blend` to open and tweak, and a `preview.png`) |
 | `js/toon.js` | Cartoon look: cel-shaded materials |
+| `js/lightmap.js` | Inside vs outside light without real lights: a small texture per floor (sun, sky, lamp light) every cartoon material reads. Rooms and windows are worked out in `World.updateLight` (world.js): no sun indoors except patches through windows and doors, rooms with a lamp glow at night, lit windows shine out |
 | `js/scenery.js` | The world outside the lot: street, neighbors' houses, trees, endless grass |
 | `js/flip.js` | The houses: three kinds for sale (wreck on the starter plan, fixer-upper semi, luxury villa), their floor plans and themes, house value, what's left to fix (junk, broken things, rotten floors, damp walls), and the listings you pick from when you move |
 | `js/audio.js` | Synthesized music and sound effects (Web Audio, no files) |

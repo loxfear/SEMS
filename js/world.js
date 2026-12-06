@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toon, noOutline, panelled } from './toon.js';
+import { LM, LM_RES, LM_LEVELS, lmPatch } from './lightmap.js';
 import { CROPS, sanitizePlant, grown } from './farm.js';
 import { sanitizeLeft } from './doorstep.js';
 import { FURNITURE, furnitureModels } from './furniture.js';
@@ -916,7 +917,7 @@ const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
 // Anything above the cutaway line is tagged 'upper' and hides when the walls are cut down;
 // the 'cutcap' trim only shows while they are.
 /** Glass: no ink outline (seen through itself, half behind the frame, it only made stray lines). */
-function glass(meshes) { for (const m of meshes) noOutline(m.material); return meshes; }
+function glass(meshes) { for (const m of meshes) { noOutline(m.material); m.material.userData.lmGlass = true; } return meshes; } // (glows when the room behind is lit)
 function vbox(g, w, d, color, x, z, y0, y1, opts) {
   const out = [];
   const lo = Math.min(y1, WALL_H), hi = Math.max(y0, WALL_H);
@@ -1075,8 +1076,10 @@ export const inked = (def, p) => !!(def.actions?.length || p?.b);
  * (shadow, colour, outline). This is most of what makes the game smooth on phones.
  */
 const MAT_KEYS = new Map();
+/** Has its own shader code? (Not counting the light map every toon material reads, see lightmap.js.) */
+const customShader = (m) => Object.hasOwn(m, 'onBeforeCompile') || m.userData.lmGlass === true;
 function matKey(m) {
-  if (m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile || m.map) return m.uuid; // custom shaders/textures: only itself
+  if (customShader(m) || m.map) return m.uuid; // custom shaders/textures: only itself
   const k = [m.type, m.color?.getHex(), m.emissive?.getHex(), m.emissiveIntensity, m.opacity, m.transparent, m.side, m.vertexColors, m.flatShading, m.depthWrite,
     JSON.stringify(m.userData.outlineParameters || null)].join('|');
   if (!MAT_KEYS.has(k)) MAT_KEYS.set(k, m);
@@ -1088,7 +1091,7 @@ function matKey(m) {
  * (and glowing ones change at night), so they keep their own material.
  */
 function paletteKey(m) {
-  if (m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile || m.map || m.vertexColors) return null;
+  if (customShader(m) || m.map || m.vertexColors) return null;
   if (m.emissive && m.emissive.getHex() !== 0) return null; // (even if it's off right now: windows light up at night)
   return [m.type, m.opacity, m.transparent, m.side, m.flatShading, m.depthWrite, JSON.stringify(m.userData.outlineParameters || null)].join('|');
 }
@@ -1372,6 +1375,7 @@ export class World {
 
   // ----- layout -----
   setLayout(layout) {
+    this.lightChanged(); // (rooms, windows and lamps: see updateLight)
     for (const uid of [...this.items.keys()]) this._removeGroup(uid);
     this.items.clear();
     for (const lvl of this.levels.slice(1)) { this.scene.remove(lvl.group); }
@@ -1447,6 +1451,7 @@ export class World {
   openingAt(o, x, z) { return this.openings.get(`${o}:${x}:${z}`) || null; }
   tileAt(x, z) { return this.tiles[z]?.[x]; }
   setTile(x, z, c) {
+    this.lightChanged(); // (rooms, windows and lamps: see updateLight)
     if (!this.tiles[z] || this.tiles[z][x] === undefined) return;
     this.tiles[z][x] = c;
     this.rebuildTiles();
@@ -1483,6 +1488,7 @@ export class World {
   }
   /** on: a finish (1-9, see WALL_FINISHES; true = plain plaster) or falsy to knock it down. */
   setWall(o, x, z, on) {
+    this.lightChanged(); // (rooms, windows and lamps: see updateLight)
     const v = on ? Math.min(9, Math.max(1, on === true ? 1 : on | 0)) : 0;
     if (o === 'h') this.walls.h[z * W + x] = v; else this.walls.v[z * (W + 1) + x] = v;
   }
@@ -1592,16 +1598,126 @@ export class World {
   /** Stairs between floor l and the one above. */
   stairsFrom(l) { return [...this.items.values()].filter(it => it.def.stairs && (it.l || 0) === l); }
   /** Lamps glow at night. Every real light makes every pixel dearer, so at most 4 are shared out between the lamps nearest to `near`. */
-  setNight(n, near) {
-    const lamps = [...this.items.values()].filter(it => it.group.userData.lamp), lights = this.lights ||= [];
-    while (lights.length < Math.min(4, lamps.length)) { const l = new THREE.PointLight('#ffc977', 0, 7, 1.6); lights.push(l); this.scene.add(l); }
-    const lit = n > 0 ? lamps.filter(it => it.group.visible).sort((a, b) => a.center.distanceToSquared(near) - b.center.distanceToSquared(near)).slice(0, 4) : [];
-    const waiting = lit.filter(it => !lights.some(l => l.userData.uid === it.uid));
-    for (const l of lights) {
-      let it = lit.find(i => i.uid === l.userData.uid);
-      if (!it && l.intensity < 0.1 && (it = waiting.shift())) l.userData.uid = it.uid;
-      if (it) l.position.copy(it.center).setY(it.center.y + it.group.userData.lamp);
-      l.intensity += ((it ? n * 2.2 : 0) - l.intensity) * 0.5; // (fades, so a light moving to another lamp doesn't pop)
+  // ----- light: inside and outside (see lightmap.js) -----
+  /** Is this spot (world x, z) indoors on the ground floor? (Rain and snow don't fall there.) */
+  indoorAt(x, z) {
+    const tx = Math.floor(x + W / 2), tz = Math.floor(z + H / 2);
+    return INDOOR.has(this.levels[0].tiles[tz]?.[tx]);
+  }
+  /** The light map: the rooms and what's lit only change with the house (cached until then); the sun patches
+   *  through windows move with the sun, so they're redrawn as it goes (a few times a game hour). */
+  updateLight(sunDir, allLit = false) {
+    const TW = W * LM_RES, TH = H * LM_RES;
+    if (!this.lmTex) {
+      this.lmData = new Uint8Array(TW * TH * LM_LEVELS * 4);
+      this.lmTex = new THREE.DataTexture(this.lmData, TW, TH * LM_LEVELS, THREE.RGBAFormat);
+      this.lmTex.magFilter = this.lmTex.minFilter = THREE.LinearFilter;
+      LM.map.value = this.lmTex; LM.dims.value.set(W, H, LM_LEVELS, LEVEL_H);
+    }
+    const key = `${this.lightRev}|${allLit}`;
+    if (this.lmKey !== key) { this.lmKey = key; this._lightRooms(allLit); this.lmSun = null; }
+    // the sun moves a degree or so between redraws: not worth redrawing for less
+    const sd = this.lmSun;
+    if (sd && Math.abs(sd.x - sunDir.x) + Math.abs(sd.y - sunDir.y) + Math.abs(sd.z - sunDir.z) < 0.02) return;
+    this.lmSun = sunDir.clone();
+    this.lmData.set(this.lmStatic);
+    this._sunPatches(sunDir);
+    this.lmTex.needsUpdate = true;
+  }
+  /** Something about the house changed: work the rooms out again next time. */
+  lightChanged() { this.lightRev = (this.lightRev || 0) + 1; }
+  _lightRooms(allLit) {
+    const TW = W * LM_RES, TH = H * LM_RES, out = new Uint8Array(TW * TH * LM_LEVELS * 4);
+    const put = (l, i, j, r, g, b) => { const k = ((l * TH + j) * TW + i) * 4; out[k] = r; out[k + 1] = g; out[k + 2] = b; out[k + 3] = 255; };
+    const glowAt = (l, i, j, v) => { const k = ((l * TH + j) * TW + i) * 4 + 2; if (v > out[k]) out[k] = v; };
+    const LIGHT = { window: [0.85, 1.75], bigwindow: [0.3, 1.85], tallwindow: [0.08, 2.12], roundwindow: [1.0, 1.6], archway: [0, DOOR_H], frenchdoors: [0, DOOR_H], glassdoor: [0, DOOR_H] };
+    this.lmOpenings = [];
+    this.lmRooms = [];
+    for (let l = 0; l < LM_LEVELS; l++) {
+      const lvl = this.levels[l], room = new Int16Array(W * H).fill(-1);
+      const indoor = (x, z) => !!lvl && INDOOR.has(lvl.tiles[z]?.[x]);
+      const rooms = [];
+      if (lvl) this.onLevel(l, () => {
+        // rooms: indoor tiles joined up where there's no wall between them
+        for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+          if (!indoor(x, z) || room[z * W + x] >= 0) continue;
+          const id = rooms.length, info = { level: l, sky: 0, lit: allLit, tiles: 0 }, stack = [[x, z]];
+          rooms.push(info); room[z * W + x] = id;
+          while (stack.length) {
+            const [cx, cz] = stack.pop(); info.tiles++;
+            for (const [nx, nz, o, ex, ez] of [[cx, cz - 1, 'h', cx, cz], [cx, cz + 1, 'h', cx, cz + 1], [cx - 1, cz, 'v', cx, cz], [cx + 1, cz, 'v', cx + 1, cz]]) {
+              if (!indoor(nx, nz) || room[nz * W + nx] >= 0 || this.hasWall(o, ex, ez)) continue;
+              room[nz * W + nx] = id; stack.push([nx, nz]);
+            }
+          }
+        }
+        // openings to outside: windows, glazed or open doors, and gaps with no wall at all
+        for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+          const id = room[z * W + x]; if (id < 0) continue;
+          for (const [nx, nz, o, ex, ez] of [[x, z - 1, 'h', x, z], [x, z + 1, 'h', x, z + 1], [x - 1, z, 'v', x, z], [x + 1, z, 'v', x + 1, z]]) {
+            if (indoor(nx, nz)) continue;
+            let ys = null;
+            if (!this.hasWall(o, ex, ez)) ys = [0, WALL_FULL];
+            else { const op = this.openingAt(o, ex, ez), it = op && this.items.get(op.uid); ys = it ? LIGHT[it.type] : null; }
+            if (!ys) continue;
+            const e0 = o === 'h' ? [ex, ez] : [ex, ez], e1 = o === 'h' ? [ex + 1, ez] : [ex, ez + 1];
+            this.lmOpenings.push({ l, room: id, e0, e1, n: [nx - x, nz - z], y0: ys[0], y1: ys[1] });
+            rooms[id].sky++;
+          }
+        }
+      });
+      // lamps: their own room, or a pool of light around them outdoors
+      for (const it of this.items.values()) {
+        if ((it.l || 0) !== l || !it.def.light) continue;
+        const tx = Math.floor(it.center.x + W / 2), tz = Math.floor(it.center.z + H / 2), id = room[tz * W + tx];
+        if (id >= 0) rooms[id].lit = true;
+        else for (let j = Math.max(0, (tz - 3) * LM_RES); j < Math.min(TH, (tz + 4) * LM_RES); j++) for (let i = Math.max(0, (tx - 3) * LM_RES); i < Math.min(TW, (tx + 4) * LM_RES); i++) {
+          const d = Math.hypot((i + 0.5) / LM_RES - (it.center.x + W / 2), (j + 0.5) / LM_RES - (it.center.z + H / 2));
+          if (d < 2.8 && room[Math.floor(j / LM_RES) * W + Math.floor(i / LM_RES)] < 0) glowAt(l, i, j, 255 * Math.min(1, 1.3 * (1 - d / 2.8)));
+        }
+      }
+      for (let j = 0; j < TH; j++) for (let i = 0; i < TW; i++) {
+        const id = room[Math.floor(j / LM_RES) * W + Math.floor(i / LM_RES)];
+        if (id < 0) { const k = ((l * TH + j) * TW + i) * 4; put(l, i, j, 255, 255, out[k + 2]); continue; }
+        const r = rooms[id];
+        put(l, i, j, 28, 255 * Math.min(0.92, 0.52 + 0.1 * r.sky), r.lit ? 255 : 0); // a hint of sun bounced in (for the cartoon shading); windowless rooms are gloomy
+      }
+      // lit rooms spill a little light out of their windows and doors
+      for (const op of this.lmOpenings) {
+        if (op.l !== l || !rooms[op.room].lit) continue;
+        const cx = (op.e0[0] + op.e1[0]) / 2, cz = (op.e0[1] + op.e1[1]) / 2;
+        for (let j = Math.max(0, Math.floor((cz - 2) * LM_RES)); j < Math.min(TH, (cz + 2) * LM_RES); j++) for (let i = Math.max(0, Math.floor((cx - 2) * LM_RES)); i < Math.min(TW, (cx + 2) * LM_RES); i++) {
+          const px = (i + 0.5) / LM_RES - cx, pz = (j + 0.5) / LM_RES - cz, ahead = px * op.n[0] + pz * op.n[1], d = Math.hypot(px, pz);
+          if (ahead > 0 && d < 1.8 && room[Math.floor(j / LM_RES) * W + Math.floor(i / LM_RES)] < 0) glowAt(l, i, j, 150 * (1 - d / 1.8));
+        }
+      }
+      this.lmRooms[l] = { room, rooms };
+    }
+    this.lmStatic = out;
+  }
+  /** Sunlight through windows and doors: each opening throws a slanted patch on the floor of its room. */
+  _sunPatches(sun) {
+    if (sun.y < 0.06) return;
+    const TW = W * LM_RES, TH = H * LM_RES, data = this.lmData;
+    const hl = Math.hypot(sun.x, sun.z); if (hl < 1e-3) return;
+    const hx = sun.x / hl, hz = sun.z / hl, cot = Math.min(6, hl / sun.y), Dx = -hx * cot, Dz = -hz * cot;
+    for (const op of this.lmOpenings) {
+      const facing = hx * op.n[0] + hz * op.n[1]; // (1 = the sun shines straight in)
+      if (facing < 0.05) continue;
+      const Ex = op.e1[0] - op.e0[0], Ez = op.e1[1] - op.e0[1], det = Ex * Dz - Ez * Dx;
+      if (Math.abs(det) < 1e-4) continue;
+      const pts = [[0, op.y0], [1, op.y0], [0, op.y1], [1, op.y1]].map(([t, y]) => [op.e0[0] + t * Ex + y * Dx, op.e0[1] + t * Ez + y * Dz]);
+      const i0 = Math.max(0, Math.floor(Math.min(...pts.map(p => p[0])) * LM_RES)), i1 = Math.min(TW - 1, Math.ceil(Math.max(...pts.map(p => p[0])) * LM_RES));
+      const j0 = Math.max(0, Math.floor(Math.min(...pts.map(p => p[1])) * LM_RES)), j1 = Math.min(TH - 1, Math.ceil(Math.max(...pts.map(p => p[1])) * LM_RES));
+      const { room } = this.lmRooms[op.l], v = 255 * Math.min(1, facing * 1.6);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        if (room[Math.floor(j / LM_RES) * W + Math.floor(i / LM_RES)] !== op.room) continue;
+        const px = (i + 0.5) / LM_RES - op.e0[0], pz = (j + 0.5) / LM_RES - op.e0[1];
+        const t = (px * Dz - pz * Dx) / det, y = (Ex * pz - Ez * px) / det;
+        if (t < 0 || t > 1 || y < op.y0 || y > op.y1) continue;
+        const k = ((op.l * TH + j) * TW + i) * 4;
+        if (v > data[k]) data[k] = v;
+      }
     }
   }
   get tvScreens() { return [...this.items.values()].map(it => it.group.userData.screen).filter(Boolean); }
@@ -1683,6 +1799,7 @@ export class World {
     queueMicrotask(() => { this.batchQueued = false; this._rebatch(); });
   }
   _rebatch() {
+    this.lightChanged(); // (rooms, windows and lamps: see updateLight)
     for (const b of this.batches) { this.scene.remove(b); b.traverse(o => o.geometry?.dispose()); }
     this.batches = [];
     const perLevel = [];
@@ -1727,6 +1844,7 @@ export class World {
     this._buildRoofs();
   }
   _buildLevel(l) {
+    this.lightChanged();
     const lvl = this.levels[l], grp = lvl.group, y0 = l * LEVEL_H;
     for (const m of grp.children) { m.material.dispose(); m.dispose?.(); if (m === lvl.wallMesh) m.geometry.dispose(); }
     grp.clear();

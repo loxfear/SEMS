@@ -91,7 +91,7 @@ export class Weather {
     this.baseHemi = this.hemi.intensity;
   }
   /** Every frame: move the drops along, around `focus`. */
-  update(dt, focus) {
+  update(dt, focus, indoors = null) {
     const w = this.state, wet = !!w.wet, cold = !!w.cold;
     this.rain.visible = wet; this.snow.visible = cold;
     this.t += dt;
@@ -100,7 +100,8 @@ export class Weather {
       const pos = this.rain.geometry.attributes.position.array, s = this.rainSeed, fall = (w.id === 'storm' ? 22 : 16) * this.t, len = w.id === 'storm' ? 0.55 : 0.4;
       for (let i = 0; i < s.length / 3; i++) {
         const y = TOP - ((s[i * 3 + 1] + fall) % TOP), x = focus.x + wrap(s[i * 3] - focus.x - y * 0.08), z = focus.z + wrap(s[i * 3 + 2] - focus.z);
-        const j = i * 6; pos[j] = x; pos[j + 1] = y; pos[j + 2] = z; pos[j + 3] = x + len * 0.08; pos[j + 4] = y + len; pos[j + 5] = z;
+        const j = i * 6, hide = indoors && indoors(x, z) ? -99 : 0; // (none over the house: the roof catches it)
+        pos[j] = x; pos[j + 1] = y + hide; pos[j + 2] = z; pos[j + 3] = x + len * 0.08; pos[j + 4] = y + len + hide; pos[j + 5] = z;
       }
       this.rain.geometry.attributes.position.needsUpdate = true;
     }
@@ -108,7 +109,8 @@ export class Weather {
       const pos = this.snow.geometry.attributes.position.array, s = this.snowSeed, fall = 1.3 * this.t;
       for (let i = 0; i < s.length / 4; i++) {
         const ph = s[i * 4 + 3], y = TOP - ((s[i * 4 + 1] + fall) % TOP);
-        const j = i * 3; pos[j] = focus.x + wrap(s[i * 4] - focus.x + Math.sin(this.t * 0.9 + ph) * 0.6); pos[j + 1] = y; pos[j + 2] = focus.z + wrap(s[i * 4 + 2] - focus.z + Math.cos(this.t * 0.7 + ph) * 0.6);
+        const j = i * 3, x = focus.x + wrap(s[i * 4] - focus.x + Math.sin(this.t * 0.9 + ph) * 0.6), z = focus.z + wrap(s[i * 4 + 2] - focus.z + Math.cos(this.t * 0.7 + ph) * 0.6);
+        pos[j] = x; pos[j + 1] = indoors && indoors(x, z) ? -99 : y; pos[j + 2] = z;
       }
       this.snow.geometry.attributes.position.needsUpdate = true;
     }

@@ -1,6 +1,7 @@
 // Cartoon look: flat cel shading (2 hard light bands) instead of smooth realistic shading.
 import * as THREE from 'three';
 import { TEX, painted } from './textures.js';
+import { lmPatch } from './lightmap.js';
 
 const bands = new Uint8Array([150, 255]); // flat cartoon look: one shadow tone, one lit tone
 export const GRADIENT = new THREE.DataTexture(bands, bands.length, 1, THREE.RedFormat);
@@ -24,6 +25,7 @@ export function panelled(color, ink = 'xz', corners = false) {
   // box edges along the axes in `ink` instead ('xz' = the vertical ends of a run, 'y' = top/bottom edges, '-' = none).
   const m = noOutline(toon({ color }));
   m.onBeforeCompile = s => {
+    lmPatch(s); // (inside faces of walls are indoors: see lightmap.js)
     // painted panelling from assets/textures/wall.jpg once it has loaded. Read every frame, so walls (and door and
     // window pieces) made before it arrived switch over too, instead of keeping the drawn grooves.
     s.uniforms.uWall = WALL_TEX; s.uniforms.uPaint = WALL_PAINT; s.uniforms.uCream = WALL_CREAM_LIN;

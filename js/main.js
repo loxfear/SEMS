@@ -3431,7 +3431,7 @@ async function loadCharacter(code, fetched = null) {
   me.avatar.setName(me.name || 'You');
   applyLook(); renderMoney(); saveProfile();
   $('nameInput').value = me.name;
-  if (creatorMode === 'join') $('goBtn').textContent = me.name ? `Move in as ${me.name}` : 'Move in';
+  goLabel();
   net.retrack();
   toast(`Welcome back, ${me.name}! 👋`, 3000);
   rememberChar(me);
@@ -3595,7 +3595,13 @@ const FREE_PICK_MAX = 200;
 const freePick = (key, i) => creatorMode === 'join' && ACCESSORIES[key][i].price <= FREE_PICK_MAX;
 const canWear = (key, i) => ownsGear(key, i) || freePick(key, i);
 
+// (a new player's first tap goes on to the traits, not into the house: say so on the button)
+const traitsNext = () => creatorMode === 'join' && !saved?.name && !ccTraits.length && !askedTraits;
+function goLabel() {
+  $('goBtn').textContent = creatorMode !== 'join' ? 'Save character' : traitsNext() ? 'Next: Traits' : me.name ? `Move in as ${me.name}` : 'Move in';
+}
 function renderCreator() {
+  goLabel();
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const tabs = $('ccTabs'); tabs.replaceChildren();
   for (const [id, t] of Object.entries(CREATOR)) {
@@ -3697,7 +3703,7 @@ function openCreator(mode, tab, from) {
   $('creatorTitle').textContent = 'Character';
   $('ccBack').style.visibility = 'visible';
   $('codeBtn').hidden = mode !== 'join';
-  $('goBtn').textContent = mode === 'join' ? (me.name ? `Move in as ${me.name}` : 'Move in') : 'Save character';
+  goLabel();
   me.avatar.targetYaw = 0;
   if (from) {
     // turn away from the mirror/wardrobe and swing the camera round in front, so the furniture isn't in the way
@@ -3728,7 +3734,7 @@ $('creatorForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const name = $('nameInput').value.trim().slice(0, 16);
   if (!name) { $('nameInput').focus(); toast('Pick a name first'); return; }
-  if (creatorMode === 'join' && !saved?.name && !ccTraits.length && !askedTraits) { // (new players only: everyone else walks straight in)
+  if (traitsNext()) { // (new players only: everyone else walks straight in)
     askedTraits = true; ccTab = 'traits'; ccSub = 'habits'; renderCreator();
     toast("One more thing: what are you like? Pick up to three, or move in with no personality at all.", 4500); return;
   }

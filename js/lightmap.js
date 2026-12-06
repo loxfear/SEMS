@@ -35,7 +35,7 @@ const LIGHTS = THREE.ShaderChunk.lights_toon_pars_fragment
   .replace('reflectedLight.indirectDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', 'reflectedLight.indirectDiffuse += ( irradiance * lmV.g + uLmGlow * lmV.b ) * BRDF_Lambert( material.diffuseColor );');
 if (!LIGHTS.includes('lmV.r') || !LIGHTS.includes('lmV.g')) console.warn('lightmap: three.js toon chunk changed, indoor light is off');
 
-/** Make a toon shader read the light map. `glass` also glows when either side of it is a lit room. */
+/** Make a toon shader read the light map. `glass` also glows when the room on its far side (from the camera) is lit. */
 export function lmPatch(s, glass = false) {
   s.uniforms.uLm = LM.map; s.uniforms.uLmDims = LM.dims; s.uniforms.uLmGlow = LM.glow;
   s.uniforms.uLmIdx = LM.idx; s.uniforms.uLmOps = LM.ops; s.uniforms.uLmSun = LM.sun;
@@ -100,8 +100,13 @@ export function lmPatch(s, glass = false) {
         lmV.r = lmV.g < 0.995 ? mix(0.11, 1.0, sunPatch) : lmV.r;
       }
 #include <lights_fragment_begin>`);
-  if (glass) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>',
-    '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uLmGlow * max(lmAt(vLmP).b, lmAt(vLmQ).b) * 0.9;');
+  // Glass glows with the lit room on the far side of it from you (not the light spilling outside), and isn't lit up
+  // by lamps itself, so from inside a lit room at night you still see out into the dark
+  if (glass) s.fragmentShader = s.fragmentShader
+    .replace('float beam = lmSunIn(vLmP, vLmW);', 'float beam = lmSunIn(vLmP, vLmW); lmV.b = 0.0;')
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { vec4 far = lmAt(dot(cameraPosition - vLmW, vLmP - vLmQ) > 0.0 ? vLmQ : vLmP);
+        totalEmissiveRadiance += uLmGlow * (far.g < 0.995 ? far.b : 0.0) * 0.9; }`);
 }
 // Every toon material gets it (ones with their own onBeforeCompile call lmPatch themselves)
 THREE.MeshToonMaterial.prototype.onBeforeCompile = function (s) { lmPatch(s, this.userData.lmGlass === true); };

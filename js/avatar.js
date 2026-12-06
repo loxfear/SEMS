@@ -433,6 +433,7 @@ export class Avatar {
    * line waits its turn instead of wiping one that's still being read.
    */
   showBubble(text, ms = 4000, isText = false) {
+    this.onSay?.(text, ms, isText); // (a non-player whose words other players should see too)
     const now = performance.now();
     if (isText) ms = Math.min(18000, Math.max(ms * 1.5, 3000 + String(text).length * 100)); // (time to read it on a phone)
     if (isText && now < this.readUntil) {
@@ -471,7 +472,7 @@ export class Avatar {
 
     // Bubble: timed message first, otherwise the current activity icon
     const now = performance.now();
-    if (this.bubbleQueue.length && now >= this.readUntil) { const b = this.bubbleQueue.shift(); this.readUntil = 0; this.showBubble(b.text, b.ms, b.isText); }
+    if (this.bubbleQueue.length && now >= this.readUntil) { const b = this.bubbleQueue.shift(); this.readUntil = 0; const say = this.onSay; this.onSay = null; this.showBubble(b.text, b.ms, b.isText); this.onSay = say; }
     if (now < this.bubbleUntil) { /* keep */ }
     else if (this.activity) { if (this.bubbleText !== this.activity || this.bubbleEl.className !== 'bubble activity') { this.bubbleEl.textContent = this.bubbleText = this.activity; this.bubbleEl.className = 'bubble activity'; } }
     else if (!this.bubbleEl.classList.contains('hidden')) this.bubbleEl.classList.add('hidden'); // (keeps its size while it fades)

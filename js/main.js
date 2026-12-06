@@ -9,8 +9,8 @@ import { loadPainted } from './textures.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { Pet, PET_HOMES } from './pets.js';
-import { Neighbors, LOCALS } from './neighbors.js';
-import { Party, CRASHERS, PARTY_COST, PARTY_MS, VERDICTS } from './party.js';
+import { Neighbors, LOCALS, POSTIE } from './neighbors.js';
+import { Party, CRASHERS, COP, PARTY_COST, PARTY_MS, VERDICTS } from './party.js';
 import { World, CATALOG, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, UPPER_CHARS, ACTION_ICONS, W, H, OX, OZ, BASE_H,
   tileCenter, worldToTile, LEVEL_H, MAX_LEVELS, setSeasonLook, openingEdge } from './world.js';
 import { findPath } from './path.js';
@@ -122,17 +122,19 @@ scenery.setSeason(SEASON_TINT[weather.state.season.id]);
 loadPainted(() => { world.rebuildTiles(); scenery.refreshPainted(); }); // painted textures, if any
 world.setLayout(defaultLayout());
 let tvScreens = world.tvScreens;
-// Pets: the house cat everyone has, and the ones that come with pet furniture (see pets.js). Everyone's game runs its own.
-function petEvent(kind, pet, it) {
+// Pets: the house cat everyone has, and the ones that come with pet furniture (see pets.js). One player's game in the
+// house runs them and the others follow it (see "shared houses"): what they get up to is told to everyone (`remote`).
+function petEvent(kind, pet, it, remote = false) {
+  if (!remote && netState === 'online' && remotes.size) net.send('pev', { p: petKey(pet), k: kind, it: kind === 'squawk' ? String(it).slice(0, 80) : it?.uid || '' });
   if (creatorOpen || me.work) return;
   const near = pet.root.position.distanceTo(me.avatar.root.position) < 9; // didn't see it, didn't happen
   const name = pet.species === 'cat' ? 'The cat' : pet.name.split(' the ')[0];
   if (kind === 'poop') { // no litter box (or you never scoop it): anywhere will do
-    if (room === homeLot()) setTimeout(() => { const [x, z] = pet.tile; dropMess('poop', x, z); }, 3000);
+    if (room === homeLot() && !remote) setTimeout(() => { const [x, z] = pet.tile; dropMess('poop', x, z); }, 3000);
     if (near) toast(`💩 ${name} is doing a poo. On the floor. Maintaining eye contact.`, 3500);
     return;
   }
-  if (kind === 'litter') { petsState.litter++; if (petsState.litter > 4 && Math.random() < 0.5) { petEvent('poop', pet); return; } }
+  if (kind === 'litter' && !remote) { petsState.litter++; if (petsState.litter > 4 && Math.random() < 0.5) { petEvent('poop', pet); return; } }
   if (!near) return;
   const say = {
     knock: () => `😼 ${name} just knocked something off the ${it.name.toLowerCase()}. It's looking right at you.`,
@@ -153,6 +155,8 @@ const cat = new Pet(scene, world, { species: 'cat', onEvent: petEvent });
 /** The pets that came with furniture, by the furniture's uid. */
 const pets = new Map();
 const allPets = () => [cat, ...pets.values()];
+const petKey = (p) => p.home || 'cat';
+const petByKey = (k) => (k === 'cat' ? cat : pets.get(k));
 // the bowl and the litter box, per house (on this device)
 const petsState = { food: 0, litter: 0, room: '' };
 function loadPetsState() {
@@ -177,7 +181,7 @@ const petCtx = {
   visible: (l) => !world.view.cut || l <= world.view.level,
 };
 ACTION_ICONS.petcat = '🐈'; ACTION_ICONS.stareback = '😐'; ACTION_ICONS.fetch = '🎾'; ACTION_ICONS.petfeed = '🍗'; ACTION_ICONS.parrotteach = '🦜';
-// The neighbours walking past on the street (everyone's game runs its own, like the cat)
+// The neighbours walking past on the street (one player's game runs them, like the pets: see "shared houses")
 const neighbors = new Neighbors(scene, {
   busy: (id) => party.on || party.guests.size > 1 || party.has(id), // they're round at yours
   greet: (id) => { // they remember how you've treated them
@@ -1021,7 +1025,7 @@ function pubTick() {
   const now = performance.now(), p = me.avatar.root.position;
   sound.loop('pub', 'party', Math.max(0.03, (room === 'club' ? 0.6 : room === 'park' ? 0.15 : 0.4) - host.root.position.distanceTo(p) / 40));
   if (!toldPub && room === PUB) { toldPub = true; pubSince = now; toast(`🍺 ${PUB_NAME}. Everyone online can meet here. Tap the bar, the karaoke, the darts...`, 5500); }
-  if (now < nextRegular || party.guests.size >= 5) return;
+  if (now < nextRegular || party.guests.size >= 5 || !leading()) return;
   const def = pickOne([...LOCALS, ...CRASHERS].filter(d => !party.has(d.id) && !neighbors.walkers.has(d.id)));
   const early = party.guests.size < 3 && now - pubSince < 8000, ms = 120000 + Math.random() * 240000;
   if (def) early ? party.seat(def, ms) : party.visit(def, new THREE.Vector3((Math.random() < 0.5 ? -1 : 1) * 24, 0, H / 2 + 0.3), ms);
@@ -1770,9 +1774,9 @@ function doObjectAction(item, def) {
   if (!tile) { toast(`Can't reach the ${loc.name.toLowerCase()}`); return; }
   walkTo(tile[0], tile[1], () => {
     startAction(def, loc, item.center);
-    if (def.fillbowl && pay(10, 'Pet food')) { petsState.food = 8; savePetsState(); toast('🥣 Bowl filled. Every animal in the house heard that.', 3000); world.onLevel(0, () => { for (const p of allPets()) if (p.walker) { p.hunger = Math.max(p.hunger, 61); if (p.state !== 'walk') { if (p.state === 'nap') p.hopDown(); p.setState('idle', 0.3 + Math.random()); } } }); } // (they come running)
-    if (def.scoop) { petsState.litter = 0; savePetsState(); }
-    if (def.wakeHamster) for (const p of pets.values()) if (p.home === item.uid) p.setState('purr', 20);
+    if (def.fillbowl && pay(10, 'Pet food')) { toast('🥣 Bowl filled. Every animal in the house heard that.', 3000); petEffect(null, 'fill'); sharePetAct(null, 'fill'); }
+    if (def.scoop) { petEffect(null, 'scoop'); sharePetAct(null, 'scoop'); }
+    if (def.wakeHamster) { const p = pets.get(item.uid); if (p) { petEffect(p, 'watch'); sharePetAct(p, 'watch'); } }
   }, null, loc.l || 0);
 }
 
@@ -2535,12 +2539,39 @@ function openPetMenu(p, x, y) {
   const title = p.species === 'cat' ? (napping ? 'The cat (asleep, judging you in its dreams)' : 'The cat') : `${p.name}${napping ? ' (asleep)' : ''}${hungry}`;
   openMenu(title, opts, x, y);
 }
+/** What you did does to the pet (and the bowl, the litter box). Every game does it to its own copy; the one running the pets matters. */
+function petEffect(p, kind, by = me.avatar, { how = null, word = '' } = {}) {
+  if (kind === 'fill') { // they come running
+    petsState.food = 8; savePetsState();
+    world.onLevel(0, () => { for (const q of allPets()) if (q.walker && !q.net) { q.hunger = Math.max(q.hunger, 61); if (q.state !== 'walk') { if (q.state === 'nap') q.hopDown(); q.setState('idle', 0.3 + Math.random()); } } });
+    return;
+  }
+  if (kind === 'scoop') { petsState.litter = 0; savePetsState(); return; }
+  if (!p) return;
+  if (kind === 'pet') return p.pet(by, how);
+  if (kind === 'fetch') world.onLevel(0, () => p.fetch(by));
+  else if (kind === 'lick') p.setState('purr', 4);
+  else if (kind === 'feed') { p.hunger = 0; p.setState('eat', 4); }
+  else if (kind === 'shoo') { p.hopDown?.(); p.setState('idle', 0.2); world.onLevel(0, () => { const [cx, cz] = p.tile; for (const [dx, dz] of [[5, 0], [-5, 0], [0, 5], [0, -5]]) if (world.isFree(cx + dx, cz + dz) && p.walkTo(cx + dx, cz + dz, () => p.setState('stare', 8), true)) break; }); }
+  else if (kind === 'teach') { p.hear(word); setTimeout(() => p.setState('talk', 2), 3500); }
+  else if (kind === 'cracker') p.setState('talk', 2);
+  else if (kind === 'seed' || kind === 'watch') p.setState('purr', 20);
+}
+/** Tell the game running the pets (if it isn't this one). */
+function sharePetAct(p, kind, extra = {}) {
+  if (leading()) return;
+  const at = me.avatar.root.position;
+  net.send('pact', { p: p ? petKey(p) : '', k: kind, at: [Math.round(at.x * 100) / 100, Math.round(at.z * 100) / 100], ...extra });
+}
+const PET_KINDS = new Set(['pet', 'fetch', 'lick', 'feed', 'shoo', 'teach', 'cracker', 'seed', 'watch', 'fill', 'scoop']);
 function petAction(p, kind) {
   closeMenu();
   const done = () => {
     const at = p.root.position;
+    const word = kind === 'teach' ? pickOne(RUDE_WORDS) : '';
+    const how = petEffect(p, kind, me.avatar, { word });
+    if (PET_KINDS.has(kind)) sharePetAct(p, kind, { how, w: word });
     if (kind === 'pet') {
-      const how = p.pet(me.avatar);
       startAction(how === 'bite' ? PET_ACTS.bitten : how === 'hiss' ? PET_ACTS.hissed : { ...PET_ACTS.pet, label: `Pet ${p.species === 'cat' ? 'the cat' : p.name.split(' the ')[0]}`, icon: p.icon }, null, at);
       if (how === 'bite') { feel('itchy'); think(pickOne(["It bit me. I've got rabies now. Probably.", 'It went for the face. Respect.', 'I deserved that.'])); }
       else if (how === 'hiss') think(pickOne(['Rude.', "Fine. I didn't want to anyway.", 'We had something special.', 'Cool. Cool cool cool.', "I've been rejected by better. By {animal}, once."]));
@@ -2550,27 +2581,25 @@ function petAction(p, kind) {
       setTimeout(() => think(pickOne(['It blinked first. I win.', 'We understand each other.', "It's plotting something.", "It knows about {thing}."])), 6000);
     } else if (kind === 'fetch') {
       startAction(PET_ACTS.fetch, null, at);
-      world.onLevel(0, () => p.fetch(me.avatar));
       setTimeout(() => think(pickOne(["He brought back a different ball. Whose ball is this?", 'Again! AGAIN!', 'He came back with a pigeon.', "He didn't bring it back. He's just looking at me."])), 4000);
     } else if (kind === 'lick') {
-      startAction(PET_ACTS.lick, null, at); p.setState('purr', 4);
+      startAction(PET_ACTS.lick, null, at);
       setTimeout(() => think(pickOne(["I know where that tongue's been.", 'Bit of slobber in my ear.', 'Like a wet hug.'])), 3000);
     } else if (kind === 'feed') {
-      startAction(PET_ACTS.feed, null, at); p.hunger = 0; p.setState('eat', 4);
+      startAction(PET_ACTS.feed, null, at);
       setTimeout(() => think(pickOne(['It took the whole chicken carcass. And my hand, nearly.', 'We are the same, this raccoon and me.', 'It ate a nappy. Fair enough.'])), 3000);
     } else if (kind === 'shoo') {
-      startAction(PET_ACTS.shoo, null, at); p.hopDown?.(); p.setState('idle', 0.2);
-      world.onLevel(0, () => { const [cx, cz] = p.tile; for (const [dx, dz] of [[5, 0], [-5, 0], [0, 5], [0, -5]]) if (world.isFree(cx + dx, cz + dz) && p.walkTo(cx + dx, cz + dz, () => p.setState('stare', 8), true)) break; });
+      startAction(PET_ACTS.shoo, null, at);
       setTimeout(() => think(pickOne(["It's back. It's always back.", 'It looked offended. It lives in a bin.', "It'll remember this."])), 3000);
     } else if (kind === 'teach') {
-      const w = pickOne(RUDE_WORDS); p.hear(w);
+      const w = word;
       startAction(PET_ACTS.teach, null, at); me.avatar.showBubble(`Say "${w}"!`, 3000, true);
-      setTimeout(() => { p.setState('talk', 2); toast(`🦜 ${p.name.split(' the ')[0]}: “${w.toUpperCase()}! SQUAWK!”`, 3000); sound.play('chatter', 0.6); }, 3500);
+      setTimeout(() => { toast(`🦜 ${p.name.split(' the ')[0]}: “${w.toUpperCase()}! SQUAWK!”`, 3000); sound.play('chatter', 0.6); }, 3500);
     } else if (kind === 'cracker') {
-      startAction(PET_ACTS.cracker, null, at); p.setState('talk', 2);
+      startAction(PET_ACTS.cracker, null, at);
       setTimeout(() => toast(`🦜 ${p.name.split(' the ')[0]}: “${p.squawk()}”`, 3000), 1500);
-    } else if (kind === 'seed') { startAction(PET_ACTS.seed, null, at); p.setState('purr', 20); }
-    else if (kind === 'watch') { startAction(PET_ACTS.watch, null, at); p.setState('purr', 20); }
+    } else if (kind === 'seed') startAction(PET_ACTS.seed, null, at);
+    else if (kind === 'watch') startAction(PET_ACTS.watch, null, at);
   };
   if (!p.walker) { // caged: go to its furniture
     const it = world.items.get(p.home); if (!it) return;
@@ -2657,10 +2686,7 @@ function neighborAction(id, kind, key = '') {
         if (Math.random() < 0.35 + 0.3 * likes(w2.def.traits, 'borrow')) { const n = 20 + Math.floor(Math.random() * 4) * 10; w2.av.showBubble(pickOne(NPC_REPLIES.borrowYes, w2.def.name), 4000, true); addMoney(n, `🪙 ${w2.def.name} lent you 🪙${n}. Awkward.`); }
         else w2.av.showBubble(pickOne(NPC_REPLIES.borrowNo, w2.def.name), 4000, true);
       } else if (kind === 'invite') {
-        const { def } = w2, from = w2.av.root.position.clone();
-        w2.onDone = null; neighbors.remove(w2);
-        party.visit(def, from);
-        party.get(id).av.showBubble(pickOne(['Ooh, yes. I love looking in other people\'s bathrooms.', 'Go on then. Five minutes. Or three hours.', 'Will there be snacks?', "Is {thing} still in {room}? I've thought about it a lot.", "I'll bring {food}. It's open."]), 4000, true);
+        if (leading()) inviteIn(id); else net.send('npcvisit', { w: id });
         return;
       } else if (kind === 'chat') {
         neighbors.hold(id); w2.av.anim = 'chat';
@@ -2679,6 +2705,14 @@ function neighborAction(id, kind, key = '') {
       neighbors.release(id, 3000);
     }, kind === 'borrow' ? 1500 : 2500);
   }, null, 0);
+}
+/** A passer-by comes in for a while. */
+function inviteIn(id) {
+  const w = neighbors.get(id); if (!w || party.has(id)) return;
+  const { def } = w, from = w.av.root.position.clone();
+  w.onDone = null; neighbors.remove(w);
+  party.visit(def, from);
+  party.get(id).av.showBubble(pickOne(['Ooh, yes. I love looking in other people\'s bathrooms.', 'Go on then. Five minutes. Or three hours.', 'Will there be snacks?', "Is {thing} still in {room}? I've thought about it a lot.", "I'll bring {food}. It's open."]), 4000, true);
 }
 function openSelfMenu(x, y) {
   const items = SELF_ACTIONS.filter(a => !a.trait || me.traits.includes(a.trait)).sort((a, b) => !!b.trait - !!a.trait).map(a => ({ icon: a.icon, label: a.label, run: () => enqueue(a.icon, a.label, () => doSelf(a)) }));
@@ -2790,7 +2824,7 @@ function setStatus(s) {
   el.textContent = `${count} here`; el.hidden = !(s === 'online' && count > 1); el.dataset.state = s;
   $('liveBtn').title = { solo: 'Playing solo', connecting: 'Connecting…', online: `${count} here`, offline: 'Offline' }[s] + ' · show/hide needs';
 }
-let netState = 'solo';
+let netState = 'solo', roomSince = Date.now();
 $('shareBtn').addEventListener('click', async () => {
   const url = `${location.origin}${location.pathname}?lot=${encodeURIComponent(room)}`;
   try {
@@ -3739,6 +3773,9 @@ function onMessage(ev, m) {
       break;
     }
     case 'social': onSocial(r, m); break;
+    case 'sim': applySim(r, m); break;
+    case 'pev': case 'npcsay': if (r.id === simLeader) (ev === 'pev' ? remotePetEvent : remoteSay)(m); break;
+    case 'pact': case 'npchold': case 'npcleave': case 'npcvisit': if (leading()) leaderGets(ev, m); break;
     case 'round': {
       const now = performance.now(); if (now < (r.roundAt || 0) || me.work || creatorOpen) break;
       r.roundAt = now + 15000;
@@ -3784,7 +3821,7 @@ function onPresence(list) {
       const nr = addRemote(p.id, p.name, p.look);
       nr.traits = sanitizeTraits(p.traits);
       if (PID_RE.test(p.pid || '')) nr.pid = p.pid;
-      nr.home = typeof p.home === 'string' ? p.home.slice(0, 40) : '';
+      nr.home = typeof p.home === 'string' ? p.home.slice(0, 40) : ''; nr.since = num(p.since, LATE);
       nr.avatar.setTitle(trophyTitle(p.title));
       const rel = relOf(me.rels, nr.pid);
       if (rel.s === 'ex') setTimeout(() => remotes.get(nr.id) === nr && net.send('rs', { to: nr.id, s: 'ex' }), 2000); // (in case they missed the breakup)
@@ -3792,7 +3829,7 @@ function onPresence(list) {
     } else {
       r.traits = sanitizeTraits(p.traits);
       if (PID_RE.test(p.pid || '')) r.pid = p.pid;
-      r.home = typeof p.home === 'string' ? p.home.slice(0, 40) : '';
+      r.home = typeof p.home === 'string' ? p.home.slice(0, 40) : ''; r.since = num(p.since, LATE);
       r.avatar.setTitle(trophyTitle(p.title));
       const nm = String(p.name || 'Neighbor').slice(0, 16);
       if (nm !== r.avatar.name) r.avatar.setName(nm);
@@ -3836,9 +3873,10 @@ function startNetwork() {
       friend: onFriendMsg,
     },
   });
+  roomSince = Date.now(); // (whoever's been in longest runs the pets and people: see "shared houses")
   net.connect({
     url: SUPABASE_URL, key: SUPABASE_KEY, room, id: myId,
-    profile: () => ({ name: me.name, look: me.look, pid: me.pid, title: me.trophies.title, traits: me.traits, home: homeLot() }),
+    profile: () => ({ name: me.name, look: me.look, pid: me.pid, title: me.trophies.title, traits: me.traits, home: homeLot(), since: roomSince }),
     on: {
       status: (s) => {
         netState = s; setStatus(s);
@@ -3857,6 +3895,142 @@ function startNetwork() {
   });
 }
 setInterval(() => { if (netState === 'online') net.send('state', myState()); }, 4000);
+
+// ----- shared houses: the pets and people in them -----
+// Everyone in a house sees the same pets, passers-by and guests. One player's game runs them and sends where they all
+// are a few times a second ('sim'); the others show that, and ask it when they do something to them (pet the dog,
+// invite someone in, throw a guest out). It's whoever's been in the house longest (everyone knows when everyone came
+// in, so everyone agrees), so someone walking in sees the house as it is rather than resetting it to theirs. If they
+// go quiet (phone locked, signal gone), the next longest takes over from where things are.
+const SIM_MS = 250, QUIET_MS = 4000;
+const PET_STATES = new Set(['idle', 'walk', 'stare', 'purr', 'groom', 'knock', 'beg', 'litter', 'eat', 'dig', 'rummage', 'hump', 'nap', 'perch', 'talk']);
+const NPC_DEFS = new Map([...LOCALS, POSTIE, ...CRASHERS, COP].map(d => [d.id, d]));
+let simLeader = myId, simSince = 0, simNext = 0, wasLeading = true, lastSimTick = 0;
+const leading = () => simLeader === myId;
+const LATE = 9e15; // (an old version that doesn't say when it came in: never picked)
+function leaderId() {
+  if (netState !== 'online') return myId;
+  const now = performance.now();
+  const c = [[myId, me.avatar.anim === 'away' ? 0 : 1, roomSince],
+    ...[...remotes.values()].filter(r => r.avatar.anim !== 'away' && !(r.simQuiet > now)).map(r => [r.id, 1, Math.min(LATE, num(r.since, LATE))])];
+  c.sort((a, b) => (b[1] - a[1]) || (a[2] - b[2]) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return c[0][0];
+}
+function simTick() {
+  const now = performance.now();
+  // this game wasn't running for a while (phone locked): what it has is stale, so it comes back in as if new
+  if (lastSimTick && now - lastSimTick > 12000) { roomSince = Date.now(); net.retrack(); }
+  lastSimTick = now;
+  const id = leaderId();
+  if (id !== simLeader) { simLeader = id; simSince = now; }
+  if (!leading()) { // haven't heard from them: they're not running it after all (or they're on an old version)
+    const r = remotes.get(simLeader);
+    if (!r || now - Math.max(simSince, r.simAt || 0) > QUIET_MS) { if (r) r.simQuiet = now + 30000; simLeader = leaderId(); simSince = now; }
+  }
+  const lead = leading();
+  if (lead !== wasLeading) {
+    wasLeading = lead; neighbors.follow = party.follow = !lead;
+    if (lead) { for (const p of allPets()) p.lead(); neighbors.lead(); party.lead(); }
+  }
+  if (lead && netState === 'online' && remotes.size && now > simNext) {
+    simNext = now + SIM_MS;
+    const p = {}; for (const q of allPets()) p[petKey(q)] = q.snapshot();
+    net.send('sim', { p, f: petsState.food, lt: petsState.litter, n: neighbors.snapshot(), g: party.snapshot() });
+  }
+}
+const clampN = (v, a, b) => Math.min(b, Math.max(a, num(v)));
+/** Walk (or jump, if it's far) a non-player to where the other game has them. */
+function steer(av, at, yaw, anim) {
+  const p = av.root.position, d = Math.hypot(at.x - p.x, at.z - p.z);
+  if (d > 4 || Math.abs(at.y - p.y) > 1.5) { av.setPose(at, yaw, anim); return; }
+  if (d > 0.08) {
+    av.path = [at]; av.speed = Math.max(1.2, d * 3);
+    av.onArrive = () => { av.anim = anim; av.targetYaw = yaw; };
+    av.anim = anim === 'run' ? 'run' : 'walk';
+  } else if (!av.path.length) { av.anim = anim; av.targetYaw = yaw; }
+}
+function applySim(r, m) {
+  const now = performance.now();
+  r.simAt = now; r.simQuiet = 0;
+  simTick();
+  if (simLeader !== r.id || !m || typeof m !== 'object') return;
+  // the pets
+  for (const q of allPets()) {
+    const s = m.p?.[petKey(q)];
+    if (!Array.isArray(s)) continue;
+    q.net = { x: clampN(s[0], -80, 80), z: clampN(s[1], -80, 80), y: clampN(s[2], 0, 3), yaw: num(s[3]), st: PET_STATES.has(s[4]) ? s[4] : 'idle', fast: !!s[5], h: clampN(s[6], 0, 100), on: typeof s[7] === 'string' ? s[7].slice(0, 40) : '' };
+  }
+  const f = clampN(m.f, 0, 8) | 0, lt = clampN(m.lt, 0, 99) | 0;
+  if (f !== petsState.food || lt !== petsState.litter) { petsState.food = f; petsState.litter = lt; savePetsState(); }
+  // the people: passers-by, then guests
+  const at = (s) => new THREE.Vector3(clampN(s[1], -80, 80), clampN(s[2], 0, 20), clampN(s[3], -80, 80));
+  const seen = new Set();
+  for (const s of (Array.isArray(m.n) ? m.n : []).slice(0, 12)) {
+    const def = Array.isArray(s) && NPC_DEFS.get(s[0]);
+    if (!def || party.has(def.id) || seen.has(def.id)) continue;
+    seen.add(def.id);
+    let w = neighbors.get(def.id);
+    if (!w) w = neighbors.puppet(def, at(s));
+    else if (!w.puppet) { w.puppet = true; w.state = 'puppet'; w.onDone = null; w.postie = null; }
+    if (!(w.heldUntil > now)) steer(w.av, at(s), num(s[4]), safeAnim(s[5]));
+  }
+  for (const w of [...neighbors.walkers.values()]) if (!seen.has(w.def.id)) { w.onDone = null; neighbors.remove(w); }
+  seen.clear();
+  for (const s of (Array.isArray(m.g) ? m.g : []).slice(0, 16)) {
+    const def = Array.isArray(s) && NPC_DEFS.get(s[0]);
+    if (!def || neighbors.get(def.id) || seen.has(def.id)) continue;
+    seen.add(def.id);
+    let g = party.get(def.id);
+    if (!g) g = party.puppet(def, at(s));
+    else if (!g.puppet) { g.puppet = true; g.state = 'act'; g.until = Infinity; }
+    if (!(g.heldUntil > now)) steer(g.av, at(s), num(s[4]), safeAnim(s[5]));
+    g.av.hold(s[6] ? 'mug' : null, 120); g.av.drunk = clampN(s[7], 0, 1);
+  }
+  for (const g of [...party.guests.values()]) if (!seen.has(g.def.id)) party.remove(g);
+}
+/** Something a pet did, in the game running them. */
+function remotePetEvent(m) {
+  const pet = petByKey(String(m.p || '')), kind = String(m.k || '');
+  if (!pet || !['poop', 'litter', 'knock', 'hump', 'rummage', 'dig', 'zoomies', 'bark', 'hungry', 'squawk'].includes(kind)) return;
+  const it = kind === 'squawk' ? String(m.it || '').slice(0, 80) : world.items.get(String(m.it || ''));
+  if (['knock', 'hump', 'rummage'].includes(kind) && !it) return;
+  petEvent(kind, pet, it, true);
+  if (kind === 'poop' && room === homeLot() && !livesHere(remotes.get(simLeader))) { // (their game can't put things in your house)
+    const firstHere = [...remotes.values()].filter(r => livesHere(r) && r.avatar.anim !== 'away').every(r => r.id > myId);
+    if (firstHere) setTimeout(() => { const [x, z] = pet.tile; dropMess('poop', x, z); }, 3000);
+  }
+}
+/** Something a passer-by or guest said, in the game running them. */
+function remoteSay(m) {
+  const id = String(m.w || ''), text = String(m.t || '').slice(0, 200);
+  const av = (m.g ? party.get(id) : neighbors.get(id))?.av;
+  if (av && text) av.showBubble(text, clampN(m.ms, 500, 20000), !!m.x);
+}
+/** Another player did something to the pets or people this game runs. */
+function leaderGets(ev, m) {
+  const id = String(m.w || ''), now = performance.now();
+  if (ev === 'pact') {
+    const kind = String(m.k || ''); if (!PET_KINDS.has(kind)) return;
+    const p = petByKey(String(m.p || ''));
+    if (!p && kind !== 'fill' && kind !== 'scoop') return;
+    const by = { root: { position: new THREE.Vector3(clampN(m.at?.[0], -80, 80), 0, clampN(m.at?.[1], -80, 80)) } };
+    petEffect(p, kind, by, { how: ['purr', 'hiss', 'bite'].includes(m.how) ? m.how : null, word: String(m.w || '').slice(0, 60) });
+  } else if (ev === 'npchold') {
+    const ms = clampN(m.ms, 0, 30000);
+    if (m.g) party.hold(id, ms);
+    else { const w = neighbors.hold(id); if (w) w.until = now + ms; }
+  } else if (ev === 'npcleave') { const g = party.get(id); if (g) party.leave(g); }
+  else if (ev === 'npcvisit') inviteIn(id);
+}
+Object.assign(neighbors.opts, {
+  said: (id, t, ms, x) => { if (leading() && netState === 'online' && remotes.size) net.send('npcsay', { w: id, t: String(t).slice(0, 200), ms, x: x ? 1 : 0 }); },
+  held: (id, ms) => net.send('npchold', { w: id, ms }),
+});
+Object.assign(party.opts, {
+  said: (id, t, ms, x) => { if (leading() && netState === 'online' && remotes.size) net.send('npcsay', { w: id, g: 1, t: String(t).slice(0, 200), ms, x: x ? 1 : 0 }); },
+  held: (id, ms) => net.send('npchold', { w: id, g: 1, ms }),
+  kicked: (id) => net.send('npcleave', { w: id }),
+});
 setInterval(saveProfile, 5000);
 setInterval(() => { if (netState !== 'solo' || cloud === 'ok') cloudSave(); }, 20000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { saveProfile(); cloudSave(); } });
@@ -4115,8 +4289,12 @@ function frame(now = performance.now()) {
   }
   me.avatar.update(dt);
   avatarSounds(me.avatar, 'me', dt);
+  simTick();
   petCtx.hour = clock.hour; petCtx.strangers = [...neighbors.roots, ...party.roots].map(r => r.position);
-  world.onLevel(0, () => { for (const p of allPets()) if (p.walker) p.update(dt, me.avatar.root.visible && myLevel() === 0 ? me.avatar : null, petCtx); }); // pets don't do stairs
+  const people = [me.avatar, ...[...remotes.values()].map(r => r.avatar)].filter(a => a.root.visible && a.anim !== 'away');
+  petCtx.people = people.filter(a => a.root.position.y < 1); // (pets don't do stairs)
+  world.onLevel(0, () => { for (const p of allPets()) if (p.walker) p.update(dt, me.avatar.root.visible && myLevel() === 0 ? me.avatar : null, petCtx); });
+  petCtx.people = people;
   for (const p of pets.values()) if (!p.walker) p.update(dt, me.avatar.root.visible ? me.avatar : null, petCtx);
   neighbors.update(dt, clock.hour, clock.day, me.avatar.root.visible ? me.avatar : null);
   party.update(dt); landlady?.update(dt); staff?.update(dt); lodger?.av.update(dt);
@@ -4213,5 +4391,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else if (me.name) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { livesHere, goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, pets, openPetMenu, petsState, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick, moveIn, moveOut, rentTick, checkLodger, evict, get lodger() { return lodger; } }; // handy for debugging in the console
+window.__game = { get leader() { return simLeader; }, livesHere, goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, pets, openPetMenu, petsState, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick, moveIn, moveOut, rentTick, checkLodger, evict, get lodger() { return lodger; } }; // handy for debugging in the console
 frame();

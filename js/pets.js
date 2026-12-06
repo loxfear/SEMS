@@ -1,7 +1,7 @@
 // Pets. The house cat everyone has, plus the ones that move in with pet furniture (a dog with its bed, a raccoon with
 // its bin, a parrot with its perch, a hamster with its cage). Walkers wander the ground floor, nap somewhere comfy,
 // come and stare at you, eat from the bowl and commit their own kind of crime; caged ones stay put and do their thing.
-// Each player's game runs its own pets (like the neighbours), so they're never quite in the same place for everyone.
+// One player's game in the house runs them and the others follow it (see "shared houses" in main.js), so everyone sees the same pet doing the same thing.
 import * as THREE from 'three';
 import { toon } from './toon.js';
 import { findPath } from './path.js';
@@ -177,6 +177,7 @@ export class Pet {
 
   /** ctx: { hour, bowl() → a pet bowl with food in it, ate(), litter() → litter box, strangers: [Vector3] } */
   decide(player, ctx = {}) {
+    if (ctx.people?.length) player = pick(ctx.people); // anyone in the house will do
     const k = this.kind, items = [...this.world.items.values()].filter(it => !(it.l > 0));
     const asleepTime = k.night ? ctx.hour >= 7 && ctx.hour < 19 : false;
     // hungry: the bowl, if there's anything in it
@@ -263,12 +264,12 @@ export class Pet {
     if (f && this.world.isFree(...f)) this.root.position.copy(tileCenter(...f));
   }
 
-  /** You pet it. Returns 'purr' or 'hiss' (or 'bite', if it's the raccoon). */
-  pet(by) {
-    if (!this.walker) return Math.random() < 0.2 ? 'hiss' : 'purr';
+  /** You pet it. Returns 'purr' or 'hiss' (or 'bite', if it's the raccoon). `how` forces the outcome (another player's game rolled it). */
+  pet(by, how = null) {
+    if (!this.walker) return how || (Math.random() < 0.2 ? 'hiss' : 'purr');
     this.faceTo(by.root.position);
     const grumpy = { cat: 0.25, dog: 0.03, raccoon: 0.5 }[this.species] ?? 0.2;
-    if (Math.random() < (this.state === 'nap' ? grumpy + 0.2 : grumpy) + (this.hunger > 60 ? 0.15 : 0)) {
+    if (how ? how !== 'purr' : Math.random() < (this.state === 'nap' ? grumpy + 0.2 : grumpy) + (this.hunger > 60 ? 0.15 : 0)) {
       this.hopDown();
       const [cx, cz] = this.tile;
       const away = [[cx + 4, cz], [cx - 4, cz], [cx, cz + 4], [cx, cz - 4]].filter(([x, z]) => this.world.isFree(x, z));
@@ -298,6 +299,37 @@ export class Pet {
   update(dt, player, ctx = {}) {
     this.t += dt;
     if (!this.walker) return this.cagedUpdate(dt, player, ctx);
+    if (this.net) this.follow(dt); else this.live(dt, player, ctx);
+    this.pose(dt);
+  }
+
+  /** Someone else's game runs this pet (see main.js, shared houses): go where it says, do what it says. */
+  follow(dt) {
+    const n = this.net, p = this.root.position;
+    const dx = n.x - p.x, dz = n.z - p.z, d = Math.hypot(dx, dz);
+    if (d > 3) { p.x = n.x; p.z = n.z; }
+    else if (d > 0.02) {
+      const step = Math.max(n.fast ? this.kind.run : this.kind.speed, d * 3) * dt;
+      if (d <= step) { p.x = n.x; p.z = n.z; } else { p.x += dx / d * step; p.z += dz / d * step; }
+    }
+    const catching = d > 0.15 && n.st !== 'nap';
+    this.yaw = catching ? Math.atan2(dx, dz) : n.yaw;
+    this.state = catching ? 'walk' : n.st; this.speedUp = n.fast; this.y = n.y; this.hunger = n.h; this.napOn = n.on;
+  }
+  /** What another player's game needs to show this pet the same: [x, z, y, yaw, state, fast, hunger, bed]. */
+  snapshot() {
+    const p = this.root.position, r = (v) => Math.round(v * 100) / 100;
+    return [r(p.x), r(p.z), r(this.y), r(this.yaw), this.state, this.speedUp ? 1 : 0, Math.round(this.hunger), this.state === 'nap' ? this.napOn || '' : ''];
+  }
+  /** This game runs it again (whoever was running it left): carry on from where it is. */
+  lead() {
+    if (!this.net) return;
+    this.net = null; this.path = []; this.then = null;
+    if (this.state === 'walk' || this.state === 'talk') this.setState(this.walker ? 'idle' : 'perch', 1);
+    else this.timer = Math.min(this.timer, 2 + Math.random() * 3);
+  }
+
+  live(dt, player, ctx) {
     const t = this.t, p = this.root.position;
     this.hunger = Math.min(100, this.hunger + dt * 0.25);
     // furniture moved or the lot changed under it: find somewhere else to be
@@ -323,8 +355,10 @@ export class Pet {
       if (this.state === 'knock' && this.timer < 1.2 && this.knockOf) { const it = this.knockOf; this.knockOf = null; this.onEvent?.('knock', this, it); }
       if (this.timer <= 0) { if (this.state === 'nap') this.hopDown(); this.decide(player, ctx); }
     }
+  }
 
-    // pose
+  pose(dt) {
+    const t = this.t, p = this.root.position;
     const k = 1 - Math.exp(-dt * 10);
     this.root.rotation.y += Math.atan2(Math.sin(this.yaw - this.root.rotation.y), Math.cos(this.yaw - this.root.rotation.y)) * Math.min(1, dt * 8);
     p.y += (this.y - p.y) * Math.min(1, dt * 12);
@@ -354,6 +388,7 @@ export class Pet {
     this.root.position.set(it.center.x, (it.l || 0) * LEVEL_H + c.y, it.center.z);
     this.root.rotation.y = it.group.rotation.y;
     this.root.visible = ctx.visible?.(it.l || 0) ?? true;
+    if (this.net) { this.state = this.net.st; this.timer = 1e9; } // (another player's game decides)
     if (this.species === 'parrot') {
       const talk = this.state === 'talk';
       this.head.rotation.x = talk ? Math.sin(t * 18) * 0.2 : Math.sin(t * 1.3) * 0.15;
@@ -363,7 +398,7 @@ export class Pet {
       this.timer -= dt;
       if (this.timer <= 0) {
         if (talk) this.setState('perch', rnd(25, 55));
-        else if (player && player.root.position.distanceTo(this.root.position) < 9) { this.setState('talk', 2); this.onEvent?.('squawk', this, this.squawk()); }
+        else if ((ctx.people?.length ? ctx.people : player ? [player] : []).some(a => a.root.position.distanceTo(this.root.position) < 9)) { this.setState('talk', 2); this.onEvent?.('squawk', this, this.squawk()); }
         else this.setState('perch', 8);
       }
     } else { // the hamster: runs and runs (at night), sleeps in a heap (by day)

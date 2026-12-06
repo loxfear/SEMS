@@ -1,9 +1,9 @@
 // House parties: put the stereo on, and the neighbours (and people nobody invited) come round to dance, drink
-// and leave things on your floor. Every player in the house runs their own crowd, like the passers-by; only the
-// host's game makes the mess and keeps the score.
+// and leave things on your floor. One player's game in the house runs the crowd and the others follow it (see
+// "shared houses" in main.js); only the host's game makes the mess and keeps the score.
 import * as THREE from 'three';
 import { Avatar, sanitizeLook } from './avatar.js';
-import { LOCALS } from './neighbors.js';
+import { LOCALS, pose } from './neighbors.js';
 import { H } from './world.js';
 import { PUB_LINES } from './pub.js';
 import { nextChat, exchange } from './talk.js';
@@ -21,7 +21,7 @@ export const CRASHERS = [
   { id: 'magnus', traits: ['artist', 'genius'], name: 'DJ Magnus', look: { skin: 0, hair: 1, shirt: 4, pants: 2, style: 5, hat: 5, glasses: 1, face: 1, top: 3 },
     lines: ['I only dance sarcastically.', 'This song is about a fridge. Listen.', "You wouldn't know this one.", "It's called silence-step.", 'I only play B-sides of B-sides.'] },
 ];
-const COP = { id: 'cop', traits: ['glutton', 'chancer'], name: 'Officer Dunk', look: { skin: 4, hair: 0, shirt: 7, pants: 1, style: 5, hat: 1, face: 1, build: 1 },
+export const COP = { id: 'cop', traits: ['glutton', 'chancer'], name: 'Officer Dunk', look: { skin: 4, hair: 0, shirt: 7, pants: 1, style: 5, hat: 1, face: 1, build: 1 },
   lines: ['Nobody move! ...Nobody except you. Great moves.', 'I followed the smell of onions. I always do.', "Is that dip? I'm taking that dip as evidence.", "I'm off duty. I've just decided.", 'Has anyone seen my handcuffs? Serious question.'] };
 const LINES = ['THIS IS MY SONG', 'Where do I put this? Floor? Floor.', "I'm fine. I'm FINE.", 'Is there more cheese?', "I love this house. Who lives here?",
   'Somebody is crying in the shower.', 'I have work in four hours.', "I'm telling everyone about your bathroom.", 'WOOOOO', "I've put {thing} in {room}. Don't tell them.", "{person}'s in {room} with {food}. Give them a minute.", "Who do I see about my {bit}?", "I'm {job}! Trust me!", "There's {animal} on the stairs and it's WINNING.", "Don't go upstairs.", 'My shoes are gone. Good.', 'I just proposed to somebody. Who was that?', "There's a man in your bath and he's lovely.", "I've licked everything on this table. It's all mine.", 'Is the ceiling always that close?', 'Who brought a horse? It\'s a dog? Who brought a HORSE-dog?', "I'm having the time of somebody's life."];
@@ -72,10 +72,16 @@ export class Party {
   /** Guests who've made it inside. */
   get crowd() { return [...this.guests.values()].filter(g => g.state !== 'coming' && g.state !== 'leaving').length; }
 
-  arrive(def) {
-    const door = this.opts.door(), side = Math.random() < 0.5 ? 1 : -1;
+  /** A guest's body (what they say is shared with the other players, if this game runs the house). */
+  body(def) {
     const av = new Avatar('guest-' + def.id, def.name, sanitizeLook(def.look));
     av.root.userData.guest = def.id;
+    av.onSay = (text, ms, isText) => this.opts.said?.(def.id, text, ms, isText);
+    return av;
+  }
+  arrive(def) {
+    const door = this.opts.door(), side = Math.random() < 0.5 ? 1 : -1;
+    const av = this.body(def);
     av.root.position.set(side * END, 0, SIDEWALK_Z);
     av.speed = 4.2;
     this.scene.add(av.root);
@@ -86,8 +92,7 @@ export class Party {
   }
   /** One neighbour comes in for a while (no party needed), from where they're standing on the street. */
   visit(def, from, ms = 180000) {
-    const door = this.opts.door(), av = new Avatar('guest-' + def.id, def.name, sanitizeLook(def.look));
-    av.root.userData.guest = def.id;
+    const door = this.opts.door(), av = this.body(def);
     av.root.position.copy(from); av.speed = 2.4;
     this.scene.add(av.root);
     const g = { def, av, state: 'coming', until: 0, leaveAt: performance.now() + ms };
@@ -99,8 +104,8 @@ export class Party {
     const door = this.opts.door(); let at = null;
     for (let i = 0; i < 8 && !at; i++) { const p = this.opts.spot([...this.guests.values()].map(o => o.av.root.position)); if (p && this.opts.route(door, p)) at = p; }
     if (!at) return;
-    const av = new Avatar('guest-' + def.id, def.name, sanitizeLook(def.look));
-    av.root.userData.guest = def.id; av.root.position.copy(at); av.speed = 1.7;
+    const av = this.body(def);
+    av.root.position.copy(at); av.speed = 1.7;
     this.scene.add(av.root);
     const g = { def, av, state: 'act', until: 0, spot: at, leaveAt: performance.now() + ms };
     this.guests.set(def.id, g);
@@ -137,10 +142,29 @@ export class Party {
   /** Stay put for a bit: the player's coming over. */
   hold(id, ms = 15000) {
     const g = this.guests.get(id); if (!g || g.state === 'coming' || g.state === 'leaving') return null;
-    g.av.path = []; g.av.onArrive = null; g.av.anim = 'idle'; g.state = 'act'; g.until = performance.now() + ms;
+    g.av.path = []; g.av.onArrive = null; g.av.anim = 'idle'; g.state = 'act'; g.until = g.heldUntil = performance.now() + ms;
+    if (g.puppet) this.opts.held?.(id, ms);
     return g;
   }
+
+  // ----- shared houses: one player's game runs the guests, the others show what it says (see main.js) -----
+  /** [id, x, y, z, yaw, anim, drink, drunk] for each of them. */
+  snapshot() { return [...this.guests.values()].map(g => [g.def.id, ...pose(g.av), g.av.holding === 'mug' ? 1 : 0, Math.round((g.av.drunk || 0) * 10) / 10]); }
+  puppet(def, at) {
+    const av = this.body(def);
+    av.root.position.copy(at); av.speed = 2.4;
+    this.scene.add(av.root);
+    const g = { def, av, state: 'act', until: Infinity, puppet: true };
+    this.guests.set(def.id, g);
+    return g;
+  }
+  /** This game runs the house again: the guests carry on (and go home in a while, if there's no party). */
+  lead() {
+    const now = performance.now();
+    for (const g of this.guests.values()) if (g.puppet) { g.puppet = false; g.state = 'act'; g.until = now + 2000; g.leaveAt = now + 60000 + Math.random() * 120000; }
+  }
   leave(g) {
+    if (g.puppet) { this.opts.kicked?.(g.def.id); return; } // (the game running the house sees them out)
     if (g.state === 'leaving') return;
     const door = this.opts.door(), side = Math.random() < 0.5 ? 1 : -1;
     const out = g.state === 'coming' ? [] : this.opts.route(g.av.root.position, door);
@@ -158,12 +182,13 @@ export class Party {
   update(dt) {
     const now = performance.now();
     if (this.on) {
-      if (this.coming.length && now > this.next) { this.arrive(this.coming.pop()); this.next = now + 1500 + Math.random() * 3500; }
+      if (this.coming.length && now > this.next && !this.follow) { this.arrive(this.coming.pop()); this.next = now + 1500 + Math.random() * 3500; }
       this.hype = Math.max(0, this.hype - dt * 0.4); // it dies down unless somebody keeps it going
       this.sum += this.hype * dt; this.time += dt;
     }
     for (const g of [...this.guests.values()]) {
       g.av.update(dt);
+      if (g.puppet) continue;
       if (g.state === 'leaving') { if (now > g.until) this.remove(g); continue; }
       if (g.state !== 'act' || now < g.until) continue;
       if (this.on && this.host && this.messes < 8 && Math.random() < 0.16) {

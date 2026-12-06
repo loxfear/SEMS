@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 
-const EVENTS = ['move', 'pose', 'state', 'chat', 'social', 'build', 'layout', 'ask', 'answer', 'think', 'aoe', 'party', 'round'];
+const EVENTS = ['move', 'pose', 'state', 'chat', 'social', 'build', 'layout', 'ask', 'answer', 'think', 'aoe', 'party', 'round', 'sim', 'pev', 'pact', 'npcsay', 'npchold', 'npcleave', 'npcvisit'];
 
 /**
  * Thin wrapper around a Supabase Realtime channel.
@@ -40,7 +40,7 @@ export class Net {
         for (const [k, metas] of Object.entries(ch.presenceState())) {
           if (k === id || !metas.length) continue;
           const m = metas[metas.length - 1];
-          list.push({ id: k, name: m.name, look: m.look, pid: m.pid, title: m.title, traits: m.traits });
+          list.push({ id: k, name: m.name, look: m.look, pid: m.pid, title: m.title, traits: m.traits, home: m.home, since: m.since });
         }
         on.presence(list);
       });

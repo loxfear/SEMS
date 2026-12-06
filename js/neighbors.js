@@ -1,6 +1,6 @@
 // The neighbours: locals who walk (or jog, or stagger) past on the pavement in front of your lot, stop to
-// pass judgement on your house, and can be talked to. Every player's game runs its own (like the cat),
-// so they're just there to make the street feel lived in when nobody else is online.
+// pass judgement on your house, and can be talked to. One player's game in the house runs them and the others
+// follow it (like the pets: see "shared houses" in main.js), so everyone sees the same people.
 import * as THREE from 'three';
 import { Avatar, sanitizeLook } from './avatar.js';
 import { W, H } from './world.js';
@@ -47,7 +47,7 @@ export const LOCALS = [
     lines: ["Twelve-hour shift. Don't talk to me about bodily fluids. I'll talk to YOU about them.", "Is that a rash? Don't show me. I'm off duty.", "I've seen things go into people you would not believe.", 'Wash your hands. I can tell. I can ALWAYS tell.', "Coffee. I need coffee. Or a defibrillator. Either.", "If you're going to do something stupid, do it before seven. I'm on till seven.", 'Your colour looks off. Eat a vegetable. Any of them.'] },
 ];
 /** The postie brings the mail to your mailbox once a game day, mid-morning. */
-const POSTIE = { id: 'postie', traits: ['gossip', 'worrier'], name: 'The Postie', gait: 'walk', speed: 1.6, look: { skin: 2, hair: 1, shirt: 7, pants: 1, style: 0, hat: 1, top: 0 },
+export const POSTIE = { id: 'postie', traits: ['gossip', 'worrier'], name: 'The Postie', gait: 'walk', speed: 1.6, look: { skin: 2, hair: 1, shirt: 7, pants: 1, style: 0, hat: 1, top: 0 },
   lines: ['Bills. Lots of bills.', "It said 'do not bend'. It's bent.", "You've got a fan letter. It's from the bank.", 'I know what everybody on this street is getting for Christmas.', 'Nice dog. Oh, it\'s a cat. Even worse.', 'Sign here. Just kidding, nobody signs anymore.'] };
 
 /** What a passer-by thinks of the house, from what's still left to fix. */
@@ -58,6 +58,9 @@ function verdict(t) {
   if (t.rot) return pick(['Mind the floorboards.', 'Almost decent. Almost.', "One good sneeze and that porch is gone.", "I'd not put {animal} on those boards."]);
   return pick(["It's so tidy. What are they hiding?", "I'd buy that. If I had money. Or a job. Or a plan.", 'Nice place. Not as nice as mine.', 'Ooh, that roof is very this-year.', "Looking good! What's that worth now?", "I bet they've got {thing} in {room}. That sort always does.", "Looks like {job} lives there.", "I'd wee in that garden. As a compliment."]);
 }
+
+/** Where someone is and what they're doing, for the other players: [x, y, z, yaw, anim]. */
+export const pose = (av) => { const p = av.root.position, r = (v) => Math.round(v * 100) / 100; return [r(p.x), r(p.y), r(p.z), r(av.targetYaw ?? av.root.rotation.y), av.anim]; };
 
 export class Neighbors {
   /** opts: hour() → game hour, house() → todo() of the lot, mailbox() → Vector3 or null, near(pos) → is the player close */
@@ -72,6 +75,7 @@ export class Neighbors {
   spawn(def, from, path, onDone) {
     const av = new Avatar('npc-' + def.id, def.name, sanitizeLook(def.look));
     av.root.userData.npc = def.id;
+    av.onSay = (text, ms, isText) => this.opts.said?.(def.id, text, ms, isText); // (shared with the other players, if this game runs the street)
     av.root.position.copy(from);
     av.speed = def.speed;
     this.scene.add(av.root);
@@ -119,22 +123,41 @@ export class Neighbors {
   /** Stop and wait for the player (they tapped us). */
   hold(id) {
     const w = this.walkers.get(id); if (!w) return null;
-    w.av.path = []; w.av.anim = 'idle'; w.state = 'held'; w.until = performance.now() + 20000; w.greeted = true;
+    w.av.path = []; w.av.anim = 'idle'; w.state = 'held'; w.until = w.heldUntil = performance.now() + 20000; w.greeted = true;
+    if (w.puppet) this.opts.held?.(id, 20000);
     return w;
   }
   /** Carry on along the street. */
   release(id, after = 0) {
     const w = this.walkers.get(id); if (!w) return;
-    w.state = 'pause'; w.until = performance.now() + after;
+    w.state = 'pause'; w.until = w.heldUntil = performance.now() + after;
+    if (w.puppet) this.opts.held?.(id, after);
+  }
+
+  // ----- shared streets: one player's game runs the passers-by, the others show what it says (see main.js) -----
+  /** [id, x, y, z, yaw, anim] for each of them. */
+  snapshot() { return [...this.walkers.values()].map(w => [w.def.id, ...pose(w.av)]); }
+  /** Show someone the other game is running. */
+  puppet(def, at) {
+    const w = this.spawn(def, at, []);
+    w.state = 'puppet'; w.puppet = true; w.greeted = Math.random() < 0.5;
+    return w;
+  }
+  /** This game runs the street again: the ones on it carry on along it. */
+  lead() {
+    for (const w of this.walkers.values()) if (w.puppet) {
+      w.puppet = false; w.state = 'pause'; w.until = 0; w.met = true;
+      w.dir = Math.sin(w.av.root.rotation.y) >= 0 ? 1 : -1;
+    }
   }
 
   update(dt, h, day, player) {
-    this.maybeSpawn(h);
-    this.maybePostie(h, day);
+    if (!this.follow) { this.maybeSpawn(h); this.maybePostie(h, day); }
     const now = performance.now();
     for (const w of [...this.walkers.values()]) {
       const av = w.av, p = av.root.position;
       av.update(dt);
+      if (w.puppet) { this.greet(w, player); continue; }
       if (w.def.gait === 'stagger' && av.path.length) { // a gentle zigzag
         av.root.position.z = SIDEWALK_Z + Math.sin(av.t * 1.7) * 0.45;
         av.root.rotation.z = Math.sin(av.t * 2.3) * 0.12;
@@ -168,11 +191,17 @@ export class Neighbors {
       }
       if (w.state === 'done' && !w.postie) this.remove(w);
       else if (w.state === 'done' && w.postie?.done && Math.abs(p.x) >= END - 0.1) this.remove(w);
-      // say hi to the player when passing close by
-      if (player && !w.greeted && w.state === 'walk' && p.distanceTo(player.root.position) < 3.5) {
-        w.greeted = true;
-        if (Math.random() < 0.35 && (this.opts.mayBark?.() ?? true)) av.showBubble(this.opts.greet?.(w.def.id) || pick(w.def.lines), 3500, true);
-      }
+      this.greet(w, player);
+    }
+  }
+  /** Say hi to the player when passing close by (just to them: it's not shared). */
+  greet(w, player) {
+    if (!player || w.greeted || (w.state !== 'walk' && !(w.puppet && w.av.anim !== 'idle')) || w.av.root.position.distanceTo(player.root.position) >= 3.5) return;
+    w.greeted = true;
+    if (Math.random() < 0.35 && (this.opts.mayBark?.() ?? true)) {
+      const say = w.av.onSay; w.av.onSay = null;
+      w.av.showBubble(this.opts.greet?.(w.def.id) || pick(w.def.lines), 3500, true);
+      w.av.onSay = say;
     }
   }
   get roots() { return [...this.walkers.values()].map(w => w.av.root); }

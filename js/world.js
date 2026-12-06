@@ -58,9 +58,16 @@ export const FLOOR_TYPES = {
   k: { name: 'Checkerboard', color: 'repeating-conic-gradient(#f4f4f4 0 25%, #333 0 50%) 0 0 / 12px 12px', price: 10 },
   h: { name: 'Parquet', color: '#a8693c', price: 14 },
   m: { name: 'Marble', color: '#eeeae2', price: 22 },
+  // more woods (made from the painted wood by tools/woodfloors.py)
+  a: { name: 'Pale oak', color: 'url(assets/textures/oak.jpg) center / 140%', price: 9 },
+  d: { name: 'Walnut', color: 'url(assets/textures/walnut.jpg) center / 140%', price: 12 },
+  r: { name: 'Cherry', color: 'url(assets/textures/cherry.jpg) center / 140%', price: 12 },
+  e: { name: 'Driftwood', color: 'url(assets/textures/driftwood.jpg) center / 140%', price: 8 },
+  n: { name: 'Reclaimed planks', color: 'url(assets/textures/reclaimed.jpg) center / 140%', price: 7 },
+  b: { name: 'Herringbone', color: 'url(assets/textures/herringbone.jpg) center / 140%', price: 18 },
 };
 for (const f of Object.values(FLOOR_TYPES)) f.price ??= 5;
-const TILE_CHARS = new Set(['g', 'p', 'f', 't', 'w', 'x', 'o', 'l', 'c', 'k', 'h', 'm']); // x = rotten floorboards, o = land you don't own (yet)
+const TILE_CHARS = new Set(['g', 'p', 'f', 't', 'w', 'x', 'o', 'l', 'c', 'k', 'h', 'm', 'a', 'd', 'r', 'e', 'n', 'b']); // x = rotten floorboards, o = land you don't own (yet)
 const LEGACY_WALL = '#'; // walls used to be tiles; old saves still have them
 
 /** The starting house with its walls on grid lines (tiles + wall strings, starting-lot sized). */
@@ -98,7 +105,7 @@ export const CATEGORIES = [
 ];
 /** Houses can have up to this many floors (ground floor included); each floor is LEVEL_H higher than the last. */
 export const MAX_LEVELS = 3, LEVEL_H = 2.4;
-export const UPPER_CHARS = new Set(['.', 'f', 't', 'w', 'p', 'l', 'c', 'k', 'h', 'm']); // '.' = no floor here
+export const UPPER_CHARS = new Set(['.', 'f', 't', 'w', 'p', 'l', 'c', 'k', 'h', 'm', 'a', 'd', 'r', 'e', 'n', 'b']); // '.' = no floor here
 
 const SIT_AROUND = [[0, 1], [-1, 0], [1, 0], [0, -1]];
 
@@ -1259,12 +1266,16 @@ const FLOOR_COLORS = {
   k: ['#f2efe8'],
   h: ['#b5733f', '#ad6c3a'],
   m: ['#f1ede6', '#ebe7df', '#f4f1ec'],
+  a: ['#e3c99c', '#dcc294'], d: ['#6b4430', '#644029'], r: ['#9c3f27', '#953a23'], e: ['#a9a196', '#a39b90'], n: ['#8a6a4c', '#7f6247'], b: ['#b9794a'],
 };
 // Tints for painted textures (they carry their own colour): mostly white, with a little variation
-const PAINT_TEX = { g: 'grass', o: 'grass', f: 'wood', x: 'wood', t: 'tile', p: 'path', w: 'carpet' };
+const PLANKS = new Set(['a', 'd', 'r', 'e', 'n']); // (boards: every other row a touch different)
+const PAINT_TEX = { g: 'grass', o: 'grass', f: 'wood', x: 'wood', t: 'tile', p: 'path', w: 'carpet',
+  a: 'oak', d: 'walnut', r: 'cherry', e: 'driftwood', n: 'reclaimed', b: 'herringbone' };
 const PAINT_TINT = {
   g: ['#fbfdf0'], o: ['#ece6c4'], f: ['#f2e6dc', '#ebdfd4'],
   x: ['#8f7d6c', '#7d6d5f', '#988573'], t: ['#ffffff', '#a89a8d'], p: ['#ffffff', '#f6f2ea'], w: ['#ffffff', '#f7f4fa'],
+  a: ['#f6eee6', '#efe6dd'], d: ['#f2e6dc', '#ebdfd4'], r: ['#f2e6dc', '#ebdfd4'], e: ['#f4f0ec', '#ece8e3'], n: ['#f2eae2', '#e9e0d7'], b: ['#f4ece4'],
 };
 /** What a wall can be finished in: the value stored on its edge (1-9). price = per metre to paint it; wreck = only
  *  turns up in run-down houses (counts as something to fix, and isn't in the build menu). */
@@ -1311,7 +1322,7 @@ function roofMaterial() {
   };
   return m;
 }
-const INDOOR = new Set(['f', 't', 'w', 'x', 'l', 'c', 'k', 'h', 'm']); // floors get a roof; grass, paths and unowned land don't
+const INDOOR = new Set(['f', 't', 'w', 'x', 'l', 'c', 'k', 'h', 'm', 'a', 'd', 'r', 'e', 'n', 'b']); // floors get a roof; grass, paths and unowned land don't
 const floorGeo = new THREE.BoxGeometry(1, 0.1, 1);
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const hitMat = noOutline(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
@@ -1903,7 +1914,7 @@ export class World {
       mtx.compose(p.set(p.x, y0 - (l ? 0.1 : 0.05), p.z), q0, slab);
       m.setMatrixAt(m.userData.i, mtx);
       const pal = (painted[PAINT_TEX[c]] ? PAINT_TINT[c] : FLOOR_COLORS[c]) || ['#888'];
-      const ci = c === 't' ? (x + z) % 2 : c === 'f' ? x % 2 : (x * 7 + z * 13) % pal.length;
+      const ci = c === 't' ? (x + z) % 2 : c === 'f' || PLANKS.has(c) ? x % 2 : (x * 7 + z * 13) % pal.length;
       m.setColorAt(m.userData.i, col.set(pal[ci % pal.length]));
       m.userData.i++;
     }

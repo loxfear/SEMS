@@ -87,7 +87,7 @@ function rng(seedStr) {
 }
 
 const KEEP = new Set(['mailbox', 'tree', 'bush', 'wardrobe', 'dresser']); // nobody can carry a wardrobe out, so every wreck has one to change in
-const FLOORS = new Set(['f', 't', 'w', 'l', 'c', 'k', 'h', 'm']);
+const FLOORS = new Set(['f', 't', 'w', 'l', 'c', 'k', 'h', 'm', 'a', 'd', 'r', 'e', 'n', 'b']);
 
 // ---------------------------------------------------------------------------------------------------------
 // Floor plans. Rooms are rectangles [x, z, w, d, floor, wall finish]; walls go wherever two rooms (or a room

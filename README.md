@@ -157,7 +157,7 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/goals.js` | Daily goals |
 | `js/graphics.js` | Graphics quality (Auto/High/Low; Auto starts at Medium on phones and steps down only if frames stay slow): ambient occlusion, multisampling, shadow resolution |
 | `js/walls.js` | Walls on grid lines between tiles: storage, saving, and converting houses from when walls were tiles |
-| `js/textures.js` | Floor, wall and grass textures: painted JPGs from `assets/textures/` (made with Codex), canvas-drawn fallbacks |
+| `js/textures.js` | Floor, wall and grass textures: painted JPGs from `assets/textures/` (made with Codex), canvas-drawn fallbacks. The extra wood floors (pale oak, walnut, cherry, driftwood, reclaimed planks, herringbone) are made from the painted wood by `tools/woodfloors.py` |
 | `js/neighbors.js` | Neighbours walking past on the street, the postie, and what they say |
 | `js/traits.js` | Personality traits: what each one changes, and who gets on with whom |
 | `js/talk.js` | Conversations, what the neighbours say to each other, and thoughts about how your life is going |

@@ -137,11 +137,13 @@ function checker() {
 }
 
 export const TEX = { wood: wood(), tile: tile(), grass: grass(), path: path(), carpet: carpet(), wall: finish(canvas('#ffffff')[0]),
-  marble: marble(), parquet: parquet(), concrete: concrete(), lino: lino(), checker: checker() };
-const PAINTABLE = ['wood', 'tile', 'grass', 'path', 'carpet', 'wall']; // the ones with a painted version in assets/textures/
+  marble: marble(), parquet: parquet(), concrete: concrete(), lino: lino(), checker: checker(),
+  oak: wood(), walnut: wood(), cherry: wood(), driftwood: wood(), reclaimed: wood(), herringbone: parquet() }; // (painted ones load over these)
+const PAINTABLE = ['wood', 'tile', 'grass', 'path', 'carpet', 'wall', 'oak', 'walnut', 'cherry', 'driftwood', 'reclaimed', 'herringbone']; // the ones with a painted version in assets/textures/
 /** Which texture each floor character uses. */
 export const FLOOR_TEX = { g: TEX.grass, o: TEX.grass, f: TEX.wood, x: TEX.wood, t: TEX.tile, p: TEX.path, w: TEX.carpet,
-  m: TEX.marble, h: TEX.parquet, c: TEX.concrete, l: TEX.lino, k: TEX.checker };
+  m: TEX.marble, h: TEX.parquet, c: TEX.concrete, l: TEX.lino, k: TEX.checker,
+  a: TEX.oak, d: TEX.walnut, r: TEX.cherry, e: TEX.driftwood, n: TEX.reclaimed, b: TEX.herringbone };
 for (const [name, t] of Object.entries(TEX)) t.userData.name = name;
 
 /** Painted textures (made by Codex, in assets/textures/) replace the canvas ones when present. They already carry

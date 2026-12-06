@@ -186,7 +186,7 @@ export const CATALOG = {
   rug: { name: 'Big rug', icon: '🟧', cat: 'decor', w: 2, d: 3, block: false, color: '#d98c5f' },
   rug_blue: { name: 'Bath mat', icon: '🟦', cat: 'decor', w: 2, d: 1, block: false, color: '#8fc1d4' },
   rug_lilac: { name: 'Square rug', icon: '🟪', cat: 'decor', w: 2, d: 2, block: false, color: '#b9a3d9' },
-  tree: { name: 'Tree', icon: '🌳', cat: 'outdoor', ink: true }, // (inked like the concept's trees, though there's nothing to do with it)
+  tree: { name: 'Tree', icon: '🌳', cat: 'outdoor', ink: true, spin: true }, // (inked like the concept's trees, though there's nothing to do with it)
   bush: { name: 'Bush', icon: '🌿', cat: 'outdoor', actions: [
     { id: 'peebush', label: 'Pee in the bush', icon: '🌿', anim: 'use', dur: 5, gain: { bladder: 20, hygiene: -2, fun: 1 } },
   ] },
@@ -1834,6 +1834,10 @@ export class World {
     });
     g.position.copy(center);
     g.rotation.y = yaw;
+    if (def.spin) { // (trees: each turned its own way and a touch bigger or smaller, the same every time for that spot)
+      const h = Math.abs(Math.sin(p.x * 12.9898 + p.z * 78.233 + (p.l || 0) * 37.719) * 43758.5453) % 1;
+      g.rotation.y = yaw + h * Math.PI * 2; g.scale.setScalar(0.9 + ((h * 7) % 1) * 0.2);
+    }
     const hit = def.opening ? new THREE.Mesh(new THREE.BoxGeometry(def.w - 0.05, WALL_H, 0.3), hitMat) // tap target stays low: works cut or not
       : new THREE.Mesh(new THREE.BoxGeometry(def.w * 0.95, def.block ? 1.3 : 0.1, def.d * 0.95), hitMat);
     if (def.opening) hit.position.set(0, WALL_H / 2, -0.5);

@@ -35,6 +35,7 @@ export const MOODS = {
   flop: { icon: '🦗', label: 'Nobody had fun', v: -14, min: 8 },
   ick: { icon: '😖', label: 'That was NOT for them', v: -6, min: 4 },
   starving: { icon: '🦴', label: 'Starving', v: -12, min: 1 },
+  living: { icon: '🌟', label: 'Living the dream', v: 14, min: 10 },
   wed: { icon: '💒', label: 'Just married', v: 20, min: 20 },
   heartbroken: { icon: '💔', label: 'Heartbroken', v: -16, min: 12 },
   jealous: { icon: '😡', label: 'Saw what you did', v: -12, min: 8 },

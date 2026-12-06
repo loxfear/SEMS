@@ -78,6 +78,9 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **Relationships**: friendship 💛 and romance ❤️ with every player, saved with your character. Chat, tell dirty
   jokes, flirt (too early is creepy), make out and WooHoo on a bed — those two ask the other player first.
   Or insult their mom, slap them, or fart in their face.
+- **Life goals** 🌟: pick one big dream under ☰ Me (Property Tycoon, Pub Legend, Hopeless Romantic, Garden
+  Kingpin, Party Animal, Neighbourhood Menace, Tortured Artist). Four stages, each pays more than the last;
+  see it through for a trophy and a title.
 - **Milestones**: ask someone out 💕 (romance 40+), propose 💍 (🪙200 ring) and get married 💒 (🪙300) — each
   one asks first. Flirting with someone else in front of your other half gets you caught. Break up in person,
   or dump them by text from ☰ Me (they get a notification, or find out next time you meet).
@@ -129,6 +132,7 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/net.js` | Supabase Realtime (presence + broadcast), house + character storage |
 | `js/push.js` | Notifications while you're away: subscribing the phone (☰ Me → 🔔) and asking the `notify` edge function to ping friends |
 | `js/career.js` | Skills, careers, pay and promotion rules |
+| `js/life.js` | Life goals: the dreams and their stages |
 | `js/social.js` | Social actions, relationships, self actions, thoughts |
 | `js/goals.js` | Daily goals |
 | `js/graphics.js` | Graphics quality (Auto/High/Low; Auto starts at Medium on phones and steps down only if frames stay slow): ambient occlusion, multisampling, shadow resolution |

@@ -22,6 +22,7 @@ import { Net } from './net.js';
 import { SOCIAL, SELF_ACTIONS, relOf, changeRel, relLabel, sanitizeRels, meetsNeed, STATUS, TOGETHER, spouseOf,
   NEED_THOUGHTS, IDLE_THOUGHTS, ACTION_THOUGHTS, pick as pickOne } from './social.js';
 import { goalsForDay, sanitizeGoals } from './goals.js';
+import { LIFE, STAGE_PAY, lifeOf, sanitizeLife, countLife } from './life.js';
 import { MOODS, MOOD_AFTER, sanitizeMoods, addMood, moodSum } from './moods.js';
 import { TRAITS, TRAIT_GROUPS, TRAIT_MAX, TRAIT_PRICE, TRAIT_ACTS, sanitizeTraits, clashes, needRate, skillRate, luck, isImmune, taste, chemistry, chemistryText, warm, likes } from './traits.js';
 import { nextConvo, situational } from './talk.js';
@@ -194,6 +195,7 @@ const me = {
   friends: sanitizeFriends(saved?.friends), // public id -> { n: name }
   step: sanitizeStep(saved?.step, !saved?.name), // first steps for new players (see steps.js)
   trophies: sanitizeTrophies(saved?.trophies),
+  life: sanitizeLife(saved?.life), // your life goal (see life.js)
   farm: sanitizeFarm(saved?.farm),          // what you've grown and mixed, and how interested the cops are
   partyDay: saved?.partyDay | 0,            // the last game day you threw a party
   welcomed: String(saved?.welcomed || '').slice(0, 80), // the house you've had the welcome speech for
@@ -224,7 +226,7 @@ me.code = /^[A-Z0-9]{12}$/.test(saved?.code || '') ? saved.code : newCode();
 function clampNeed(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
 function profileData() {
   return { code: me.code, pid: me.pid, name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job, ranks: me.ranks,
-    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, welcomed: me.welcomed, trophies: me.trophies, step: me.step, farm: me.farm, traits: me.traits, freeTraits: me.freeTraits };
+    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, welcomed: me.welcomed, trophies: me.trophies, life: me.life, step: me.step, farm: me.farm, traits: me.traits, freeTraits: me.freeTraits };
 }
 // Only the newest tab plays (and saves) the character. A forgotten one would keep saving its old copy over everything since.
 const TAB_KEY = 'll.tab';
@@ -1448,6 +1450,17 @@ function goalEvent(ev, amount = 1) {
     addMoney(t.pay, null, true);
     setTimeout(() => { sound.play('jingle'); toast(`🏆 ${t.icon} "${t.title}": ${t.text.toLowerCase()}. +🪙${t.pay}, and a title to wear (☰ → Trophies)`, 6000); }, 2500);
   }
+  const life = countLife(me.life, ev, amount);
+  if (life) {
+    addMoney(life.pay, null, true); feel('living');
+    const next = life.life.stages[me.life.stage]?.text.toLowerCase();
+    setTimeout(() => {
+      sound.play('jingle');
+      if (life.last) notice(`${life.life.icon} ${life.life.name}: done!`, `You actually did it. +🪙${life.pay}, a trophy and a title to wear. Pick another life goal under ☰ Me whenever you like.`, 'I peaked');
+      else toast(`🌟 Life goal: ${life.stage.text.toLowerCase()} ✅ +🪙${life.pay}. Next: ${next}`, 6000);
+      if (life.last) goalEvent('life:' + life.life.id);
+    }, 1800);
+  }
   for (const g of todaysGoals()) {
     if (g.on !== ev || me.goals.done.includes(g.id)) continue;
     const v = Math.min(g.n, (me.goals.prog[g.id] || 0) + amount);
@@ -2134,7 +2147,10 @@ function openMenu(title, items, x, y, text = '') {
     const b = document.createElement('button');
     b.type = 'button';
     const ic = document.createElement('span'); ic.className = 'ic'; ic.textContent = it.icon;
-    b.append(ic, document.createTextNode(it.label));
+    if (it.sub) { // (a line of small print under the label)
+      const t = document.createElement('span'), sm = document.createElement('small'); t.className = 'two'; sm.textContent = it.sub;
+      t.append(it.label, sm); b.append(ic, t);
+    } else b.append(ic, document.createTextNode(it.label));
     if (it.note) { const n = document.createElement('span'); n.className = 'odds'; n.textContent = it.note; b.append(n); }
     b.addEventListener('click', (ev) => { ev.stopPropagation(); it.run(); });
     m.appendChild(b);
@@ -2497,6 +2513,7 @@ function openMe() {
     row.append(ic, nm, bar, lv); sk.appendChild(row);
   }
   renderHouse();
+  renderLife();
   renderGoals();
   renderTrophies();
   renderRels();
@@ -2524,6 +2541,31 @@ function renderHouse() {
     b.addEventListener('click', () => visitLot(homeLot()));
     el.appendChild(b);
   }
+}
+function renderLife() {
+  const el = $('meLife'); el.replaceChildren();
+  const s = me.life, l = lifeOf(s.id), mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const pickBtn = (label, cls = 'secondary wide') => { const b = mk('button', cls, label); b.type = 'button'; b.addEventListener('click', pickLife); return b; };
+  if (!l) {
+    el.append(mk('div', 'hint', s.done.length ? `${s.done.length} life goal${s.done.length > 1 ? 's' : ''} done. Greedy? Pick another.` : 'No big dream yet. Pick one: each step pays, and seeing it through gets you a title.'), pickBtn('🌟 Pick a life goal'));
+    return;
+  }
+  el.append(mk('div', 'life-name', `${l.icon} ${l.name}`), mk('div', 'hint', l.text));
+  l.stages.forEach((st, i) => {
+    const done = i < s.stage, now = i === s.stage, v = done ? st.n : now ? s.p : 0;
+    const row = mk('div', 'goal' + (done ? ' done' : now ? '' : ' later'));
+    row.append(mk('span', 'txt', (done ? '✅ ' : now ? '👉 ' : '') + st.text), mk('span', 'pay', st.n > 1 && now ? `${Math.floor(v)}/${st.n} · 🪙${STAGE_PAY[i]}` : `🪙${STAGE_PAY[i]}`));
+    const bar = mk('div', 'bar'), f = mk('div', 'fill'); f.style.width = (v / st.n * 100) + '%'; f.style.background = done ? '#5cc46a' : 'var(--accent)';
+    bar.append(f); row.append(bar); el.append(row);
+  });
+  el.append(pickBtn(s.stage >= l.stages.length ? '🌟 Pick another life goal' : '🔄 Change dream'));
+}
+function pickLife() {
+  const s = me.life, mid = s.id && s.stage < (lifeOf(s.id)?.stages.length || 0) && (s.stage || s.p);
+  openMenu(mid ? 'New dream? (you lose your progress on this one)' : 'Pick a life goal 🌟', LIFE.filter(l => l.id !== s.id || s.stage >= l.stages.length).map(l => ({
+    icon: l.icon, label: l.name + (s.done.includes(l.id) ? ' ✅' : ''), sub: l.text,
+    run: () => { closeMenu(); me.life = { ...s, id: l.id, stage: 0, p: 0 }; saveProfile(); renderLife(); toast(`${l.icon} New life goal: ${l.name}. First: ${l.stages[0].text.toLowerCase()}.`, 4500); },
+  })), innerWidth / 2, innerHeight * 0.4);
 }
 function renderGoals() {
   const el = $('meGoals'); el.replaceChildren();
@@ -2839,6 +2881,7 @@ async function loadCharacter(code) {
   me.rels = sanitizeRels(data.rels);
   me.autonomy = data.autonomy !== false;
   me.goals = sanitizeGoals(data.goals);
+  me.life = sanitizeLife(data.life);
   me.owned = sanitizeOwned(data.owned);
   me.friends = sanitizeFriends(data.friends);
   me.bills = sanitizeBills(data.bills); me.moods = sanitizeMoods(data.moods); me.partyDay = data.partyDay | 0; me.welcomed = String(data.welcomed || '').slice(0, 80);

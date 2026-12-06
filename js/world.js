@@ -1064,6 +1064,10 @@ for (const type of Object.keys(CATALOG)) {
 BUILDERS.rug_blue = BUILDERS.rug;
 BUILDERS.rug_lilac = BUILDERS.rug;
 
+/** Does this piece get the ink outline? Only what you can tap and do something with (like in the concept art):
+ *  decor (trees, rugs, plants, doors, windows) and everything around the house stay soft. */
+export const inked = (def, p) => !!(def.actions?.length || p?.b);
+
 /** Build a bare model (front +z, centred) for a catalog type. */
 /**
  * Merge a model's parts that look the same (same material, same shadows, same cutaway flag) into one
@@ -1638,6 +1642,7 @@ export class World {
     hit.visible = false; // tap target only: still raycastable, never drawn (or shaded by AO)
     g.add(hit);
     g.userData.objId = p.uid;
+    g.userData.ink = inked(def, p); // (only things you can tap get the ink outline)
     let plant = null;
     if (p.g) { // (added after the batching above: plants grow, so they draw themselves)
       const { leaves, fruit } = plantModel(p.g.c);
@@ -1682,20 +1687,24 @@ export class World {
     this.batches = [];
     const perLevel = [];
     for (const it of this.items.values()) {
-      const moving = it.group.userData.moving, l = it.l || 0;
+      const moving = it.group.userData.moving, l = it.l || 0, ink = it.group.userData.ink ? 1 : 0;
       it.group.updateMatrixWorld(true);
       it.group.traverse(o => {
         if (!o.userData.batch) return;
         o.visible = !!moving; // the piece being moved draws itself (hidden with its group anyway)
-        if (!moving) (perLevel[l] ||= []).push({ o, matrix: o.matrixWorld });
+        if (!moving) ((perLevel[l] ||= [[], []])[ink]).push({ o, matrix: o.matrixWorld });
       });
     }
-    perLevel.forEach((list, l) => {
-      if (!list) return;
+    perLevel.forEach((lists, l) => {
+      if (!lists) return;
       const g = this.batches[l] = new THREE.Group();
-      const { meshes, left } = mergeMeshes(list, true);
-      for (const m of meshes) { delete m.userData.merged; m.raycast = () => {}; g.add(m); }
-      for (const o of left) o.visible = true; // a lone part with a one-off material draws itself
+      lists.forEach((list, ink) => { // tappable things and the rest apart: only the tappable ones get outlined
+        if (!list.length) return;
+        const part = new THREE.Group(); part.userData.ink = !!ink; g.add(part);
+        const { meshes, left } = mergeMeshes(list, true);
+        for (const m of meshes) { delete m.userData.merged; m.raycast = () => {}; part.add(m); }
+        for (const o of left) o.visible = true; // a lone part with a one-off material draws itself
+      });
     });
     this.batches = Array.from(this.batches, g => g || new THREE.Group()); // (no gaps, for floors with nothing on them)
     this.batches.forEach((g, l) => { g.visible = !this.view.cut || l <= this.view.level; this.scene.add(g); });

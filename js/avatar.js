@@ -89,6 +89,7 @@ export class Avatar {
     this.id = id;
     this.root = new THREE.Group();
     this.root.userData.avatarId = id;
+    this.root.userData.ink = true; // (people get the ink outline: see graphics.js)
     this.pose = new THREE.Group();
     this.root.add(this.pose);
     this.m = { skin: std('#fff'), hair: std('#fff'), shirt: std('#fff'), pants: std('#fff'), dark: std('#2a2a2a'), shoe: std('#3a3a3a') };

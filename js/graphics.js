@@ -15,6 +15,23 @@ import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
 // Thin dark-brown ink lines, like the concept art (colour is linear: ≈ #3a2618).
 const OUTLINE = { defaultThickness: 0.0045, defaultColor: [0.04, 0.02, 0.009], defaultAlpha: 1 };
 
+/**
+ * Like the concept art, only things you can tap (people, the cat, furniture that does something) get the ink
+ * outline: anything under a group with userData.ink = true. Everything else is hidden for the outline pass only.
+ */
+function inkOnlyTappable(outline) {
+  const draw = outline.renderOutline.bind(outline), hid = [];
+  const inks = (o) => { for (let p = o; p; p = p.parent) if (p.userData.ink !== undefined) return p.userData.ink; return false; };
+  outline.renderOutline = (scene, camera) => {
+    scene.traverseVisible(o => {
+      if (!(o.isMesh || o.isPoints || o.isLine)) return;
+      if (o.__ink === undefined || o.__inkParent !== o.parent) { o.__ink = inks(o); o.__inkParent = o.parent; }
+      if (!o.__ink) { o.visible = false; hid.push(o); }
+    });
+    try { draw(scene, camera); } finally { for (const o of hid) o.visible = true; hid.length = 0; }
+  };
+}
+
 /** The scene render, but drawn through the OutlineEffect so the ink lines land in the composer. */
 class OutlinedRenderPass extends RenderPass {
   constructor(scene, camera, outline) { super(scene, camera); this.outline = outline; }
@@ -69,6 +86,7 @@ export class Graphics {
     const f = localStorage.getItem(FPS_KEY);
     this.fps = f === null ? 0 : +f || 0; // 0 = as fast as the screen goes (the default: the saver is opt-in)
     this.outline = new OutlineEffect(renderer, OUTLINE);
+    inkOnlyTappable(this.outline);
     this.resetCheck();
     this.apply();
   }

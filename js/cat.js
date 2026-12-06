@@ -56,7 +56,7 @@ export class Cat {
   constructor(scene, world, { onEvent } = {}) {
     Object.assign(this, catModel());
     this.world = world; this.onEvent = onEvent;
-    this.root = this.g; scene.add(this.root);
+    this.root = this.g; this.root.userData.ink = true; scene.add(this.root);
     this.name = 'The cat';
     this.state = 'idle'; this.timer = 2; this.path = []; this.t = 0; this.yaw = 0; this.y = 0; this.target = null;
     this.placeSomewhere();

@@ -574,6 +574,9 @@ export function playRound(canvas, game, { hard = 0, help = 0, sound = () => {}, 
     pointermove(e) { const [x, y] = pos(e); if (at && at.id !== e.pointerId) return; const dx = at ? x - at.x : 0, dy = at ? y - at.y : 0; if (at) { at.x = x; at.y = y; } play.move?.(x, y, dx, dy); },
     pointerup(e) { if (at?.id !== e.pointerId) return; const [x, y] = pos(e); at = null; o.held = false; play.up?.(x, y); },
     contextmenu(e) { e.preventDefault(); },
+    // iOS: a held finger would otherwise start a text selection or the magnifier (pointer events still fire)
+    touchstart(e) { e.preventDefault(); },
+    selectstart(e) { e.preventDefault(); },
   };
   on.pointercancel = on.pointerup;
   for (const k in on) canvas.addEventListener(k, on[k]);

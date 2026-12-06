@@ -894,9 +894,9 @@ let pieceColor = WALL_CREAM; // the finish of the wall the door/window being bui
 function wallPiece(g, y0, y1, w = 1) {
   // a hair thicker than the wall either side, so where they overlap this one wins (no flicker). Inked like the
   // walls around it: a line only where it meets the door or window (its ends sit inside the neighbouring walls),
-  // none along the floor or at the cutaway seam, and the wall top's own outline when it reaches the top.
+  // none along the floor, at the cutaway seam or under the wall's top trim.
   const near = (a, b) => Math.abs(a - b) < 0.001;
-  const ink = (y0 > 0.001 && !near(y0, WALL_H) ? 'B' : '') + (!near(y1, WALL_H) && !near(y1, WALL_FULL) ? 'T' : '') + (near(y1, WALL_FULL) ? 'c' : '');
+  const ink = (y0 > 0.001 && !near(y0, WALL_H) ? 'B' : '') + (!near(y1, WALL_H) && !near(y1, WALL_FULL) ? 'T' : '');
   const m = new THREE.Mesh(unitBoxGeo, panelled(pieceColor, ink || '-'));
   m.scale.set(w + WALL_T, y1 - y0, WALL_T + 0.006); m.position.set(0, (y0 + y1) / 2, -0.5);
   m.castShadow = m.receiveShadow = true; g.add(m); return m;

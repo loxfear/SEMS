@@ -22,7 +22,8 @@ export function panelled(color, ink = 'xz', corners = false) {
   // Walls are boxes that overlap at corners and junctions, and the outline effect would ink every box's
   // edge (poking through the wall it joins when zoomed out). So walls get no outline: the shader inks the
   // box edges along the axes in `ink` instead ('xz' = the vertical ends of a run, 'y' = top/bottom edges;
-  // 'T' / 'B' = just the top / bottom edge of the sides, 'c' = the long edges of the top face, like a wall's top).
+  // 'T' / 'B' = just the top / bottom edge of the sides, and not over the half-wall-thickness at each end that
+  // tucks into the next wall: two openings side by side overlap there, and one's line would show on the other).
   const m = noOutline(toon({ color }));
   m.onBeforeCompile = s => {
     // painted panelling from assets/textures/wall.jpg once it has loaded. Read every frame, so walls (and door and
@@ -56,9 +57,8 @@ export function panelled(color, ink = 'xz', corners = false) {
         ${corners ? CORNER_INK : `${ink.includes('x') ? 'if (vAx.x < 0.5) e = min(e, (vHalf.x - abs(vEdge.x)) / max(fwidth(vEdge.x), 1e-5));' : ''}
         ${ink.includes('y') ? 'if (vAx.y < 0.5) e = min(e, (vHalf.y - abs(vEdge.y)) / max(fwidth(vEdge.y), 1e-5));' : ''}
         ${ink.includes('z') ? 'if (vAx.z < 0.5) e = min(e, (vHalf.z - abs(vEdge.z)) / max(fwidth(vEdge.z), 1e-5));' : ''}
-        ${ink.includes('T') ? 'if (vAx.y < 0.5 && vEdge.y > 0.0) e = min(e, (vHalf.y - vEdge.y) / max(fwidth(vEdge.y), 1e-5));' : ''}
-        ${ink.includes('B') ? 'if (vAx.y < 0.5 && vEdge.y < 0.0) e = min(e, (vHalf.y + vEdge.y) / max(fwidth(vEdge.y), 1e-5));' : ''}
-        ${ink.includes('c') ? 'if (vAx.y > 0.5 && vEdge.y > 0.0) e = min(e, (vHalf.z - abs(vEdge.z)) / max(fwidth(vEdge.z), 1e-5));' : ''}`}
+        ${ink.includes('T') ? 'if (vAx.y < 0.5 && vEdge.y > 0.0 && abs(vEdge.x) < vHalf.x - 0.08) e = min(e, (vHalf.y - vEdge.y) / max(fwidth(vEdge.y), 1e-5));' : ''}
+        ${ink.includes('B') ? 'if (vAx.y < 0.5 && vEdge.y < 0.0 && abs(vEdge.x) < vHalf.x - 0.08) e = min(e, (vHalf.y + vEdge.y) / max(fwidth(vEdge.y), 1e-5));' : ''}`}
         diffuseColor.rgb = mix(vec3(0.04, 0.02, 0.009), diffuseColor.rgb, smoothstep(1.2, 2.2, e));`);
   };
   m.customProgramCacheKey = () => 'panelled' + ink + corners;

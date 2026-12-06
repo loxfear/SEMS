@@ -47,13 +47,11 @@ export class BuildMode {
     this.wallMode = 'build';  // or 'paint' (refinish walls that are there) or 'erase'
     this.wallFin = 1;         // the finish new / repainted walls get (see WALL_FINISHES)
     this.wallEnd = null;      // tapped end corner, waiting for ✓
-    this.drag = null;         // a finger dragging out a wall
     const N = Math.max(W, H) + 1;
     this.preview = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1),
       noInk(new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, depthWrite: false })), N);
     this.preview.count = 0; this.preview.renderOrder = 3; this.preview.frustumCulled = false;
     this.preview.raycast = () => {}; scene.add(this.preview);
-    this.hookDrag(controls.domElement);
 
     $('buildDone').addEventListener('click', () => this.exit());
     $('buildReset').addEventListener('click', () => {
@@ -77,12 +75,11 @@ export class BuildMode {
     this.applyControls();
     this.renderTabs(); this.renderItems(); this.renderCtx();
   }
-  /** In the wall tool one finger draws walls, so the camera moves with two (pan + pinch) or the right mouse button. */
+  /** The camera works the same in every tab (walls are drawn with taps, so dragging is always the camera). */
   applyControls() {
-    const c = this.controls, walls = this.tab === 'walls';
-    c.touches = walls ? { ONE: null, TWO: THREE.TOUCH.DOLLY_PAN } : { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
-    c.mouseButtons = walls ? { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }
-      : { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+    const c = this.controls;
+    c.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+    c.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
   }
   exit() {
     this.cancelPlacing(); this.deselect(); this.endWall();
@@ -180,9 +177,9 @@ export class BuildMode {
       });
       const p = document.createElement('div'); p.className = 'hint';
       p.textContent = this.wallMode === 'erase'
-        ? 'Drag along a wall to knock it down (free). Two fingers move the camera.'
-        : this.wallMode === 'paint' ? 'Drag along walls to refinish them (damp walls in old houses need doing before you can sell). Two fingers move the camera.'
-        : 'Drag along the grid lines to draw a wall, or tap where it starts and where it ends. Two fingers move the camera.';
+        ? 'Tap where to start and where to stop, then ✓ to knock it down (free). Drag to look around.'
+        : this.wallMode === 'paint' ? 'Tap where to start and where to stop, then ✓ to refinish (damp walls in old houses need doing before you can sell).'
+        : 'Tap where the wall starts and where it ends, then ✓ to build. Drag to look around.';
       el.appendChild(p); return;
     }
     if (this.tab === 'floors') {
@@ -237,10 +234,10 @@ export class BuildMode {
       hint(c.buyable ? `🪧 ${c.tiles.length} tiles of land` : "Pick land that touches your lot");
       if (c.buyable) btn(`✓ Buy for 🪙${c.price}`, () => this.buyLand(), 'go');
       btn('✕', () => { this.landPick = null; this.foot.visible = false; this.renderCtx(); });
-    } else if (this.tab === 'walls' && (this.drag?.moved || this.wallEnd)) {
+    } else if (this.tab === 'walls' && this.wallEnd) {
       const r = this.currentRun();
       hint(r ? this.runLabel(r) : '');
-      if (!this.drag && r) {
+      if (r) {
         const ok = this.wallMode === 'erase' ? r.have : this.wallMode === 'paint' ? r.paint : r.can;
         if (ok) btn(this.wallMode === 'erase' ? '✓ Knock down' : this.wallMode === 'paint' ? `✓ Repaint 🪙${this.finPrice() * r.paint}` : `✓ Build 🪙${this.wallPrice() * r.can}`, () => this.confirmWall(), this.wallMode === 'erase' ? 'bad' : 'go');
         btn('✕', () => this.endWall());
@@ -249,7 +246,7 @@ export class BuildMode {
       hint(this.wallMode === 'erase' ? '⛏ Tap where to stop' : this.wallMode === 'paint' ? '🖌️ Tap where to stop' : '🧱 Tap where the wall ends');
       btn('✕', () => this.endWall());
     } else if (this.tab === 'walls' || this.tab === 'floors' || this.tab === 'land') {
-      hint(this.tab === 'walls' ? (this.wallMode === 'erase' ? '⛏ Drag along a wall' : this.wallMode === 'paint' ? '🖌️ Drag along a wall' : '🧱 Drag along the grid') : '🖌️ Paint tool');
+      hint(this.tab === 'walls' ? (this.wallMode === 'erase' ? '⛏ Tap where to start knocking down' : this.wallMode === 'paint' ? '🖌️ Tap where to start repainting' : '🧱 Tap where the wall starts') : '🖌️ Paint tool');
     } else if (this.tab === 'roof') {
       hint('🏠 Pick a roof shape and colour (free). Drag to look around.');
     } else {
@@ -415,8 +412,8 @@ export class BuildMode {
   }
 
   // ----- walls & floors -----
-  // Walls go on grid lines. Drag from one corner to another (it commits when you let go), or tap a start
-  // corner, tap an end corner, check the preview and press ✓. Runs are always straight.
+  // Walls go on grid lines: tap a start corner, tap an end corner, check the preview and press ✓ (dragging is
+  // the camera). Runs are always straight.
   corner(p) {
     return [Math.min(W, Math.max(0, Math.round(p.x + W / 2))), Math.min(H, Math.max(0, Math.round(p.z + H / 2)))];
   }
@@ -444,7 +441,6 @@ export class BuildMode {
   finPrice() { return WALL_FINISHES[this.wallFin]?.price || 0; }
   wallPrice() { return WALL_COST + this.finPrice(); }
   currentRun() {
-    if (this.drag?.moved) return this.drag.end && this.run(this.drag.start, this.drag.end);
     if (this.wallStart && this.wallEnd) return this.run(this.wallStart, this.wallEnd);
     return null;
   }
@@ -474,7 +470,7 @@ export class BuildMode {
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
-    const s = this.drag?.moved ? this.drag.start : this.wallStart;
+    const s = this.wallStart;
     if (s) {
       const c = tileToWorld(s[0], s[1]);
       this.post.position.set(c.x, this.level * LEVEL_H + 0.5, c.z); this.post.visible = true;
@@ -517,36 +513,8 @@ export class BuildMode {
     this.wallStart = r.end; this.wallEnd = null; // carry on from the end, like drawing a room
     this.showRun(); this.renderCtx();
   }
-  /** One-finger drag in the wall tool draws a wall from the corner you started at to where you let go. */
-  hookDrag(el) {
-    const on = () => this.active && this.tab === 'walls' && !this.placing;
-    el.addEventListener('pointerdown', (e) => {
-      if (!on()) return;
-      if (!e.isPrimary || e.button > 0) { if (this.drag) { this.drag = null; this.showRun(); this.renderCtx(); } return; }
-      const { point } = this.pick(e.clientX, e.clientY);
-      this.drag = point ? { x: e.clientX, y: e.clientY, start: this.corner(point), end: null, moved: false } : null;
-    });
-    el.addEventListener('pointermove', (e) => {
-      const d = this.drag; if (!d || !e.isPrimary || !on()) return;
-      if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10) return;
-      if (!d.moved) { d.moved = true; this.wallStart = null; this.wallEnd = null; }
-      const { point } = this.pick(e.clientX, e.clientY);
-      if (!point) return;
-      const end = this.run(d.start, this.corner(point)).end;
-      if (d.end && end[0] === d.end[0] && end[1] === d.end[1]) return;
-      d.end = end; this.showRun(); this.renderCtx();
-    });
-    const up = (e) => {
-      const d = this.drag; if (!d || !e.isPrimary) return;
-      this.drag = null;
-      if (d.moved && e.type === 'pointerup' && on()) this.applyRun(d.end && this.run(d.start, d.end));
-      if (d.moved) { this.showRun(); this.renderCtx(); }
-    };
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
-  }
   endWall() {
-    this.wallStart = null; this.wallEnd = null; this.drag = null;
+    this.wallStart = null; this.wallEnd = null;
     this.post.visible = false; this.preview.count = 0; this.renderCtx();
   }
   paint([x, z]) {

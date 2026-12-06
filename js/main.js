@@ -3247,10 +3247,8 @@ const twist = { pts: new Map(), last: null, sum: 0 };
 const twistAngle = () => { const [a, b] = [...twist.pts.values()]; return Math.atan2(b.y - a.y, b.x - a.x); };
 function twistOn() { return !build.active && !creatorOpen && !me.work; }
 const freeCam = () => !follow && !build.active && !creatorOpen && !me.work;
-// The camera you move by hand (below): the free camera, and build mode too. In build mode's wall tool one finger
-// draws walls, so there it's two fingers (or the mouse's right button) only.
+// The camera you move by hand (below): the free camera, and build mode too (walls are drawn with taps there).
 const handCam = () => freeCam() || (build.active && !creatorOpen && !me.work);
-const wallTool = () => build.active && build.tab === 'walls' && !build.placing;
 
 // Free camera, by hand (like a map): the spot of ground you put a finger on stays under that finger. Two fingers
 // pinch, twist and move around the point between them. (OrbitControls only does this loosely, so it's switched
@@ -3328,7 +3326,7 @@ function grabMove(prev, now) {
   syncCam();
 }
 renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (!handCam() || !(e.pointerType === 'touch' || e.button === 0) || (wallTool() && e.pointerType !== 'touch')) return;
+  if (!handCam() || !(e.pointerType === 'touch' || e.button === 0)) return;
   grab.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   grab.glide.set(0, 0, 0); grab.hist = []; // (touching again catches it)
   if (grab.pts.size === 1) grab.pinchEnd = -Infinity; // a fresh touch
@@ -3343,7 +3341,6 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   p.x = e.clientX; p.y = e.clientY;
   if (!handCam()) return;
   const now = ids.map(id => grab.pts.get(id));
-  if (now.length === 1 && wallTool()) return; // (that finger is drawing a wall)
   if (now.length === 2 && twoFingers(prev, now)) return;
   grabStep(prev, now);
 }, true);
@@ -3373,7 +3370,7 @@ function twoFingers(prev, now) {
 for (const ev of ['pointerup', 'pointercancel']) renderer.domElement.addEventListener(ev, (e) => {
   const p = grab.pts.get(e.pointerId); if (!p) return;
   // the last bit of a quick flick (between the last move and letting go) still counts
-  if (ev === 'pointerup' && handCam() && grab.two !== 'tilt' && !(grab.pts.size === 1 && wallTool()) && (p.x !== e.clientX || p.y !== e.clientY)) {
+  if (ev === 'pointerup' && handCam() && grab.two !== 'tilt' && (p.x !== e.clientX || p.y !== e.clientY)) {
     const ids = [...grab.pts.keys()].slice(0, 2), prev = ids.map(id => ({ ...grab.pts.get(id) }));
     p.x = e.clientX; p.y = e.clientY;
     grabStep(prev, ids.map(id => grab.pts.get(id)));

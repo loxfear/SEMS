@@ -1,0 +1,59 @@
+// Trees like the first concept art: a slim trunk that forks into a couple of branches, under a lumpy canopy of a
+// few clustered leaf clumps (olive green, darker where the clumps tuck under each other). Used for the trees around
+// the neighbourhood (scenery.js, merged into a few big meshes) and the one you can plant on your lot (world.js).
+import * as THREE from 'three';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+
+export const OLIVE = ['#6f8a3c', '#7d9644', '#62803a', '#86a04a'];
+const BARK = '#6b4a2e';
+
+// a leaf clump: a ball with a few soft lumps in it (the same lumps wherever two faces share a corner, so no cracks)
+function clump(r, R, detail = 1) {
+  const g = mergeVertices(new THREE.IcosahedronGeometry(1, detail).deleteAttribute('uv').deleteAttribute('normal'));
+  const p = g.attributes.position, v = new THREE.Vector3(), k = [R() * 9, R() * 9, R() * 9];
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).normalize();
+    const bump = 1 + 0.09 * Math.sin(v.x * 5 + k[0]) * Math.sin(v.y * 4 + k[1]) + 0.07 * Math.sin(v.z * 6 + k[2]);
+    v.multiplyScalar(r * bump); v.y *= 0.88; // (a little flatter than a ball)
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+const paint = (g, color) => {
+  const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) c.toArray(a, i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
+};
+const limb = (r0, r1, len, color) => { const g = new THREE.CylinderGeometry(r1, r0, len, 6, 1).deleteAttribute('uv'); g.translate(0, len / 2, 0); return paint(g, color); };
+
+/**
+ * One tree, standing on y = 0, about 3.4 m tall at size 1. R: a random() to vary it. detail 2: rounder clumps (4x the triangles).
+ * { trunk, leaves }: geometries with a colour per vertex (leaves: `colors`, picked per clump); pieces: [geometry, colour]
+ * one by one, for drawing it with plain coloured materials (the lot's furniture is merged by colour).
+ */
+export function treeGeometry(R = Math.random, { colors = OLIVE, clumps = 5, bark = BARK, detail = 1 } = {}) {
+  const trunk = [], leaves = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  const lean = (R() - 0.5) * 0.12, spin = R() * Math.PI * 2;
+  // the trunk, a touch crooked, and two or three branches off the top of it into the canopy
+  const t = limb(0.17, 0.1, 1.7, bark); t.applyMatrix4(m.makeRotationZ(lean)); trunk.push(t);
+  const top = new THREE.Vector3(-Math.sin(lean) * 1.55, 1.55, 0);
+  const nb = 2 + (R() < 0.5 ? 1 : 0);
+  for (let i = 0; i < nb; i++) {
+    const a = spin + i * (Math.PI * 2 / nb) + (R() - 0.5) * 0.8, tilt = 0.45 + R() * 0.35;
+    const b = limb(0.08, 0.04, 0.75 + R() * 0.3, bark);
+    b.applyMatrix4(m.compose(top, q.setFromEuler(e.set(Math.sin(a) * tilt, 0, Math.cos(a) * tilt)), new THREE.Vector3(1, 1, 1)));
+    trunk.push(b);
+  }
+  // the canopy: one big clump in the middle, smaller ones around and on top of it
+  const mid = new THREE.Vector3(top.x, 2.45, 0);
+  const pieces = [[mergeGeometries(trunk.map(g => g.clone())), bark]];
+  const add = (r, x, y, z, ci) => { const g = clump(r, R, detail), c = colors[ci % colors.length]; g.translate(mid.x + x, mid.y + y, mid.z + z); leaves.push(paint(g, c)); pieces.push([g, c]); };
+  add(0.95, 0, 0, 0, Math.floor(R() * colors.length));
+  for (let i = 0; i < clumps - 1; i++) {
+    const a = spin + i * (Math.PI * 2 / (clumps - 1)) + (R() - 0.5) * 0.6, up = i === clumps - 2 ? 0.55 : (R() - 0.6) * 0.5;
+    const d = up > 0.4 ? 0.2 : 0.62 + R() * 0.2;
+    add(0.52 + R() * 0.2, Math.cos(a) * d, up, Math.sin(a) * d, Math.floor(R() * colors.length));
+  }
+  return { trunk: mergeGeometries(trunk), leaves: mergeGeometries(leaves), pieces };
+}

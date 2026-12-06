@@ -5,6 +5,7 @@ import { LM, LM_RES, LM_LEVELS, lmPatch, opsTexture } from './lightmap.js';
 import { CROPS, sanitizePlant, grown } from './farm.js';
 import { sanitizeLeft } from './doorstep.js';
 import { FURNITURE, furnitureModels } from './furniture.js';
+import { treeGeometry } from './trees.js';
 import { FLOOR_TEX, painted } from './textures.js';
 import { emptyWalls, wallsToStrings, wallsFromStrings, wallBetween, convertWallTiles } from './walls.js';
 
@@ -185,7 +186,7 @@ export const CATALOG = {
   rug: { name: 'Big rug', icon: '🟧', cat: 'decor', w: 2, d: 3, block: false, color: '#d98c5f' },
   rug_blue: { name: 'Bath mat', icon: '🟦', cat: 'decor', w: 2, d: 1, block: false, color: '#8fc1d4' },
   rug_lilac: { name: 'Square rug', icon: '🟪', cat: 'decor', w: 2, d: 2, block: false, color: '#b9a3d9' },
-  tree: { name: 'Tree', icon: '🌳', cat: 'outdoor' },
+  tree: { name: 'Tree', icon: '🌳', cat: 'outdoor', ink: true }, // (inked like the concept's trees, though there's nothing to do with it)
   bush: { name: 'Bush', icon: '🌿', cat: 'outdoor', actions: [
     { id: 'peebush', label: 'Pee in the bush', icon: '🌿', anim: 'use', dur: 5, gain: { bladder: 20, hygiene: -2, fun: 1 } },
   ] },
@@ -453,8 +454,10 @@ export const isTileChar = (c) => TILE_CHARS.has(c);
 // ---------------------------------------------------------------------------
 // Seasons (see weather.js): trees, bushes and grass are drawn in the season's colours.
 let SEASON = 'spring';
-const LEAVES = { spring: ['#4f9d4a', '#f0b9c8'], summer: ['#47923e', '#5aa84e'], autumn: ['#c46f2c', '#e0a040'], winter: ['#8d9c8f', '#eef3f6'] };
+const LEAVES = { spring: ['#6f8a3c', '#f0b9c8'], summer: ['#6f8a3c', '#7d9644'], autumn: ['#c46f2c', '#e0a040'], winter: ['#8d9c8f', '#eef3f6'] };
 const BUSHES = { spring: ['#5a9e45', '#6db552', '#ff7aa2'], summer: ['#4f9640', '#64ad4c', '#ffd24a'], autumn: ['#a8682c', '#c98d3a', '#8a3b2a'], winter: ['#87978a', '#eef3f6', '#eef3f6'] };
+// the lot's trees all look the same (the same seed): a tree that changed shape every time the house redrew would be odd
+const rngTree = () => { let a = 7; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; };
 const GRASS = { spring: '#ffffff', summer: '#fff2c8', autumn: '#f0d9a4', winter: '#f2f6fb' };
 /** Change the season the world is drawn in (the caller rebuilds the layout). */
 export function setSeasonLook(id) { if (LEAVES[id]) SEASON = id; }
@@ -714,11 +717,11 @@ const BUILDERS = {
     cyl(g, 0.07, 0.07, 0.16, '#c77dff', 0, 0.89, -0.08, 12);
     cyl(g, 0.13, 0.1, 0.1, '#e8e2d6', 0.26, 0.86, 0.04, 14); box(g, 0.02, 0.2, 0.02, '#b07a4a', 0.3, 0.95, 0.04).rotation.z = -0.5;
   },
-  tree(g) {
-    const [a, b] = LEAVES[SEASON];
-    cyl(g, 0.1, 0.15, 0.9, '#7a5230', 0, 0.45, 0, 7);
-    blob(g, 0.75, a, 0, 1.4, 0);
-    blob(g, 0.5, b, 0.15, 1.95, 0.1);
+  tree(g) { // like the first concept (trees.js), a bit smaller than the ones around the neighbourhood
+    const [a, b] = LEAVES[SEASON], R = rngTree();
+    for (const [geo, c] of treeGeometry(R, { colors: [a, b, a, b, a], clumps: 5 }).pieces) {
+      const m = new THREE.Mesh(geo.deleteAttribute('color'), mat(c)); m.scale.setScalar(0.72); m.castShadow = m.receiveShadow = true; g.add(m);
+    }
   },
   bush(g) { const [a, b, c] = BUSHES[SEASON]; blob(g, 0.38, a, 0, 0.3, 0); blob(g, 0.26, b, 0.18, 0.45, 0.1); blob(g, 0.08, c, -0.1, 0.62, 0.15); },
   bar(g) {
@@ -1104,8 +1107,8 @@ BUILDERS.rug_lilac = BUILDERS.rug;
 
 export const CEILING_LAYER = 1;
 /** Does this piece get the ink outline? Only what you can tap and do something with (like in the concept art):
- *  decor (trees, rugs, plants, doors, windows) and everything around the house stay soft. */
-export const inked = (def, p) => !!(def.actions?.length || p?.b);
+ *  decor (rugs, plants, doors, windows) stays soft. Trees are inked too (def.ink), as in the concept. */
+export const inked = (def, p) => !!(def.ink || def.actions?.length || p?.b);
 
 /** Build a bare model (front +z, centred) for a catalog type. */
 /**

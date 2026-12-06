@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { toon, noOutline } from './toon.js';
 import { W, H, mergeStatic } from './world.js';
 import { TEX, painted } from './textures.js';
+import { treeGeometry } from './trees.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const HALF_W = W / 2, HALF_H = H / 2;
 
@@ -95,42 +97,38 @@ export class Scenery {
       this.group.add(hs);
     });
 
-    // Trees and bushes scattered around (not on the lot, road or houses)
-    const trunkGeo = new THREE.CylinderGeometry(0.12, 0.18, 1, 6);
-    const leafGeo = new THREE.IcosahedronGeometry(1, 0);
-    const pineGeo = new THREE.ConeGeometry(1, 2.6, 7);
-    const N = 160;
-    const trunks = new THREE.InstancedMesh(trunkGeo, mat('#7a5638'), N);
-    const leaves = new THREE.InstancedMesh(leafGeo, mat('#ffffff'), N);
-    const pines = new THREE.InstancedMesh(pineGeo, mat('#ffffff'), N);
-    const col = new THREE.Color(), one = new THREE.Quaternion();
-    let nt = 0, np = 0;
+    // Trees scattered around (not on the lot, road or houses), drawn like the first concept (trees.js) with the ink
+    // outline. Merged into one trunk mesh and one leaf mesh per slice of the circle (so the ones off screen, and out
+    // of the sun's shadow box, are skipped): the outline effect can't follow instanced meshes.
+    const SLICES = 8, parts = Array.from({ length: SLICES }, () => ({ trunk: [], leaves: [] }));
     const blocked = (x, z) =>
       (Math.abs(x) < HALF_W + 1.5 && Math.abs(z) < HALF_H + 1.5) ||
       Math.abs(z - roadZ) < 4.2 ||
       spots.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 5.5);
-    for (let tries = 0; tries < 2000 && (nt < N || np < N); tries++) {
+    const placed = [], m4t = new THREE.Matrix4(), qt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    for (let tries = 0; tries < 2000 && placed.length < 100; tries++) {
       const a = R() * Math.PI * 2, r = 22 + R() * 55;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      if (blocked(x, z)) continue;
-      const s = 0.7 + R() * 0.8;
-      if (R() < 0.6 && nt < N) {
-        trunks.setMatrixAt(nt, m4.compose(new THREE.Vector3(x, 0.6 * s, z), one, new THREE.Vector3(s, 1.2 * s, s)));
-        leaves.setMatrixAt(nt, m4.compose(new THREE.Vector3(x, 1.9 * s, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, R() * 3, 0)), new THREE.Vector3(1.2 * s, 1.1 * s, 1.2 * s)));
-        leaves.setColorAt(nt, col.set(['#5f9a4e', '#6fae58', '#548c45', '#7bb85f'][Math.floor(R() * 4)]));
-        nt++;
-      } else if (np < N) {
-        pines.setMatrixAt(np, m4.compose(new THREE.Vector3(x, 0.95 * s, z), one, new THREE.Vector3(s * 0.65, s * 0.73, s * 0.65)));
-        pines.setColorAt(np, col.set(['#3f7a4a', '#4a8752', '#36694a'][Math.floor(R() * 3)]));
-        np++;
-      }
+      if (blocked(x, z) || placed.some(([px, pz]) => Math.hypot(x - px, z - pz) < 2.6)) continue;
+      placed.push([x, z]);
+      const s = 0.75 + R() * 0.6, t = treeGeometry(R, { clumps: r < 40 ? 5 : r < 55 ? 4 : 3 }) // (fewer clumps further out: phones);
+      m4t.compose(new THREE.Vector3(x, 0, z), qt.setFromAxisAngle(up, R() * 6.28), new THREE.Vector3(s, s, s));
+      const slice = parts[Math.floor(((Math.atan2(z, x) + Math.PI) / (Math.PI * 2)) * SLICES) % SLICES];
+      slice.trunk.push(t.trunk.applyMatrix4(m4t)); slice.leaves.push(t.leaves.applyMatrix4(m4t));
     }
-    trunks.count = nt; leaves.count = nt; pines.count = np;
-    for (const m of [trunks, leaves, pines]) { m.castShadow = true; this.group.add(m); }
-    this.leaves = leaves; this.pines = pines;
+    const trunkMat = mat('#ffffff', { vertexColors: true }), leafMat = mat('#ffffff', { vertexColors: true });
+    const trees = new THREE.Group(); trees.userData.ink = true; // (the ink outline, like the things you can tap)
+    for (const p of parts) for (const [list, m] of [[p.trunk, trunkMat], [p.leaves, leafMat]]) {
+      if (!list.length) continue;
+      const mesh = new THREE.Mesh(mergeGeometries(list), m); mesh.castShadow = true; mesh.receiveShadow = true;
+      trees.add(mesh); for (const g of list) g.dispose();
+    }
+    this.leaves = leafMat;
 
     // The houses never change: draw them as one mesh per colour instead of ~6 meshes each
     mergeStatic(this.group, true);
+
+    this.group.add(trees); // (after the merge: kept apart, with their own colours and the outline)
 
     // Nothing out here can be tapped or walked on
     this.group.traverse(o => { o.raycast = () => {}; });
@@ -148,7 +146,7 @@ export class Scenery {
   /** Tint the grass and trees for the season: { grass, leaf, far } colours to multiply by (see weather.js). */
   setSeason(t) {
     this.ground.material.color.set('#8fa556').multiply(new THREE.Color(t.grass));
-    this.leaves.material.color.set(t.far); this.pines.material.color.set(t.leaf === '#ffffff' ? '#ffffff' : t.far === '#ffb36a' ? '#ffffff' : t.far);
+    this.leaves.color.set(t.far);
   }
   setNight(night) {
     for (const g of this.windows) g.emissiveIntensity = night ? 0.9 : 0;

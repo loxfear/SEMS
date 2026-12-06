@@ -120,3 +120,17 @@ export function scratch(rand = Math.random()) {
   if (rand < 0.35) return 5;
   return 0;
 }
+
+/** Lodgers: when you move in with your other half, your empty house is let out to one of these, and the rent
+ *  comes to you every game day. They live there (you can visit, but you can't rebuild it) until you move back. */
+export const TENANTS = {
+  steve: { name: 'Steve the lodger', traits: ['slob', 'loner'], look: { skin: 1, hair: 2, shirt: 2, pants: 1, style: 1, form: 0, build: 1, height: 0, top: 0 },
+    lines: ["Rent's on the side. It's mostly in 2p coins.", "I've labelled my food. And yours. It's all mine now.", "Don't go in the bathroom for a bit.", "I've been growing something in the fridge. It's a pet now.", 'Your cat and I have an understanding.'] },
+  mags: { name: 'Mags the lodger', traits: ['gossip', 'neat'], look: { skin: 2, hair: 3, shirt: 6, pants: 2, style: 4, form: 1, build: 1, height: -1, top: 1 },
+    lines: ["I've moved your furniture. It had bad energy.", 'Your neighbour Karen and I are best friends now. Sorry.', 'I hoovered the cat. By accident. Mostly.', 'Rent paid, love. Now go away.', "I've read all your post. Your bank hates you."] },
+  dez: { name: 'Dez the lodger', traits: ['party', 'chancer'], look: { skin: 3, hair: 1, shirt: 4, pants: 0, style: 0, form: 0, build: 0, height: 1, top: 0 },
+    lines: ['Small party last night. Twelve people. Maybe forty.', "There's a man asleep in your bath. He's fine.", "Rent's here. Don't ask where it came from.", 'I sublet your wardrobe. Passive income, babe.', 'The police were very understanding.'] },
+};
+export function pickTenant(seed) { let h = 7; for (const c of String(seed)) h = (h * 31 + c.charCodeAt(0)) >>> 0; const ids = Object.keys(TENANTS); return ids[h % ids.length]; }
+/** A day's rent for a house worth `value` (more than your half of the bills where you live now). */
+export const rentFor = (value) => Math.max(40, Math.min(300, Math.round(value * 0.006)));

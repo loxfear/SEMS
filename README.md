@@ -92,6 +92,9 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **Milestones**: ask someone out 💕 (romance 40+), propose 💍 (🪙200 ring) and get married 💒 (🪙300) — each
   one asks first. Flirting with someone else in front of your other half gets you caught. Break up in person,
   or dump them by text from ☰ Me (they get a notification, or find out next time you meet).
+- **Moving in together** 🏡: once you're dating, stand in one of your two houses and ask. That house becomes home for
+  both of you and you split the bills. The other house gets a lodger (Steve, Mags or Dez) who pays its owner rent every
+  game day; nobody can rebuild it while they live there. Move out from ☰ Me, or break up, and the lodger leaves.
 - **Free will**: leave your character alone for 15 seconds and they look after their own needs. They also think
   out loud (everyone sees the bubbles), and now and then comment on whatever they're doing.
 - **Daily goals 🎯**: three silly goals per game day, each pays out 🪙.

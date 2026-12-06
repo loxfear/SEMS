@@ -29,7 +29,7 @@ import { TRAITS, TRAIT_GROUPS, TRAIT_MAX, TRAIT_PRICE, TRAIT_ACTS, sanitizeTrait
 import { nextConvo, situational } from './talk.js';
 import { EVENTS, pickEvent, oddsOf } from './events.js';
 import { SHOW, SHOW_NAME, showLayout } from './showhome.js';
-import { PLACES, placeOf, scratch } from './places.js';
+import { PLACES, placeOf, scratch, TENANTS, pickTenant, rentFor } from './places.js';
 import { PUB, PUB_NAME, pubLayout, LANDLADY, PUB_MENU, SONGS, SING_VERDICTS, spin, anyReel, FRUIT_PAYS, dart, DART_SAYS } from './pub.js';
 import { planShift } from './shifts.js';
 import { playRound, ROUND_SECS } from './jobgames.js';
@@ -206,6 +206,8 @@ const me = {
   welcomed: String(saved?.welcomed || '').slice(0, 80), // the house you've had the welcome speech for
   traits: sanitizeTraits(saved?.traits), freeTraits: saved?.freeTraits | 0, // who they are (see traits.js), and how many they've picked for free
   moods: sanitizeMoods(saved?.moods),       // [{ id, until }]: how you're feeling, see moods.js
+  shared: sanitizeShared(saved?.shared), // living with your other half: { pid, n, lot } (see moveIn)
+  rented: sanitizeRented(saved?.rented), // your own house let to a lodger while you live there: { id, rent, day }
   bills: sanitizeBills(saved?.bills),       // { day: last day billed, due: 🪙 owed, late: days ignored }
 };
 function sanitizeBills(b) {
@@ -231,7 +233,7 @@ me.code = /^[A-Z0-9]{12}$/.test(saved?.code || '') ? saved.code : newCode();
 function clampNeed(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
 function profileData() {
   return { code: me.code, pid: me.pid, name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job, ranks: me.ranks,
-    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, welcomed: me.welcomed, trophies: me.trophies, life: me.life, step: me.step, farm: me.farm, traits: me.traits, freeTraits: me.freeTraits };
+    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, welcomed: me.welcomed, trophies: me.trophies, life: me.life, shared: me.shared, rented: me.rented, step: me.step, farm: me.farm, traits: me.traits, freeTraits: me.freeTraits };
 }
 // Only the newest tab plays (and saves) the character. A forgotten one would keep saving its old copy over everything since.
 const TAB_KEY = 'll.tab';
@@ -1347,12 +1349,14 @@ function pay(cost, what) {
 }
 
 // ----- house flipping -----
-const homeLot = () => 'home-' + me.pid;
+const ownLot = () => 'home-' + me.pid;
+const homeLot = () => me.shared?.lot || ownLot(); // (where you live: yours, or your other half's)
+const ownsHere = () => room === ownLot() && !world.meta?.tenant; // (only the owner sells, and not while it's let)
 
 // ----- bills: the house costs money every game day. One bill at a time: while it's unpaid no new one comes, the days just count against you, and after two the power goes off -----
 const POWERED = new Set(['tv_watch', 'games', 'freelance', 'docs', 'browse', 'dance', 'twerk', 'cook', 'workout', 'party', 'nuke', 'laundry', 'washersit', 'arcade', 'guitar', 'pubsing', 'pubfruit']);
 const powerOut = () => room === homeLot() && me.bills.late >= 2;
-function dailyBill() { return Math.min(250, 30 + Math.round(houseValue(world.getLayout()) * 0.004)); }
+function dailyBill() { const b = Math.min(250, 30 + Math.round(houseValue(world.getLayout()) * 0.004)); return me.shared ? Math.round(b / 2) : b; } // (living together: you each pay half)
 function billsTick(day) {
   if (room !== homeLot() || creatorOpen) return; // the bills find you when you get home
   if (!me.bills.day) { me.bills.day = day; return; }
@@ -1428,7 +1432,7 @@ function houseReport() {
 function openFlipMenu() {
   if (!world.meta) { toast("This house can't be sold — it's a shared hangout 🏘️", 3500); return; }
   const { t, value, theme, bought } = houseReport();
-  const mine = room === homeLot();
+  const mine = ownsHere();
   const left = todoText(t);
   const items = [{ icon: '📋', label: left ? `Still to fix: ${left}` : 'Spotless. Buyers are drooling.', run: closeMenu }];
   if (t.damp) items.push({ icon: '🖌️', label: 'Damp walls: repaint them in build mode (🧱 Walls → Repaint)', run: closeMenu });
@@ -1446,7 +1450,7 @@ let forSale = null; // { key, list } the houses on offer when you move out of th
 /** The houses for sale: one of each kind, the same ones until you move. Buying one sells yours. */
 function openListings() {
   closeMenu();
-  if (!world.meta || room !== homeLot()) return;
+  if (!world.meta || !ownsHere()) return;
   const key = `${room}:${(world.meta.flips || 0) + 1}`;
   if (forSale?.key !== key) forSale = { key, list: listings(room, (world.meta.flips || 0) + 1) };
   const { t, value } = houseReport(), budget = me.money + value;
@@ -1475,7 +1479,7 @@ $('housesClose').addEventListener('click', () => { $('housesPanel').hidden = tru
 /** Sell this house and move into L (it takes this one's place on the lot). */
 function buyHouse(L) {
   const { t, value } = houseReport(), price = L.meta.bought;
-  if (room !== homeLot() || !t.done || me.money + value < price) return;
+  if (!ownsHere() || !t.done || me.money + value < price) return;
   $('housesPanel').hidden = true;
   stopAction(false);
   const next = JSON.parse(JSON.stringify(L));
@@ -1737,6 +1741,11 @@ function doSocial(remote, kind, accepted = false) {
   const rel = relWith(remote);
   const failed = !accepted && def.need && !meetsNeed(rel, def.need);
   if (failed && !def.fail) { toast(needText(def, rel), 3500); return; }
+  if (!accepted && def.home) {
+    if (me.shared?.pid === remote.pid) { toast("You already live together. That's the dream. Or the nightmare.", 3500); return; }
+    if (me.shared) { toast(`You live with ${me.shared.n}. Move out first (☰ Me), you animal.`, 3500); return; }
+    if (room !== ownLot() && room !== 'home-' + remote.pid) { toast("Go to one of your two houses first: the one you're in is the one you'll share 🏡", 4000); return; }
+  }
   if (!accepted && def.cost && me.money < def.cost) { toast(`You need 🪙${def.cost} for that. Romance isn't free 💸`, 3500); return; }
   const spouse = spouseOf(me.rels);
   if (!accepted && (kind === 'propose' || kind === 'wed') && spouse && spouse !== remote.pid) { toast(`You're spoken for. ${me.rels[spouse].n || 'They'} would kill you 🔪`, 3500); return; }
@@ -1763,6 +1772,7 @@ function doSocial(remote, kind, accepted = false) {
     remote.avatar.showBubble(failed ? '😬' : def.icon, 2500);
     const r = bumpRel(remote.pid, name, failed ? def.fail.rel : def.rel);
     if (!failed && def.to) { milestone(remote.pid, name, kind, true); saveProfile(); return; }
+    if (!failed && def.home) { moveIn(remote.pid, name, room); saveProfile(); return; }
     if (failed) toast(`${name} ${def.fail.msg}`, 3500);
     else if (def.rel?.r > 0 || Math.abs(def.rel?.f || 0) >= 5) toast(`${def.icon} You & ${name}: ${relLabel(r)}`, 2500);
     saveProfile();
@@ -1817,7 +1827,8 @@ const MILESTONE_TEXT = {
 function milestone(pid, name, kind, mine) {
   const def = SOCIAL[kind], rel = me.rels[pid]; if (!def?.to || !rel) return;
   if (mine && def.cost) addMoney(-def.cost);
-  if (def.to === 'married' || def.to === 'engaged') for (const [k, v] of Object.entries(me.rels)) if (k !== pid && TOGETHER.includes(v.s)) v.s = 'ex'; // (everyone else: it's over)
+  if (def.to === 'married' || def.to === 'engaged') for (const [k, v] of Object.entries(me.rels)) if (k !== pid && TOGETHER.includes(v.s)) { v.s = 'ex'; if (me.shared?.pid === k) moveOut('quiet'); } // (everyone else: it's over)
+  if (def.to === 'ex' && me.shared?.pid === pid) setTimeout(() => moveOut('quiet'), 5500);
   rel.s = def.to; rel.since = Date.now();
   if (def.mood) feel(def.mood);
   sound.play(def.to === 'ex' ? 'blip' : 'jingle');
@@ -1825,11 +1836,115 @@ function milestone(pid, name, kind, mine) {
   toast(MILESTONE_TEXT[kind](name, mine)[0], 5000);
   goalEvent('rel:' + def.to);
 }
+// ----- living together, and the lodger in the house nobody lives in -----
+function sanitizeShared(x) {
+  if (!x || typeof x !== 'object' || !/^[a-z0-9]{6,16}$/.test(x.pid || '') || !/^home-[a-z0-9]{6,16}$/.test(x.lot || '')) return null; // (runs before PID_RE exists)
+  return { pid: x.pid, n: String(x.n || 'Them').slice(0, 16), lot: x.lot };
+}
+function sanitizeRented(x) {
+  if (!x || typeof x !== 'object' || !Object.hasOwn(TENANTS, x.id)) return null;
+  return { id: x.id, rent: Math.max(0, Math.min(300, x.rent | 0)), day: Math.max(0, x.day | 0) };
+}
+/** Put a lodger in a house (or take them out) that isn't the one you're in: change it where it's stored. */
+async function setLotTenant(code, make) {
+  const key = 'littlelives.lot.' + code;
+  let l = null;
+  try { l = sanitizeLayout(JSON.parse(localStorage.getItem(key))); } catch { /* ignore */ }
+  const { data } = await net.loadLot(code), d = sanitizeLayout(data);
+  if (d && (!l || d.rev > l.rev)) l = d;
+  if (!l) l = generateHouse(code, 0, 'wreck');
+  const tenant = make && make(l);
+  l.meta = { ...(l.meta || {}) };
+  if (tenant) l.meta.tenant = tenant; else delete l.meta.tenant;
+  l.rev = Date.now();
+  try { localStorage.setItem(key, JSON.stringify(l)); } catch { /* full */ }
+  await net.saveLot(code, l);
+  return tenant;
+}
+/** You two live here now (both of you run this, for your own half). */
+function moveIn(pid, name, lot) {
+  if (lot !== ownLot() && lot !== 'home-' + pid) return;
+  if (me.shared && me.shared.pid !== pid) moveOut('quiet');
+  me.shared = { pid, n: String(name).slice(0, 16), lot };
+  if (!me.friends[pid]) addFriend(pid, name);
+  feel('loved'); sound.play('jingle'); me.avatar.showBubble('🏡', 4000); goalEvent('rel:movein');
+  if (lot === ownLot()) {
+    if (me.rented) { me.rented = null; evict(true); }
+    toast(`🏡 ${name} is moving in with you. Hide the weird stuff. You'll split the bills.`, 5000);
+  } else {
+    const id = pickTenant(me.pid + Date.now());
+    toast(`🏡 You've moved in with ${name}! Finding a lodger for your old place…`, 4000);
+    setLotTenant(ownLot(), (l) => ({ id, rent: rentFor(houseValue(l)) })).then((t) => {
+      if (!me.shared || me.shared.lot === ownLot()) { setLotTenant(ownLot(), null); return; } // (moved out again already)
+      me.rented = { id, rent: t.rent, day: clock.day }; saveProfile(); cloudSave();
+      toast(`🔑 ${TENANTS[id].name} is renting your old place: 🪙${t.rent} a day, straight to you.`, 6000);
+    }).catch(() => toast("Couldn't find a lodger right now. Your place is empty.", 3500));
+  }
+  saveProfile(); cloudSave();
+}
+/** Not living together any more. how: 'me' (you left), 'them' (they did), 'quiet' (a breakup said it already). */
+function moveOut(how) {
+  const s = me.shared; if (!s) return;
+  me.shared = null;
+  if (how === 'me' && townList.some(t => t.pid === s.pid)) net.townSend({ to: s.pid, from: me.pid, name: me.name, kind: 'movedout' });
+  if (me.rented) {
+    const t = TENANTS[me.rented.id]; me.rented = null;
+    if (room === ownLot()) evict(true); else setLotTenant(ownLot(), null).catch(() => {});
+    setTimeout(() => toast(`🧳 ${t.name} has moved out of your place. They left a smell and half a lasagne.`, 5000), 2500);
+  }
+  if (how === 'me') toast(s.lot === ownLot() ? `🧳 ${s.n} has to pack. Their stuff's on the lawn.` : '🧳 You packed your things. Back to your own place.', 4500);
+  else if (how === 'them') toast(s.lot === ownLot() ? `🧳 ${s.n} moved out. More room for your mess.` : `🧳 ${s.n} kicked you out. Your stuff's on the lawn. Go home.`, 5000);
+  saveProfile(); cloudSave();
+  if (!$('mePanel').hidden) renderHouse();
+}
+/** The rent comes in once a game day (up to 3 days' worth if you were away). */
+function rentTick(day) {
+  const r = me.rented; if (!r || creatorOpen) return;
+  if (!r.day) { r.day = day; return; }
+  if (day <= r.day) return;
+  const days = Math.min(3, day - r.day), pay = days * r.rent;
+  r.day = day; addMoney(pay); saveProfile();
+  toast(`🔑 ${TENANTS[r.id].name} paid the rent: 🪙${pay}. ${pickOne(['Mostly in coins. Some of them sticky.', 'In an envelope that says "SORRY".', "On time, which is suspicious.", 'With a note: "the boiler made a noise".'])}`, 5000);
+}
+// The lodger, when you're in a house that's let
+let lodger = null, lodgerAt = 0;
+function checkLodger() {
+  const t = world.meta?.tenant;
+  if (t && room === ownLot() && !me.rented && room === homeLot()) { evict(true); return; } // (you live here again: they've gone)
+  if (!t || !Object.hasOwn(TENANTS, t.id) || lodger) return;
+  const def = { id: t.id, ...TENANTS[t.id] };
+  const av = new Avatar('npc-' + t.id, def.name, sanitizeLook(def.look));
+  const seat = [...world.items.values()].find(i => ['sofa', 'broken_sofa', 'armchair', 'bed', 'broken_bed', 'table'].includes(i.type));
+  const at = seat ? world.nearestFree(seat.x, seat.z, seat.x, seat.z + 2) : null;
+  av.root.position.copy(at ? tileCenter(at[0], at[1]) : tileCenter(OX + 6, OZ + 10)); av.targetYaw = 0;
+  const mb = [...world.items.values()].find(i => i.type === 'mailbox'); if (mb) av.root.userData.objId = mb.uid; // (tapping them is tapping the mailbox)
+  scene.add(av.root);
+  lodger = { def, av }; lodgerAt = performance.now() + 3000;
+  if (room === ownLot()) toast(`🔑 ${def.name} lives here now. Tap the 📫 mailbox to have a word.`, 4500);
+}
+function lodgerTick() {
+  if (!lodger) return;
+  if (performance.now() < lodgerAt) return;
+  lodgerAt = performance.now() + 20000 + Math.random() * 20000;
+  lodger.av.showBubble(pickOne(lodger.def.lines), 5000, true);
+}
+/** Take the lodger out of this house (you're in it). */
+function evict(quiet = false) {
+  if (!world.meta?.tenant) return;
+  const name = TENANTS[world.meta.tenant.id]?.name || 'The lodger';
+  world.meta = { ...world.meta }; delete world.meta.tenant;
+  world.rev = Date.now(); cacheLayout(); scheduleSave(); net.send('layout', { layout: world.getLayout() });
+  if (lodger) { lodger.av.leave(scene); lodger = null; }
+  if (room === ownLot() && me.rented) me.rented = null;
+  saveProfile();
+  if (!quiet) toast(`🧳 You evicted ${name}. They took the toilet seat.`, 4000);
+}
 /** They ended it from somewhere else (a text, or found out when you next met). */
 function gotDumped(pid, name) {
   const rel = me.rels[pid]; if (!rel || !TOGETHER.includes(rel.s)) return;
   rel.s = 'ex'; rel.r = Math.max(0, rel.r - 45); rel.f = Math.max(-100, rel.f - 15);
   feel('heartbroken'); sound.play('blip');
+  if (me.shared?.pid === pid) setTimeout(() => moveOut('quiet'), 1000);
   notice('💔 Dumped', `${name} has ended things with you. By text. Coward. They kept the telly.`, 'Have a little cry');
   saveProfile();
 }
@@ -1837,6 +1952,7 @@ function gotDumped(pid, name) {
 function dumpByText(pid) {
   const rel = me.rels[pid]; if (!rel || !TOGETHER.includes(rel.s)) return;
   rel.s = 'ex'; rel.r = Math.max(0, rel.r - 45); rel.f = Math.max(-100, rel.f - 15);
+  if (me.shared?.pid === pid) moveOut('quiet');
   if (townList.some(t => t.pid === pid)) net.townSend({ to: pid, from: me.pid, name: me.name, kind: 'dumped' });
   else tellAway([pid], 'dumped');
   toast(`💔 Sent. You dumped ${rel.n || 'them'} by text. Classy.`, 4000);
@@ -1861,10 +1977,11 @@ function onSocial(r, m) {
   for (const [k, v] of Object.entries(def.recv)) me.needs[k] = clampNeed(me.needs[k] + v);
   const rel = bumpRel(r.pid, av.name, def.rel);
   if (def.to) milestone(r.pid, av.name, m.kind, false);
+  if (def.home) moveIn(r.pid, av.name, room);
   if (RECV_MOODS[m.kind]) feel(RECV_MOODS[m.kind]);
   if (m.kind === 'share') { feel('high'); me.avatar.setFx(product(m.key)?.mixKey, 60); sendPose(); }
   me.avatar.showBubble(def.icon, 2500);
-  if (!def.to) toast(`${av.name} ${def.verb} you ${def.icon} · ${relLabel(rel)}`, 3000);
+  if (!def.to && !def.home) toast(`${av.name} ${def.verb} you ${def.icon} · ${relLabel(rel)}`, 3000);
   saveProfile();
   if (build.active || me.work || creatorOpen) return;
   const bed = m.bed && world.items.get(m.bed);
@@ -2099,6 +2216,7 @@ async function loadHouse() {
   }
   if (!found && !error) { world.rev = Date.now(); scheduleSave(); }
   cat.placeSomewhere();
+  checkLodger();
   welcomeHome();
 }
 
@@ -2151,7 +2269,7 @@ function handleTap(x, y) {
   if (!$('menu').hidden) { closeMenu(); return; }
   if (creatorOpen || me.work) return;
   if (build.active) { build.onTap(x, y); return; }
-  const targets = [...world.tapGroups, ...neighbors.roots, ...party.roots.filter(r => r.visible), ...(landlady ? [landlady.root] : []), ...(staff ? [staff.root] : []), ...(cat.root.visible ? [cat.root] : []), me.avatar.root, ...[...remotes.values()].filter(r => r.avatar.root.visible).map(r => r.avatar.root)];
+  const targets = [...world.tapGroups, ...neighbors.roots, ...party.roots.filter(r => r.visible), ...(landlady ? [landlady.root] : []), ...(staff ? [staff.root] : []), ...(lodger ? [lodger.av.root] : []), ...(cat.root.visible ? [cat.root] : []), me.avatar.root, ...[...remotes.values()].filter(r => r.avatar.root.visible).map(r => r.avatar.root)];
   /** What's under (x, y) that has something to do: a function opening its menu, 'decor', or null. */
   const targetAt = (px, py) => {
     castFrom(px, py);
@@ -2293,12 +2411,14 @@ function openObjectMenu(item, x, y) {
   if (item.type === 'dartboard') return void enqueue('🎯', 'Darts', () => doObjectAction(item, { id: 'pubdarts', label: 'Playing darts', icon: '🎯', anim: 'idle', gain: { fun: 0.5 }, open: playDarts }));
   openMenu(item.name, [
     ...(item.type === 'mailbox' && visiting() ? [{ icon: '🎁', label: 'Leave something on the doorstep', run: () => openLeave(x, y) }] : []),
+    ...(item.type === 'mailbox' && lodger ? [{ icon: '💬', label: `Have a word with ${lodger.def.name}`, run: () => { closeMenu(); converse(lodger.def, lodger.av); } },
+      ...(room === ownLot() ? [{ icon: '🧳', label: 'Evict them (no more rent)', run: () => { closeMenu(); evict(); } }] : [])] : []),
     ...item.actions.map(a => ({ icon: a.icon, label: a.label, run: () => enqueue(a.icon, a.label, () => world.items.get(item.uid) === item && doObjectAction(item, a)) })),
   ], x, y);
 }
 function openSocialMenu(r, x, y) {
   const rel = relWith(r);
-  const items = Object.entries(SOCIAL).filter(([k, s]) => k !== 'share' && (!s.to || s.need.s.includes(rel.s || ''))).map(([k, s]) => {
+  const items = Object.entries(SOCIAL).filter(([k, s]) => k !== 'share' && (!s.to || s.need.s.includes(rel.s || '')) && (!s.home || (TOGETHER.includes(rel.s) && me.shared?.pid !== r.pid))).map(([k, s]) => {
     const locked = s.need && !meetsNeed(rel, s.need) && !s.fail;
     return { icon: locked ? '🔒' : s.icon, label: s.label + (s.cost ? ` (🪙${s.cost})` : '') + (s.ask ? ' (asks first)' : ''), primary: k === 'chat', run: () => enqueue(s.icon, `${s.label} · ${r.avatar.name}`, () => remotes.get(r.id) === r && doSocial(r, k)) };
   });
@@ -2618,6 +2738,16 @@ function renderHouse() {
     hint(`${theme?.icon || '🏠'} ${theme ? theme.name[0].toUpperCase() + theme.name.slice(1) : 'House'} · worth 🪙${value.toLocaleString()} (was 🪙${bought.toLocaleString()})`);
     hint(left ? `To do: ${left}. Tap junk to clean it, broken stuff to fix it (🔧), paint over rotten floors and wall up the holes in 🔨 build mode.` : (mine ? 'All fixed up! Sell it at the 📫 mailbox for a new wreck to flip.' : 'All fixed up!'));
   }
+  if (me.shared) {
+    hint(`🏡 You live with ${me.shared.n}, ${me.shared.lot === ownLot() ? 'at yours' : 'at theirs'}. You each pay half the bills.`);
+    if (me.rented) hint(`🔑 Your own place is let to ${TENANTS[me.rented.id].name}: 🪙${me.rented.rent} rent a day.`);
+    const mo = document.createElement('button'); mo.type = 'button'; mo.className = 'secondary wide'; mo.textContent = '🧳 Move out';
+    mo.addEventListener('click', () => openMenu(`Move out from ${me.shared.n}?`, [
+      { icon: '🧳', label: me.shared.lot === ownLot() ? 'Yes. They have to go' : "Yes. I'm going home", run: () => { closeMenu(); moveOut('me'); } },
+      { icon: '🙈', label: 'No, I panicked', run: closeMenu },
+    ], innerWidth / 2, innerHeight * 0.5));
+    el.appendChild(mo);
+  }
   if (!mine) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'secondary wide'; b.textContent = '🏠 Go to my own house';
     b.addEventListener('click', () => visitLot(homeLot()));
@@ -2753,6 +2883,8 @@ function onFriendMsg(m) {
     toast(`📫 Somebody just left something on your doorstep${room === homeLot() ? '. They ran.' : '.'}`, 4500);
   } else if (m.kind === 'dumped') {
     gotDumped(m.from, name);
+  } else if (m.kind === 'movedout') {
+    if (me.shared?.pid === m.from) moveOut('them');
   } else if (m.kind === 'req') {
     if (me.friends[m.from]) { addFriend(m.from, name); net.townSend({ to: m.from, from: me.pid, name: me.name, kind: 'yes' }); return; }
     const now = Date.now();
@@ -2829,7 +2961,8 @@ function renderMap() {
   const rows = [[places[0], more[3], places[1]], more.slice(0, 3)];
   for (let i = 0; i < homes.length; i += 3) rows.push(homes.slice(i, i + 3).map(h => {
     const where = h.mine ? null : whereIs(h.pid), here = room === 'home-' + h.pid;
-    return { id: 'house' + (1 + houseOf(h.pid)), n: h.mine ? `${h.n} (you)` : h.n, sub: h.mine ? '' : where || 'offline', on: !!where, dot: !h.mine, here,
+    const lives = homeLot() === 'home-' + h.pid; // (where you live)
+    return { id: 'house' + (1 + houseOf(h.pid)), n: (h.mine ? `${h.n} (you)` : h.n) + (lives && me.shared ? ' 🏡' : ''), sub: h.mine ? (me.rented ? `🔑 Let to ${TENANTS[me.rented.id].name.split(' ')[0]}` : '') : where || 'offline', on: !!where, dot: !h.mine, here,
       go: () => (here ? toast("You're already here") : visitLot('home-' + h.pid)) };
   }));
   const W2 = 360, RH = 132, ROAD = 50, GAP = 40;
@@ -2970,6 +3103,7 @@ async function loadCharacter(code) {
   me.life = sanitizeLife(data.life);
   me.owned = sanitizeOwned(data.owned);
   me.friends = sanitizeFriends(data.friends);
+  me.shared = sanitizeShared(data.shared); me.rented = sanitizeRented(data.rented);
   me.bills = sanitizeBills(data.bills); me.moods = sanitizeMoods(data.moods); me.partyDay = data.partyDay | 0; me.welcomed = String(data.welcomed || '').slice(0, 80);
   me.step = sanitizeStep(data.step, false); me.farm = sanitizeFarm(data.farm);
   me.trophies = sanitizeTrophies(data.trophies); me.avatar.setTitle(trophyTitle(me.trophies.title));
@@ -3051,7 +3185,7 @@ const build = new BuildMode({
   world, scene, controls, pick, commit: commitBuild, toast, pay,
   centerTile: () => { castFrom(innerWidth / 2, innerHeight * 0.45); return groundTile() || myTile(); },
 });
-$('buildBtn').addEventListener('click', () => { closeMenu(); if (room === PUB) { toast('🔨 Sheila has a bigger hammer. Build at your own place.', 3000); return; } if (room === SHOW) { toast('🔨 Look, sit, lie down. But the furniture stays. Build at your own place.', 3000); return; } if (placeOf(room)) { toast(placeOf(room).nobuild, 3500); return; } build.enter(myLevel()); zoomTo(vw() < vh() ? 22 : 15); });
+$('buildBtn').addEventListener('click', () => { closeMenu(); if (room === PUB) { toast('🔨 Sheila has a bigger hammer. Build at your own place.', 3000); return; } if (room === SHOW) { toast('🔨 Look, sit, lie down. But the furniture stays. Build at your own place.', 3000); return; } if (placeOf(room)) { toast(placeOf(room).nobuild, 3500); return; } if (world.meta?.tenant && TENANTS[world.meta.tenant.id]) { toast(`🔨 ${TENANTS[world.meta.tenant.id].name} lives here now. Move back in to rebuild.`, 3500); return; } build.enter(myLevel()); zoomTo(vw() < vh() ? 22 : 15); });
 
 // ---------------------------------------------------------------------------
 // Character creator
@@ -3368,6 +3502,7 @@ function onMessage(ev, m) {
     }
     case 'ask': if (m.to === myId) onAsk(r, m.kind); break;
     case 'rs': if (m.to === myId && m.s === 'ex') gotDumped(r.pid, av.name); break;
+    case 'hs': if (m.to === myId && me.shared?.pid === r.pid && String(m.lot || '') !== me.shared.lot) moveOut('them'); break;
     case 'answer': {
       if (m.to !== myId) break;
       const def = SOCIAL[m.kind]; if (!def?.ask) break;
@@ -3407,6 +3542,7 @@ function onPresence(list) {
       const rel = relOf(me.rels, nr.pid);
       addChatLine('🏠', `${nr.avatar.name} is here` + (me.rels[nr.pid] ? ` (${relLabel(rel)})` : ''));
       if (rel.s === 'ex') setTimeout(() => remotes.get(nr.id) === nr && net.send('rs', { to: nr.id, s: 'ex' }), 2000); // (in case they missed the breakup)
+      if (TOGETHER.includes(rel.s)) setTimeout(() => remotes.get(nr.id) === nr && net.send('hs', { to: nr.id, lot: me.shared?.pid === nr.pid ? me.shared.lot : '' }), 2200); // (or moving out)
     } else {
       r.traits = sanitizeTraits(p.traits);
       if (PID_RE.test(p.pid || '')) r.pid = p.pid;
@@ -3732,7 +3868,7 @@ function frame(now = performance.now()) {
   avatarSounds(me.avatar, 'me', dt);
   world.onLevel(0, () => cat.update(dt, me.avatar.root.visible && myLevel() === 0 ? me.avatar : null)); // the cat doesn't do stairs
   neighbors.update(dt, clock.hour, clock.day, me.avatar.root.visible ? me.avatar : null);
-  party.update(dt); landlady?.update(dt); staff?.update(dt);
+  party.update(dt); landlady?.update(dt); staff?.update(dt); lodger?.av.update(dt);
   let tvOn = me.avatar.act === 'tv_watch';
   for (const r of remotes.values()) { r.avatar.update(dt); avatarSounds(r.avatar, r.id, dt); if (r.avatar.act === 'tv_watch') tvOn = true; }
 
@@ -3774,7 +3910,7 @@ function frame(now = performance.now()) {
     weather.shade(night);
     if (weather.state.wet && !me.work) sound.loop('weather', 'rain', weather.state.id === 'storm' ? 0.7 : 0.45); else sound.stop('weather');
     world.setNight(powerOut() ? 0 : night, controls.target);
-    billsTick(clock.day);
+    billsTick(clock.day); rentTick(clock.day); lodgerTick();
     scenery.setNight(night > 0.5);
     sound.setNight(night > 0.5);
     gfx.setNight(night);
@@ -3821,5 +3957,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else if (me.name) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, openCatMenu, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick }; // handy for debugging in the console
+window.__game = { goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, openCatMenu, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick, moveIn, moveOut, rentTick, checkLodger, evict, get lodger() { return lodger; } }; // handy for debugging in the console
 frame();

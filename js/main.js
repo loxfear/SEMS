@@ -286,7 +286,7 @@ function renderFloors() {
   };
   mk(follow ? '🎥' : '✋', follow ? 'Camera follows you (tap to look around freely)' : 'Free camera: drag to look around (tap to follow you again)', follow, () => {
     follow = !follow; localStorage.setItem('ll.follow2', follow ? '1' : '0');
-    toast(follow ? '🎥 Camera follows you' : '✋ Free camera: drag to move around, twist two fingers to turn. Tap ✋ to follow you again', 2200);
+    toast(follow ? '🎥 Camera follows you' : '✋ Free camera: drag to move around, twist two fingers to turn, slide two fingers up or down to tilt. Tap ✋ to follow you again', 3500);
     renderFloors();
   }).classList.add('follow');
   mk('🏠', 'Whole house, roof on', roofView, () => { roofView = true; pickedFloor = null; localStorage.setItem('ll.roofView', '1'); renderFloors(); });
@@ -3251,7 +3251,7 @@ const freeCam = () => !follow && !build.active && !creatorOpen && !me.work;
 // Free camera, by hand (like a map): the spot of ground you put a finger on stays under that finger. Two fingers
 // pinch, twist and move around the point between them. (OrbitControls only does this loosely, so it's switched
 // off for these drags; it still does the follow camera, build mode and the mouse wheel / right button.)
-const grab = { pts: new Map(), plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hist: [], glide: new THREE.Vector3(), ease: 5, pinchEnd: -Infinity };
+const grab = { pts: new Map(), plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hist: [], glide: new THREE.Vector3(), ease: 5, pinchEnd: -Infinity, two: null, start: null };
 /** One-finger drags: how far the camera moved, and when (for the glide after a quick flick). */
 function grabStep(prev, now) {
   // Fingers never lift at quite the same moment: the one left over after a pinch isn't a drag (or a flick) yet
@@ -3328,6 +3328,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   grab.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   grab.glide.set(0, 0, 0); grab.hist = []; // (touching again catches it)
   if (grab.pts.size === 1) grab.pinchEnd = -Infinity; // a fresh touch
+  if (grab.pts.size === 2) { grab.two = null; grab.start = [...grab.pts.values()].map(p => ({ ...p })); } // (not decided yet: see twoFingers)
   try { renderer.domElement.setPointerCapture(e.pointerId); } catch { /* ignore */ } // (still ours if it slides onto a button)
   controls.enabled = false;
 }, true);
@@ -3336,18 +3337,44 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   const ids = [...grab.pts.keys()].slice(0, 2);
   const prev = ids.map(id => ({ ...grab.pts.get(id) }));
   p.x = e.clientX; p.y = e.clientY;
-  if (freeCam()) grabStep(prev, ids.map(id => grab.pts.get(id)));
+  if (!freeCam()) return;
+  const now = ids.map(id => grab.pts.get(id));
+  if (now.length === 2 && twoFingers(prev, now)) return;
+  grabStep(prev, now);
 }, true);
+/**
+ * Two fingers sliding up or down together tilt the free camera (like a map app): up looks out towards the
+ * horizon, down looks down from above. Anything else (pinch, twist, moving about) is a grab. Which one it is
+ * gets decided once the fingers have moved a little, and stays that way until one lifts. True = it tilted.
+ */
+function twoFingers(prev, now) {
+  if (!grab.two) {
+    const d = now.map((p, i) => ({ x: p.x - grab.start[i].x, y: p.y - grab.start[i].y }));
+    const len = d.map(v => Math.hypot(v.x, v.y)), moved = Math.max(...len);
+    if (moved < 10 || (Math.min(...len) < 6 && moved < 30)) return true; // (too early to tell, or only one finger's moved so far: each finger moves in its own event)
+    const gap = (q) => Math.hypot(q[1].x - q[0].x, q[1].y - q[0].y), squeeze = Math.abs(gap(now) - gap(grab.start));
+    const upDown = d.every(v => Math.abs(v.y) > Math.abs(v.x) * 1.4) && Math.sign(d[0].y) === Math.sign(d[1].y) && squeeze < moved * 0.5;
+    grab.two = upDown ? 'tilt' : 'grab';
+    if (!upDown) return false;
+  }
+  if (grab.two !== 'tilt') return false;
+  const dy = (now[0].y - prev[0].y + now[1].y - prev[1].y) / 2;
+  const off = camera.position.clone().sub(controls.target), sph = new THREE.Spherical().setFromVector3(off);
+  sph.phi = THREE.MathUtils.clamp(sph.phi - dy * 0.006, controls.minPolarAngle, controls.maxPolarAngle);
+  camera.position.copy(controls.target).add(off.setFromSpherical(sph));
+  syncCam();
+  return true;
+}
 for (const ev of ['pointerup', 'pointercancel']) renderer.domElement.addEventListener(ev, (e) => {
   const p = grab.pts.get(e.pointerId); if (!p) return;
   // the last bit of a quick flick (between the last move and letting go) still counts
-  if (ev === 'pointerup' && freeCam() && (p.x !== e.clientX || p.y !== e.clientY)) {
+  if (ev === 'pointerup' && freeCam() && grab.two !== 'tilt' && (p.x !== e.clientX || p.y !== e.clientY)) {
     const ids = [...grab.pts.keys()].slice(0, 2), prev = ids.map(id => ({ ...grab.pts.get(id) }));
     p.x = e.clientX; p.y = e.clientY;
     grabStep(prev, ids.map(id => grab.pts.get(id)));
   }
   const last = grab.pts.size === 1;
-  grab.pts.delete(e.pointerId);
+  grab.pts.delete(e.pointerId); grab.two = null;
   if (grab.pts.size === 1) { grab.pinchEnd = performance.now(); grab.hist = []; }
   if (!grab.pts.size) { controls.enabled = true; if (last && ev === 'pointerup' && freeCam()) startGlide(); else grab.hist = []; }
 }, true);

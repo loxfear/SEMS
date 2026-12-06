@@ -495,3 +495,10 @@ html.app #game { bottom: auto; height: var(--app-h, 100%); }
 #buildFloor .floor-pick { margin: 0; background: var(--hud); border: 1px solid var(--hud-line); border-radius: 999px; padding: 3px; box-shadow: 0 3px 12px rgba(20, 12, 6, 0.35); }
 #buildFloor .tab { background: transparent; color: var(--hud-ink); padding: 7px 12px; font-size: 13px; }
 #buildFloor .floor-label { font-family: var(--hud-font); font-size: 16px; min-width: 70px; }
+/* the walls tab's Build / Repaint / Knock down: one segmented switch above the finishes */
+#buildModes { display: flex; gap: 4px; margin: 0 12px; padding: 3px; border: 1px solid var(--hud-line); border-radius: 999px; }
+#buildModes:empty { display: none; }
+#buildModes .mode { flex: 1; border: 0; background: transparent; color: var(--hud-ink); font: 700 14px var(--hud-font); padding: 8px 4px;
+  border-radius: 999px; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 5px; }
+#buildModes .mode.sel { background: var(--hud-on); box-shadow: 0 0 0 1px #d9c3a2 inset; }
+#buildModes .ico { width: 20px; height: 20px; }

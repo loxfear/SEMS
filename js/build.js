@@ -130,6 +130,7 @@ export class BuildMode {
   }
   renderItems() {
     const el = $('buildItems'); el.replaceChildren();
+    const modes = $('buildModes'); modes.replaceChildren(); // (the walls tab's Build / Repaint / Knock down switch)
     if (this.tab === 'land') {
       const p = document.createElement('div'); p.className = 'hint';
       p.textContent = `Tap the wild grass next to your lot to buy a ${CHUNK}×${CHUNK} chunk (🪙${LAND_PRICE} per tile). More land = more room and a pricier house.`;
@@ -161,20 +162,19 @@ export class BuildMode {
     if (this.tab === 'walls') {
       for (const [mode, icon, name] of [['build', '🧱', 'Build'], ['paint', '🖌️', 'Repaint'], ['erase', '⛏', 'Knock down']]) {
         const b = document.createElement('button'); b.type = 'button';
-        b.className = 'item' + (this.wallMode === mode ? ' sel' : '');
-        const ic = document.createElement('span'); ic.className = 'big'; ic.textContent = icon;
-        const lb = document.createElement('span'); lb.textContent = name;
-        b.append(ic, lb);
+        b.className = 'mode' + (this.wallMode === mode ? ' sel' : '');
+        b.textContent = `${icon} ${name}`;
         b.addEventListener('click', () => { this.wallMode = mode; this.showRun(); this.renderItems(); this.renderCtx(); });
-        el.appendChild(b);
+        modes.appendChild(b);
       }
       if (this.wallMode !== 'erase') WALL_FINISHES.forEach((f, i) => { // what it's finished in
         if (!f || f.wreck) return;
         const b = document.createElement('button'); b.type = 'button';
         b.className = 'item' + (this.wallFin === i ? ' sel' : '');
         const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = f.color;
-        const lb = document.createElement('span'); lb.textContent = `${f.name} 🪙${this.wallMode === 'paint' ? f.price : WALL_COST + f.price}/m`;
-        b.append(sw, lb);
+        const lb = document.createElement('span'); lb.textContent = f.name;
+        const pr = document.createElement('span'); pr.className = 'price'; pr.textContent = `🪙${this.wallMode === 'paint' ? f.price : WALL_COST + f.price}/m`;
+        b.append(sw, lb, pr);
         b.addEventListener('click', () => { this.wallFin = i; this.showRun(); this.renderItems(); this.renderCtx(); });
         el.appendChild(b);
       });
@@ -192,8 +192,9 @@ export class BuildMode {
         const b = document.createElement('button'); b.type = 'button';
         b.className = 'item' + (this.floorType === c ? ' sel' : '');
         const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = f.color;
-        const lb = document.createElement('span'); lb.textContent = c === '.' ? f.name : `${f.name} 🪙${f.price ?? FLOOR_COST}`;
-        b.append(sw, lb);
+        const lb = document.createElement('span'); lb.textContent = f.name;
+        const pr = document.createElement('span'); pr.className = 'price'; pr.textContent = c === '.' ? '' : `🪙${f.price ?? FLOOR_COST}`;
+        b.append(sw, lb, pr);
         b.addEventListener('click', () => { this.floorType = c; this.renderItems(); });
         el.appendChild(b);
       }

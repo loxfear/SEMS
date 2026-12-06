@@ -12,7 +12,7 @@ import { Cat } from './cat.js';
 import { Neighbors, LOCALS } from './neighbors.js';
 import { Party, CRASHERS, PARTY_COST, PARTY_MS, VERDICTS } from './party.js';
 import { World, CATALOG, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, UPPER_CHARS, ACTION_ICONS, W, H, OX, OZ, BASE_H,
-  tileCenter, worldToTile, LEVEL_H, MAX_LEVELS, setSeasonLook } from './world.js';
+  tileCenter, worldToTile, LEVEL_H, MAX_LEVELS, setSeasonLook, openingEdge } from './world.js';
 import { findPath } from './path.js';
 import { Avatar, PALETTE, HAIR_STYLES, DEFAULT_LOOK, ACCESSORIES, CLOTHES, sanitizeLook } from './avatar.js';
 import { BuildMode } from './build.js';
@@ -2221,7 +2221,24 @@ async function loadHouse() {
   if (!found && !error) { world.rev = Date.now(); scheduleSave(); }
   cat.placeSomewhere();
   checkLodger();
+  refundStacked();
   welcomeHome();
+}
+/** Pictures used to stack up on one bit of wall (each tap bought another, and you couldn't see them in build mode):
+ *  take the extras down and give the money back, once, when someone who lives here comes home. */
+function refundStacked() {
+  if (!room.startsWith('home-') || !livesHere()) return;
+  const kept = new Set(), extra = [];
+  for (const it of world.items.values()) { // (oldest first: the first one on each bit of wall stays up)
+    if (!it.def.hung) continue;
+    const k = [it.l || 0, ...openingEdge(it.x, it.z, it.face)].join();
+    if (kept.has(k)) extra.push(it); else kept.add(k);
+  }
+  if (!extra.length) return;
+  const back = extra.reduce((n, it) => n + it.def.price, 0);
+  for (const it of extra) commitBuild({ op: 'del', uid: it.uid, l: it.l || 0 });
+  addMoney(back); saveProfile(); cloudSave();
+  notice('🍑 Sorry about that', `Some of your pictures were hung on top of each other (build mode hid them, so it looked like nothing happened and you paid again). ${extra.length} extra ${extra.length === 1 ? 'one is' : 'ones are'} down, and you've got the full 🪙${back} back.`);
 }
 
 // ---------------------------------------------------------------------------

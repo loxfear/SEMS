@@ -1559,6 +1559,15 @@ export class World {
     }
     return occ;
   }
+  /** Whatever's hanging on this bit of wall (a picture, a dartboard), if anything. */
+  hungAt(l, o, ex, ez, ignoreUid) {
+    for (const it of this.items.values()) {
+      if (!it.def.hung || it.uid === ignoreUid || (it.l || 0) !== l) continue;
+      const [o2, x2, z2] = openingEdge(it.x, it.z, it.face);
+      if (o2 === o && x2 === ex && z2 === ez) return it;
+    }
+    return null;
+  }
   canPlace(type, x, z, face, ignoreUid) {
     const { w, d } = footprint(type, face);
     const def = CATALOG[type];
@@ -1571,7 +1580,11 @@ export class World {
         return this.hasWall(...e) && (!there || there.uid === ignoreUid);
       });
     }
-    if (def.hung) { const [o, ex, ez] = openingEdge(x, z, face); if (!this.hasWall(o, ex, ez) || this.openingAt(o, ex, ez)) return false; } // needs a wall to hang on
+    if (def.hung) {
+      const [o, ex, ez] = openingEdge(x, z, face);
+      if (!this.hasWall(o, ex, ez) || this.openingAt(o, ex, ez)) return false; // needs a wall to hang on
+      if (this.hungAt(this.lv, o, ex, ez, ignoreUid)) return false; // and one picture per bit of wall, not a stack of them
+    }
     if (def.stairs && this.lv >= MAX_LEVELS - 1) return false; // nowhere left to go up to
     const occ = def.block ? this._occupied(ignoreUid) : null;
     for (let zz = z; zz < z + d; zz++) for (let xx = x; xx < x + w; xx++) {

@@ -2336,8 +2336,8 @@ $('chatBar').addEventListener('submit', (e) => {
 function setStatus(s) {
   const el = $('status');
   const count = remotes.size + 1;
-  // a badge on the Live tab: how many people are here (only when it's more than just you)
-  el.textContent = count; el.hidden = !(s === 'online' && count > 1); el.dataset.state = s;
+  // a green pill on the Live tab: how many people are here (only when it's more than just you)
+  el.textContent = `${count} here`; el.hidden = !(s === 'online' && count > 1); el.dataset.state = s;
   $('liveBtn').title = { solo: 'Playing solo', connecting: 'Connecting…', online: `${count} here`, offline: 'Offline' }[s] + ' · show/hide needs';
 }
 let netState = 'solo';

@@ -1158,14 +1158,14 @@ const knownTraits = (def) => { const r = me.rels[npcPid(def.id)]; return !r ? 0 
 function openGuestMenu(id, x, y) {
   const g = party.get(id); if (!g) return;
   const rel = relOf(me.rels, npcPid(id)), mine = room === homeLot();
-  openMenu(`${g.def.name} · ${relLabel(rel)}`, [
-    ...Object.entries(PARTY_ACTS).filter(([k, d]) => (k !== 'help' || (mine && !party.on && !g.helped)) && (k !== 'dance' || party.on || (stereo() && !powerOut())) && (!d.need || meetsNeed(rel, d.need))).map(([k, d]) => ({ icon: d.icon, label: d.label, run: () => enqueue(d.icon, `${d.label} · ${g.def.name}`, () => guestAction(id, k)) })),
+  openPersonMenu({ name: g.def.name, form: g.av.look?.form, rel, sub: traitLine(g.def.traits, knownTraits(g.def)) }, [
+    ...Object.entries(PARTY_ACTS).filter(([k, d]) => (k !== 'help' || (mine && !party.on && !g.helped)) && (k !== 'dance' || party.on || (stereo() && !powerOut())) && (!d.need || meetsNeed(rel, d.need))).map(([k, d]) => ({ icon: d.icon, label: d.label, primary: k === 'talk', run: () => enqueue(d.icon, `${d.label} · ${g.def.name}`, () => guestAction(id, k)) })),
     ...dealItem(id, k => guestAction(id, 'deal', k), x, y),
     ...(mine ? [{ icon: '🚪', label: 'Throw them out', run: () => {
       closeMenu(); const g2 = party.hold(id); if (!g2) return;
       g2.av.showBubble(pickOne(PARTY_TALK.out, g2.def.name), 4000, true); party.cheer(-4); bumpNpc(g2.def, GUEST_REL.out[0]); party.leave(g2);
     } }] : []),
-  ], x, y, traitLine(g.def.traits, knownTraits(g.def)));
+  ]);
 }
 /** They join you in bed (no need to ask twice: they already said yes). */
 function guestBed(g) {
@@ -2068,7 +2068,7 @@ function handleTap(x, y) {
 // ---------------------------------------------------------------------------
 function openMenu(title, items, x, y, text = '') {
   const m = $('menu');
-  m.replaceChildren();
+  m.replaceChildren(); m.className = ''; delete m.dataset.form;
   const h = document.createElement('div'); h.className = 'menu-title'; h.textContent = title; m.appendChild(h);
   if (text) { const t = document.createElement('div'); t.className = 'menu-text'; t.textContent = text; m.appendChild(t); }
   for (const it of items) {
@@ -2089,6 +2089,42 @@ function openMenu(title, items, x, y, text = '') {
   m.style.left = left + 'px'; m.style.top = top + 'px';
 }
 function closeMenu() { $('menu').hidden = true; }
+/**
+ * The card for a person (another player, a neighbour, a party guest): their face, how you two get on, and
+ * what you can do as a grid of tiles, docked above the bottom bar. p: { name, form, rel, sub, extra }.
+ * Items are like openMenu's; `primary` marks the one to highlight, `locked` greys one out.
+ */
+function openPersonMenu(p, items) {
+  const m = $('menu'), el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  m.replaceChildren(); m.className = 'person'; m.dataset.form = p.form === 1 ? 'f' : 'm'; // (their face is drawn as her or him: see icons.js)
+  m.style.left = m.style.top = '';
+  const rel = p.rel, f = Math.round(rel.f), r = Math.round(rel.r), label = relLabel(rel);
+  const head = el('div', 'pc-head');
+  const face = el('div', 'pc-face', f >= 60 || r >= 30 ? '😄' : f <= -10 ? '😒' : '🙂');
+  const who = el('div', 'pc-who'), name = el('div', 'pc-name', p.name);
+  const close = el('button', 'pc-close', '✕'); close.type = 'button'; close.setAttribute('aria-label', 'Close'); close.dataset.noicon = ''; // (a plain cream cross)
+  close.addEventListener('click', (ev) => { ev.stopPropagation(); closeMenu(); });
+  const row = el('div', 'pc-rel'), lab = el('span', 'pc-label', label), num = el('span', 'pc-num', `${f} / 100`);
+  row.append(lab, num);
+  const bar = el('div', 'pc-bar' + (f < 0 ? ' bad' : '')), fill = el('i'); fill.style.width = Math.min(100, Math.abs(f)) + '%'; bar.append(fill);
+  who.append(name, row, bar);
+  if (r > 0) { const lb = el('div', 'pc-bar love'), lf = el('i'); lf.style.width = Math.min(100, r) + '%'; lb.append(lf); lb.title = `Romance ${r} / 100`; who.append(lb); }
+  head.append(face, who, close); m.append(head);
+  if (p.sub) m.append(el('div', 'pc-sub', p.sub === '❔' ? "❔ You don't know them well enough yet to know what they're like." : p.sub));
+  const grid = el('div', 'pc-grid');
+  for (const it of items) {
+    const b = el('button', 'pc-act' + (it.primary ? ' on' : '') + (it.locked ? ' locked' : '')); b.type = 'button';
+    const txt = el('span', 'pc-txt', it.label);
+    if (it.note) txt.append(el('small', '', it.note));
+    b.append(el('span', 'ic', it.locked ? '🔒' : it.icon), txt);
+    b.addEventListener('click', (ev) => { ev.stopPropagation(); it.run(); });
+    grid.append(b);
+  }
+  m.append(grid);
+  if (p.extra) m.append(el('div', 'pc-sub', p.extra));
+  m.hidden = false;
+  sound.play('tick');
+}
 
 function openObjectMenu(item, x, y) {
   if (item.b) return openLeft(item, x, y);
@@ -2107,14 +2143,14 @@ function openSocialMenu(r, x, y) {
   const rel = relWith(r);
   const items = Object.entries(SOCIAL).filter(([k]) => k !== 'share').map(([k, s]) => {
     const locked = s.need && !meetsNeed(rel, s.need) && !s.fail;
-    return { icon: locked ? '🔒' : s.icon, label: s.label + (s.ask ? ' (asks first)' : ''), run: () => enqueue(s.icon, `${s.label} · ${r.avatar.name}`, () => remotes.get(r.id) === r && doSocial(r, k)) };
+    return { icon: s.icon, label: s.label, note: s.ask ? 'asks first' : '', locked, primary: k === 'chat', run: () => enqueue(s.icon, `${s.label} · ${r.avatar.name}`, () => remotes.get(r.id) === r && doSocial(r, k)) };
   });
   const bag = Object.keys(me.farm.stash).map(product).filter(p => !p.legal);
-  if (bag.length) items.push({ icon: SOCIAL.share.icon, label: `${SOCIAL.share.label} (asks first)`, run: () => openMenu('Share what?', bag.map(p => ({ icon: p.icon, label: `${p.name} × ${me.farm.stash[p.key]}`,
+  if (bag.length) items.push({ icon: SOCIAL.share.icon, label: 'Share your stash', note: 'asks first', run: () => openMenu('Share what?', bag.map(p => ({ icon: p.icon, label: `${p.name} × ${me.farm.stash[p.key]}`,
     run: () => { offering = p.key; doSocial(r, 'share'); } })), x, y) });
-  if (me.friends[r.pid]) items.unshift({ icon: '🏠', label: `Go to ${r.avatar.name}'s house`, run: () => { closeMenu(); visitLot('home-' + r.pid); } });
-  else items.unshift({ icon: '🤝', label: 'Add as friend', run: () => { closeMenu(); sendFriendRequest(r.pid, r.avatar.name); } });
-  openMenu(`${r.avatar.name}${me.friends[r.pid] ? ' 🤝' : ''} · ${relLabel(rel)} · 💛${Math.round(rel.f)} ❤️${Math.round(rel.r)}`, items, x, y, traitLine(r.traits));
+  if (me.friends[r.pid]) items.push({ icon: '🏠', label: 'Go to their house', run: () => { closeMenu(); visitLot('home-' + r.pid); } });
+  else items.push({ icon: '🤝', label: 'Add friend', run: () => { closeMenu(); sendFriendRequest(r.pid, r.avatar.name); } });
+  openPersonMenu({ name: r.avatar.name + (me.friends[r.pid] ? ' 🤝' : ''), form: r.avatar.look?.form, rel, sub: traitLine(r.traits) }, items);
 }
 // ----- the cat -----
 const CAT_ACTS = {
@@ -2187,15 +2223,15 @@ function openNeighborMenu(id, x, y) {
   const w = neighbors.get(id); if (!w) return;
   const key = id + ':' + clock.day;
   const rel = relOf(me.rels, npcPid(id));
-  openMenu(`${w.def.name}${me.rels[npcPid(id)] ? ' · ' + relLabel(rel) : ''}`, [
-    ...(id !== 'postie' && room === homeLot() && !party.on && (rel.f >= 12 || rel.r >= 12) ? [{ icon: '🚪', label: 'Invite them in', run: () => neighborAction(id, 'invite') }] : []),
+  openPersonMenu({ name: w.def.name, form: w.av.look?.form, rel, sub: traitLine(w.def.traits, knownTraits(w.def)) }, [
+    { icon: '💬', label: 'Small talk', primary: true, run: () => neighborAction(id, 'chat') },
+    { icon: '🤫', label: 'Gossip', run: () => neighborAction(id, 'gossip') },
     ...(id !== 'postie' ? [{ icon: '😏', label: 'Flirt', run: () => neighborAction(id, 'flirt') }] : []),
+    ...(id !== 'postie' && room === homeLot() && !party.on && (rel.f >= 12 || rel.r >= 12) ? [{ icon: '🚪', label: 'Invite them in', run: () => neighborAction(id, 'invite') }] : []),
     ...(id !== 'postie' ? dealItem(id, k => neighborAction(id, 'deal', k), x, y) : []),
-    { icon: '💬', label: 'Small talk', run: () => neighborAction(id, 'chat') },
-    { icon: '🤫', label: 'Gossip about the other neighbours', run: () => neighborAction(id, 'gossip') },
-    ...(borrowed.has(key) ? [] : [{ icon: '🪙', label: 'Ask to borrow some cash', run: () => neighborAction(id, 'borrow') }]),
+    ...(borrowed.has(key) ? [] : [{ icon: '🪙', label: 'Borrow cash', run: () => neighborAction(id, 'borrow') }]),
     { icon: '🍑', label: 'Moon them', run: () => neighborAction(id, 'moon') },
-  ], x, y, traitLine(w.def.traits, knownTraits(w.def)));
+  ]);
 }
 function neighborAction(id, kind, key = '') {
   closeMenu();

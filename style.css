@@ -244,6 +244,36 @@ button { cursor: pointer; }
   padding: 11px 12px; border-radius: 10px; font-weight: 600; }
 #menu button:hover, #menu button:active { background: rgba(46, 134, 171, 0.12); }
 #menu .ic { font-size: 20px; width: 24px; text-align: center; }
+/* The person card (openPersonMenu): someone's face, how you get on, and a grid of things to do */
+#menu.person { left: 50%; top: auto; bottom: calc(84px + var(--safe-b, 0px)); transform: translateX(-50%); width: min(420px, calc(100vw - 16px)); box-sizing: border-box;
+  padding: 14px; gap: 10px; border-radius: 22px; color: #f6ead6; background: rgba(42, 34, 29, .97); border: 1px solid rgba(255, 236, 205, .12);
+  box-shadow: 0 10px 34px rgba(0, 0, 0, .45); font-family: Iowan Old Style, Palatino, Charter, Georgia, serif; max-height: calc(100vh - 160px); }
+.pc-head { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid rgba(255, 236, 205, .14); }
+.pc-face { flex: none; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 40px; overflow: hidden;
+  background: radial-gradient(circle at 50% 35%, #5d7f75, #33504a); border: 3px solid #d9c3a2; box-shadow: 0 2px 6px rgba(0, 0, 0, .4); }
+.pc-face .ico { width: 64px; height: 64px; margin-top: 8px; }
+.pc-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.pc-name { font-size: 22px; font-weight: 700; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 4px; }
+.pc-rel { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.pc-label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-num { font-size: 14px; opacity: .85; white-space: nowrap; }
+.pc-bar { height: 9px; border-radius: 5px; background: rgba(255, 236, 205, .13); overflow: hidden; }
+.pc-bar i { display: block; height: 100%; border-radius: 5px; background: #8fbf6e; }
+.pc-bar.bad i { background: #c9483b; }
+.pc-bar.love { height: 5px; } .pc-bar.love i { background: #e07a9a; }
+#menu .pc-close { flex: none; align-self: flex-start; width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 50%; font-size: 22px; color: #f6ead6; background: transparent; }
+.pc-sub { white-space: pre-line; font: 13px/1.35 system-ui, sans-serif; opacity: .8; padding: 0 2px; }
+.pc-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#menu .pc-act { min-height: 58px; padding: 8px 9px; gap: 8px; border-radius: 14px; color: #f6ead6; font: 600 14px/1.15 Iowan Old Style, Palatino, Charter, Georgia, serif;
+  background: rgba(255, 236, 205, .05); border: 1px solid rgba(255, 236, 205, .14); }
+#menu .pc-act:hover, #menu .pc-act:active { background: rgba(255, 236, 205, .12); }
+#menu .pc-act.on { background: #3e7a72; border-color: #8cc0b4; }
+#menu .pc-act.locked { opacity: .45; }
+.pc-act .ic { flex: none; width: 28px !important; font-size: 24px !important; }
+.pc-act .ic .ico { width: 28px; height: 28px; }
+.pc-txt { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.pc-txt small { font: 500 11px system-ui, sans-serif; opacity: .7; margin-top: 2px; }
+@media (max-width: 360px) { .pc-grid { grid-template-columns: repeat(2, 1fr); } }
 
 /* pub games */
 #pubGame { position: fixed; z-index: 21; left: 50%; bottom: calc(190px + var(--safe-b, 0px)); transform: translateX(-50%); width: min(340px, calc(100vw - 24px)); box-sizing: border-box;

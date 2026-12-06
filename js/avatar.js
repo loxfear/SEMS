@@ -115,7 +115,7 @@ new GLTFLoader().loadAsync(DEV_BODY ? 'assets/models/dev/body.glb' : 'assets/mod
   for (const a of waitingForBody) a.attachBody();
   waitingForBody.clear();
 }).catch(() => { /* no model: keep the built-in body */ });
-const BONE_FOR = { spine: 'torso', head: 'head', legL: 'legL', legR: 'legR', armL: 'armL', armR: 'armR' };
+const BONE_FOR = { spine: 'torso', head: 'head', legL: 'legL', legR: 'legR', armL: 'armL', armR: 'armR', forearmL: 'foreL', forearmR: 'foreR', shinL: 'shinL', shinR: 'shinR' };
 const _q = new THREE.Quaternion();
 
 export class Avatar {
@@ -158,6 +158,9 @@ export class Avatar {
       this.torso.add(g); return g;
     };
     this.armL = mkArm(-0.135); this.armR = mkArm(0.135);
+    // elbows and knees: only the newer body has them (see fitModel); on the old one these turn nothing
+    this.foreL = new THREE.Group(); this.armL.add(this.foreL); this.foreR = new THREE.Group(); this.armR.add(this.foreR);
+    this.shinL = new THREE.Group(); this.legL.add(this.shinL); this.shinR = new THREE.Group(); this.legR.add(this.shinR);
 
     this.oldBody = [];
     this.pose.traverse(o => { if (o.isMesh) this.oldBody.push(o); });
@@ -243,6 +246,9 @@ export class Avatar {
   attachBody() {
     if (this.body || !BODY) return;
     const body = cloneSkinned(BODY);
+    // where its joints are (in the body's own space, standing at the origin)
+    body.updateMatrixWorld(true); this.joints = {};
+    body.traverse(o => { if (o.isBone) this.joints[o.name] = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld); });
     this.bodyMeshes = [];
     body.traverse(o => {
       if (!o.isMesh) return;
@@ -274,7 +280,21 @@ export class Avatar {
     for (const [k, m] of Object.entries(this.mouths)) m.position.set(0.006, k === 'teeth' ? 0.048 : 0.045, k === 'teeth' ? 0.179 : 0.175);
     this.browY = 0.245;
     for (const b of this.brows) b.position.set(b.userData.sx * 0.073, this.browY, 0.175);
-    this.armL.position.set(-0.171, 0.414, 0); this.armR.position.set(0.171, 0.414, 0);
+    const J = this.joints, rel = (a, b) => J[a].clone().sub(J[b]);
+    for (const s of ['L', 'R']) {
+      const arm = this['arm' + s], fore = this['fore' + s], leg = this['leg' + s], shin = this['shin' + s];
+      if (!J['forearm' + s]) { arm.position.set(s === 'L' ? -0.171 : 0.171, 0.414, 0); continue; }
+      arm.position.copy(J['arm' + s]).sub(this.torso.position);
+      fore.position.copy(rel('forearm' + s, 'arm' + s));
+      leg.position.set(J['leg' + s].x, 0, J['leg' + s].z);
+      shin.position.copy(rel('shin' + s, 'leg' + s));
+      // cuffs and soles bend with the forearm and shin: same numbers as before, measured from the shoulder / hip
+      const i = s === 'L' ? 0 : 1;
+      fore.add(this.armWear[i]); this.armWear[i].position.copy(fore.position).negate();
+      shin.add(this.legWear[i]); this.legWear[i].position.copy(shin.position).negate();
+    }
+    this.jointed = !!J.forearmL;
+    if (J.handR) { this.foreR.add(this.mug); this.mug.position.copy(rel('handR', 'forearmR')).add(new THREE.Vector3(0.01, -0.05, 0.045)); }
     this.blinks = this.bodyMeshes.map(m => [m, m.morphTargetDictionary?.Blink]).filter(([, i]) => i !== undefined);
     if (this.look) this.setLook(this.look);
   }
@@ -619,6 +639,33 @@ export class Avatar {
       case 'cry': aL = aR = -2.3; aLz = 0.6; aRz = -0.6; headX = 0.45; bob = Math.sin(t * 14) * 0.01; break;
       case 'flex': aL = aR = -1.55; aLz = -1.5; aRz = 1.5; bob = Math.sin(t * 3) * 0.01; headX = -0.15; break;
     }
+    // the newer body has elbows and knees: bend them, and hold the arms more naturally where they bend
+    let eL = -0.15, eR = -0.15, kL = 0.04, kR = 0.04;
+    if (this.jointed) {
+      const c = Math.cos(t * 10);
+      switch (this.anim) {
+        case 'run': { const rc = Math.cos(t * 16); kL = 0.25 + Math.max(0, -rc) * 1.3; kR = 0.25 + Math.max(0, rc) * 1.3; eL = eR = -1.4; break; }
+        case 'walk': kL = 0.08 + Math.max(0, -c) * 0.75; kR = 0.08 + Math.max(0, c) * 0.75; eL = -0.2 - Math.max(0, s) * 0.35; eR = -0.2 - Math.max(0, -s) * 0.35; break;
+        case 'sit': kL = kR = 1.35; eL = eR = -0.9; break;
+        case 'sitwork': aL = -0.7 + Math.sin(t * 16) * 0.05; aR = -0.7 + Math.sin(t * 16 + 1.3) * 0.05; kL = kR = 1.35;
+          eL = -0.8 + Math.sin(t * 16) * 0.06; eR = -0.8 + Math.sin(t * 16 + 1.3) * 0.06; break;
+        case 'sleep': kL = 0.25; kR = 0.1; eL = eR = -0.4; break;
+        case 'use': aL = -0.7 + Math.sin(t * 6) * 0.18; aR = -0.7 + Math.sin(t * 6 + 2) * 0.18; eL = eR = -0.7; break;
+        case 'read': aL = aR = -0.5; eL = eR = -1.3; break;
+        case 'dance': { const d = Math.sin(t * 7); eL = -0.9 + d * 0.5; eR = -0.9 - d * 0.5; kL = 0.15 + Math.max(0, d) * 0.4; kR = 0.15 + Math.max(0, -d) * 0.4; break; }
+        case 'shower': eL = eR = -1.3; break;
+        case 'wave': aRz = 2.4; eR = -0.6 + Math.sin(t * 12) * 0.45; break;
+        case 'chat': aL = -0.3 + Math.sin(t * 4) * 0.2; aR = -0.2 + Math.sin(t * 5 + 1) * 0.3; eL = -0.9 + Math.sin(t * 4) * 0.3; eR = -0.7 + Math.sin(t * 5 + 1) * 0.4; break;
+        case 'hug': eL = eR = -0.9; break;
+        case 'twerk': lL = lR = -0.35; kL = kR = 0.8; aL = aR = -0.9; eL = eR = -0.6; bob -= 0.05; break;
+        case 'fart': kL = 0.5; kR = 0.2; eL = eR = -0.5; break;
+        case 'slap': eR = -0.3 * (0.5 - 0.5 * Math.sin(t * 9)); break;
+        case 'kiss': eL = eR = -0.8; break;
+        case 'woohoo': kL = kR = 0.5; eL = eR = -0.6; break;
+        case 'cry': aL = aR = -0.9; aLz = 0.35; aRz = -0.35; eL = eR = -2.0; break;
+        case 'flex': eL = eR = -1.7 + Math.sin(t * 3) * 0.15; break;
+      }
+    }
     // Little deadpan habits, only when standing around: slow blinks, the occasional big sigh, zoning out
     const idle = this.anim === 'idle' && !this.path.length;
     this.blinkAt -= dt;
@@ -632,7 +679,7 @@ export class Avatar {
     if (this.sighT >= 0) {
       this.sighT += dt;
       const st = this.sighT;
-      if (st < 0.7) { lean = 0.02; headX = -0.3; bob += st * 0.03; aLz = -0.2; aRz = 0.2; } // breathe in...
+      if (st < 0.7) { lean = 0.02; headX = -0.3; bob += st * 0.03; aLz = -0.2; aRz = 0.2; eL = eR = -0.3; } // breathe in...
       else if (st < 1.8) { lean = 0.3; headX = 0.35; aL = aR = 0.12; }                        // ...and deflate
       if (st > 1.8 || !idle) this.sighT = -1;
     } else if (idle && Math.sin(t * 0.21) > 0.93) { spin = 0; headX = -0.02; }               // staring into the middle distance
@@ -643,9 +690,9 @@ export class Avatar {
       if (this.holdLeft <= 0 || ['sleep', 'shower', 'woohoo', 'dance', 'twerk', 'run', 'away'].includes(this.anim)) this.hold(null);
     }
     if (this.holding === 'mug' && ['idle', 'walk', 'chat', 'sit'].includes(this.anim)) {
-      aR = -0.75; aRz = 0.05;
+      aR = this.jointed ? -0.25 : -0.75; aRz = 0.05; eR = -1.3;
       this.sipAt -= dt;
-      if (this.sipAt < 0) { aR = -2.05; aRz = 0.45; headX = -0.25; if (this.sipAt < -1.1) this.sipAt = 5 + Math.random() * 5; }
+      if (this.sipAt < 0) { aR = this.jointed ? -0.9 : -2.05; eR = -1.9; aRz = 0.45; headX = -0.25; if (this.sipAt < -1.1) this.sipAt = 5 + Math.random() * 5; }
     }
 
     const k = 1 - Math.exp(-dt * 14);
@@ -653,6 +700,8 @@ export class Avatar {
     lerp(this.legL, 'x', lL); lerp(this.legR, 'x', lR);
     lerp(this.armL, 'x', aL); lerp(this.armR, 'x', aR);
     lerp(this.armL, 'z', aLz); lerp(this.armR, 'z', aRz);
+    lerp(this.foreL, 'x', eL); lerp(this.foreR, 'x', eR); lerp(this.shinL, 'x', kL); lerp(this.shinR, 'x', kR);
+    if (this.mug.parent === this.foreR) this.mug.rotation.x = -(this.armR.rotation.x + this.foreR.rotation.x) * (this.sipAt < 0 ? 0.55 : 1); // (kept upright, tipped for a sip)
     lerp(this.head, 'x', headX); lerp(this.pose, 'x', lie); lerp(this.pose, 'y', spin); lerp(this.torso, 'x', lean);
     if (this.fx && now > this.fxUntil) this.fx = null;
     const fx = MIXERS[this.fx], size = fx?.size || 1, sc = this.root.scale.x;

@@ -177,7 +177,7 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/farm.js` | Crops, mixers, prices, the police visit and what customers say |
 | `js/icons.js` | Swaps emojis on the page for painted icons (`assets/icons/png/<id>.webp`, or a drawn SVG from `assets/icons.svg` as a fallback); emojis without one stay emojis. Faces come as him and her (`<id>_f.webp`): a face in a character's bubble shows that character, anything else shows yours |
 | `tools/icons.py` | The icon list (emoji → icon) and the build → `js/iconmap.js` (+ `assets/icons.svg` for any icon without a painted PNG). Icons are painted by Codex's image generator as 4×4 sheets (`assets/icons/gen`, style and pipeline in `gen/STYLE.md`), cut up by `tools/slice_icons.py`. See them all at `assets/icons/review.html?p=0`…`8` |
-| `js/cat.js` | The house cat: wanders, naps on furniture, judges you, knocks things off counters |
+| `js/pets.js` | Pets: the house cat everyone has, plus the ones that move in with pet furniture (🐾 Pets in build mode): a dog (dog bed), a raccoon (dented bin), a rude parrot (perch, repeats what you say in chat) and a hamster (cage). They wander, nap, beg, eat from the 🥣 bowl, use the litter box (or the floor) and misbehave in their own way |
 | `assets/models/body.glb` | The character body made in Blender: one skinned mesh with Female / Heavy / Thin shape keys |
 | `tools/measure.js` | Times how long a frame takes to draw (how to run it is at the top of the file) |
 | `tools/blender/make_character.py` | Rebuilds the body in Blender: `blender --background --python tools/blender/make_character.py -- --render` (also writes `body.blend` to open and tweak, and a `preview.png`) |

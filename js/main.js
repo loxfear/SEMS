@@ -8,7 +8,7 @@ import { Graphics } from './graphics.js';
 import { loadPainted } from './textures.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
-import { Cat } from './cat.js';
+import { Pet, PET_HOMES } from './pets.js';
 import { Neighbors, LOCALS } from './neighbors.js';
 import { Party, CRASHERS, PARTY_COST, PARTY_MS, VERDICTS } from './party.js';
 import { World, CATALOG, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, UPPER_CHARS, ACTION_ICONS, W, H, OX, OZ, BASE_H,
@@ -122,14 +122,61 @@ scenery.setSeason(SEASON_TINT[weather.state.season.id]);
 loadPainted(() => { world.rebuildTiles(); scenery.refreshPainted(); }); // painted textures, if any
 world.setLayout(defaultLayout());
 let tvScreens = world.tvScreens;
-// The house cat (everyone's game runs its own)
-const cat = new Cat(scene, world, { onEvent: (kind, it) => {
-  if (kind !== 'knock' || creatorOpen || me.work) return;
-  if (cat.root.position.distanceTo(me.avatar.root.position) > 9) return; // didn't see it, didn't happen
-  sound.play('tick');
-  toast(`😼 The cat just knocked something off the ${it.name.toLowerCase()}. It's looking right at you.`, 3500);
-} });
-ACTION_ICONS.petcat = '🐈'; ACTION_ICONS.stareback = '😐';
+// Pets: the house cat everyone has, and the ones that come with pet furniture (see pets.js). Everyone's game runs its own.
+function petEvent(kind, pet, it) {
+  if (creatorOpen || me.work) return;
+  const near = pet.root.position.distanceTo(me.avatar.root.position) < 9; // didn't see it, didn't happen
+  const name = pet.species === 'cat' ? 'The cat' : pet.name.split(' the ')[0];
+  if (kind === 'poop') { // no litter box (or you never scoop it): anywhere will do
+    if (room === homeLot()) setTimeout(() => { const [x, z] = pet.tile; dropMess('poop', x, z); }, 3000);
+    if (near) toast(`💩 ${name} is doing a poo. On the floor. Maintaining eye contact.`, 3500);
+    return;
+  }
+  if (kind === 'litter') { petsState.litter++; if (petsState.litter > 4 && Math.random() < 0.5) { petEvent('poop', pet); return; } }
+  if (!near) return;
+  const say = {
+    knock: () => `😼 ${name} just knocked something off the ${it.name.toLowerCase()}. It's looking right at you.`,
+    hump: () => `🐕 ${name} is humping the ${it.name.toLowerCase()}. Nobody look.`,
+    rummage: () => `🦝 ${name} is going through the ${it.name.toLowerCase()}. It found ${pickOne(['a chicken bone', 'your diary', 'half a kebab', 'a fiver', 'something wet', 'the good cheese'])}.`,
+    dig: () => `🕳️ ${name} is digging up the garden. There goes ${pickOne(['the lawn', 'a bone you didn\'t bury', 'a pipe', 'Derek\'s treasure'])}.`,
+    zoomies: () => `💨 ${name} has the zoomies.`,
+    bark: () => `🐕 WOOF WOOF WOOF. ${name} has seen someone. It's ${pickOne(['furious', 'in love', 'very worried about them', 'reporting them'])}.`,
+    hungry: () => `${pet.icon} ${name} is staring at you. It's hungry. Fill the 🥣 bowl${world.items.size && [...world.items.values()].some(i => i.type === 'petbowl') ? '' : ' (buy one in build mode, 🐾 Pets)'}.`,
+    squawk: () => `🦜 ${pet.name.split(' the ')[0]}: “${it}”`,
+    litter: () => petsState.litter > 3 ? `💩 ${name} used the litter box. It's getting full. You can smell it from here.` : null,
+  }[kind]?.();
+  if (!say) return;
+  if (kind === 'bark') sound.play('grumble', 0.5); else if (kind === 'squawk') sound.play('chatter', 0.6); else sound.play('tick');
+  toast(say, 3500);
+}
+const cat = new Pet(scene, world, { species: 'cat', onEvent: petEvent });
+/** The pets that came with furniture, by the furniture's uid. */
+const pets = new Map();
+const allPets = () => [cat, ...pets.values()];
+// the bowl and the litter box, per house (on this device)
+const petsState = { food: 0, litter: 0, room: '' };
+function loadPetsState() {
+  let st = {}; try { st = JSON.parse(localStorage.getItem('ll.pets.' + room)) || {}; } catch { /* ignore */ }
+  Object.assign(petsState, { food: st.food | 0, litter: st.litter | 0, room });
+}
+function savePetsState() { try { localStorage.setItem('ll.pets.' + room, JSON.stringify({ food: petsState.food, litter: petsState.litter })); } catch { /* ignore */ } }
+/** Pets come and go with their furniture. */
+function syncPets() {
+  if (petsState.room !== room) loadPetsState();
+  for (const [uid, p] of pets) if (!world.items.has(uid)) { p.remove(); pets.delete(uid); }
+  for (const it of world.items.values()) {
+    const species = PET_HOMES[it.type];
+    if (species && !pets.has(it.uid)) { const p = new Pet(scene, world, { species, home: it.uid, onEvent: petEvent }); pets.set(it.uid, p); if (p.walker) world.onLevel(0, () => p.placeSomewhere()); }
+  }
+}
+const petCtx = {
+  hour: 12, strangers: [],
+  bowl: () => petsState.food > 0 ? [...world.items.values()].find(i => i.type === 'petbowl' && !(i.l > 0)) : null,
+  ate: () => { petsState.food = Math.max(0, petsState.food - 1); savePetsState(); },
+  litter: () => petsState.litter <= 4 ? [...world.items.values()].find(i => i.type === 'litterbox' && !(i.l > 0)) : null,
+  visible: (l) => !world.view.cut || l <= world.view.level,
+};
+ACTION_ICONS.petcat = '🐈'; ACTION_ICONS.stareback = '😐'; ACTION_ICONS.fetch = '🎾'; ACTION_ICONS.petfeed = '🍗'; ACTION_ICONS.parrotteach = '🦜';
 // The neighbours walking past on the street (everyone's game runs its own, like the cat)
 const neighbors = new Neighbors(scene, {
   busy: (id) => party.on || party.guests.size > 1 || party.has(id), // they're round at yours
@@ -620,7 +667,7 @@ function chooseEvent(def, c, odds) {
   saveProfile();
 }
 /** Leave something nasty on the floor near a spot. Never in anyone's way, and never more than a dozen. */
-const MESS = new Set(['stain', 'cups', 'puke']);
+const MESS = new Set(['stain', 'cups', 'puke', 'poop']);
 function dropMess(type, x, z, l = 0) {
   if (room !== homeLot() || !MESS.has(type)) return false;
   const all = [...world.items.values()];
@@ -1718,9 +1765,15 @@ function doObjectAction(item, def) {
     if (seat) loc = seat;
     else def = { ...def, seat: false, anim: 'idle' }; // no sofa nearby: watch standing up
   }
+  if (def.fillbowl && me.money < 10) { toast("Pet food's 🪙10. You've got the money of a hamster.", 3000); return; }
   const tile = bestUseTile(loc);
   if (!tile) { toast(`Can't reach the ${loc.name.toLowerCase()}`); return; }
-  walkTo(tile[0], tile[1], () => startAction(def, loc, item.center), null, loc.l || 0);
+  walkTo(tile[0], tile[1], () => {
+    startAction(def, loc, item.center);
+    if (def.fillbowl && pay(10, 'Pet food')) { petsState.food = 8; savePetsState(); toast('🥣 Bowl filled. Every animal in the house heard that.', 3000); world.onLevel(0, () => { for (const p of allPets()) if (p.walker) { p.hunger = Math.max(p.hunger, 61); if (p.state !== 'walk') { if (p.state === 'nap') p.hopDown(); p.setState('idle', 0.3 + Math.random()); } } }); } // (they come running)
+    if (def.scoop) { petsState.litter = 0; savePetsState(); }
+    if (def.wakeHamster) for (const p of pets.values()) if (p.home === item.uid) p.setState('purr', 20);
+  }, null, loc.l || 0);
 }
 
 function bumpRel(pid, name, d, theirs = [...remotes.values()].find(r => r.pid === pid)?.traits) {
@@ -2164,6 +2217,7 @@ function commitBuild(op) {
 
 function afterLayoutChange() {
   tvScreens = world.tvScreens;
+  syncPets();
   build.refresh();
   // Stop an action whose furniture was moved or removed
   const loc = me.action?.loc;
@@ -2198,9 +2252,9 @@ function scheduleSave() {
 }
 async function loadHouse() {
   const here = placeOf(room);
-  if (here) { world.setLayout(here.layout()); afterLayoutChange(); cat.placeSomewhere(); openStaff(here); toast(here.hello, 6000); return; }
-  if (room === SHOW) { world.setLayout(showLayout()); afterLayoutChange(); cat.placeSomewhere(); toast(`🏡 ${SHOW_NAME}. Try out all the furniture. Please don't tell anyone which bed.`, 5000); return; }
-  if (room === PUB) { world.setLayout(pubLayout()); afterLayoutChange(); cat.placeSomewhere(); openPub(); return; }
+  if (here) { world.setLayout(here.layout()); afterLayoutChange(); allPets().forEach(p => world.onLevel(0, () => p.placeSomewhere())); openStaff(here); toast(here.hello, 6000); return; }
+  if (room === SHOW) { world.setLayout(showLayout()); afterLayoutChange(); allPets().forEach(p => world.onLevel(0, () => p.placeSomewhere())); toast(`🏡 ${SHOW_NAME}. Try out all the furniture. Please don't tell anyone which bed.`, 5000); return; }
+  if (room === PUB) { world.setLayout(pubLayout()); afterLayoutChange(); allPets().forEach(p => world.onLevel(0, () => p.placeSomewhere())); openPub(); return; }
   // Brand-new lots start as a wreck (the same one for everybody, it's seeded by the lot code)
   world.setLayout(generateHouse(room, 0, 'wreck')); afterLayoutChange();
   let found = false;
@@ -2219,7 +2273,7 @@ async function loadHouse() {
     }
   }
   if (!found && !error) { world.rev = Date.now(); scheduleSave(); }
-  cat.placeSomewhere();
+  allPets().forEach(p => world.onLevel(0, () => p.placeSomewhere()));
   checkLodger();
   refundStacked();
   welcomeHome();
@@ -2291,12 +2345,13 @@ function handleTap(x, y) {
   if (!$('menu').hidden) { closeMenu(); return; }
   if (creatorOpen || me.work) return;
   if (build.active) { build.onTap(x, y); return; }
-  const targets = [...world.tapGroups, ...neighbors.roots, ...party.roots.filter(r => r.visible), ...(landlady ? [landlady.root] : []), ...(staff ? [staff.root] : []), ...(lodger ? [lodger.av.root] : []), ...(cat.root.visible ? [cat.root] : []), me.avatar.root, ...[...remotes.values()].filter(r => r.avatar.root.visible).map(r => r.avatar.root)];
+  const targets = [...world.tapGroups, ...neighbors.roots, ...party.roots.filter(r => r.visible), ...(landlady ? [landlady.root] : []), ...(staff ? [staff.root] : []), ...(lodger ? [lodger.av.root] : []), ...allPets().filter(p => p.root.visible).map(p => p.root), me.avatar.root, ...[...remotes.values()].filter(r => r.avatar.root.visible).map(r => r.avatar.root)];
   /** What's under (x, y) that has something to do: a function opening its menu, 'decor', or null. */
   const targetAt = (px, py) => {
     castFrom(px, py);
     for (const h of raycaster.intersectObjects(targets, true)) {
-      if (findTag(h.object, 'cat')) return () => openCatMenu(x, y);
+      const petKey = findTag(h.object, 'pet');
+      if (petKey) { const p = petKey === 'cat' ? cat : pets.get(petKey); if (p) return () => openPetMenu(p, x, y); }
       const npc = findTag(h.object, 'npc');
       if (npc) return () => openNeighborMenu(npc, x, y);
       const guest = findTag(h.object, 'guest');
@@ -2451,34 +2506,83 @@ function openSocialMenu(r, x, y) {
   else items.unshift({ icon: '🤝', label: 'Add as friend', run: () => { closeMenu(); sendFriendRequest(r.pid, r.avatar.name); } });
   openPersonMenu({ name: r.avatar.name + (me.friends[r.pid] ? ' 🤝' : ''), form: r.avatar.look?.form, rel, sub: traitLine(r.traits) }, items);
 }
-// ----- the cat -----
-const CAT_ACTS = {
-  pet: { id: 'petcat', label: 'Pet the cat', icon: '🐈', anim: 'use', dur: 5, gain: { fun: 3, social: 1.5 } },
+// ----- pets -----
+const PET_ACTS = {
+  pet: { id: 'petcat', label: 'Pet it', icon: '🐾', anim: 'use', dur: 5, gain: { fun: 3, social: 1.5 } },
   hissed: { id: 'petcat', label: 'Get hissed at', icon: '🙀', anim: 'idle', dur: 1.5, gain: { fun: -3 } },
+  bitten: { id: 'petcat', label: 'Get bitten', icon: '🩸', anim: 'idle', dur: 2, gain: { fun: -4, hygiene: -6 } },
   stare: { id: 'stareback', label: 'Stare back', icon: '😐', anim: 'idle', dur: 8, gain: { fun: 0.6 } },
+  fetch: { id: 'fetch', label: 'Play fetch', icon: '🎾', anim: 'use', dur: 6, gain: { fun: 6, energy: -1 } },
+  lick: { id: 'petcat', label: 'Get your face licked', icon: '👅', anim: 'idle', dur: 4, gain: { fun: 4, social: 2, hygiene: -3 } },
+  feed: { id: 'petfeed', label: 'Feed it from the bin', icon: '🍗', anim: 'use', dur: 4, gain: { fun: 2, hygiene: -2 } },
+  shoo: { id: 'stareback', label: 'Shoo it', icon: '🧹', anim: 'use', dur: 3, gain: { fun: 1 } },
+  teach: { id: 'parrotteach', label: 'Teach it a rude word', icon: '🦜', anim: 'chat', dur: 6, gain: { fun: 5 } },
+  cracker: { id: 'petfeed', label: 'Give it a cracker', icon: '🍘', anim: 'use', dur: 3, gain: { fun: 2, social: 1 } },
+  seed: { id: 'petfeed', label: 'Give it a seed', icon: '🌻', anim: 'use', dur: 3, gain: { fun: 2, social: 1 } },
+  watch: { id: 'hamsterwatch', label: 'Watch it go nowhere', icon: '🐹', anim: 'idle', dur: 8, gain: { fun: 3 } },
 };
-function openCatMenu(x, y) {
-  const napping = cat.state === 'nap';
-  openMenu(napping ? 'The cat (asleep, judging you in its dreams)' : 'The cat', [
-    { icon: '🐈', label: napping ? 'Pet it anyway' : 'Pet the cat', run: () => enqueue('🐈', 'Pet the cat', () => catAction('pet')) },
-    { icon: '😐', label: 'Stare back', run: () => enqueue('😐', 'Stare back', () => catAction('stare')) }, // (queued like everything else, so it waits for what you're doing)
-  ], x, y);
+const RUDE_WORDS = ['BUM', 'KNICKERS', 'Your nan!', 'Wet fart!', 'Sod off, Karen!', 'Where are my trousers?', 'Pants on fire!', 'Show us your bits!'];
+function openPetMenu(p, x, y) {
+  const napping = p.state === 'nap', hungry = p.hunger > 60 ? ' (hungry)' : '';
+  const go = (icon, label, kind) => ({ icon, label, run: () => enqueue(icon, label, () => petAction(p, kind)) });
+  const opts = {
+    cat: [go('🐈', napping ? 'Pet it anyway' : 'Pet the cat', 'pet'), go('😐', 'Stare back', 'stare')],
+    dog: [go('🐕', 'Who is a good boy', 'pet'), go('🎾', 'Play fetch', 'fetch'), go('👅', 'Let it lick your face', 'lick')],
+    raccoon: [go('🦝', 'Pet it (it has rabies, probably)', 'pet'), go('🍗', 'Feed it from the bin', 'feed'), go('🧹', 'Shoo it', 'shoo')],
+    parrot: [go('🦜', 'Teach it a rude word', 'teach'), go('🍘', 'Give it a cracker', 'cracker')],
+    hamster: [go('🐹', 'Watch it go nowhere', 'watch'), go('🌻', 'Give it a seed', 'seed')],
+  }[p.species];
+  const title = p.species === 'cat' ? (napping ? 'The cat (asleep, judging you in its dreams)' : 'The cat') : `${p.name}${napping ? ' (asleep)' : ''}${hungry}`;
+  openMenu(title, opts, x, y);
 }
-function catAction(kind) {
+function petAction(p, kind) {
   closeMenu();
-  const [cx, cz] = cat.tile, [mx, mz] = myTile();
-  const spot = world.onLevel(0, () => (myLevel() === 0 && Math.hypot(cx - mx, cz - mz) <= 1.5 ? [mx, mz] : world.nearestFree(cx, cz, mx, mz)));
-  if (!spot) { toast("Can't reach the cat. It knows."); return; }
-  walkTo(spot[0], spot[1], () => {
+  const done = () => {
+    const at = p.root.position;
     if (kind === 'pet') {
-      const how = cat.pet(me.avatar);
-      startAction(how === 'hiss' ? CAT_ACTS.hissed : CAT_ACTS.pet, null, cat.root.position);
-      if (how === 'hiss') think(pickOne(['Rude.', "Fine. I didn't want to anyway.", 'We had something special.', 'Cool. Cool cool cool.', "I've been rejected by better. By {animal}, once."]));
-    } else {
-      startAction(CAT_ACTS.stare, null, cat.root.position);
+      const how = p.pet(me.avatar);
+      startAction(how === 'bite' ? PET_ACTS.bitten : how === 'hiss' ? PET_ACTS.hissed : { ...PET_ACTS.pet, label: `Pet ${p.species === 'cat' ? 'the cat' : p.name.split(' the ')[0]}`, icon: p.icon }, null, at);
+      if (how === 'bite') { feel('itchy'); think(pickOne(["It bit me. I've got rabies now. Probably.", 'It went for the face. Respect.', 'I deserved that.'])); }
+      else if (how === 'hiss') think(pickOne(['Rude.', "Fine. I didn't want to anyway.", 'We had something special.', 'Cool. Cool cool cool.', "I've been rejected by better. By {animal}, once."]));
+      else if (p.species === 'dog') think(pickOne(['He IS a good boy. The best boy.', 'Unconditional love. Never had it before.', "He'd die for me. He'd also eat a sock.", 'Better than people.']));
+    } else if (kind === 'stare') {
+      startAction(PET_ACTS.stare, null, at);
       setTimeout(() => think(pickOne(['It blinked first. I win.', 'We understand each other.', "It's plotting something.", "It knows about {thing}."])), 6000);
-    }
-  }, null, 0);
+    } else if (kind === 'fetch') {
+      startAction(PET_ACTS.fetch, null, at);
+      world.onLevel(0, () => p.fetch(me.avatar));
+      setTimeout(() => think(pickOne(["He brought back a different ball. Whose ball is this?", 'Again! AGAIN!', 'He came back with a pigeon.', "He didn't bring it back. He's just looking at me."])), 4000);
+    } else if (kind === 'lick') {
+      startAction(PET_ACTS.lick, null, at); p.setState('purr', 4);
+      setTimeout(() => think(pickOne(["I know where that tongue's been.", 'Bit of slobber in my ear.', 'Like a wet hug.'])), 3000);
+    } else if (kind === 'feed') {
+      startAction(PET_ACTS.feed, null, at); p.hunger = 0; p.setState('eat', 4);
+      setTimeout(() => think(pickOne(['It took the whole chicken carcass. And my hand, nearly.', 'We are the same, this raccoon and me.', 'It ate a nappy. Fair enough.'])), 3000);
+    } else if (kind === 'shoo') {
+      startAction(PET_ACTS.shoo, null, at); p.hopDown?.(); p.setState('idle', 0.2);
+      world.onLevel(0, () => { const [cx, cz] = p.tile; for (const [dx, dz] of [[5, 0], [-5, 0], [0, 5], [0, -5]]) if (world.isFree(cx + dx, cz + dz) && p.walkTo(cx + dx, cz + dz, () => p.setState('stare', 8), true)) break; });
+      setTimeout(() => think(pickOne(["It's back. It's always back.", 'It looked offended. It lives in a bin.', "It'll remember this."])), 3000);
+    } else if (kind === 'teach') {
+      const w = pickOne(RUDE_WORDS); p.hear(w);
+      startAction(PET_ACTS.teach, null, at); me.avatar.showBubble(`Say "${w}"!`, 3000, true);
+      setTimeout(() => { p.setState('talk', 2); toast(`🦜 ${p.name.split(' the ')[0]}: “${w.toUpperCase()}! SQUAWK!”`, 3000); sound.play('chatter', 0.6); }, 3500);
+    } else if (kind === 'cracker') {
+      startAction(PET_ACTS.cracker, null, at); p.setState('talk', 2);
+      setTimeout(() => toast(`🦜 ${p.name.split(' the ')[0]}: “${p.squawk()}”`, 3000), 1500);
+    } else if (kind === 'seed') { startAction(PET_ACTS.seed, null, at); p.setState('purr', 20); }
+    else if (kind === 'watch') { startAction(PET_ACTS.watch, null, at); p.setState('purr', 20); }
+  };
+  if (!p.walker) { // caged: go to its furniture
+    const it = world.items.get(p.home); if (!it) return;
+    const tile = bestUseTile(it);
+    if (!tile) { toast(`Can't reach ${p.name.split(' the ')[0]}.`); return; }
+    walkTo(tile[0], tile[1], done, null, it.l || 0);
+    return;
+  }
+  const [cx, cz] = p.tile, [mx, mz] = myTile();
+  const spot = world.onLevel(0, () => (myLevel() === 0 && Math.hypot(cx - mx, cz - mz) <= 1.5 ? [mx, mz] : world.nearestFree(cx, cz, mx, mz)));
+  if (!spot) { toast(`Can't reach ${p.species === 'cat' ? 'the cat. It knows' : p.name.split(' the ')[0]}.`); return; }
+  walkTo(spot[0], spot[1], done, null, 0);
 }
 // ----- the neighbours -----
 const NPC_ACTS = {
@@ -2672,6 +2776,7 @@ $('chatBar').addEventListener('submit', (e) => {
   input.value = '';
   me.avatar.showBubble(text, 6000, true);
   addChatLine(me.name, text, true);
+  for (const p of pets.values()) if (p.species === 'parrot' && p.root.position.distanceTo(me.avatar.root.position) < 10) p.hear(text); // it's always listening
   me.needs.social = clampNeed(me.needs.social + (remotes.size ? 4 : 1));
   net.send('chat', { text });
   input.blur();
@@ -4010,13 +4115,15 @@ function frame(now = performance.now()) {
   }
   me.avatar.update(dt);
   avatarSounds(me.avatar, 'me', dt);
-  world.onLevel(0, () => cat.update(dt, me.avatar.root.visible && myLevel() === 0 ? me.avatar : null)); // the cat doesn't do stairs
+  petCtx.hour = clock.hour; petCtx.strangers = [...neighbors.roots, ...party.roots].map(r => r.position);
+  world.onLevel(0, () => { for (const p of allPets()) if (p.walker) p.update(dt, me.avatar.root.visible && myLevel() === 0 ? me.avatar : null, petCtx); }); // pets don't do stairs
+  for (const p of pets.values()) if (!p.walker) p.update(dt, me.avatar.root.visible ? me.avatar : null, petCtx);
   neighbors.update(dt, clock.hour, clock.day, me.avatar.root.visible ? me.avatar : null);
   party.update(dt); landlady?.update(dt); staff?.update(dt); lodger?.av.update(dt);
   let tvOn = me.avatar.act === 'tv_watch';
   for (const r of remotes.values()) { r.avatar.update(dt); avatarSounds(r.avatar, r.id, dt); if (r.avatar.act === 'tv_watch') tvOn = true; }
   // doors open for whoever's walking through, people and the cat alike
-  world.tickDoors(dt, [me.avatar.root, ...neighbors.roots, ...party.roots, ...(landlady ? [landlady.root] : []), ...(staff ? [staff.root] : []), ...(lodger ? [lodger.av.root] : []), ...(cat.root.visible ? [cat.root] : []), ...[...remotes.values()].filter(r => r.avatar.anim !== 'away').map(r => r.avatar.root)]);
+  world.tickDoors(dt, [me.avatar.root, ...neighbors.roots, ...party.roots, ...(landlady ? [landlady.root] : []), ...(staff ? [staff.root] : []), ...(lodger ? [lodger.av.root] : []), ...allPets().filter(p => p.walker && p.root.visible).map(p => p.root), ...[...remotes.values()].filter(r => r.avatar.anim !== 'away').map(r => r.avatar.root)]);
 
   // TV flicker
   for (const s of tvScreens) {
@@ -4106,5 +4213,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else if (me.name) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { livesHere, goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, openCatMenu, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick, moveIn, moveOut, rentTick, checkLodger, evict, get lodger() { return lodger; } }; // handy for debugging in the console
+window.__game = { livesHere, goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, pets, openPetMenu, petsState, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick, moveIn, moveOut, rentTick, checkLodger, evict, get lodger() { return lodger; } }; // handy for debugging in the console
 frame();

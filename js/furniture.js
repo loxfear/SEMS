@@ -131,6 +131,18 @@ export const FURNITURE = {
   clothesrail: { name: 'Clothes rail', icon: '👕', cat: 'bedroom', price: 140, actions: [
     act('rummage', 'Rummage through it', '👕', 'use', 8, { fun: 3 }),
     act('sniffcoat', "Sniff a stranger's coat", '🧥', 'use', 4, { fun: 1, hygiene: -0.5 })] },
+  // ----- pets (the animal comes with it: see pets.js) -----
+  dogbed: { name: 'Dog bed (comes with a dog)', icon: '🐕', cat: 'pets', price: 350, block: false, use: ROUND },
+  raccoonbin: { name: 'Dented bin (a raccoon lives in it)', icon: '🦝', cat: 'pets', price: 120, use: ROUND },
+  perch: { name: 'Parrot perch (comes with a rude parrot)', icon: '🦜', cat: 'pets', price: 280, use: ROUND },
+  hamstercage: { name: 'Hamster cage (Gerald included)', icon: '🐹', cat: 'pets', price: 110, use: ROUND, actions: [
+    act('hamsterwatch', 'Watch Gerald go nowhere', '🐹', 'idle', 8, { fun: 3 }),
+    act('hamstersnack', 'Give Gerald a sunflower seed', '🌻', 'use', 3, { fun: 2, social: 1 }, { wakeHamster: true })] },
+  cattree: { name: 'Cat tree', icon: '🐈', cat: 'pets', price: 160, use: ROUND },
+  litterbox: { name: 'Litter box', icon: '💩', cat: 'pets', price: 40, block: false, use: ROUND, actions: [
+    act('scoop', 'Scoop the poop', '💩', 'use', 5, { hygiene: -3, fun: -1 }, { scoop: true })] },
+  petbowl: { name: 'Pet food bowl', icon: '🥣', cat: 'pets', price: 25, block: false, use: ROUND, actions: [
+    act('fillbowl', 'Fill the bowl (🪙10)', '🥣', 'use', 4, { fun: 1 }, { fillbowl: true })] },
 };
 
 const OAK = '#b98a5a', WALNUT = '#6f4a32', CREAM = '#f1e6d0', STEEL = '#b8c0c8', INK = '#2b2d35', GOLD = '#d8b24a', PORCELAIN = '#f5f5f0';
@@ -455,6 +467,48 @@ export function furnitureModels({ box, cyl, blob, mat }) {
     cratetable(g) {
       box(g, 0.6, 0.45, 0.45, '#c9a46a', 0, 0.225, 0); for (const y of [0.08, 0.22, 0.36]) box(g, 0.62, 0.03, 0.47, '#b18b55', 0, y, 0);
       cyl(g, 0.05, 0.05, 0.2, '#7fb04a', 0.12, 0.55, 0, 8); box(g, 0.2, 0.02, 0.14, '#e5533d', -0.12, 0.46, 0.02);
+    },
+    // ----- pets -----
+    dogbed(g) {
+      const b = cyl(g, 0.4, 0.42, 0.14, '#7d3b3b', 0, 0.07, 0, 20); b.scale.z = 0.8;
+      const c = cyl(g, 0.32, 0.32, 0.06, CREAM, 0, 0.12, 0, 20); c.scale.z = 0.75;
+      for (const x of [-0.07, 0.07]) blob(g, 0.035, '#f3ead8', x + 0.2, 0.17, 0.12, 1); box(g, 0.14, 0.03, 0.03, '#f3ead8', 0.2, 0.17, 0.12); // a bone
+    },
+    raccoonbin(g) {
+      cyl(g, 0.27, 0.23, 0.6, '#8a8f99', 0, 0.3, 0, 14); cyl(g, 0.285, 0.285, 0.04, '#6c7079', 0, 0.6, 0, 14);
+      for (const y of [0.18, 0.42]) cyl(g, 0.262, 0.262, 0.025, '#6c7079', 0, y, 0, 14);
+      const lid = cyl(g, 0.3, 0.3, 0.04, '#7a7f88', 0.32, 0.18, 0.12, 14); lid.rotation.set(0.2, 0, 1.25); // knocked off, obviously
+      cyl(g, 0.21, 0.21, 0.02, '#3a3328', 0, 0.56, 0, 14); // it's dark in there
+      box(g, 0.14, 0.02, 0.05, '#f0d64a', -0.3, 0.01, 0.2).rotation.y = 0.6; // banana skin
+    },
+    perch(g) {
+      cyl(g, 0.24, 0.26, 0.05, WALNUT, 0, 0.025, 0, 16); cyl(g, 0.025, 0.03, 1.3, OAK, 0, 0.67, 0, 8);
+      cyl(g, 0.02, 0.02, 0.5, OAK, 0, 1.34, 0, 8).rotation.z = Math.PI / 2;
+      cyl(g, 0.07, 0.05, 0.06, TEAL, 0.22, 1.3, 0, 10); blob(g, 0.04, '#d9b45a', 0.22, 1.33, 0, 0);
+      blob(g, 0.05, '#e8e2d2', 0.05, 0.06, 0.12, 0); // what comes out of a parrot
+    },
+    hamstercage(g) {
+      box(g, 0.76, 0.08, 0.52, NAVY, 0, 0.04, 0); box(g, 0.72, 0.03, 0.48, '#e6cf96', 0, 0.09, 0);
+      for (const x of [-0.37, -0.25, -0.12, 0, 0.12, 0.25, 0.37]) for (const z of [-0.25, 0.25]) cyl(g, 0.006, 0.006, 0.4, STEEL, x, 0.29, z, 4);
+      for (const z of [-0.12, 0, 0.12]) for (const x of [-0.37, 0.37]) cyl(g, 0.006, 0.006, 0.4, STEEL, x, 0.29, z, 4);
+      box(g, 0.78, 0.03, 0.54, STEEL, 0, 0.5, 0); box(g, 0.18, 0.1, 0.12, RUST, -0.22, 0.15, 0.05); // a little house
+      cyl(g, 0.05, 0.05, 0.03, TEAL, -0.24, 0.115, -0.14, 10);
+    },
+    cattree(g) {
+      box(g, 0.7, 0.06, 0.7, '#c9b89a', 0, 0.03, 0);
+      for (const [x, z, h] of [[-0.18, -0.18, 1.1], [0.2, 0.15, 0.6]]) cyl(g, 0.07, 0.07, h, '#d9c29a', x, h / 2, z, 10);
+      const a = cyl(g, 0.3, 0.3, 0.06, '#8a6aa8', 0.12, 0.62, 0.1, 18); a.scale.z = 0.85;
+      cyl(g, 0.27, 0.27, 0.06, '#8a6aa8', -0.12, 1.12, -0.1, 18);
+      box(g, 0.01, 0.25, 0.01, CREAM, 0.34, 0.47, 0.25); blob(g, 0.04, BLUSH, 0.34, 0.33, 0.25, 0); // dangly mouse
+    },
+    litterbox(g) {
+      box(g, 0.62, 0.14, 0.46, TEAL, 0, 0.07, 0); box(g, 0.56, 0.02, 0.4, '#d8cdb5', 0, 0.13, 0);
+      for (const [x, z] of [[-0.1, 0.05], [0.12, -0.08]]) blob(g, 0.035, '#6b4a2b', x, 0.15, z, 0); // ...
+      box(g, 0.08, 0.02, 0.2, '#4a4a4c', 0.38, 0.01, 0.1).rotation.y = 0.4; // the scoop
+    },
+    petbowl(g) {
+      box(g, 0.56, 0.015, 0.34, BLUSH, 0, 0.008, 0);
+      for (const [x, c] of [[-0.13, '#c9623f'], [0.13, '#4a8fc4']]) { cyl(g, 0.1, 0.08, 0.07, c, x, 0.045, 0, 14); cyl(g, 0.085, 0.085, 0.01, x < 0 ? '#8a5a32' : '#9fd0ee', x, 0.075, 0, 14); }
     },
   };
 }

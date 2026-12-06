@@ -99,6 +99,7 @@ export const CATEGORIES = [
   { id: 'farm', label: 'Growing', icon: '🌱' },
   { id: 'pub', label: 'Pub', icon: '🍺' },
   { id: 'decor', label: 'Decor', icon: '🪴' },
+  { id: 'pets', label: 'Pets', icon: '🐾' },
   { id: 'outdoor', label: 'Outdoor', icon: '🌳' },
   { id: 'openings', label: 'Doors & windows', icon: '🚪' },
   { id: 'stairs', label: 'Stairs', icon: '🪜' },
@@ -282,6 +283,7 @@ Object.assign(CATALOG, {
   stain: junk('Suspicious stain', '🟤', { block: false, haul: 20, actions: [clean("Scrub it (don't ask what it is)", 7, { hygiene: -3 })] }),
   cups: junk('Party cups', '🥤', { block: false, haul: 10, actions: [clean('Pick up the cups', 4)] }),
   bogroll: junk('Bog roll', '🧻', { left: true, block: false, use: SIT_AROUND, haul: 10, actions: [clean('Pick up the bog roll', 4)] }),
+  poop: junk('A little present from the pet', '💩', { block: false, haul: 15, actions: [clean('Pick it up with a bag on your hand', 4, { hygiene: -4, fun: -1 })] }),
   puke: junk('Puddle of regret', '🤮', { block: false, haul: 20, actions: [clean("Mop it up (don't breathe in)", 6, { hygiene: -4, fun: -1 })] }),
   raccoons: junk('Raccoon nest', '🦝', { actions: [clean('Evict the raccoons', 9, { hygiene: -3, fun: 1 }),
     { id: 'petraccoon', label: 'Pet a raccoon (bad idea)', icon: '🦝', anim: 'use', dur: 3, gain: { fun: 4, hygiene: -4 } }] }),
@@ -892,6 +894,10 @@ Object.assign(BUILDERS, {
       cyl(c, 0.055, 0.04, 0.13, '#d8392f', 0, tip ? 0 : 0.065, 0, 10);
       cyl(c, 0.05, 0.05, 0.008, '#fff4e6', 0, tip ? 0.066 : 0.131, 0, 10);
     }
+  },
+  poop(g) {
+    for (const [y, r] of [[0.03, 0.07], [0.08, 0.055], [0.12, 0.035]]) { const m = cyl(g, r, r * 1.15, 0.05, '#6b4a2b', 0, y, 0, 10); m.castShadow = false; }
+    blob(g, 0.02, '#6b4a2b', 0.01, 0.155, 0, 0);
   },
   puke(g) {
     for (const [x, z, r, c] of [[0, 0, 0.3, '#a8b04a'], [0.22, 0.1, 0.16, '#a8b04a'], [-0.2, 0.14, 0.12, '#a8b04a'], [0.05, 0.05, 0.14, '#c9c46a']]) {

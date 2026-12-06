@@ -35,6 +35,7 @@ import { TROPHIES, trophyTitle, sanitizeTrophies, countTrophies } from './trophi
 import { STEPS, sanitizeStep } from './steps.js';
 import { CROPS, MIXERS, MIX_MAX, DEAL_MAX, product, sanitizeFarm, grown, thirsty, watered, RAID, DEAL_LINES, newOrder, ORDER_LINES, DAVE_AFTER, DAVE_MAX, DAVE_MS, DAVE_CUT } from './farm.js';
 import { LEAVINGS, LEFT_MAX, SNITCH, SNITCH_LINES } from './doorstep.js';
+import { pushState, enablePush, disablePush, refreshPush, notifyAway } from './push.js';
 import { generateWreck, generateHouse, listings, houseValue, todo, THEMES, TIERS as HOUSE_TIERS } from './flip.js';
 import { Sound, ACT_LOOP, ACT_START, ACT_END } from './audio.js';
 import { startIcons, setMyForm } from './icons.js';
@@ -673,6 +674,7 @@ function leave(k) {
         if (at) commitBuild({ op: 'put', item: { uid: 'b' + Math.random().toString(36).slice(2, 9), type: d.type, x: at[0], z: at[1], face: d.type === 'gnome' ? 'S' : pickOne(['N', 'E', 'S', 'W']), b: { k, p: me.pid, n: me.name, ...(m ? { m } : {}) } } });
       }
       net.townSend({ to: room.slice(5), from: me.pid, name: me.name, kind: 'left' });
+      tellAway([room.slice(5)], d.from ? 'doorstep' : 'prank');
       goalEvent(d.from ? 'gift' : 'prank');
       if (!d.from) feel('smug');
       toast(d.from ? `${d.icon} Left on the doorstep, with your name on it.` : `${d.icon} Done. Now walk away like a normal person.`, 3500);
@@ -2785,6 +2787,7 @@ async function loadCharacter(code) {
 }
 function renderDevicePanel() {
   const el = $('meDevice'); el.replaceChildren();
+  renderPushRow(el);
   const lab = document.createElement('div'); lab.className = 'me-label'; lab.textContent = 'Play on another device';
   el.appendChild(lab);
   const hint = (t) => { const h = document.createElement('div'); h.className = 'hint'; h.textContent = t; el.appendChild(h); };
@@ -2810,6 +2813,36 @@ function renderDevicePanel() {
     if (await loadCharacter(inp.value)) { $('mePanel').hidden = true; }
   });
   row2.append(inp, go); el.appendChild(row2);
+}
+/** ☰ Me: 🔔 notifications while you're away. */
+async function renderPushRow(el) {
+  const box = document.createElement('div'); el.prepend(box);
+  const lab = document.createElement('div'); lab.className = 'me-label'; lab.textContent = 'Notifications';
+  const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'secondary';
+  const hint = document.createElement('div'); hint.className = 'hint';
+  box.append(lab, btn, hint);
+  const show = (st) => {
+    btn.disabled = st === 'install' || st === 'unsupported' || st === 'denied';
+    btn.textContent = st === 'on' ? '🔔 On — turn off' : '🔕 Off — turn on';
+    hint.textContent = st === 'install' ? 'Add the game to your Home Screen first (Share → Add to Home Screen), then turn them on from there.'
+      : st === 'unsupported' ? "This browser can't do notifications."
+      : st === 'denied' ? "Notifications are blocked for the game. Allow them in your phone's settings, then come back here."
+      : st === 'error' ? "Couldn't save that. Try again in a minute."
+      : "A ping when a friend comes online, someone leaves something on your doorstep, or someone turns up at your house while you're not playing.";
+    btn.dataset.st = st;
+  };
+  show(await pushState().catch(() => 'unsupported'));
+  btn.addEventListener('click', async () => {
+    const client = net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
+    if (!client) { toast("Can't reach the server right now"); return; }
+    btn.disabled = true;
+    try {
+      await cloudSave(); // (the server finds your character by its code)
+      const st = btn.dataset.st === 'on' ? await disablePush(client, me.code) : await enablePush(client, me.code);
+      show(st);
+      if (st === 'on') toast("🔔 Done. We'll only bother you when something actually happens.", 3500);
+    } catch (e) { console.warn(e); show('error'); }
+  });
 }
 $('meBtn').addEventListener('click', openMe);
 $('meClose').addEventListener('click', () => { $('mePanel').hidden = true; });
@@ -3186,6 +3219,25 @@ function onPresence(list) {
   if (netState === 'online') setStatus('online');
 }
 
+// ----- notifications for players who aren't in the game (see push.js) -----
+let awayTold = false;
+/** Push to whoever of these isn't online right now (the server rate-limits each kind). */
+function tellAway(pids, kind) {
+  const away = pids.filter(p => p !== me.pid && !townList.some(t => t.pid === p));
+  if (away.length && cloud !== 'missing') cloudSave().then(() => notifyAway(me.code, away, kind)); // (the server looks you up by your code)
+}
+function tellOnArrival() {
+  tellAway(Object.keys(me.friends), 'online');
+  if (room.startsWith('home-') && room !== homeLot()) tellAway([room.slice(5)], 'visit');
+  refreshPush(net.ensureClient(SUPABASE_URL, SUPABASE_KEY), me.code).catch(() => {});
+  // once you have a friend, mention the 🔔 (just the once)
+  if (Object.keys(me.friends).length && !localStorage.getItem('ll-push-nudge')) pushState().then(st => {
+    if (st !== 'off') return;
+    localStorage.setItem('ll-push-nudge', '1');
+    toast('🔔 Want a ping when your friends come online or mess with your doorstep? ☰ Me → Notifications.', 6000);
+  }).catch(() => {});
+}
+
 function startNetwork() {
   net.joinTown({
     url: SUPABASE_URL, key: SUPABASE_KEY, id: myId,
@@ -3196,6 +3248,7 @@ function startNetwork() {
         // keep friends' names fresh
         for (const p of townList) if (me.friends[p.pid] && p.name && me.friends[p.pid].n !== p.name) me.friends[p.pid].n = p.name;
         if (!$('mapPanel').hidden) renderMap();
+        if (!awayTold) { awayTold = true; setTimeout(tellOnArrival, 8000); } // (once everyone's presence has come in)
       },
       friend: onFriendMsg,
     },

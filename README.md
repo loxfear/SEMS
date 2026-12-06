@@ -61,6 +61,9 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **House parties 🎉**: start one at the stereo (🪙100, once per game day, needs power). Dance, pour drinks and talk to the
   guests to keep the mood up. The better it was, the more they leave behind, in cash and on your floor. Visiting friends see it too.
 - **Work shifts**: no waiting. A shift is three 20-second rounds of a silly minigame, with something to deal with in between. Play better, earn more. Every tier of every career has its own game (60 of them). Your career's skill makes them easier and improves your odds.
+- **Notifications 🔔** (☰ Me): a ping on your phone when a friend comes online, someone leaves something on your doorstep, or
+  someone turns up at your house while you're not playing. On iPhone the game has to be on the Home Screen first.
+  (Server side: `supabase/push.sql` and the `notify` edge function in `supabase/functions/notify`; `sw.js` shows them.)
 - **Trophies 🏆** (☰ Me): things you've done far too often. Each pays out once and gives you a title to wear under your name.
 - **Drinking 🍺**: a few make everything better. After that you sway, slur your chat, and it comes back up. Coffee helps.
 - **Day & night**: everyone shares one clock (1 game hour = 1 real minute). Lamps glow at night.
@@ -121,6 +124,7 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/avatar.js` | Low-poly characters, looks, and animations |
 | `js/main.js` | Game loop, needs, tapping, menus, chat, character creator |
 | `js/net.js` | Supabase Realtime (presence + broadcast), house + character storage |
+| `js/push.js` | Notifications while you're away: subscribing the phone (☰ Me → 🔔) and asking the `notify` edge function to ping friends |
 | `js/career.js` | Skills, careers, pay and promotion rules |
 | `js/social.js` | Social actions, relationships, self actions, thoughts |
 | `js/goals.js` | Daily goals |

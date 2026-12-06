@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.." || exit 1
 {
   printf '{'
   sep=''
-  for f in index.html style.css manifest.webmanifest icon.svg assets/icons.svg js/*.js assets/models/*.glb assets/textures/*.jpg; do
+  for f in index.html style.css manifest.webmanifest sw.js icon.svg assets/icons.svg js/*.js assets/models/*.glb assets/textures/*.jpg; do
     [ -f "$f" ] || continue
     printf '%s\n  "%s": "%s"' "$sep" "$f" "$(git hash-object "$f" | cut -c1-10)"
     sep=','

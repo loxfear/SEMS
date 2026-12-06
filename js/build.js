@@ -70,6 +70,8 @@ export class BuildMode {
     this.setLevel(level, true);
     this.grid.visible = true;
     $('hud').classList.add('building'); $('buildHud').hidden = false;
+    // your money comes along into the build bar, next to the title (and goes back on exit)
+    const m = $('money'); this.moneyHome = [m.parentNode, m.nextSibling]; $('buildTitle').after(m);
     const c = this.controls;
     c.enablePan = true; c.screenSpacePanning = false;
     this.applyControls();
@@ -87,6 +89,7 @@ export class BuildMode {
     this.grid.visible = false;
     this.active = false;
     $('hud').classList.remove('building'); $('buildHud').hidden = true;
+    if (this.moneyHome) { const [par, next] = this.moneyHome; par.insertBefore($('money'), next); this.moneyHome = null; }
     const c = this.controls;
     c.enablePan = false;
     c.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
@@ -115,7 +118,7 @@ export class BuildMode {
     const mk = (t, d, on) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'tab'; b.textContent = t; b.disabled = !on; b.addEventListener('click', () => this.setLevel(this.level + d)); return b; };
     const lab = document.createElement('span'); lab.className = 'floor-label'; lab.textContent = this.level ? `Floor ${this.level + 1}` : 'Ground';
     fl.append(mk('▼', -1, this.level > 0), lab, mk('▲', 1, this.level < MAX_LEVELS - 1));
-    el.appendChild(fl);
+    $('buildFloor').replaceChildren(fl); // (its own pill, floating above the panel)
     for (const t of [...CATEGORIES, ...TOOL_TABS]) {
       if (t.id === 'land' && this.level) continue; // land is bought from the ground
       const b = document.createElement('button'); b.type = 'button';

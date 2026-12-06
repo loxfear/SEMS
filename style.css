@@ -63,12 +63,12 @@ button { cursor: pointer; }
 .pill { background: var(--panel); border: 0; border-radius: 999px; padding: 7px 12px; box-shadow: var(--shadow);
   font-size: 14px; font-weight: 600; }
 /* The play HUD (top bar, side buttons, needs, tabs): dark brown cards, cream serif type */
-#hud { --hud: rgba(42, 34, 29, 0.94); --hud-ink: #f6ead6; --hud-muted: #cdb99c; --hud-line: rgba(255, 236, 205, 0.12); --hud-on: #3e7a72;
+#hud, #buildHud { --hud: rgba(42, 34, 29, 0.94); --hud-ink: #f6ead6; --hud-muted: #cdb99c; --hud-line: rgba(255, 236, 205, 0.12); --hud-on: #3e7a72;
   --hud-font: "Iowan Old Style", "Palatino Linotype", Palatino, Charter, Georgia, serif; }
-#topbar .pill, #floors .pill, #needs, #tabs .tab, #needAlert { background: var(--hud); color: var(--hud-ink); font-family: var(--hud-font);
+#topbar .pill, #buildTop .pill, #floors .pill, #needs, #tabs .tab, #needAlert { background: var(--hud); color: var(--hud-ink); font-family: var(--hud-font);
   font-weight: 700; box-shadow: 0 3px 12px rgba(20, 12, 6, 0.35); }
-#topbar .pill { height: 42px; padding: 0 12px; display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 16px; }
-#topbar .ico { width: 22px; height: 22px; vertical-align: middle; }
+#topbar .pill, #buildTop .pill { height: 42px; padding: 0 12px; display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 16px; }
+#topbar .ico, #buildTop .ico { width: 22px; height: 22px; vertical-align: middle; }
 #mood { padding: 0 12px 0 0 !important; gap: 8px !important; min-width: 0; flex-shrink: 1; }
 #moodFace { flex: none; width: 46px; height: 46px; margin: -2px 0 -2px -2px; border-radius: 50%; background: #3a2f28;
   border: 2px solid #d9c3a2; display: grid; place-items: center; overflow: hidden; }
@@ -458,3 +458,39 @@ html.app #game { bottom: auto; height: var(--app-h, 100%); }
 
 /* drawn icons standing in for emojis (js/icons.js) */
 .ico { display: inline-block; width: 1.2em; height: 1.2em; vertical-align: -0.22em; flex: none; overflow: visible; }
+
+/* Build mode, dressed like the play HUD: title + money top left, Reset / Done top right, the floor picker floating
+   over the panel's corner, then a dark panel with a grab handle, pill tabs and big item cards */
+#buildTop .pill.done { background: var(--hud-on); border: 1px solid #d9c3a2; }
+#buildTitle { pointer-events: none; }
+@media (max-width: 440px) {
+  #buildTop { gap: 5px; left: calc(8px + var(--safe-l)); right: calc(8px + var(--safe-r)); }
+  #buildTop .pill { height: 38px; padding: 0 9px; font-size: 14px; gap: 5px; } #buildTop .ico { width: 19px; height: 19px; }
+}
+@media (max-width: 380px) { #buildTitle { display: none; } }
+#buildPanel { background: var(--hud); color: var(--hud-ink); font-family: var(--hud-font); border-radius: 26px 26px 0 0;
+  border-top: 1px solid var(--hud-line); box-shadow: 0 -6px 24px rgba(20, 12, 6, 0.35); padding-top: 22px; gap: 10px; }
+#buildPanel::before { content: ''; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--hud-muted); opacity: .6; }
+#buildPanel .hint { color: var(--hud-muted); }
+#buildCtx { min-height: 0; }
+#buildCtx:empty { display: none; }
+#buildPanel .ctx { border-color: var(--hud-line); color: var(--hud-ink); font-family: inherit; }
+#buildPanel .ctx.go { background: var(--hud-on); border-color: #d9c3a2; }
+#buildPanel .ctx.bad { color: #f08a7a; }
+#buildTabs .tab { background: transparent; color: var(--hud-ink); border: 1px solid var(--hud-line); font-family: inherit; font-size: 15px; padding: 9px 15px; }
+#buildTabs .tab.sel { background: var(--hud-on); border-color: #d9c3a2; }
+#buildTabs .tab .ico { width: 22px; height: 22px; vertical-align: -5px; }
+#buildItems { padding-bottom: 2px; }
+#buildPanel .item { width: 96px; height: 116px; border: 1px solid var(--hud-line); border-radius: 16px; background: rgba(255, 236, 205, 0.04);
+  color: var(--hud-ink); font-family: inherit; font-size: 13px; font-weight: 700; gap: 5px; padding: 6px 4px; line-height: 1.15; }
+#buildPanel .item .big { font-size: 46px; height: 52px; display: grid; place-items: center; }
+#buildPanel .item .big .ico { width: 54px; height: 54px; }
+#buildPanel .item .sw { width: 46px; height: 46px; border-radius: 10px; }
+#buildPanel .item .price { color: var(--hud-muted); font-size: 12px; }
+#buildPanel .item.sel { border-color: #d9c3a2; box-shadow: 0 0 0 2px var(--hud-on); }
+/* the floor picker: its own pill above the panel, bottom right */
+#buildFloor { position: absolute; bottom: calc(100% + 12px); right: calc(12px + var(--safe-r)); }
+#buildFloor:empty { display: none; }
+#buildFloor .floor-pick { margin: 0; background: var(--hud); border: 1px solid var(--hud-line); border-radius: 999px; padding: 3px; box-shadow: 0 3px 12px rgba(20, 12, 6, 0.35); }
+#buildFloor .tab { background: transparent; color: var(--hud-ink); padding: 7px 12px; font-size: 13px; }
+#buildFloor .floor-label { font-family: var(--hud-font); font-size: 16px; min-width: 70px; }

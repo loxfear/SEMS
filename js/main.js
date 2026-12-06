@@ -3293,10 +3293,10 @@ $('mePanel').addEventListener('click', (e) => { if (e.target.id === 'mePanel') $
 
 // Build mode
 const build = new BuildMode({
-  world, scene, controls, pick, commit: commitBuild, toast, pay,
+  world, scene, controls, pick, commit: (op) => commitBuild({ ...op, bm: 1 }), toast, pay, // (bm: from build mode, see livesHere)
   centerTile: () => { castFrom(innerWidth / 2, innerHeight * 0.45); return groundTile() || myTile(); },
 });
-$('buildBtn').addEventListener('click', () => { closeMenu(); if (room === PUB) { toast('🔨 Sheila has a bigger hammer. Build at your own place.', 3000); return; } if (room === SHOW) { toast('🔨 Look, sit, lie down. But the furniture stays. Build at your own place.', 3000); return; } if (placeOf(room)) { toast(placeOf(room).nobuild, 3500); return; } if (world.meta?.tenant && TENANTS[world.meta.tenant.id]) { toast(`🔨 ${TENANTS[world.meta.tenant.id].name} lives here now. Move back in to rebuild.`, 3500); return; } build.enter(myLevel()); zoomTo(vw() < vh() ? 22 : 15); });
+$('buildBtn').addEventListener('click', () => { closeMenu(); if (room === PUB) { toast('🔨 Sheila has a bigger hammer. Build at your own place.', 3000); return; } if (room === SHOW) { toast('🔨 Look, sit, lie down. But the furniture stays. Build at your own place.', 3000); return; } if (placeOf(room)) { toast(placeOf(room).nobuild, 3500); return; } if (world.meta?.tenant && TENANTS[world.meta.tenant.id]) { toast(`🔨 ${TENANTS[world.meta.tenant.id].name} lives here now. Move back in to rebuild.`, 3500); return; } if (!livesHere()) { toast("🔨 Not your house. Move in together first, then you can knock walls down.", 3500); return; } build.enter(myLevel()); zoomTo(vw() < vh() ? 22 : 15); });
 
 // ---------------------------------------------------------------------------
 // Character creator
@@ -3549,9 +3549,17 @@ function applyState(r, s) {
   }
 }
 
+const BUILD_ONLY = new Set(['tile', 'walls', 'land', 'roof', 'reset']);
+/** Does this player (a remote, or me with no argument) live in the house we're in? Places that aren't anyone's home are fair game. */
+function livesHere(r) {
+  if (!room.startsWith('home-')) return true;
+  if (!r) return room === homeLot() || room === ownLot();
+  return room === 'home-' + r.pid || r.home === room;
+}
 function onMessage(ev, m) {
   if (fixedLot() && (ev === 'build' || ev === 'layout')) return;
-  // House changes don't need to know who sent them
+  // Only the people who live in a house build in it (visitors' messes, gifts, cleaning and repairs still count)
+  if (ev === 'build' && (m.bm || BUILD_ONLY.has(m.op)) && !(remotes.has(m.id) && livesHere(remotes.get(m.id)))) return;
   if (ev === 'build') { if (applyOp(m)) { world.rev = Math.max(world.rev, num(m.rev)); cacheLayout(); } return; }
   if (ev === 'layout') {
     const l = sanitizeLayout(m.layout);
@@ -3641,7 +3649,7 @@ function onMessage(ev, m) {
 function onPresence(list) {
   const ids = new Set(list.map(p => p.id));
   for (const [id, r] of remotes) {
-    if (!ids.has(id)) { sound.stop(id); r.avatar.leave(scene); remotes.delete(id); addChatLine('🏠', `${r.avatar.name} went home`); }
+    if (!ids.has(id)) { sound.stop(id); r.avatar.leave(scene); remotes.delete(id); }
   }
   for (const p of list) {
     const r = remotes.get(p.id);
@@ -3649,14 +3657,15 @@ function onPresence(list) {
       const nr = addRemote(p.id, p.name, p.look);
       nr.traits = sanitizeTraits(p.traits);
       if (PID_RE.test(p.pid || '')) nr.pid = p.pid;
+      nr.home = typeof p.home === 'string' ? p.home.slice(0, 40) : '';
       nr.avatar.setTitle(trophyTitle(p.title));
       const rel = relOf(me.rels, nr.pid);
-      addChatLine('🏠', `${nr.avatar.name} is here` + (me.rels[nr.pid] ? ` (${relLabel(rel)})` : ''));
       if (rel.s === 'ex') setTimeout(() => remotes.get(nr.id) === nr && net.send('rs', { to: nr.id, s: 'ex' }), 2000); // (in case they missed the breakup)
       if (TOGETHER.includes(rel.s)) setTimeout(() => remotes.get(nr.id) === nr && net.send('hs', { to: nr.id, lot: me.shared?.pid === nr.pid ? me.shared.lot : '' }), 2200); // (or moving out)
     } else {
       r.traits = sanitizeTraits(p.traits);
       if (PID_RE.test(p.pid || '')) r.pid = p.pid;
+      r.home = typeof p.home === 'string' ? p.home.slice(0, 40) : '';
       r.avatar.setTitle(trophyTitle(p.title));
       const nm = String(p.name || 'Neighbor').slice(0, 16);
       if (nm !== r.avatar.name) r.avatar.setName(nm);
@@ -3702,7 +3711,7 @@ function startNetwork() {
   });
   net.connect({
     url: SUPABASE_URL, key: SUPABASE_KEY, room, id: myId,
-    profile: () => ({ name: me.name, look: me.look, pid: me.pid, title: me.trophies.title, traits: me.traits }),
+    profile: () => ({ name: me.name, look: me.look, pid: me.pid, title: me.trophies.title, traits: me.traits, home: homeLot() }),
     on: {
       status: (s) => {
         netState = s; setStatus(s);
@@ -4073,5 +4082,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else if (me.name) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, openCatMenu, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick, moveIn, moveOut, rentTick, checkLodger, evict, get lodger() { return lodger; } }; // handy for debugging in the console
+window.__game = { livesHere, goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, openCatMenu, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick, moveIn, moveOut, rentTick, checkLodger, evict, get lodger() { return lodger; } }; // handy for debugging in the console
 frame();

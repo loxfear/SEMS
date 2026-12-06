@@ -1,6 +1,6 @@
 // Life events: now and then something happens at home and you choose what to do about it.
 // Pure data + helpers (no DOM).
-//   when(c)  only happens then. c = { hour, night, money, job, level }
+//   when(c)  only happens then. c = { hour, night, money, job, level, season, weather }
 //   choices  { icon, label, cost, skill, odds, win, lose }: `odds` (0-1) goes up 5% per level of `skill`; no odds = always `win`
 //   results  { text, money, needs: {…}, skill: {…}, mood, junk: 'type' }
 
@@ -88,6 +88,34 @@ export const EVENTS = [
   { id: 'burrito', icon: '🌯', title: 'Meat emergency', text: 'The burrito van is closing down. Everything must go. Nothing is labelled.', choices: [
     { icon: '🌯', label: 'Eat one', cost: 8, win: { text: 'Delicious! Suspiciously so.', needs: { hunger: 45, bladder: -20 }, mood: 'fed' } },
     { icon: '🏆', label: 'Eat nine', cost: 30, odds: 0.4, win: { text: "You're on the van's Wall of Men. They painted it just for you.", needs: { hunger: 100 }, mood: 'hyped' }, lose: { text: 'Seven and a half. Then all seven and a half again.', needs: { hunger: 30, hygiene: -30 }, mood: 'queasy', junk: 'puke' } },
+  ] },
+  // the seasons and the weather (see weather.js)
+  { id: 'pipes', icon: '🥶', title: 'The pipes froze', text: 'Nothing comes out of the taps. Something is groaning inside the wall. Possibly the house, possibly you.', when: c => c.season === 'winter', choices: [
+    { icon: '💨', label: 'Thaw them with a hairdryer', skill: 'handy', odds: 0.5, win: { text: 'Steam, a bang, then water. You are a god.', mood: 'handy', skill: { handy: 0.2 } }, lose: { text: 'The pipe split. The kitchen is now an ice rink.', junk: 'stain', needs: { hygiene: -20 } } },
+    { icon: '📞', label: 'Emergency plumber', cost: 120, win: { text: '🪙120 for twenty minutes and a story about his ex.' } },
+    { icon: '🧊', label: 'Melt snow in a pan', win: { text: 'You washed with snow soup. Character building.', mood: 'freezing', needs: { hygiene: 10 } } },
+  ] },
+  { id: 'snowman', icon: '☃️', title: 'Fresh snow', text: "There's perfect snow on the lawn. Karen is watching from her window.", when: c => c.weather === 'snow', choices: [
+    { icon: '🍆', label: 'Build an anatomically correct snowman', odds: 0.6, win: { text: 'Kids are photographing it. A local legend is born.', mood: 'snowball', needs: { fun: 25 } }, lose: { text: 'Karen called the council. 🪙50 fine for "the carrot".', money: -50, mood: 'snowball' } },
+    { icon: '❄️', label: 'Snowball Karen', win: { text: 'Direct hit. She screamed. You ran. Worth it.', needs: { fun: 30 }, mood: 'smug' } },
+  ] },
+  { id: 'heatwave', icon: '🥵', title: 'Heatwave', text: "It's 34°. The tarmac is soft. You're stuck to the sofa and the fan just died.", when: c => c.season === 'summer' && c.hour > 11 && c.hour < 18, choices: [
+    { icon: '🧊', label: 'Sit in the freezer', win: { text: 'Best twenty minutes of the year. Your peas will never be the same.', needs: { energy: 10, hunger: -10 } } },
+    { icon: '🛒', label: 'Buy a new fan', cost: 40, win: { text: 'Bliss. You whispered "thank you" to it. Twice.', needs: { fun: 10 } } },
+    { icon: '💦', label: 'Hose yourself down (hosepipe ban)', odds: 0.5, win: { text: 'Nobody saw. Cold, wet and smug.', needs: { hygiene: 30 }, mood: 'smug' }, lose: { text: 'Karen saw. 🪙60 fine. Still worth it.', money: -60, needs: { hygiene: 30 } } },
+  ] },
+  { id: 'gutters', icon: '🍂', title: 'Gutters', text: 'The gutters are full of leaves and a single, perfect pigeon skeleton. Water is coming in somewhere.', when: c => c.season === 'autumn', choices: [
+    { icon: '🪜', label: 'Up the ladder', skill: 'fitness', odds: 0.5, win: { text: 'Cleared. You also found a frisbee from 2004.', skill: { fitness: 0.15 }, mood: 'handy' }, lose: { text: 'You fell in the bush. The bush is fine.', needs: { energy: -20, fun: -10 } } },
+    { icon: '🪙', label: 'Pay a kid to do it', cost: 30, win: { text: 'The kid did it in four minutes and called you "old".' } },
+    { icon: '🙈', label: 'Leave it', win: { text: 'There is now a damp patch shaped like your nan.', junk: 'stain' } },
+  ] },
+  { id: 'hayfever', icon: '🤧', title: 'Hay fever', text: 'Everything is in bloom and your face is trying to leave your body through your nose.', when: c => c.season === 'spring', choices: [
+    { icon: '💊', label: 'Antihistamines', cost: 15, win: { text: 'Fixed. Also very, very sleepy.', needs: { energy: -15 } } },
+    { icon: '😤', label: 'Tough it out', win: { text: 'You sneezed 41 times. Someone at the bus stop said "bless you" for all of them.', needs: { fun: -10, social: 5 } } },
+  ] },
+  { id: 'powercut', icon: '⚡', title: 'Lightning', text: "A massive crack outside and every light on the street goes out. Somewhere a car alarm is crying.", when: c => c.weather === 'storm', choices: [
+    { icon: '🕯️', label: 'Candles and ghost stories', win: { text: 'You scared yourself so badly you slept with the cat.', needs: { fun: 15, social: 5 }, mood: 'haunted' } },
+    { icon: '🔦', label: 'Go and check the fuse box', skill: 'handy', odds: 0.6, win: { text: 'Flipped it back. The whole street cheered. Well, Gary did.', mood: 'handy' }, lose: { text: "It wasn't the fuse box. You got a small shock and a big fright.", needs: { energy: -15 } } },
   ] },
 ];
 

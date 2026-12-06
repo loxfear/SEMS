@@ -82,6 +82,10 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - **Relationships**: friendship 💛 and romance ❤️ with every player, saved with your character. Chat, tell dirty
   jokes, flirt (too early is creepy), make out and WooHoo on a bed — those two ask the other player first.
   Or insult their mom, slap them, or fart in their face.
+- **Weather & seasons**: everyone shares the same weather, in 3-hour spells, and the seasons turn every 7 game
+  days (🌸 ☀️ 🍂 ❄️: the trees and grass change with them). Rain waters the garden and soaks you if you're out in it,
+  snow freezes you, summer sun cheers you up, storms flash and rumble. Some life events only happen in a season.
+  Tap the clock for the forecast.
 - **Life goals** 🌟: pick one big dream under ☰ Me (Property Tycoon, Pub Legend, Hopeless Romantic, Garden
   Kingpin, Party Animal, Neighbourhood Menace, Tortured Artist). Four stages, each pays more than the last;
   see it through for a trophy and a title.
@@ -136,6 +140,7 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/net.js` | Supabase Realtime (presence + broadcast), house + character storage |
 | `js/push.js` | Notifications while you're away: subscribing the phone (☰ Me → 🔔) and asking the `notify` edge function to ping friends |
 | `js/career.js` | Skills, careers, pay and promotion rules |
+| `js/weather.js` | Weather and seasons: the shared forecast, rain and snow, the gloomier sky |
 | `js/life.js` | Life goals: the dreams and their stages |
 | `js/social.js` | Social actions, relationships, self actions, thoughts |
 | `js/goals.js` | Daily goals |

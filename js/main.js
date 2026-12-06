@@ -11,11 +11,12 @@ import { Cat } from './cat.js';
 import { Neighbors, LOCALS } from './neighbors.js';
 import { Party, CRASHERS, PARTY_COST, PARTY_MS, VERDICTS } from './party.js';
 import { World, CATALOG, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, UPPER_CHARS, ACTION_ICONS, W, H, OX, OZ, BASE_H,
-  tileCenter, worldToTile, LEVEL_H, MAX_LEVELS } from './world.js';
+  tileCenter, worldToTile, LEVEL_H, MAX_LEVELS, setSeasonLook } from './world.js';
 import { findPath } from './path.js';
 import { Avatar, PALETTE, HAIR_STYLES, DEFAULT_LOOK, ACCESSORIES, CLOTHES, sanitizeLook } from './avatar.js';
 import { BuildMode } from './build.js';
 import { Sky, gameTime, formatClock } from './sky.js';
+import { Weather, weatherAt, forecast, SEASON_TINT, SEASON_DAYS } from './weather.js';
 import { SKILLS, CAREERS, PAY, PROMO_SKILL, SHIFT_HOURS, addSkill, skillLevel,
   sanitizeCareerState, jobTitle } from './career.js';
 import { Net } from './net.js';
@@ -113,7 +114,10 @@ controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }; // t
 
 const sky = new Sky(scene, sun, hemi);
 const world = new World(scene);
+const weather = new Weather(scene, sun, hemi);
+setSeasonLook(weather.state.season.id); // (before anything is built: trees and grass come out in the season's colours)
 const scenery = new Scenery(scene);
+scenery.setSeason(SEASON_TINT[weather.state.season.id]);
 loadPainted(() => { world.rebuildTiles(); scenery.refreshPainted(); }); // painted textures, if any
 world.setLayout(defaultLayout());
 let tvScreens = world.tvScreens;
@@ -571,7 +575,7 @@ function eventTick() {
   if (now < nextEvent) return;
   if (party.on || room !== homeLot() || creatorOpen || build.active || me.work || document.hidden || now - lastInput > 90000) { nextEvent = now + 15000; return; } // (only while you're really here)
   if (heat() > 45 && Math.random() < heat() / 100) { startEvent(RAID); return; }
-  startEvent(pickEvent({ hour: clock.hour, night: clock.hour >= 21 || clock.hour < 5, money: me.money, job: !!me.job }, recentEvents));
+  startEvent(pickEvent({ hour: clock.hour, night: clock.hour >= 21 || clock.hour < 5, money: me.money, job: !!me.job, season: weather.state.season.id, weather: weather.state.id }, recentEvents));
 }
 function startEvent(def) {
   if (!def) return;
@@ -830,10 +834,45 @@ function countSold(n) {
 }
 let farmAt = 0, nextOrder = performance.now() + 90000;
 /** Every few seconds: sprinklers, texts from customers, and Dave coming back. */
+// ----- weather (see weather.js) -----
+let outFor = 0, feltSpell = -1;
+const outdoors = () => { const [x, z] = myTile(); return !world.isIndoor(x, z, myLevel()); };
+function weatherChanged(was) {
+  const w = weather.state;
+  if (w.season.id !== was.season.id) {
+    setSeasonLook(w.season.id); scenery.setSeason(SEASON_TINT[w.season.id]);
+    if (!build.active) { world.setLayout(world.getLayout()); afterLayoutChange(); }
+    toast(`${w.season.icon} ${w.season.name} is here. ${SEASON_SAYS[w.season.id]}`, 5000);
+    return;
+  }
+  const say = { rain: "🌧️ It's started raining. Your washing's out. Course it is.", storm: '⛈️ Thunderstorm. Unplug something. Anything.', snow: "🌨️ It's snowing! Go and build something rude.",
+    sun: was.wet || was.cold ? "☀️ It's stopped. The sun's out. Don't trust it." : null, cloud: was.id === 'sun' ? '☁️ Clouding over. Typical.' : null }[w.id];
+  if (say && !me.work && !creatorOpen) toast(say, 4000);
+}
+const SEASON_SAYS = { spring: 'Everything is sneezing.', summer: 'Hosepipe ban in 3, 2...', autumn: 'Leaves everywhere. Nobody is raking them.', winter: 'Heating bills incoming. Wrap up.' };
+/** Every 4 seconds: rain waters the garden; being out in it does things to you. */
+function weatherTick() {
+  const w = weather.state, out = !me.work && !creatorOpen && outdoors();
+  if (w.wet && room === homeLot() && !build.active) {
+    const dry = [...world.items.values()].find(i => i.g && thirsty(i.g) && !world.isIndoor(i.x, i.z, i.l || 0));
+    if (dry) setPlant(dry, watered(dry.g));
+  }
+  outFor = out ? outFor + 4 : 0;
+  if (feltSpell === w.spell || outFor < 12) return;
+  const day = clock.hour >= 8 && clock.hour < 19;
+  if (w.wet) { feltSpell = w.spell; feel('soggy'); me.needs.hygiene = clampNeed(me.needs.hygiene + 10); think(pickOne(["I'm wet in places I didn't know I had.", 'Free shower. Ish.', 'This is fine. My pants are a pond.', 'I should have stayed in. I should always stay in.'])); }
+  else if (w.cold) { feltSpell = w.spell; feel('freezing'); think(pickOne(["I can't feel my {bit}.", 'My nipples could cut glass.', 'Snow is just cold rain with a PR team.', "I'm going to build a snowman of {person}. Anatomically."])); }
+  else if (w.id === 'sun' && day && w.season.id === 'summer') { feltSpell = w.spell; feel('sunny'); think(pickOne(['Ahh. Vitamin D. And probably a bit of sunburn.', 'Taps aff weather.', 'Sun on my face, beer in my... no beer. Ugh.'])); }
+}
+$('clock').addEventListener('click', () => {
+  const w = weather.state, n = forecast(), d = ((w.day - 1) % SEASON_DAYS) + 1;
+  toast(`${w.season.icon} ${w.season.name}, day ${d} of ${SEASON_DAYS} · ${w.icon} ${w.name} now${n.id !== w.id ? `, ${n.icon} ${n.name.toLowerCase()} later` : ', and later too'}`, 4500);
+});
 function farmTick() {
   const now = performance.now(), f = me.farm;
   if (now < farmAt || creatorOpen) return;
   farmAt = now + 4000;
+  weatherTick();
   if (room === homeLot() && !build.active) {
     const dry = [...world.items.values()].find(i => i.g && thirsty(i.g) && world.nearestOfType('sprinkler', i.center, 2.9));
     if (dry) setPlant(dry, watered(dry.g));
@@ -3705,6 +3744,7 @@ function frame(now = performance.now()) {
 
   if (marker.material.opacity > 0) { marker.material.opacity = Math.max(0, marker.material.opacity - dt * 1.5); marker.scale.multiplyScalar(1 + dt * 0.6); }
 
+  if (weather.update(dt, controls.target) === 'flash') setTimeout(() => sound.play('thunder', 0.8), 400 + Math.random() * 1500);
   updateCamera(dt);
   // The floor buttons pick the view: roof on (the whole house), or one floor cut away, with the floors above
   // it hidden and the walls in the way dropped. Build mode cuts away the floor being built (not on the roof tab).
@@ -3729,13 +3769,18 @@ function frame(now = performance.now()) {
     renderStep(); world.growPlants(); boozeTick(0.25); bodyTick(); eventTick(); farmTick(); partyTick(0.25); pubTick(); renderNeeds(); renderMoods();
     clock = gameTime();
     const night = sky.update(clock.hour, controls.target);
+    const was = weather.state;
+    if (weather.check()) weatherChanged(was);
+    weather.shade(night);
+    if (weather.state.wet && !me.work) sound.loop('weather', 'rain', weather.state.id === 'storm' ? 0.7 : 0.45); else sound.stop('weather');
     world.setNight(powerOut() ? 0 : night, controls.target);
     billsTick(clock.day);
     scenery.setNight(night > 0.5);
     sound.setNight(night > 0.5);
     gfx.setNight(night);
-    $('clock').textContent = `${night > 0.5 ? '🌙' : '☀️'} ${formatClock(clock.hour)}`;
-    $('clock').title = `Day ${clock.day}`;
+    const wx = weather.state;
+    $('clock').textContent = `${night > 0.5 && wx.id === 'sun' ? '🌙' : night > 0.5 && wx.id === 'cloud' ? '☁️' : wx.icon} ${formatClock(clock.hour)}`;
+    $('clock').title = `Day ${clock.day} · ${wx.season.name} · ${wx.name}`;
     maybeQuip();
     freeWillTimer -= 0.25;
     if (freeWillTimer <= 0) { freeWillTimer = 2; freeWill(); }
@@ -3776,5 +3821,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else if (me.name) $('creatorForm').requestSubmit();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, openCatMenu, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId }; // handy for debugging in the console
+window.__game = { goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, openCatMenu, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick }; // handy for debugging in the console
 frame();

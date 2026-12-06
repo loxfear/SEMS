@@ -438,6 +438,13 @@ export const isTileChar = (c) => TILE_CHARS.has(c);
 // ---------------------------------------------------------------------------
 // Model building helpers
 // ---------------------------------------------------------------------------
+// Seasons (see weather.js): trees, bushes and grass are drawn in the season's colours.
+let SEASON = 'spring';
+const LEAVES = { spring: ['#4f9d4a', '#f0b9c8'], summer: ['#47923e', '#5aa84e'], autumn: ['#c46f2c', '#e0a040'], winter: ['#8d9c8f', '#eef3f6'] };
+const BUSHES = { spring: ['#5a9e45', '#6db552', '#ff7aa2'], summer: ['#4f9640', '#64ad4c', '#ffd24a'], autumn: ['#a8682c', '#c98d3a', '#8a3b2a'], winter: ['#87978a', '#eef3f6', '#eef3f6'] };
+const GRASS = { spring: '#ffffff', summer: '#fff2c8', autumn: '#f0d9a4', winter: '#f2f6fb' };
+/** Change the season the world is drawn in (the caller rebuilds the layout). */
+export function setSeasonLook(id) { if (LEAVES[id]) SEASON = id; }
 const matCache = new Map();
 function mat(color, opts = {}) {
   const key = color + JSON.stringify(opts);
@@ -686,11 +693,12 @@ const BUILDERS = {
     cyl(g, 0.13, 0.1, 0.1, '#e8e2d6', 0.26, 0.86, 0.04, 14); box(g, 0.02, 0.2, 0.02, '#b07a4a', 0.3, 0.95, 0.04).rotation.z = -0.5;
   },
   tree(g) {
+    const [a, b] = LEAVES[SEASON];
     cyl(g, 0.1, 0.15, 0.9, '#7a5230', 0, 0.45, 0, 7);
-    blob(g, 0.75, '#4f9d4a', 0, 1.4, 0);
-    blob(g, 0.5, '#5fb35a', 0.15, 1.95, 0.1);
+    blob(g, 0.75, a, 0, 1.4, 0);
+    blob(g, 0.5, b, 0.15, 1.95, 0.1);
   },
-  bush(g) { blob(g, 0.38, '#5a9e45', 0, 0.3, 0); blob(g, 0.26, '#6db552', 0.18, 0.45, 0.1); blob(g, 0.08, '#ff7aa2', -0.1, 0.62, 0.15); },
+  bush(g) { const [a, b, c] = BUSHES[SEASON]; blob(g, 0.38, a, 0, 0.3, 0); blob(g, 0.26, b, 0.18, 0.45, 0.1); blob(g, 0.08, c, -0.1, 0.62, 0.15); },
   bar(g) {
     box(g, 1.0, 0.94, 0.5, '#6b4226', 0, 0.47, 0); box(g, 1.02, 0.07, 0.72, '#8f5a34', 0, 0.98, 0.04);
     for (const x of [-0.25, 0.25]) box(g, 0.4, 0.6, 0.02, '#7d4e2d', x, 0.5, 0.26);
@@ -1718,7 +1726,7 @@ export class World {
     for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (this.hasFloor(l, x, z)) { const c = lvl.tiles[z][x]; counts[c] = (counts[c] || 0) + 1; }
     const meshes = {};
     for (const [c, n] of Object.entries(counts)) {
-      const m = new THREE.InstancedMesh(floorGeo, noOutline(toon({ map: FLOOR_TEX[c] || null })), n);
+      const m = new THREE.InstancedMesh(floorGeo, noOutline(toon({ map: FLOOR_TEX[c] || null, ...(c === 'g' || c === 'o' ? { color: GRASS[SEASON] } : {}) })), n);
       m.receiveShadow = true; m.castShadow = l > 0; m.userData.i = 0; meshes[c] = m; grp.add(m);
     }
     const mtx = new THREE.Matrix4(), col = new THREE.Color(), q0 = new THREE.Quaternion(), slab = new THREE.Vector3(1, l ? 2 : 1, 1);

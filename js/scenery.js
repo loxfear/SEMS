@@ -127,6 +127,7 @@ export class Scenery {
     }
     trunks.count = nt; leaves.count = nt; pines.count = np;
     for (const m of [trunks, leaves, pines]) { m.castShadow = true; this.group.add(m); }
+    this.leaves = leaves; this.pines = pines;
 
     // The houses never change: draw them as one mesh per colour instead of ~6 meshes each
     mergeStatic(this.group, true);
@@ -144,6 +145,11 @@ export class Scenery {
   }
 
   /** Neighbors turn their lights on at night. */
+  /** Tint the grass and trees for the season: { grass, leaf, far } colours to multiply by (see weather.js). */
+  setSeason(t) {
+    this.ground.material.color.set('#8fa556').multiply(new THREE.Color(t.grass));
+    this.leaves.material.color.set(t.far); this.pines.material.color.set(t.leaf === '#ffffff' ? '#ffffff' : t.far === '#ffb36a' ? '#ffffff' : t.far);
+  }
   setNight(night) {
     for (const g of this.windows) g.emissiveIntensity = night ? 0.9 : 0;
   }

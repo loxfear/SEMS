@@ -143,6 +143,9 @@ export class Sound {
       case 'pee': this.noise({ dur: 2.5, vol: 0.15 * vol, type: 'bandpass', f0: 3200, f1: 2600, q: 3, attack: 0.2, dest: d }); break;
       case 'chatter':
         for (let i = 0; i < 4; i++) this.tone({ type: 'triangle', f0: 300 + R() * 250, dur: 0.09, vol: 0.06 * vol, filter: { type: 'bandpass', f: 1000, q: 2 }, at: i * 0.13, dest: d }); break;
+      case 'thunder': // a crack, then a long rumble
+        this.noise({ dur: 0.25, vol: 0.35 * vol, type: 'lowpass', f0: 2400, f1: 600, dest: d });
+        this.noise({ dur: 2.8, vol: 0.4 * vol, type: 'lowpass', f0: 220, f1: 60, attack: 0.15, at: 0.1, dest: d }); break;
       case 'buildPlace': this.tone({ type: 'triangle', f0: 220, f1: 330, dur: 0.12, vol: 0.2 * vol, dest: d }); this.noise({ dur: 0.05, vol: 0.2 * vol, type: 'lowpass', f0: 600, dest: d }); break;
     }
   }
@@ -163,6 +166,7 @@ export class Sound {
     };
     switch (name) {
       case 'shower': steady('bandpass', 2600, 0.5); L.scale = 0.22; break;
+      case 'rain': steady('lowpass', 1800, 0.4); every(90, () => { if (Math.random() < 0.5) this.noise({ dur: 0.02, vol: 0.15 + Math.random() * 0.2, type: 'highpass', f0: 3500, dest: gain }); }); L.scale = 0.3; break;
       case 'sizzle': steady('highpass', 4500, 0.7); every(160, () => this.noise({ dur: 0.03, vol: Math.random(), type: 'highpass', f0: 3000, dest: gain })); L.scale = 0.25; break;
       case 'type': every(110, () => { if (Math.random() < 0.7) this.noise({ dur: 0.015, vol: 0.25, type: 'highpass', f0: 2500, dest: gain }); }); break;
       case 'squeak': every(430, () => {

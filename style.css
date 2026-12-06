@@ -80,7 +80,7 @@ button { cursor: pointer; }
 #money.flash-up { animation: up 1s; } #money.flash-down { animation: down 1s; }
 @keyframes up { 0% { color: #7fd38a; transform: scale(1.08); } 100% { transform: none; } }
 @keyframes down { 0% { color: #f08a7a; transform: scale(0.95); } 100% { transform: none; } }
-#clock { flex-shrink: 1; min-width: 0; }
+#clock { flex-shrink: 1; min-width: 0; cursor: pointer; }
 #meBtn { width: 42px; padding: 0 !important; justify-content: center; margin-left: auto; font-size: 15px !important; letter-spacing: 1px; flex: none; }
 @media (max-width: 440px) {
   #topbar { gap: 5px; left: calc(8px + var(--safe-l)); right: calc(8px + var(--safe-r)); }

@@ -105,16 +105,18 @@
   </div>
 
   <div id="mapPanel" hidden>
-    <div class="sheet">
-      <div class="sheet-head"><h1>🗺️ Neighborhood</h1><button id="mapClose" type="button" class="secondary" aria-label="Close">✕</button></div>
-      <div class="hint">Tap a house to go there. 🟢 = online right now.</div>
-      <div id="mapView"></div>
+    <div class="sheet map-sheet">
+      <div class="map-head"><button id="mapBack" type="button" class="cc-icon" aria-label="Back" hidden>‹</button><h1 id="mapTitle">🗺️ Neighborhood</h1><button id="mapClose" type="button" class="cc-icon" aria-label="Close">×</button></div>
+      <div class="cc-subtabs" id="mapTabs"><button type="button" data-t="map" class="sel">Map</button><button type="button" data-t="friends">Friends</button></div>
+      <div id="mapPage"><div id="mapView"></div><div id="mapBar"></div></div>
+      <div id="friendsPage" hidden>
       <div class="me-block"><div class="me-label">Friends</div><div id="mapFriends"></div></div>
       <div class="me-block">
         <div class="me-label">Add a friend</div>
         <div class="hint">Swap friend codes, or tap someone in the game and pick 🤝 Add as friend. They have to be online to say yes.</div>
         <div class="row2"><span class="code" id="myFriendCode"></span><button id="copyFriendCode" type="button" class="secondary">📋 Copy my code</button></div>
         <div class="row2"><input id="addFriendInput" placeholder="Their friend code" autocapitalize="off" maxlength="20"><button id="addFriendBtn" type="button" class="secondary">🤝 Send request</button></div>
+      </div>
       </div>
     </div>
   </div>

@@ -2943,64 +2943,161 @@ function mapSprite(parent, id, x, y, w, h, cls) {
 }
 /** Which of the 8 painted houses someone's is (always the same one for them). */
 function houseOf(pid) { let h = 2166136261; for (const c of pid) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return ((h ^ (h >>> 13)) >>> 0) % 8; }
-function renderMap() {
-  const box = $('mapView'); box.replaceChildren();
-  const inPub = townList.filter(p => p.room === PUB).length, inShow = townList.filter(p => p.room === SHOW).length;
+// Two levels, like a real map app: the districts first (High Street = the places, Residential = everybody's
+// houses), then a district's streets. Tapping something picks it (the bar at the bottom says who's there);
+// tapping it again, or the button, goes.
+let mapDistrict = null, mapSel = null, mapTab = 'map';
+const hereCount = (lot) => townList.filter(p => p.room === lot).length;
+function mapPlaces() {
+  const inPub = hereCount(PUB), inShow = hereCount(SHOW);
+  const spot = (id, lot, n, sub, quip) => ({ key: lot, id, n, count: hereCount(lot), here: room === lot,
+    sub: room === lot ? "You're here" : hereCount(lot) ? `${hereCount(lot)} in there now` : sub,
+    go: () => (room === lot ? toast(quip) : visitLot(lot)) });
+  const P = (id) => spot(id, id, PLACES[id].name, PLACES[id].sub, "You're already here");
+  return [spot('pub', PUB, PUB_NAME, inPub ? '' : 'Open all hours', "You're already here. You've been here for days."),
+    P('club'), spot('showhome', SHOW, SHOW_NAME, inShow ? '' : 'Try the furniture', "You're already here. Stop bouncing on the beds."),
+    P('gym'), P('park'), P('shop')];
+}
+function mapHomes() {
   const homes = [{ pid: me.pid, n: me.name || 'You', mine: true },
     ...Object.entries(me.friends).map(([pid, f]) => ({ pid, n: f.n }))
       .sort((a, b) => (whereIs(b.pid) ? 1 : 0) - (whereIs(a.pid) ? 1 : 0) || a.n.localeCompare(b.n))];
-  const places = [
-    { id: 'pub', n: PUB_NAME, sub: room === PUB ? "You're here" : inPub ? `${inPub} in there now` : 'Open all hours', on: inPub > 0, here: room === PUB,
-      go: () => (room === PUB ? toast("You're already here. You've been here for days.") : visitLot(PUB)) },
-    { id: 'showhome', n: SHOW_NAME, sub: room === SHOW ? "You're here" : inShow ? `${inShow} in there now` : 'Try the furniture', on: inShow > 0, here: room === SHOW,
-      go: () => (room === SHOW ? toast("You're already here. Stop bouncing on the beds.") : visitLot(SHOW)) },
-  ];
-  const here = (id) => townList.filter(p => p.room === id).length;
-  const more = Object.entries(PLACES).map(([id, p]) => ({ id, n: p.name, sub: room === id ? "You're here" : here(id) ? `${here(id)} in there now` : p.sub, on: here(id) > 0, here: room === id,
-    go: () => (room === id ? toast("You're already here") : visitLot(id)) }));
-  const rows = [[places[0], more[3], places[1]], more.slice(0, 3)];
-  for (let i = 0; i < homes.length; i += 3) rows.push(homes.slice(i, i + 3).map(h => {
-    const where = h.mine ? null : whereIs(h.pid), here = room === 'home-' + h.pid;
-    const lives = homeLot() === 'home-' + h.pid; // (where you live)
-    return { id: 'house' + (1 + houseOf(h.pid)), n: (h.mine ? `${h.n} (you)` : h.n) + (lives && me.shared ? ' 🏡' : ''), sub: h.mine ? (me.rented ? `🔑 Let to ${TENANTS[me.rented.id].name.split(' ')[0]}` : '') : where || 'offline', on: !!where, dot: !h.mine, here,
-      go: () => (here ? toast("You're already here") : visitLot('home-' + h.pid)) };
-  }));
-  const W2 = 360, RH = 132, ROAD = 50, GAP = 40;
-  const H2 = 8 + rows.reduce((t, _, i) => t + RH + (i % 2 === 0 && i < rows.length - 1 ? ROAD : i < rows.length - 1 ? GAP : 0), 0) + 6;
+  return homes.map(h => {
+    const lot = 'home-' + h.pid, where = h.mine ? null : whereIs(h.pid), here = room === lot;
+    const lives = homeLot() === lot; // (where you live)
+    return { key: lot, id: 'house' + (1 + houseOf(h.pid)), n: (h.mine ? `${h.n} (you)` : h.n) + (lives && me.shared ? ' 🏡' : ''), count: hereCount(lot), here, mine: h.mine,
+      sub: here ? "You're here" : h.mine ? (me.rented ? `🔑 Let to ${TENANTS[me.rented.id].name.split(' ')[0]}` : 'Home sweet home') : where ? `🟢 ${where}` : '⚪ offline',
+      online: !!where, dot: !h.mine, go: () => (here ? toast("You're already here") : visitLot(lot)) };
+  });
+}
+const DISTRICTS = [
+  { id: 'high', n: 'High Street', spots: mapPlaces, what: (n) => `${n} places` },
+  { id: 'homes', n: 'Residential', spots: mapHomes, what: (n) => `${n} ${n === 1 ? 'house' : 'houses'}` },
+];
+const districtOf = (lot) => (String(lot).startsWith('home-') ? 'homes' : 'high');
+const measure = document.createElement('canvas').getContext('2d');
+/** A cream name plaque centred on (x, y), wrapped onto two lines when it's wider than `max`. */
+function plaque(parent, x, y, text, max, cls = '') {
+  measure.font = '700 12.5px ' + (getComputedStyle(document.body).getPropertyValue('--hud-font') || 'Georgia, serif');
+  let lines = [text];
+  if (measure.measureText(text).width > max - 14 && text.includes(' ')) {
+    const words = text.split(' '); let best = null;
+    for (let i = 1; i < words.length; i++) { const l = [words.slice(0, i).join(' '), words.slice(i).join(' ')], w = Math.max(...l.map(t => measure.measureText(t).width)); if (!best || w < best.w) best = { l, w }; }
+    lines = best.l;
+  }
+  const w = Math.min(max, Math.max(...lines.map(t => measure.measureText(t).width)) + 16), h = 8 + lines.length * 14;
+  const g = svg('g', { class: 'map-plaque' + cls }, parent);
+  svg('rect', { x: x - w / 2, y, width: w, height: h, rx: 7 }, g);
+  lines.forEach((t, i) => { const e = svg('text', { x, y: y + 15 + i * 14, 'text-anchor': 'middle' }, g); e.textContent = t; });
+  return h;
+}
+function herePill(parent, x, y, n) {
+  const t = `👥 ${n} here`, w = 14 + t.length * 5.6;
+  const g = svg('g', { class: 'map-pill' }, parent);
+  svg('rect', { x: x - w / 2, y: y - 9, width: w, height: 18, rx: 9 }, g);
+  const e = svg('text', { x, y: y + 4, 'text-anchor': 'middle' }, g); e.textContent = t;
+}
+function mapSvg(W2, H2) {
+  const box = $('mapView'); box.replaceChildren();
   const root = svg('svg', { viewBox: `0 0 ${W2} ${H2}`, width: '100%', class: 'map-svg' }, box);
   const defs = svg('defs', {}, root), pat = svg('pattern', { id: 'mapGrass', width: 120, height: 120, patternUnits: 'userSpaceOnUse' }, defs);
   svg('image', { href: MAP_DIR + 'grass.webp', width: 120, height: 120 }, pat);
   const clip = svg('clipPath', { id: 'mapClip' }, defs); svg('rect', { width: W2, height: H2, rx: 14 }, clip);
   const art = svg('g', { 'clip-path': 'url(#mapClip)' }, root);
   svg('rect', { width: W2, height: H2, fill: 'url(#mapGrass)' }, art);
-  let y = 8, seed = 7;
-  const rand = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  return art;
+}
+function tapSpot(g, spot) {
+  g.addEventListener('click', () => { if (mapSel === spot.key) spot.go(); else { mapSel = spot.key; renderMap(); } });
+  g.addEventListener('keydown', (e) => { if (e.key === 'Enter') spot.go(); });
+}
+/** The town from above: a river, a road, and the districts as little clusters. */
+function renderTown() {
+  const W2 = 360, H2 = 400, art = mapSvg(W2, H2);
+  let seed = 11; const rand = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  // the river down the right, the road snaking up the middle
+  const river = 'M 300 -20 C 260 60, 345 120, 318 190 S 250 300, 300 420';
+  svg('path', { d: river, class: 'map-river-bank' }, art); svg('path', { d: river, class: 'map-river' }, art); svg('path', { d: river, class: 'map-river-shine' }, art);
+  const road = 'M -20 236 C 80 226, 150 250, 180 200 S 200 90, 250 40 S 300 10, 380 4';
+  svg('path', { d: road, class: 'map-road-edge' }, art); svg('path', { d: road, class: 'map-road' }, art); svg('path', { d: road, class: 'map-road-line' }, art);
+  const spots = { high: { x: 104, y: 160 }, homes: { x: 178, y: 352 } };
+  const near = (x, y) => Object.values(spots).some(s => Math.abs(x - s.x) < 112 && y > s.y - 120 && y < s.y + 50);
+  for (let i = 0; i < 26; i++) { // trees, not on top of anything
+    const x = 10 + rand() * 340, y = 30 + rand() * 380;
+    if (near(x, y) || Math.abs(x - (300 + Math.sin(y / 60) * 30)) < 34) continue;
+    mapSprite(art, ['tree', 'pine', 'bush', 'tree'][Math.floor(rand() * 4)], x, y, 44, 48);
+  }
+  mapSprite(art, 'car', 150, 238, 40, 26);
+  for (const d of DISTRICTS) {
+    const s = spots[d.id], list = d.spots(), people = list.reduce((t, p) => t + p.count, 0), mine = districtOf(room) === d.id;
+    const g = svg('g', { class: 'map-house map-district' + (mapSel === 'd:' + d.id ? ' sel' : ''), tabindex: 0, role: 'button' }, art);
+    svg('ellipse', { cx: s.x, cy: s.y - 4, rx: 108, ry: 28, class: 'map-shadow' }, g);
+    const ids = d.id === 'high' ? ['club', 'pub', 'showhome'] : [...new Set(list.map(p => p.id))].concat(['house2', 'house5', 'house7']).slice(0, 3);
+    mapSprite(g, ids[0], s.x, s.y - 34, 88, 80); // back
+    mapSprite(g, ids[1], s.x - 60, s.y, 100, 90); mapSprite(g, ids[2], s.x + 60, s.y, 100, 90);
+    if (people) herePill(g, s.x + 56, s.y - 116, people);
+    if (mine) mapSprite(g, 'pin', s.x - 70, s.y - 86, 28, 36, 'map-pin');
+    plaque(g, s.x, s.y + 6, d.n, 150, mapSel === 'd:' + d.id ? ' sel' : '');
+    const open = () => { mapDistrict = d.id; mapSel = list.find(p => p.here)?.key || null; renderMap(); $('mapView').scrollIntoView?.({ block: 'nearest' }); };
+    g.addEventListener('click', () => { if (mapSel === 'd:' + d.id) open(); else { mapSel = 'd:' + d.id; renderMap(); } });
+    g.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });
+    d.open = open; d.people = people; d.count = list.length;
+  }
+  const d = DISTRICTS.find(x => 'd:' + x.id === mapSel);
+  mapBar(d ? { id: d.id === 'high' ? 'pub' : 'house1', n: d.n, sub: d.what(d.count) + (d.people ? ` · ${d.people} here` : ''), on: d.people > 0, btn: 'Explore', go: d.open }
+    : { hint: 'Tap a district to see what’s there' });
+}
+/** One district: three to a row, a road between the rows. */
+function renderDistrict(d) {
+  const list = d.spots(), rows = [];
+  for (let i = 0; i < list.length; i += 3) rows.push(list.slice(i, i + 3));
+  const W2 = 360, RH = 150, ROAD = 44, H2 = 10 + rows.length * RH + (rows.length - 1) * ROAD + 8, art = mapSvg(W2, H2);
+  let y = 10, seed = 7; const rand = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
   rows.forEach((row, i) => {
-    const slots = row.length === 2 ? [95, 265] : [62, 180, 298], w = i < 2 ? 112 : 104, base = y + 92;
+    const slots = [62, 180, 298], base = y + 100;
     slots.forEach((x, k) => {
       const p = row[k];
       if (!p) { mapSprite(art, rand() < 0.6 ? 'tree' : 'pine', x + (rand() - 0.5) * 30, base, 70, 80); if (rand() < 0.7) mapSprite(art, 'bush', x + 30, base + 4, 46, 30); return; }
-      const g = svg('g', { class: 'map-house' + (p.here ? ' here' : ''), tabindex: 0, role: 'button' }, art);
-      mapSprite(g, p.id, x, base, w, 92);
-      const name = svg('text', { x, y: base + 15, 'text-anchor': 'middle', class: 'map-name' }, g); name.textContent = p.n;
-      if (p.sub) { const t = svg('text', { x, y: base + 29, 'text-anchor': 'middle', class: 'map-sub' + (p.on ? ' on' : '') }, g); t.textContent = p.sub; }
-      if (p.dot || p.on) svg('circle', { cx: x + w / 2 - 12, cy: base - 80, r: 6, class: 'map-dot' + (p.on ? ' on' : '') }, g);
-      if (p.here) mapSprite(g, 'pin', x, base - 70, 30, 40, 'map-pin');
-      svg('title', {}, g).textContent = p.sub ? `${p.n} · ${p.sub}` : p.n;
-      g.addEventListener('click', p.go);
-      g.addEventListener('keydown', (e) => { if (e.key === 'Enter') p.go(); });
+      const sel = mapSel === p.key;
+      const g = svg('g', { class: 'map-house' + (p.here ? ' here' : '') + (sel ? ' sel' : ''), tabindex: 0, role: 'button' }, art);
+      svg('ellipse', { cx: x, cy: base - 3, rx: 50, ry: 10, class: 'map-shadow' }, g);
+      mapSprite(g, p.id, x, base, 108, 92);
+      if (p.count) herePill(g, x + 22, base - 86, p.count);
+      else if (p.dot) svg('circle', { cx: x + 42, cy: base - 82, r: 6, class: 'map-dot' + (p.online ? ' on' : '') }, g);
+      if (p.here) mapSprite(g, 'pin', x - 30, base - 66, 28, 36, 'map-pin');
+      plaque(g, x, base + 4, p.n, 112, sel ? ' sel' : '');
+      svg('title', {}, g).textContent = `${p.n} · ${p.sub}`;
+      tapSpot(g, p);
     });
     y += RH;
     if (i === rows.length - 1) return;
-    if (i % 2 === 0) { // a street between this row and the next
-      svg('image', { href: MAP_DIR + 'road.webp', x: 0, y, width: W2, height: ROAD, preserveAspectRatio: 'none' }, art);
-      if (rand() < 0.6) mapSprite(art, 'car', 40 + rand() * 280, y + ROAD - 8, 52, 34);
-      y += ROAD;
-    } else { // a strip of garden between back yards
-      for (let x = 20; x < W2; x += 50 + rand() * 40) mapSprite(art, ['bush', 'tree', 'bin', 'pine', 'bush'][Math.floor(rand() * 5)], x, y + GAP - 2, 44, 44);
-      y += GAP;
-    }
+    svg('image', { href: MAP_DIR + 'road.webp', x: 0, y: y - 2, width: W2, height: ROAD, preserveAspectRatio: 'none' }, art);
+    if (rand() < 0.7) mapSprite(art, 'car', 40 + rand() * 280, y + ROAD - 10, 50, 32);
+    y += ROAD;
   });
+  const p = list.find(x => x.key === mapSel);
+  mapBar(p ? { id: p.id, n: p.n, sub: p.sub, on: p.count > 0 || p.online, btn: p.here ? 'Here' : 'Visit', go: p.go, off: p.here }
+    : { hint: d.id === 'homes' ? 'Tap a house. Add friends to fill the street.' : 'Tap a place to see who’s in' });
+}
+function mapBar(o) {
+  const bar = $('mapBar'); bar.replaceChildren();
+  if (o.hint) { const h = document.createElement('div'); h.className = 'map-bar-hint'; h.textContent = o.hint; bar.append(h); return; }
+  const img = document.createElement('img'); img.src = MAP_DIR + o.id + '.webp'; img.alt = '';
+  const txt = document.createElement('div'); txt.className = 'map-bar-txt';
+  const n = document.createElement('b'); n.textContent = o.n;
+  const s = document.createElement('span'); s.className = o.on ? 'on' : ''; s.textContent = o.sub;
+  txt.append(n, s);
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'map-go'; b.textContent = o.btn + (o.off ? '' : ' →'); b.disabled = !!o.off;
+  b.addEventListener('click', o.go);
+  bar.append(img, txt, b);
+}
+function renderMap() {
+  const d = DISTRICTS.find(x => x.id === mapDistrict);
+  $('mapTitle').textContent = mapTab === 'map' && d ? d.n : '🗺️ Neighborhood';
+  $('mapBack').hidden = !(mapTab === 'map' && d);
+  $('mapPage').hidden = mapTab !== 'map'; $('friendsPage').hidden = mapTab !== 'friends';
+  for (const b of $('mapTabs').children) b.classList.toggle('sel', b.dataset.t === mapTab);
+  if (d) renderDistrict(d); else renderTown();
 
   // Friend list with status + unfriend
   const list = $('mapFriends'); list.replaceChildren();
@@ -3030,11 +3127,14 @@ function renderMap() {
 }
 function openMap() {
   closeMenu(); $('mePanel').hidden = true;
+  mapTab = 'map'; mapDistrict = null; mapSel = 'd:' + districtOf(room); // start on the town, where you are picked
   renderMap();
   $('mapPanel').hidden = false;
 }
 $('mapBtn').addEventListener('click', openMap);
 $('mapClose').addEventListener('click', () => { $('mapPanel').hidden = true; });
+$('mapBack').addEventListener('click', () => { mapSel = 'd:' + mapDistrict; mapDistrict = null; renderMap(); });
+$('mapTabs').addEventListener('click', (e) => { const t = e.target.closest('button')?.dataset.t; if (t) { mapTab = t; renderMap(); } });
 $('mapPanel').addEventListener('click', (e) => { if (e.target.id === 'mapPanel') $('mapPanel').hidden = true; });
 $('copyFriendCode').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(me.pid); toast('Friend code copied'); } catch { prompt('Your friend code:', me.pid); }

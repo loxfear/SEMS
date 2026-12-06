@@ -17,6 +17,9 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
 - Friends can visit (and help, or make things worse) by opening your 🔗 Invite link or entering your house code.
 - **🤝 Friends & 🗺️ map**: tap someone and pick *Add as friend*, or swap friend codes in the 🗺️ map. Once they say
   yes, their house shows up on your neighborhood map with a 🟢 when they're online and where they're hanging out.
+  The map opens on the whole town (**High Street** with all the places, **Residential** with everybody's houses);
+  tap a district and *Explore* to see its streets, tap a place to see who's in, and *Visit* (or tap it again) to go.
+  Friends and friend codes are on the map's *Friends* tab.
   Tap a house to go there.
 - **🔨 Build**: place, move, rotate and delete furniture, paint floors, draw walls on the grid lines (tap the start and end and press ✓; a see-through preview shows the cost; 🖌️ Repaint and ⛏ Knock down modes; dragging always moves the camera).
   In build mode one-finger drag pans the camera; two fingers rotate and zoom (desktop: left-drag pans,
@@ -53,9 +56,9 @@ Built with [Three.js](https://threejs.org) and [Supabase Realtime](https://supab
   neighbours. Everyone has a favourite, and what they took shows. Sell too openly (or to Karen) and Officer Dunk comes round.
   Customers text you orders to leave in the hedge, Drunk Dave sells for you while you're away, sprinklers do the watering, and
   you can offer other players something from your stash (they get asked first).
-- **The Soggy Badger 🍺**: the pub, at the top of the 🗺️ map. Everyone online can meet there: buy rounds, sing karaoke, throw darts,
+- **The Soggy Badger 🍺**: the pub, on the 🗺️ map's High Street. Everyone online can meet there: buy rounds, sing karaoke, throw darts,
   feed the fruit machine and chat up the regulars. Nobody can rebuild it, but you can buy the furniture for your own house.
-- **The Show Home 🏡**: on the 🗺️ map under the pub. A fully furnished house for trying out the furniture before you buy it.
+- **The Show Home 🏡**: on the 🗺️ map's High Street. A fully furnished house for trying out the furniture before you buy it.
 - **Around town** (🗺️ map): **Pump & Dump Gym** 🏋️ (treadmills, punchbags, Gaz sells shakes and personal training),
   **Pigeon Park** 🌳 (benches, an unheated lido, Derek's kiosk), **Booze & Bits** 🏪 (meal deals, energy drinks,
   scratchcards from Bev) and **Club Sticky** 🪩 (dance floor, a VIP hot tub, Tonya overcharging at the bar).

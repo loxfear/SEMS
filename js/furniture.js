@@ -132,16 +132,16 @@ export const FURNITURE = {
     act('rummage', 'Rummage through it', '👕', 'use', 8, { fun: 3 }),
     act('sniffcoat', "Sniff a stranger's coat", '🧥', 'use', 4, { fun: 1, hygiene: -0.5 })] },
   // ----- pets (the animal comes with it: see pets.js) -----
-  dogbed: { name: 'Dog bed (comes with a dog)', icon: '🐕', cat: 'pets', price: 350, block: false, use: ROUND },
-  raccoonbin: { name: 'Dented bin (a raccoon lives in it)', icon: '🦝', cat: 'pets', price: 120, use: ROUND },
-  perch: { name: 'Parrot perch (comes with a rude parrot)', icon: '🦜', cat: 'pets', price: 280, use: ROUND },
-  hamstercage: { name: 'Hamster cage (Gerald included)', icon: '🐹', cat: 'pets', price: 110, use: ROUND, actions: [
+  dogbed: { art: 'pet_dogbed', name: 'Dog bed (comes with a dog)', icon: '🐕', cat: 'pets', price: 350, block: false, use: ROUND },
+  raccoonbin: { art: 'pet_raccoonbin', name: 'Dented bin (a raccoon lives in it)', icon: '🦝', cat: 'pets', price: 120, use: ROUND },
+  perch: { art: 'pet_perch', name: 'Parrot perch (comes with a rude parrot)', icon: '🦜', cat: 'pets', price: 280, use: ROUND },
+  hamstercage: { art: 'pet_hamstercage', name: 'Hamster cage (Gerald included)', icon: '🐹', cat: 'pets', price: 110, use: ROUND, actions: [
     act('hamsterwatch', 'Watch Gerald go nowhere', '🐹', 'idle', 8, { fun: 3 }),
     act('hamstersnack', 'Give Gerald a sunflower seed', '🌻', 'use', 3, { fun: 2, social: 1 }, { wakeHamster: true })] },
-  cattree: { name: 'Cat tree', icon: '🐈', cat: 'pets', price: 160, use: ROUND },
-  litterbox: { name: 'Litter box', icon: '💩', cat: 'pets', price: 40, block: false, use: ROUND, actions: [
+  cattree: { art: 'pet_cattree', name: 'Cat tree', icon: '🐈', cat: 'pets', price: 160, use: ROUND },
+  litterbox: { art: 'pet_litterbox', name: 'Litter box', icon: '💩', cat: 'pets', price: 40, block: false, use: ROUND, actions: [
     act('scoop', 'Scoop the poop', '💩', 'use', 5, { hygiene: -3, fun: -1 }, { scoop: true })] },
-  petbowl: { name: 'Pet food bowl', icon: '🥣', cat: 'pets', price: 25, block: false, use: ROUND, actions: [
+  petbowl: { art: 'pet_petbowl', name: 'Pet food bowl', icon: '🥣', cat: 'pets', price: 25, block: false, use: ROUND, actions: [
     act('fillbowl', 'Fill the bowl (🪙10)', '🥣', 'use', 4, { fun: 1 }, { fillbowl: true })] },
 };
 

@@ -202,7 +202,11 @@ export class BuildMode {
     for (const [type, def] of Object.entries(CATALOG)) {
       if (def.cat !== this.tab) continue;
       const b = document.createElement('button'); b.type = 'button'; b.className = 'item';
-      const ic = document.createElement('span'); ic.className = 'big'; ic.textContent = def.icon;
+      const ic = document.createElement('span'); ic.className = 'big';
+      if (def.art) { // its own painted picture (assets/icons/png), not the emoji's
+        const img = document.createElement('img'); img.className = 'ico'; img.alt = def.icon; img.draggable = false; img.decoding = 'async';
+        img.src = `assets/icons/png/${def.art}.webp`; img.onerror = () => ic.replaceChildren(def.icon); ic.append(img);
+      } else ic.textContent = def.icon;
       const lb = document.createElement('span'); lb.textContent = def.name;
       const pr = document.createElement('span'); pr.className = 'price'; pr.textContent = `🪙${def.price}`;
       b.append(ic, lb, pr);

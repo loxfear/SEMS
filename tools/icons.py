@@ -523,6 +523,14 @@ ICONS = {  # id: (emoji, what to draw)
   'fisted_hand_sign': ('👊', 'the "fisted hand sign" emoji, drawn as its everyday meaning'),
   'tent': ('⛺', 'the "tent" emoji, drawn as its everyday meaning'),
   'office_building': ('🏢', 'the "office building" emoji, drawn as its everyday meaning'),
+  # pets (sheet gen/pets_01)
+  'parrot': ('🦜', 'a green parrot mid-squawk'),
+  'paw_prints': ('🐾', 'an animal paw print'),
+  'tennis': ('🎾', 'a slobbery tennis ball'),
+  'rice_cracker': ('🍘', 'a cracker with a bite out of it'),
+  'sunflower': ('🌻', 'a sunflower head'),
+  'drop_of_blood': ('🩸', 'a blood drop with a plaster on it'),
+  'hole': ('🕳', 'a dug hole in the grass with a bone'),
 }
 def main():
     src = os.path.join(ROOT, 'assets/icons/src'); out, have, png, fem = [], {}, [], []

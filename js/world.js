@@ -890,20 +890,23 @@ Object.assign(BUILDERS, {
 });
 // Doors and windows: drawn on the item's back edge (z = -0.5), where the wall is. They replace that bit of wall.
 const WALL_CREAM = '#efe2c6', CAP = '#b5743f';
+// Door and window trim (frames, headers, sills, the wall-top trim over them): no ink outline, like the trim along
+// the top of the walls. The outlines of these thin pieces showed as dark stubs and dashed lines next to the wall.
+const TRIM = { userData: { outlineParameters: { visible: false } } }; // (box / vbox opts)
 let pieceColor = WALL_CREAM; // the finish of the wall the door/window being built sits in (see buildModel)
 function wallPiece(g, y0, y1, w = 1) {
-  // a hair thicker than the wall either side, so where they overlap this one wins (no flicker). Inked like the
-  // walls around it: a line only where it meets the door or window (its ends sit inside the neighbouring walls),
-  // none along the floor, at the cutaway seam or under the wall's top trim.
-  const near = (a, b) => Math.abs(a - b) < 0.001;
-  const ink = (y0 > 0.001 && !near(y0, WALL_H) ? 'B' : '') + (!near(y1, WALL_H) && !near(y1, WALL_FULL) ? 'T' : '');
-  const m = new THREE.Mesh(unitBoxGeo, panelled(pieceColor, ink || '-'));
+  // a hair thicker than the wall either side, so where they overlap this one wins (no flicker). No ink of its
+  // own: its ends tuck into the neighbouring walls, the frame, header and sill around the opening draw the outline
+  // there, and an ink line along its edges showed as an extra stripe next to those.
+  const m = new THREE.Mesh(unitBoxGeo, panelled(pieceColor, '-'));
   m.scale.set(w + WALL_T, y1 - y0, WALL_T + 0.006); m.position.set(0, (y0 + y1) / 2, -0.5);
   m.castShadow = m.receiveShadow = true; g.add(m); return m;
 }
 const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
 // Anything above the cutaway line is tagged 'upper' and hides when the walls are cut down;
 // the 'cutcap' trim only shows while they are.
+/** Glass: no ink outline (seen through itself, half behind the frame, it only made stray lines). */
+function glass(meshes) { for (const m of meshes) noOutline(m.material); return meshes; }
 function vbox(g, w, d, color, x, z, y0, y1, opts) {
   const out = [];
   const lo = Math.min(y1, WALL_H), hi = Math.max(y0, WALL_H);
@@ -917,13 +920,13 @@ function wallSpan(g, y0, y1, w) {
   if (y1 > hi + 0.001) wallPiece(g, hi, y1, w).userData.upper = true;
 }
 function openingCaps(g, w = 1) {
-  box(g, w + WALL_T + 0.06, 0.06, WALL_T + 0.06, CAP, 0, WALL_H + 0.03, -0.5).userData.cutcap = true;
-  box(g, w + WALL_T + 0.06, 0.06, WALL_T + 0.06, CAP, 0, WALL_FULL + 0.03, -0.5).userData.upper = true;
+  box(g, w + WALL_T + 0.06, 0.06, WALL_T + 0.06, CAP, 0, WALL_H + 0.03, -0.5, TRIM).userData.cutcap = true;
+  box(g, w + WALL_T + 0.06, 0.06, WALL_T + 0.06, CAP, 0, WALL_FULL + 0.03, -0.5, TRIM).userData.upper = true;
 }
 Object.assign(BUILDERS, {
   door(g) {
-    for (const x of [-0.46, 0.46]) vbox(g, 0.08, WALL_T + 0.06, CAP, x, -0.5, 0, DOOR_H + 0.06);
-    box(g, 1, 0.08, WALL_T + 0.06, CAP, 0, DOOR_H + 0.04, -0.5).userData.upper = true;
+    for (const x of [-0.46, 0.46]) vbox(g, 0.08, WALL_T + 0.06, CAP, x, -0.5, 0, DOOR_H + 0.06, TRIM);
+    box(g, 1, 0.08, WALL_T + 0.06, CAP, 0, DOOR_H + 0.04, -0.5, TRIM).userData.upper = true;
     wallSpan(g, DOOR_H + 0.08, WALL_FULL);
     // the door itself, left ajar into the room
     const leaf = new THREE.Group(); leaf.position.set(-0.42, 0, -0.5); leaf.rotation.y = -1.25; g.add(leaf);
@@ -934,8 +937,8 @@ Object.assign(BUILDERS, {
     openingCaps(g);
   },
   doubledoor(g) {
-    for (const x of [-0.96, 0.96]) vbox(g, 0.08, WALL_T + 0.06, CAP, x, -0.5, 0, DOOR_H + 0.06);
-    box(g, 2, 0.08, WALL_T + 0.06, CAP, 0, DOOR_H + 0.04, -0.5).userData.upper = true;
+    for (const x of [-0.96, 0.96]) vbox(g, 0.08, WALL_T + 0.06, CAP, x, -0.5, 0, DOOR_H + 0.06, TRIM);
+    box(g, 2, 0.08, WALL_T + 0.06, CAP, 0, DOOR_H + 0.04, -0.5, TRIM).userData.upper = true;
     wallSpan(g, DOOR_H + 0.08, WALL_FULL, 2);
     // a leaf each side, both left open into the room
     for (const s of [-1, 1]) {
@@ -950,8 +953,8 @@ Object.assign(BUILDERS, {
     openingCaps(g, 2);
   },
   archway(g) {
-    for (const x of [-0.46, 0.46]) vbox(g, 0.08, WALL_T + 0.06, CAP, x, -0.5, 0, DOOR_H + 0.06);
-    box(g, 1, 0.08, WALL_T + 0.06, CAP, 0, DOOR_H + 0.04, -0.5).userData.upper = true;
+    for (const x of [-0.46, 0.46]) vbox(g, 0.08, WALL_T + 0.06, CAP, x, -0.5, 0, DOOR_H + 0.06, TRIM);
+    box(g, 1, 0.08, WALL_T + 0.06, CAP, 0, DOOR_H + 0.04, -0.5, TRIM).userData.upper = true;
     wallSpan(g, DOOR_H + 0.08, WALL_FULL);
     openingCaps(g);
   },
@@ -983,7 +986,7 @@ Object.assign(BUILDERS, {
   frontdoor(g) {
     for (const x of [-0.46, 0.46]) vbox(g, 0.08, WALL_T + 0.06, '#f3f1ea', x, -0.5, 0, DOOR_H + 0.06);
     box(g, 1, 0.08, WALL_T + 0.06, '#f3f1ea', 0, DOOR_H + 0.04, -0.5).userData.upper = true;
-    vbox(g, 0.86, WALL_T + 0.02, '#cfe8f2', 0, -0.5, DOOR_H + 0.08, WALL_FULL - 0.08, { unique: true, mat: { transparent: true, opacity: 0.5 } }); // fanlight
+    glass(vbox(g, 0.86, WALL_T + 0.02, '#cfe8f2', 0, -0.5, DOOR_H + 0.08, WALL_FULL - 0.08, { unique: true, mat: { transparent: true, opacity: 0.5 } })); // fanlight
     box(g, 1, 0.06, WALL_T + 0.06, '#f3f1ea', 0, WALL_FULL - 0.05, -0.5).userData.upper = true;
     const leaf = new THREE.Group(); leaf.position.set(-0.42, 0, -0.5); leaf.rotation.y = -1.1; g.add(leaf);
     vbox(leaf, 0.84, 0.06, '#2f4466', 0.42, 0, 0, DOOR_H - 0.02);
@@ -1004,18 +1007,18 @@ function glazedPair(g, hang, frame = '#f3f1ea') {
     const cx = -s * 0.45;
     for (const x of [cx - 0.42, cx + 0.42]) vbox(leaf, 0.06, 0.06, frame, x, 0, 0, DOOR_H - 0.02);
     for (const y of [0.05, DOOR_H - 0.05]) { const b = box(leaf, 0.9, 0.08, 0.06, frame, cx, y, 0); if (y > 1) b.userData.upper = true; }
-    vbox(leaf, 0.78, 0.02, '#cfe8f2', cx, 0, 0.1, DOOR_H - 0.1, { unique: true, mat: { transparent: true, opacity: 0.4 } });
+    glass(vbox(leaf, 0.78, 0.02, '#cfe8f2', cx, 0, 0.1, DOOR_H - 0.1, { unique: true, mat: { transparent: true, opacity: 0.4 } }));
     hang(leaf, s);
   }
   openingCaps(g, 2);
 }
 function windowModel(g, sill, top) {
   wallSpan(g, 0, sill - 0.02);
-  box(g, 1 + WALL_T + 0.06, 0.05, WALL_T + 0.08, CAP, 0, sill, -0.5).userData.upper = sill > WALL_H; // sill
-  for (const x of [-0.46, 0.46]) vbox(g, 0.07, WALL_T + 0.02, CAP, x, -0.5, sill, top);
-  vbox(g, 0.04, 0.04, CAP, 0, -0.5, sill, top);
-  vbox(g, 0.86, 0.02, '#cfe8f2', 0, -0.5, sill, top, { unique: true, mat: { transparent: true, opacity: 0.42 } });
-  box(g, 1 + WALL_T + 0.04, 0.06, WALL_T + 0.04, CAP, 0, top + 0.03, -0.5).userData.upper = true;
+  box(g, 1 + WALL_T + 0.06, 0.05, WALL_T + 0.08, CAP, 0, sill, -0.5, TRIM).userData.upper = sill > WALL_H; // sill
+  for (const x of [-0.46, 0.46]) vbox(g, 0.07, WALL_T + 0.02, CAP, x, -0.5, sill, top, TRIM);
+  vbox(g, 0.04, 0.04, CAP, 0, -0.5, sill, top, TRIM);
+  glass(vbox(g, 0.86, 0.02, '#cfe8f2', 0, -0.5, sill, top, { unique: true, mat: { transparent: true, opacity: 0.42 } }));
+  box(g, 1 + WALL_T + 0.04, 0.06, WALL_T + 0.04, CAP, 0, top + 0.03, -0.5, TRIM).userData.upper = true;
   wallSpan(g, top + 0.06, WALL_FULL);
   openingCaps(g);
 }

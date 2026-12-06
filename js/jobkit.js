@@ -46,7 +46,23 @@ export function text(g, s, x, y, size = 16, color = '#23303b', align = 'center',
   if (outline) { g.lineWidth = outline; g.lineJoin = 'round'; g.strokeStyle = '#fff'; put('strokeText'); }
   put('fillText');
 }
-export function box(g, x, y, w, h, color, r = 10) { g.fillStyle = color; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); }
+// Each career has a painted backdrop (assets/games/<career>.webp, set by playRound as g.scene). A game's full-canvas
+// background shows it through a wash of the game's own colour, and its full-width floor strips go see-through too,
+// so the games keep their colours (and their text stays readable) with a real place behind them.
+const scenes = new Map();
+export function scene(career) {
+  let im = scenes.get(career);
+  if (!im) { im = new Image(); im.decoding = 'async'; im.src = new URL(`../assets/games/${career}.webp`, import.meta.url).href; scenes.set(career, im); }
+  return im;
+}
+export function box(g, x, y, w, h, color, r = 10) {
+  const sc = g.scene, ready = sc?.complete && sc.naturalWidth;
+  if (ready && x === 0 && w === W && y === 0 && h === H) { g.drawImage(sc, 0, 0, W, H); g.globalAlpha = 0.5; g.fillStyle = color; g.fillRect(0, 0, W, H); g.globalAlpha = 1; return; }
+  const floor = ready && x === 0 && w === W && y + h >= H && y > H / 2;
+  if (floor) g.globalAlpha = 0.6;
+  g.fillStyle = color; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill();
+  if (floor) g.globalAlpha = 1;
+}
 export function limb(g, color, width, ...pts) { g.strokeStyle = color; g.lineWidth = width; g.lineCap = g.lineJoin = 'round'; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); }
 /** Somebody with nothing on (hips at x, y), tastefully pixelated. `t` makes them dance. */
 export function nude(g, x, y, s, t, skin = '#e9b48d', bits = true) {

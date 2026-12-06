@@ -1520,7 +1520,7 @@ function workRound() {
   $('workCard').hidden = $('workHome').hidden = true; $('workPlay').hidden = false;
   let shown = '';
   w.stop = playRound($('workGame'), jobGame(job), {
-    hard: Math.min(1, job.level * 0.08 + w.scores.length * 0.3), help: skillLevel(me.skills, sk) / 10, sound: (n, v) => sound.play(n, v),
+    hard: Math.min(1, job.level * 0.08 + w.scores.length * 0.3), help: skillLevel(me.skills, sk) / 10, sound: (n, v) => sound.play(n, v), career: job.career,
     onTick(left, score) {
       $('workBar').style.width = (left / ROUND_SECS * 100).toFixed(1) + '%';
       const t = `Round ${w.scores.length + 1} of ${ROUNDS} · ${Math.ceil(left)}s · ${stars(score)}`; if (t !== shown) $('workLeft').textContent = shown = t;

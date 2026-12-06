@@ -2,7 +2,7 @@
 // Each game is (o, c) => { step(dt), draw(g), down(x, y), move(x, y, dx, dy), up(x, y) } and calls o.good() / o.bad(); `c` is what it's about this time.
 // o.hard goes from 0 to 1 (higher up the career, later rounds).
 import { fresh } from './lines.js';
-import { W, H, rnd, any, clamp, near, line, emoji, text, box, limb, nude, setPx } from './jobkit.js';
+import { W, H, rnd, any, clamp, near, line, emoji, text, box, limb, nude, setPx, scene } from './jobkit.js';
 
 export const ROUND_SECS = 20;
 
@@ -556,8 +556,10 @@ export function surgery(o) {
 }
 
 /** Play one round of a game (see jobtiers.js). opts: { hard 0-1, help (how much easier your skill makes it, 0-1), sound(name, vol), onTick(secsLeft, score), done(score 0-1) }. Returns stop(). */
-export function playRound(canvas, game, { hard = 0, help = 0, sound = () => {}, onTick = () => {}, done }) {
-  const g = canvas.getContext('2d'), pops = []; let raf = 0, last = 0, shake = 0, over = false, pts = 0, at = null;
+export function playRound(canvas, game, { hard = 0, help = 0, sound = () => {}, onTick = () => {}, done, career }) {
+  const g = canvas.getContext('2d'), pops = [];
+  g.scene = career ? scene(career) : null; // (its painted backdrop: see box() in jobkit.js)
+  let raf = 0, last = 0, shake = 0, over = false, pts = 0, at = null;
   const o = {
     t: 0, hard, par: game.par * (1 + (game.more || 0) * hard) * (1 - help * 0.25), held: false, sound,
     add(n) { pts = Math.max(0, pts + n); },

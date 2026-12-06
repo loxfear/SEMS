@@ -20,7 +20,7 @@
     tiers.forEach((game, i) => {
       const f = document.createElement('figure'), c = document.createElement('canvas'), t = document.createElement('figcaption');
       t.textContent = `${career} ${i + 1} · ${game.name}`; f.append(c, t); document.getElementById('all').append(f);
-      const go = () => stops.push(playRound(c, game, { hard: 0.3, done: go }));
+      const go = () => stops.push(playRound(c, game, { hard: 0.3, done: go, career }));
       requestAnimationFrame(go);
     });
   }

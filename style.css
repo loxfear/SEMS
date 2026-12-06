@@ -244,19 +244,20 @@ button { cursor: pointer; }
 
 /* pub games */
 #pubGame { position: fixed; z-index: 21; left: 50%; bottom: calc(190px + var(--safe-b, 0px)); transform: translateX(-50%); width: min(340px, calc(100vw - 24px)); box-sizing: border-box;
-  background: var(--panel-solid); border-radius: 18px; padding: 14px; text-align: center; box-shadow: 0 8px 30px rgba(20, 40, 60, 0.35); }
+  border-radius: 18px; padding: 14px; text-align: center; color: #f6ead6; border: 2px solid #1c1512;
+  background: linear-gradient(rgba(30, 20, 14, .55), rgba(30, 20, 14, .82)), url(assets/games/pub.webp) center 30% / cover, #2a1d16; /* (painted: assets/games/gen) */
+  box-shadow: 0 8px 30px rgba(20, 12, 6, .5), inset 0 0 0 1px rgba(255, 214, 150, .18); }
 #pubGame[hidden] { display: none; }
-#pubGame h2 { margin: 0 0 8px; font-size: 17px; }
-#gameMsg { min-height: 2.7em; font-size: 14px; line-height: 1.35; margin: 8px 0; }
+#pubGame h2 { margin: 0 0 10px; font: 700 19px Iowan Old Style, Palatino, Charter, Georgia, serif; text-shadow: 0 2px 0 #000; }
+#gameMsg { min-height: 2.7em; font-size: 14px; line-height: 1.35; margin: 10px 0; text-shadow: 0 1px 2px #000; }
 #gameBtns { display: flex; gap: 8px; }
-#gameBtns button { flex: 1; padding: 12px 6px; border: 0; border-radius: 12px; font-weight: 700; background: rgba(127, 127, 127, .2); touch-action: manipulation; }
-#gameBtns button.go { background: var(--accent); color: var(--accent-ink); }
+#gameBtns button { flex: 1; padding: 12px 6px; border: 2px solid #1c1512; border-radius: 12px; font-weight: 700; color: #f6ead6; background: rgba(60, 44, 34, .85); touch-action: manipulation; }
+#gameBtns button.go { background: #3e7a72; color: #fff; }
 #gameBtns button:disabled { opacity: .45; }
-.reels { display: flex; justify-content: center; gap: 8px; }
-.reels span { width: 72px; height: 72px; display: grid; place-items: center; font-size: 42px; background: #fff6e0; border-radius: 12px; box-shadow: inset 0 0 0 3px #f1c232; }
-.darts { position: relative; height: 46px; border-radius: 12px; overflow: hidden;
-  background: linear-gradient(90deg, #7a4a30 0 12.5%, #b9925c 12.5% 25%, #efe5d1 25% 35%, #8fc19a 35% 43%, #2f8a52 43% 47.5%, #d8392f 47.5% 52.5%, #2f8a52 52.5% 57%, #8fc19a 57% 65%, #efe5d1 65% 75%, #b9925c 75% 87.5%, #7a4a30 87.5%); }
-.darts i { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; left: 50%; background: #111; box-shadow: 0 0 0 2px #fff; }
+.reels { display: flex; justify-content: center; gap: 8px; padding: 10px; border-radius: 14px; background: linear-gradient(#5b2b23, #3a1a15); border: 2px solid #1c1512; box-shadow: inset 0 0 0 2px #c79a3c; }
+.reels span { width: 72px; height: 72px; display: grid; place-items: center; font-size: 46px; background: linear-gradient(#fffaf0, #eadcbc 80%, #cdbb93); border-radius: 10px; border: 2px solid #1c1512; box-shadow: inset 0 6px 8px rgba(0,0,0,.25); }
+.darts { position: relative; height: 54px; border-radius: 6px; overflow: hidden; background: url(assets/games/oche.webp) center / 100% 100%, #7a4a30; }
+.darts i { position: absolute; top: 4px; bottom: 4px; width: 4px; margin-left: -2px; left: 50%; background: #111; box-shadow: 0 0 0 2px #fff; border-radius: 2px; }
 #toast { position: fixed; top: calc(100px + var(--safe-t)); left: 50%; transform: translate(-50%, -10px); opacity: 0;
   background: rgba(20, 30, 40, 0.85); color: #fff; padding: 9px 16px; border-radius: 12px; font-weight: 600;
   max-width: calc(100vw - 32px); text-align: center; transition: opacity .25s, transform .25s; pointer-events: none; z-index: 30; }

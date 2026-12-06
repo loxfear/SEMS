@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- Every work minigame running at once, to look at them. Serve the repo (python -m http.server) and open
+     tools/games.html, or tools/games.html?c=chef for one career. Taps work too. -->
+<meta charset="utf-8">
+<title>Minigames</title>
+<style>
+  body { margin: 0; background: #1d1a17; color: #f6ead6; font: 600 12px system-ui, sans-serif; }
+  #all { display: grid; grid-template-columns: repeat(auto-fill, 180px); gap: 10px; padding: 10px; }
+  figure { margin: 0; } canvas { width: 180px; height: 220px; display: block; border-radius: 8px; touch-action: none; }
+  figcaption { padding: 3px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+<div id="all"></div>
+<script type="module">
+  import { TIERS } from '../js/jobtiers.js';
+  import { playRound } from '../js/jobgames.js';
+  const q = new URLSearchParams(location.search), only = q.get('c'), stops = [];
+  if (q.has('snap')) setTimeout(() => stops.forEach(s => s()), +q.get('snap') || 1500); // (?snap: freeze after a moment, for screenshots)
+  for (const [career, tiers] of Object.entries(TIERS)) {
+    if (only && career !== only) continue;
+    tiers.forEach((game, i) => {
+      const f = document.createElement('figure'), c = document.createElement('canvas'), t = document.createElement('figcaption');
+      t.textContent = `${career} ${i + 1} · ${game.name}`; f.append(c, t); document.getElementById('all').append(f);
+      const go = () => stops.push(playRound(c, game, { hard: 0.3, done: go }));
+      requestAnimationFrame(go);
+    });
+  }
+</script>

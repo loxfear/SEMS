@@ -1,5 +1,6 @@
 // Drawing and odds and ends shared by the work minigames (jobgames.js, jobtiers.js). Everything's drawn on a 360 x 440 canvas.
 import { fresh, fill } from './lines.js';
+import { ICON_OF, PNG, FEM } from './iconmap.js';
 
 export const W = 360, H = 440;
 export const rnd = (a, b) => a + Math.random() * (b - a), any = (a) => a[Math.floor(Math.random() * a.length)];
@@ -10,7 +11,23 @@ export const line = (list) => fill(fresh(list));
 const sprites = new Map(); // emoji are slow to draw as text, so each is drawn once
 let px = 2;
 export const setPx = (n) => { px = n; };
+// The painted icons (assets/icons/png, the same ones the page shows) in place of emojis, once they've loaded.
+const OF = Object.fromEntries(Object.entries(ICON_OF).map(([k, v]) => [k.replace(/️/g, ''), v]));
+const DIR = new URL('../assets/icons/png/', import.meta.url).href, pics = new Map();
+function painted(e) {
+  const id = OF[e.replace(/️/g, '')]; if (!id || !PNG.has(id)) return null;
+  const f = document.documentElement.dataset.form === 'f' && FEM.has(id) ? '_f' : '', key = id + f; // (faces: your character's)
+  let im = pics.get(key);
+  if (!im) { im = new Image(); im.decoding = 'async'; im.src = DIR + key + '.webp'; pics.set(key, im); }
+  return im.complete && im.naturalWidth ? im : null;
+}
 export function emoji(g, e, x, y, size, rot = 0, flip = false) {
+  const im = painted(e);
+  if (im) {
+    const s = size * 1.18;
+    g.save(); g.translate(x, y); if (rot) g.rotate(rot); if (flip) g.scale(-1, 1);
+    g.drawImage(im, -s / 2, -s / 2, s, s); g.restore(); return;
+  }
   const key = e + size + '@' + px; let c = sprites.get(key);
   if (!c) {
     c = document.createElement('canvas'); c.width = c.height = Math.ceil(size * 1.5 * px);

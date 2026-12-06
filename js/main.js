@@ -2560,57 +2560,71 @@ function svg(tag, attrs, parent) {
   parent?.appendChild(el);
   return el;
 }
-function hueOf(pid) { let h = 0; for (const c of pid) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 360; }
+// The map is painted (assets/map: sprites cut from gen/sprites.png by tools/slice_icons.py, grass, road), laid out
+// as streets: the pub and the Show Home at the top, then everybody's houses facing each other across the roads.
+const MAP_DIR = new URL('../assets/map/', import.meta.url).href;
+const MAP_SPR = { house1: 300 / 284, house2: 246 / 300, house3: 273 / 300, house4: 300 / 284, house5: 300 / 232, house6: 300 / 273, house7: 300 / 240, house8: 300 / 268,
+  pub: 300 / 274, showhome: 300 / 273, tree: 275 / 300, pine: 229 / 300, bush: 300 / 204, bin: 281 / 300, car: 300 / 209, pin: 227 / 300 }; // (width / height)
+/** A sprite standing on (x, y), at most w wide and h tall. */
+function mapSprite(parent, id, x, y, w, h, cls) {
+  const r = MAP_SPR[id], sw = Math.min(w, h * r), sh = sw / r;
+  return svg('image', { href: MAP_DIR + id + '.webp', x: x - sw / 2, y: y - sh, width: sw, height: sh, ...(cls ? { class: cls } : {}) }, parent);
+}
+/** Which of the 8 painted houses someone's is (always the same one for them). */
+function houseOf(pid) { let h = 2166136261; for (const c of pid) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return ((h ^ (h >>> 13)) >>> 0) % 8; }
 function renderMap() {
   const box = $('mapView'); box.replaceChildren();
-  const pub = document.createElement('button'), there = document.createElement('span'), n = townList.filter(p => p.room === PUB).length;
-  pub.id = 'pubBtn'; pub.type = 'button'; pub.textContent = `🍺 ${PUB_NAME}`;
-  there.textContent = room === PUB ? "You're here 📍" : n ? `🟢 ${n} in there now` : 'Open all hours';
-  pub.append(there); box.append(pub);
-  pub.addEventListener('click', () => (room === PUB ? toast("You're already here. You've been here for days.") : visitLot(PUB)));
-  const show = document.createElement('button'), seen = document.createElement('span'), m = townList.filter(p => p.room === SHOW).length;
-  show.id = 'showBtn'; show.type = 'button'; show.textContent = `🏡 ${SHOW_NAME}`;
-  seen.textContent = room === SHOW ? "You're here 📍" : m ? `🟢 ${m} in there now` : 'Try the furniture';
-  show.append(seen); box.append(show);
-  show.addEventListener('click', () => (room === SHOW ? toast("You're already here. Stop bouncing on the beds.") : visitLot(SHOW)));
+  const inPub = townList.filter(p => p.room === PUB).length, inShow = townList.filter(p => p.room === SHOW).length;
   const homes = [{ pid: me.pid, n: me.name || 'You', mine: true },
     ...Object.entries(me.friends).map(([pid, f]) => ({ pid, n: f.n }))
       .sort((a, b) => (whereIs(b.pid) ? 1 : 0) - (whereIs(a.pid) ? 1 : 0) || a.n.localeCompare(b.n))];
-  // Houses on both sides of each street, alternating, like a real block
-  const PER = 3, SLOT = 112, BLOCK = 240, ROAD0 = 112;
-  const blocks = Math.ceil(homes.length / (PER * 2));
-  const W2 = PER * SLOT + 12, H2 = blocks * BLOCK + 10;
+  const places = [
+    { id: 'pub', n: PUB_NAME, sub: room === PUB ? "You're here" : inPub ? `${inPub} in there now` : 'Open all hours', on: inPub > 0, here: room === PUB,
+      go: () => (room === PUB ? toast("You're already here. You've been here for days.") : visitLot(PUB)) },
+    { id: 'showhome', n: SHOW_NAME, sub: room === SHOW ? "You're here" : inShow ? `${inShow} in there now` : 'Try the furniture', on: inShow > 0, here: room === SHOW,
+      go: () => (room === SHOW ? toast("You're already here. Stop bouncing on the beds.") : visitLot(SHOW)) },
+  ];
+  const rows = [places];
+  for (let i = 0; i < homes.length; i += 3) rows.push(homes.slice(i, i + 3).map(h => {
+    const where = h.mine ? null : whereIs(h.pid), here = room === 'home-' + h.pid;
+    return { id: 'house' + (1 + houseOf(h.pid)), n: h.mine ? `${h.n} (you)` : h.n, sub: h.mine ? '' : where || 'offline', on: !!where, dot: !h.mine, here,
+      go: () => (here ? toast("You're already here") : visitLot('home-' + h.pid)) };
+  }));
+  const W2 = 360, RH = 132, ROAD = 50, GAP = 40;
+  const H2 = 8 + rows.reduce((t, _, i) => t + RH + (i % 2 === 0 && i < rows.length - 1 ? ROAD : i < rows.length - 1 ? GAP : 0), 0) + 6;
   const root = svg('svg', { viewBox: `0 0 ${W2} ${H2}`, width: '100%', class: 'map-svg' }, box);
-  svg('rect', { x: 0, y: 0, width: W2, height: H2, rx: 14, fill: '#a9cf86' }, root);
-  for (let b = 0; b < blocks; b++) {
-    const ry = b * BLOCK + ROAD0;
-    svg('rect', { x: 0, y: ry, width: W2, height: 22, fill: '#6b6e75' }, root);
-    svg('line', { x1: 6, y1: ry + 11, x2: W2 - 6, y2: ry + 11, stroke: '#f1d55a', 'stroke-width': 2, 'stroke-dasharray': '10 8' }, root);
-  }
-  homes.forEach((h, i) => {
-    const b = Math.floor(i / (PER * 2)), k = i % (PER * 2), top = k % 2 === 0;
-    const x = 6 + Math.floor(k / 2) * SLOT + SLOT / 2, ry = b * BLOCK + ROAD0;
-    const baseY = top ? ry - 22 : ry + 22 + 92;
-    const g = svg('g', { class: 'map-house' + (room === 'home-' + h.pid ? ' here' : ''), tabindex: 0, role: 'button' }, root);
-    const hue = hueOf(h.pid);
-    svg('rect', { x: x - 34, y: baseY - 52, width: 68, height: 18 + 34, rx: 3, fill: `hsl(${hue} 45% 82%)`, stroke: 'rgba(0,0,0,.25)' }, g);
-    svg('polygon', { points: `${x - 42},${baseY - 50} ${x},${baseY - 78} ${x + 42},${baseY - 50}`, fill: `hsl(${hue} 40% 42%)` }, g);
-    svg('rect', { x: x - 6, y: baseY - 20, width: 12, height: 20, fill: '#7b4f33' }, g);
-    svg('rect', { x: x + 12, y: baseY - 40, width: 12, height: 10, fill: '#bfe3f2' }, g);
-    svg('rect', { x: x - 24, y: baseY - 40, width: 12, height: 10, fill: '#bfe3f2' }, g);
-    const label = svg('text', { x, y: baseY + 15, 'text-anchor': 'middle', class: 'map-name' }, g);
-    label.textContent = h.mine ? `${h.n} (you)` : h.n;
-    const where = h.mine ? null : whereIs(h.pid);
-    if (!h.mine) svg('circle', { cx: x + 32, cy: baseY - 56, r: 6, fill: where ? '#4cd964' : '#9aa0a6', stroke: '#fff', 'stroke-width': 2 }, g);
-    if (room === 'home-' + h.pid) { const pin = svg('text', { x, y: baseY - 82, 'text-anchor': 'middle', class: 'map-pin' }, g); pin.textContent = '📍'; }
-    const title = svg('title', {}, g);
-    title.textContent = h.mine ? 'Your house' : `${h.n} · ${where || 'offline'}`;
-    const go = () => {
-      if (room === 'home-' + h.pid) { toast("You're already here"); return; }
-      visitLot('home-' + h.pid);
-    };
-    g.addEventListener('click', go);
-    g.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+  const defs = svg('defs', {}, root), pat = svg('pattern', { id: 'mapGrass', width: 120, height: 120, patternUnits: 'userSpaceOnUse' }, defs);
+  svg('image', { href: MAP_DIR + 'grass.webp', width: 120, height: 120 }, pat);
+  const clip = svg('clipPath', { id: 'mapClip' }, defs); svg('rect', { width: W2, height: H2, rx: 14 }, clip);
+  const art = svg('g', { 'clip-path': 'url(#mapClip)' }, root);
+  svg('rect', { width: W2, height: H2, fill: 'url(#mapGrass)' }, art);
+  let y = 8, seed = 7;
+  const rand = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  rows.forEach((row, i) => {
+    const slots = i === 0 ? [95, 265] : [62, 180, 298], w = i === 0 ? 150 : 104, base = y + 92;
+    slots.forEach((x, k) => {
+      const p = row[k];
+      if (!p) { mapSprite(art, rand() < 0.6 ? 'tree' : 'pine', x + (rand() - 0.5) * 30, base, 70, 80); if (rand() < 0.7) mapSprite(art, 'bush', x + 30, base + 4, 46, 30); return; }
+      const g = svg('g', { class: 'map-house' + (p.here ? ' here' : ''), tabindex: 0, role: 'button' }, art);
+      mapSprite(g, p.id, x, base, w, 92);
+      const name = svg('text', { x, y: base + 15, 'text-anchor': 'middle', class: 'map-name' }, g); name.textContent = p.n;
+      if (p.sub) { const t = svg('text', { x, y: base + 29, 'text-anchor': 'middle', class: 'map-sub' + (p.on ? ' on' : '') }, g); t.textContent = p.sub; }
+      if (p.dot || p.on) svg('circle', { cx: x + w / 2 - 12, cy: base - 80, r: 6, class: 'map-dot' + (p.on ? ' on' : '') }, g);
+      if (p.here) mapSprite(g, 'pin', x, base - 70, 30, 40, 'map-pin');
+      svg('title', {}, g).textContent = p.sub ? `${p.n} · ${p.sub}` : p.n;
+      g.addEventListener('click', p.go);
+      g.addEventListener('keydown', (e) => { if (e.key === 'Enter') p.go(); });
+    });
+    y += RH;
+    if (i === rows.length - 1) return;
+    if (i % 2 === 0) { // a street between this row and the next
+      svg('image', { href: MAP_DIR + 'road.webp', x: 0, y, width: W2, height: ROAD, preserveAspectRatio: 'none' }, art);
+      if (rand() < 0.6) mapSprite(art, 'car', 40 + rand() * 280, y + ROAD - 8, 52, 34);
+      y += ROAD;
+    } else { // a strip of garden between back yards
+      for (let x = 20; x < W2; x += 50 + rand() * 40) mapSprite(art, ['bush', 'tree', 'bin', 'pine', 'bush'][Math.floor(rand() * 5)], x, y + GAP - 2, 44, 44);
+      y += GAP;
+    }
   });
 
   // Friend list with status + unfriend

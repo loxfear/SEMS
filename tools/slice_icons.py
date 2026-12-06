@@ -1,6 +1,7 @@
 """Cuts a painted icon sheet (4x4 grid on flat magenta, see assets/icons/gen/STYLE.md) into icons.
 python tools/slice_icons.py sheet.webp id1 id2 ... id16   (row by row; use - to skip a cell)
-Writes assets/icons/png/<id>.webp: 96x96, transparent, magenta keyed out."""
+Writes assets/icons/png/<id>.webp: 96x96, transparent, magenta keyed out.
+  --out DIR --size N: somewhere else, N px on the long side, keeping the shape (not squared), e.g. map sprites."""
 import os, sys
 from PIL import Image, ImageFilter
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -22,7 +23,13 @@ def key(im):
     return out
 
 def main():
-    sheet, ids = sys.argv[1], sys.argv[2:]
+    global OUT, SIZE
+    args, tight = sys.argv[1:], False
+    while args[0].startswith('--'):
+        k, v = args.pop(0), args.pop(0)
+        if k == '--out': OUT = os.path.join(ROOT, v); os.makedirs(OUT, exist_ok=True)
+        elif k == '--size': SIZE, tight = int(v), True
+    sheet, ids = args[0], args[1:]
     im = Image.open(sheet); W, H = im.size
     small = im.convert('RGB')
     # find the icons: label non-magenta blobs, give each blob to the grid cell holding its centre
@@ -53,8 +60,11 @@ def main():
         if id_ == '-' or cell not in boxes: continue
         x0, y0, x1, y1 = boxes[cell]
         crop = a.crop((max(0, x0 - 2), max(0, y0 - 2), min(W, x1 + 2), min(H, y1 + 2)))
-        side = max(crop.size); sq = Image.new('RGBA', (side, side)); sq.paste(crop, ((side - crop.width) // 2, (side - crop.height) // 2))
-        sq = sq.resize((SIZE, SIZE), Image.LANCZOS)
+        if tight:  # (keeps its shape, long side SIZE)
+            f = SIZE / max(crop.size); sq = crop.resize((max(1, round(crop.width * f)), max(1, round(crop.height * f))), Image.LANCZOS)
+        else:
+            side = max(crop.size); sq = Image.new('RGBA', (side, side)); sq.paste(crop, ((side - crop.width) // 2, (side - crop.height) // 2))
+            sq = sq.resize((SIZE, SIZE), Image.LANCZOS)
         sq.save(os.path.join(OUT, id_ + '.webp'), 'WEBP', quality=88, method=6)
         done.append(id_)
     print(len(done), 'icons:', ' '.join(done))

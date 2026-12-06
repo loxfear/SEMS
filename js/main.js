@@ -2110,7 +2110,7 @@ function openPersonMenu(p, items) {
   who.append(name, row, bar);
   if (r > 0) { const lb = el('div', 'pc-bar love'), lf = el('i'); lf.style.width = Math.min(100, r) + '%'; lb.append(lf); lb.title = `Romance ${r} / 100`; who.append(lb); }
   head.append(face, who, close); m.append(head);
-  if (p.sub) m.append(el('div', 'pc-sub', p.sub === '❔' ? "❔ You don't know them well enough yet to know what they're like." : p.sub));
+  if (p.sub) m.append(el('div', 'pc-sub', p.sub));
   const grid = el('div', 'pc-grid');
   for (const it of items) {
     const b = el('button', 'pc-act' + (it.primary ? ' on' : '') + (it.locked ? ' locked' : '')); b.type = 'button';
@@ -2143,13 +2143,13 @@ function openSocialMenu(r, x, y) {
   const rel = relWith(r);
   const items = Object.entries(SOCIAL).filter(([k]) => k !== 'share').map(([k, s]) => {
     const locked = s.need && !meetsNeed(rel, s.need) && !s.fail;
-    return { icon: s.icon, label: s.label, note: s.ask ? 'asks first' : '', locked, primary: k === 'chat', run: () => enqueue(s.icon, `${s.label} · ${r.avatar.name}`, () => remotes.get(r.id) === r && doSocial(r, k)) };
+    return { icon: locked ? '🔒' : s.icon, label: s.label + (s.ask ? ' (asks first)' : ''), primary: k === 'chat', run: () => enqueue(s.icon, `${s.label} · ${r.avatar.name}`, () => remotes.get(r.id) === r && doSocial(r, k)) };
   });
   const bag = Object.keys(me.farm.stash).map(product).filter(p => !p.legal);
-  if (bag.length) items.push({ icon: SOCIAL.share.icon, label: 'Share your stash', note: 'asks first', run: () => openMenu('Share what?', bag.map(p => ({ icon: p.icon, label: `${p.name} × ${me.farm.stash[p.key]}`,
+  if (bag.length) items.push({ icon: SOCIAL.share.icon, label: `${SOCIAL.share.label} (asks first)`, run: () => openMenu('Share what?', bag.map(p => ({ icon: p.icon, label: `${p.name} × ${me.farm.stash[p.key]}`,
     run: () => { offering = p.key; doSocial(r, 'share'); } })), x, y) });
-  if (me.friends[r.pid]) items.push({ icon: '🏠', label: 'Go to their house', run: () => { closeMenu(); visitLot('home-' + r.pid); } });
-  else items.push({ icon: '🤝', label: 'Add friend', run: () => { closeMenu(); sendFriendRequest(r.pid, r.avatar.name); } });
+  if (me.friends[r.pid]) items.unshift({ icon: '🏠', label: `Go to ${r.avatar.name}'s house`, run: () => { closeMenu(); visitLot('home-' + r.pid); } });
+  else items.unshift({ icon: '🤝', label: 'Add as friend', run: () => { closeMenu(); sendFriendRequest(r.pid, r.avatar.name); } });
   openPersonMenu({ name: r.avatar.name + (me.friends[r.pid] ? ' 🤝' : ''), form: r.avatar.look?.form, rel, sub: traitLine(r.traits) }, items);
 }
 // ----- the cat -----
@@ -2224,12 +2224,12 @@ function openNeighborMenu(id, x, y) {
   const key = id + ':' + clock.day;
   const rel = relOf(me.rels, npcPid(id));
   openPersonMenu({ name: w.def.name, form: w.av.look?.form, rel, sub: traitLine(w.def.traits, knownTraits(w.def)) }, [
-    { icon: '💬', label: 'Small talk', primary: true, run: () => neighborAction(id, 'chat') },
-    { icon: '🤫', label: 'Gossip', run: () => neighborAction(id, 'gossip') },
-    ...(id !== 'postie' ? [{ icon: '😏', label: 'Flirt', run: () => neighborAction(id, 'flirt') }] : []),
     ...(id !== 'postie' && room === homeLot() && !party.on && (rel.f >= 12 || rel.r >= 12) ? [{ icon: '🚪', label: 'Invite them in', run: () => neighborAction(id, 'invite') }] : []),
+    ...(id !== 'postie' ? [{ icon: '😏', label: 'Flirt', run: () => neighborAction(id, 'flirt') }] : []),
     ...(id !== 'postie' ? dealItem(id, k => neighborAction(id, 'deal', k), x, y) : []),
-    ...(borrowed.has(key) ? [] : [{ icon: '🪙', label: 'Borrow cash', run: () => neighborAction(id, 'borrow') }]),
+    { icon: '💬', label: 'Small talk', primary: true, run: () => neighborAction(id, 'chat') },
+    { icon: '🤫', label: 'Gossip about the other neighbours', run: () => neighborAction(id, 'gossip') },
+    ...(borrowed.has(key) ? [] : [{ icon: '🪙', label: 'Ask to borrow some cash', run: () => neighborAction(id, 'borrow') }]),
     { icon: '🍑', label: 'Moon them', run: () => neighborAction(id, 'moon') },
   ]);
 }

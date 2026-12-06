@@ -67,6 +67,7 @@ export class BuildMode {
     this.level = level;
     this.setLevel(level, true);
     this.grid.visible = true;
+    this.world.showCeiling(this.controls.object, true);
     $('hud').classList.add('building'); $('buildHud').hidden = false;
     // your money comes along into the build bar, next to the title (and goes back on exit)
     const m = $('money'); this.moneyHome = [m.parentNode, m.nextSibling]; $('buildTitle').after(m);
@@ -84,6 +85,7 @@ export class BuildMode {
   exit() {
     this.cancelPlacing(); this.deselect(); this.endWall();
     this.grid.visible = false;
+    this.world.showCeiling(this.controls.object, false);
     this.active = false;
     $('hud').classList.remove('building'); $('buildHud').hidden = true;
     if (this.moneyHome) { const [par, next] = this.moneyHome; par.insertBefore($('money'), next); this.moneyHome = null; }

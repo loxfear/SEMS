@@ -5,8 +5,8 @@
 // per pixel (see lmPatch) instead of the scene carrying point lights, so lit rooms at night cost nothing extra.
 import * as THREE from 'three';
 
-export const LM_RES = 4;     // texels per tile
-export const LM_LEVELS = 4;  // the three floors, then one that's all open sky (above the top floor's roof)
+export const LM_RES = 8;     // texels per tile (the sun patches are sharpened in the shader too, see lmPatch)
+export const LM_LEVELS = 3;  // one layer per floor (above the top floor it's all open sky)
 export const LM = {
   map: { value: null },
   dims: { value: new THREE.Vector4(1, 1, LM_LEVELS, 2.4) }, // width and depth in tiles, layers, floor height
@@ -42,14 +42,23 @@ export function lmPatch(s, glass = false) {
       varying vec3 vLmP;${glass ? '\nvarying vec3 vLmQ;' : ''}
       vec4 lmV = vec4(1.0, 1.0, 0.0, 0.0);
       vec4 lmAt(vec3 p) {
-        float lv = clamp(floor(p.y / uLmDims.w + 0.05), 0.0, uLmDims.z - 1.0);
+        float lv = max(floor(p.y / uLmDims.w + 0.05), 0.0);
+        if (lv > uLmDims.z - 1.0) return vec4(1.0, 1.0, 0.0, 1.0); // above the top floor's roof
         vec2 uv = vec2((p.x + uLmDims.x * 0.5) / uLmDims.x, (p.z + uLmDims.y * 0.5) / uLmDims.y);
         float e = 0.5 / (uLmDims.y * ${LM_RES}.0);
         uv.y = (lv + clamp(uv.y, e, 1.0 - e)) / uLmDims.z;
         return texture2D(uLm, uv);
       }`)
     .replace('#include <lights_toon_pars_fragment>', LIGHTS)
-    .replace('#include <lights_fragment_begin>', 'lmV = lmAt(vLmP);\n#include <lights_fragment_begin>');
+    .replace('#include <lights_fragment_begin>', `lmV = lmAt(vLmP);
+      {
+        // indoors (less sky than outside): the sun's either in a patch or not, with a crisp, anti-aliased edge
+        // (the map is soft at 8 texels a tile; this turns that blur into a sharp cartoon edge), plus a little bounce
+        float aa = fwidth(lmV.r) * 0.75 + 0.02;
+        float sunPatch = smoothstep(0.5 - aa, 0.5 + aa, lmV.r);
+        lmV.r = lmV.g < 0.995 ? mix(0.11, 1.0, sunPatch) : lmV.r;
+      }
+#include <lights_fragment_begin>`);
   if (glass) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>',
     '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uLmGlow * max(lmAt(vLmP).b, lmAt(vLmQ).b) * 0.9;');
 }

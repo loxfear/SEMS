@@ -2226,6 +2226,7 @@ async function loadHouse() {
 // Input: tap = interact, drag = rotate (or pan in build mode), pinch/wheel = zoom
 // ---------------------------------------------------------------------------
 const raycaster = new THREE.Raycaster();
+raycaster.layers.enable(1); // (ceiling lights: world.tapGroups only offers them while building)
 const ndc = new THREE.Vector2();
 const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 let down = null;

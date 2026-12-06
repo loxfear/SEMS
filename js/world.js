@@ -155,6 +155,8 @@ export const CATALOG = {
     { id: 'twerk', label: 'Twerk', icon: '🍑', anim: 'twerk', dur: 10, gain: { fun: 7, energy: -1.2 }, skill: { fitness: 0.04 } },
   ] },
   floorlamp: { name: 'Floor lamp', icon: '💡', cat: 'living', light: 1.45 },
+  // Lights the room it's in at night. Only drawn (and tappable) while building, so it doesn't hang in your face.
+  ceilinglight: { name: 'Ceiling light', icon: '💡', cat: 'decor', light: 2.1, ceiling: true, block: false },
   bed: { name: 'Bed', icon: '🛏️', cat: 'bedroom', w: 2, d: 2,
     use: [[0, 2], [1, 2], [-1, 1], [2, 1], [-1, 0], [2, 0]], seat: { p: [0, 0.8], y: 0.72, face: 'front' }, actions: [
     { id: 'sleep', label: 'Sleep like the dead', icon: '😴', anim: 'sleep', seat: true, dur: 45, untilFull: 'energy', gain: { energy: 6 } },
@@ -303,7 +305,7 @@ for (const [base, [name, fixLabel, extra]] of Object.entries(BROKEN)) {
     actions: [{ id: 'repair', label: `${fixLabel} · 🪙${cost} when done`, icon: '🔧', anim: 'use', dur: 14, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost }, ...(extra ? [extra] : [])],
   };
 }
-const PRICES = {doubledoor: 210, gnome: 45, parcel: 0, doornote: 0, firebag: 0, pot: 60, patch: 45, growlamp: 140, sprinkler: 120, bar: 180, bartaps: 350, barshelf: 160, barstool: 60, fruit: 900, dartboard: 90, karaoke: 600, pooltable: 700, pubsign: 120, mixtable: 300, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, frontdoor: 320, frenchdoors: 520, glassdoor: 600, tallwindow: 180, roundwindow: 150, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
+const PRICES = {ceilinglight: 40, doubledoor: 210, gnome: 45, parcel: 0, doornote: 0, firebag: 0, pot: 60, patch: 45, growlamp: 140, sprinkler: 120, bar: 180, bartaps: 350, barshelf: 160, barstool: 60, fruit: 900, dartboard: 90, karaoke: 600, pooltable: 700, pubsign: 120, mixtable: 300, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, frontdoor: 320, frenchdoors: 520, glassdoor: 600, tallwindow: 180, roundwindow: 150, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
 for (const [type, def] of Object.entries(CATALOG)) {
   def.price = PRICES[type] ?? def.price;
   def.price ??= 50;
@@ -633,6 +635,14 @@ const BUILDERS = {
     const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.17, 0.18, 10, 1, true),
       toon({ color: '#fff3cf', emissive: '#ffcf70', emissiveIntensity: 0.6, side: THREE.DoubleSide }));
     shade.position.set(0, 0.82, -0.1); g.add(shade);
+  },
+  ceilinglight(g) {
+    cyl(g, 0.012, 0.012, 0.3, '#333', 0, 2.15, 0, 6); // the flex
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.2, 0.16, 12, 1, true),
+      toon({ color: '#fff3cf', emissive: '#ffcf70', emissiveIntensity: 0.6, side: THREE.DoubleSide }));
+    shade.position.set(0, 1.95, 0); g.add(shade);
+    blob(g, 0.06, '#fff6d8', 0, 1.88, 0, 1);
+    cyl(g, 0.3, 0.3, 0.02, '#ffcf70', 0, 0.02, 0, 16); // a ring on the floor, so you can see where it is from above
   },
   floorlamp(g) {
     cyl(g, 0.14, 0.16, 0.04, '#333', 0, 0.02, 0, 10);
@@ -1065,6 +1075,7 @@ for (const type of Object.keys(CATALOG)) {
 BUILDERS.rug_blue = BUILDERS.rug;
 BUILDERS.rug_lilac = BUILDERS.rug;
 
+export const CEILING_LAYER = 1;
 /** Does this piece get the ink outline? Only what you can tap and do something with (like in the concept art):
  *  decor (trees, rugs, plants, doors, windows) and everything around the house stay soft. */
 export const inked = (def, p) => !!(def.actions?.length || p?.b);
@@ -1594,7 +1605,9 @@ export class World {
   }
   get groups() { return [...this.items.values()].map(it => it.group); }
   /** Furniture you can tap right now: what's on the floor you're looking at. */
-  get tapGroups() { return [...this.items.values()].filter(it => (it.l || 0) === this.view.level).map(it => it.group); }
+  get tapGroups() { return [...this.items.values()].filter(it => (it.l || 0) === this.view.level && (!it.def.ceiling || this.ceilingShown)).map(it => it.group); }
+  /** Ceiling lights show (and can be picked) only while building. */
+  showCeiling(camera, on) { this.ceilingShown = on; camera.layers[on ? 'enable' : 'disable'](CEILING_LAYER); }
   /** Stairs between floor l and the one above. */
   stairsFrom(l) { return [...this.items.values()].filter(it => it.def.stairs && (it.l || 0) === l); }
   /** Lamps glow at night. Every real light makes every pixel dearer, so at most 4 are shared out between the lamps nearest to `near`. */
@@ -1680,7 +1693,7 @@ export class World {
         const id = room[Math.floor(j / LM_RES) * W + Math.floor(i / LM_RES)];
         if (id < 0) { const k = ((l * TH + j) * TW + i) * 4; put(l, i, j, 255, 255, out[k + 2]); continue; }
         const r = rooms[id];
-        put(l, i, j, 28, 255 * Math.min(0.92, 0.52 + 0.1 * r.sky), r.lit ? 255 : 0); // a hint of sun bounced in (for the cartoon shading); windowless rooms are gloomy
+        put(l, i, j, 0, 255 * Math.min(0.92, 0.52 + 0.1 * r.sky), r.lit ? 255 : 0); // (the shader adds a hint of bounced sun); windowless rooms are gloomy
       }
       // lit rooms spill a little light out of their windows and doors
       for (const op of this.lmOpenings) {
@@ -1709,7 +1722,7 @@ export class World {
       const pts = [[0, op.y0], [1, op.y0], [0, op.y1], [1, op.y1]].map(([t, y]) => [op.e0[0] + t * Ex + y * Dx, op.e0[1] + t * Ez + y * Dz]);
       const i0 = Math.max(0, Math.floor(Math.min(...pts.map(p => p[0])) * LM_RES)), i1 = Math.min(TW - 1, Math.ceil(Math.max(...pts.map(p => p[0])) * LM_RES));
       const j0 = Math.max(0, Math.floor(Math.min(...pts.map(p => p[1])) * LM_RES)), j1 = Math.min(TH - 1, Math.ceil(Math.max(...pts.map(p => p[1])) * LM_RES));
-      const { room } = this.lmRooms[op.l], v = 255 * Math.min(1, facing * 1.6);
+      const { room } = this.lmRooms[op.l], v = 255; // (in the patch or not: the shader makes the edge crisp)
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         if (room[Math.floor(j / LM_RES) * W + Math.floor(i / LM_RES)] !== op.room) continue;
         const px = (i + 0.5) / LM_RES - op.e0[0], pz = (j + 0.5) / LM_RES - op.e0[1];
@@ -1744,7 +1757,7 @@ export class World {
 
     const g = mergeStatic(buildModel(p.type, def.opening ? this.onLevel(p.l || 0, () => this.wallFinish(...openingEdge(p.x, p.z, p.face))) || 1 : 1));
     // static parts go into the floor's batch (anything flagged — TV screens, cutaway bits — stays live)
-    g.traverse(o => {
+    if (!def.ceiling) g.traverse(o => {
       if (!o.isMesh || o.isInstancedMesh || Object.keys(o.userData).length || Array.isArray(o.material)) return;
       for (let a = o.parent; a && a !== g; a = a.parent) if (Object.keys(a.userData).length) return;
       o.userData.batch = true;
@@ -1759,6 +1772,7 @@ export class World {
     g.add(hit);
     g.userData.objId = p.uid;
     g.userData.ink = inked(def, p); // (only things you can tap get the ink outline)
+    if (def.ceiling) g.traverse(o => o.layers.set(CEILING_LAYER)); // (only the camera in build mode sees this layer)
     let plant = null;
     if (p.g) { // (added after the batching above: plants grow, so they draw themselves)
       const { leaves, fruit } = plantModel(p.g.c);

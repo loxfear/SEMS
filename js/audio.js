@@ -120,6 +120,11 @@ export class Sound {
       case 'slap':
         this.noise({ dur: 0.07, vol: 0.9 * vol, type: 'highpass', f0: 1800, dest: d });
         this.tone({ f0: 160, f1: 60, dur: 0.08, vol: 0.4 * vol, dest: d }); break;
+      case 'knock': // three knuckles on a wooden door
+        for (const at of [0, 0.17, 0.34]) {
+          this.noise({ dur: 0.05, vol: 0.5 * vol, type: 'lowpass', f0: 900, at, dest: d });
+          this.tone({ f0: 140, f1: 90, dur: 0.07, vol: 0.55 * vol, at, dest: d });
+        } break;
       case 'kiss':
         this.tone({ f0: 500, f1: 900, dur: 0.16, vol: 0.18 * vol, dest: d });
         this.noise({ dur: 0.03, vol: 0.4 * vol, type: 'highpass', f0: 2500, at: 0.16, dest: d }); break;

@@ -10,13 +10,14 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { Pet, PET_HOMES } from './pets.js';
 import { Neighbors, LOCALS, POSTIE } from './neighbors.js';
-import { Party, CRASHERS, COP, PARTY_COST, PARTY_MS, VERDICTS } from './party.js';
+import { Party, CRASHERS, COP, PARTY_COST, PARTY_MS, VERDICTS, VISIT_MOVES } from './party.js';
+import { VISITS, VISITORS, STORY_LINES, CALLS, pickVisit, sanitizeVis } from './visits.js';
 import { World, CATALOG, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, UPPER_CHARS, ACTION_ICONS, W, H, OX, OZ, BASE_H,
   tileCenter, worldToTile, LEVEL_H, MAX_LEVELS, setSeasonLook, openingEdge } from './world.js';
 import { findPath } from './path.js';
 import { Avatar, PALETTE, HAIR_STYLES, DEFAULT_LOOK, ACCESSORIES, CLOTHES, sanitizeLook } from './avatar.js';
 import { BuildMode } from './build.js';
-import { Sky, gameTime, formatClock } from './sky.js';
+import { Sky, gameTime, formatClock, DAY_MS } from './sky.js';
 import { Weather, weatherAt, forecast, SEASON_TINT, SEASON_DAYS } from './weather.js';
 import { SKILLS, CAREERS, PAY, PROMO_SKILL, SHIFT_HOURS, addSkill, skillLevel,
   sanitizeCareerState, jobTitle } from './career.js';
@@ -200,6 +201,8 @@ const neighbors = new Neighbors(scene, {
     const r = relOf(me.rels, npcPid(id)), who = LOCALS.find(d => d.id === id)?.name;
     if (r.r >= 30) return pickOne(['Well, hello, you. 😏', "I wasn't walking past on purpose. Much.", 'I put on clean pants for this street.', "I dreamt about your {bit}.", "I've shaved. Not where you think."]);
     if (r.f <= -20) return pickOne(['Oh. It\'s YOU.', 'I have nothing to say to that house.', 'Keep your trousers on this time.', "I'd rather talk to {animal}.", "I've told {person} about you. ALL of it."], who);
+    const st = me.vis.story; // (what the street's saying about you, for a couple of days)
+    if (st && clock.day - st.day <= 2 && Math.random() < 0.45) return pickOne(STORY_LINES[st.k].map(l => l.replace(/\{gossip\}/g, st.t)), who);
     if (r.f >= 25) return pickOne([`${me.name}! My favourite idiot!`, 'There you are! Got a minute? I have gossip.', "Looking good! Well. Looking. That's what matters.", "I saw {thing} and thought of you!", "Come here! I've got news about {person}!"], who);
     return null;
   },
@@ -273,6 +276,7 @@ const me = {
   shared: sanitizeShared(saved?.shared), // living with your other half: { pid, n, lot } (see moveIn)
   rented: sanitizeRented(saved?.rented), // your own house let to a lodger while you live there: { id, rent, day }
   bills: sanitizeBills(saved?.bills),       // { day: last day billed, due: 🪙 owed, late: days ignored }
+  vis: sanitizeVis(saved?.vis),             // visitors: what the street's saying about you, the lodger in the spare room (see visits.js)
 };
 function sanitizeBills(b) {
   const n = (v, max) => Math.max(0, Math.min(max, Math.round(+v) || 0));
@@ -297,7 +301,7 @@ me.code = /^[A-Z0-9]{12}$/.test(saved?.code || '') ? saved.code : newCode();
 function clampNeed(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
 function profileData() {
   return { code: me.code, pid: me.pid, name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job, ranks: me.ranks,
-    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, welcomed: me.welcomed, trophies: me.trophies, life: me.life, shared: me.shared, rented: me.rented, step: me.step, farm: me.farm, traits: me.traits, freeTraits: me.freeTraits };
+    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, welcomed: me.welcomed, trophies: me.trophies, life: me.life, shared: me.shared, rented: me.rented, step: me.step, farm: me.farm, vis: me.vis, traits: me.traits, freeTraits: me.freeTraits };
 }
 // Only the newest tab plays (and saves) the character. A forgotten one would keep saving its old copy over everything since.
 const TAB_KEY = 'll.tab';
@@ -624,11 +628,15 @@ function bodyTick(grace = 60000) {
 }
 
 // ----- life events: now and then something happens at home and you choose what to do (see events.js) -----
-let event = null, nextEvent = performance.now() + 150000 + Math.random() * 90000; // event: { def, until }
+// Half the time it's somebody at the door instead (see visits.js): they walk up the path and knock, and it plays
+// out with them there.
+let event = null, nextEvent = performance.now() + 150000 + Math.random() * 90000; // event: { def, until, visit? }
 const recentEvents = [];
 function eventTick() {
   const now = performance.now();
+  boarderTick();
   if (event) {
+    if (event.visit) { visitTick(now); return; }
     if (now > event.until && !(event.open && !$('menu').hidden)) {
       const raid = event.def === RAID; endEvent();
       if (raid) { // pretending you're out doesn't work
@@ -642,6 +650,7 @@ function eventTick() {
   if (now < nextEvent) return;
   if (party.on || room !== homeLot() || creatorOpen || build.active || me.work || document.hidden || now - lastInput > 90000) { nextEvent = now + 15000; return; } // (only while you're really here)
   if (heat() > 45 && Math.random() < heat() / 100) { startEvent(RAID); return; }
+  if (Math.random() < 0.6 && startVisit()) return;
   startEvent(pickEvent({ hour: clock.hour, night: clock.hour >= 21 || clock.hour < 5, money: me.money, job: !!me.job, season: weather.state.season.id, weather: weather.state.id }, recentEvents));
 }
 function startEvent(def) {
@@ -655,36 +664,228 @@ function endEvent() {
   event = null; $('event').hidden = true;
   nextEvent = performance.now() + 240000 + Math.random() * 240000;
 }
+/** "{name}" and "{gossip}" in what a visit says. */
+const visitText = (s, who) => String(s || '').replace(/\{name\}/g, who?.name.replace(/ \(.*/, '') || 'Someone').replace(/\{gossip\}/g, me.vis.gossip?.t || 'did something');
 $('event').addEventListener('click', () => {
-  if (!event) return;
-  const { def } = event, r = $('event').getBoundingClientRect();
+  if (!event || event.waiting) return;
+  const { def } = event, r = $('event').getBoundingClientRect(), c = event.visit ? visitContext() : null;
   event.open = true;
-  openMenu(`${def.icon} ${def.title}`, def.choices.map(c => {
-    const p = lucky(oddsOf(c, k => skillLevel(me.skills, k))), sk = SKILLS.find(s => s.key === c.skill);
-    return { icon: c.icon, label: c.label + (c.cost ? ` · 🪙${c.cost}` : ''), note: p < 1 ? `${sk ? sk.icon + ' ' : ''}${Math.round(p * 100)}%` : '', run: () => chooseEvent(def, c, p) };
-  }), innerWidth / 2, r.top, def.text);
+  openMenu(`${def.icon} ${def.title}`, def.choices.filter(ch => !ch.need || (c && ch.need(c))).map(ch => {
+    const p = lucky(oddsOf(ch, k => skillLevel(me.skills, k))), sk = SKILLS.find(s => s.key === ch.skill);
+    return { icon: ch.icon, label: ch.label + (ch.cost ? ` · 🪙${ch.cost}` : ''), note: p < 1 ? `${sk ? sk.icon + ' ' : ''}${Math.round(p * 100)}%` : '', run: () => chooseEvent(def, ch, p) };
+  }), innerWidth / 2, r.top, event.visit ? visitText(def.text, event.visit.gs[0]?.def) : def.text);
 });
 const lucky = (p) => (p < 1 ? Math.min(0.95, p + luck(me.traits)) : p);
-function chooseEvent(def, c, odds) {
-  if (event?.def !== def) { closeMenu(); return; }
-  if (c.cost && !pay(c.cost, 'That')) return;
-  closeMenu(); endEvent(); goalEvent('event');
-  const won = Math.random() < odds, r = won ? c.win : c.lose;
+/** What happened to you: money, needs, skills, mood, mess. Returns the line of numbers for the card. */
+function applyResult(r, at = myTile()) {
   if (r.money) addMoney(r.money);
   for (const [k, v] of Object.entries(r.needs || {})) me.needs[k] = clampNeed(me.needs[k] + v);
   for (const [k, v] of Object.entries(r.skill || {})) addSkill(me.skills, k, v);
   if (r.heat) setHeat(heat() + r.heat);
   if (r.flush) for (const k of Object.keys(me.farm.stash)) if (!product(k).legal) delete me.farm.stash[k];
   if (r.mood) feel(r.mood);
-  if (r.junk) dropMess(r.junk, ...myTile(), myLevel());
+  if (r.junk) dropMess(r.junk, ...at, 0);
+  const sign = (n) => (n > 0 ? '+' : '') + n;
+  return [r.money && `🪙 ${sign(r.money)}`, ...Object.entries(r.needs || {}).map(([k, v]) => `${NEEDS.find(n => n.key === k)?.icon || k} ${sign(v)}`)].filter(Boolean).join('  ');
+}
+function chooseEvent(def, c, odds) {
+  if (event?.def !== def) { closeMenu(); return; }
+  if (c.cost && !pay(c.cost, 'That')) return;
+  const gs = event.visit?.gs || null, who = gs?.[0]?.def;
+  closeMenu(); endEvent(); goalEvent('event');
+  const won = Math.random() < odds, r = won ? c.win : c.lose;
+  let text = visitText(r.text, who);
+  if (r.present) { // (a parcel: one of the doorstep presents, from nobody in particular)
+    const d = pickOne(Object.values(LEAVINGS).filter(x => x.got));
+    text = `${d.icon} Inside: ${d.label.replace(/^"?A present"?: /, '')}. ${d.got.text}`; unwrap(d.got);
+  }
+  const got = applyResult(r, gs ? doorstep() : myTile());
   if (odds < 1 && won) sound.play('jingle');
+  if (gs) { me.vis.n++; goalEvent('visit'); visitThen(def, r, gs); }
   // how it went stays up until you've read it
-  const sign = (n) => (n > 0 ? '+' : '') + n, got = [r.money && `🪙 ${sign(r.money)}`, ...Object.entries(r.needs || {}).map(([k, v]) => `${NEEDS.find(n => n.key === k)?.icon || k} ${sign(v)}`)].filter(Boolean).join('  ');
-  openMenu(`${def.icon} ${def.title}`, [{ icon: '👍', label: 'OK', run: closeMenu }], innerWidth / 2, innerHeight / 2, `${c.icon} ${c.label}\n\n${r.text}${got ? '\n\n' + got : ''}`);
+  openMenu(`${def.icon} ${def.title}`, [{ icon: '👍', label: 'OK', run: closeMenu }], innerWidth / 2, innerHeight / 2, `${c.icon} ${c.label}\n\n${text}${got ? '\n\n' + got : ''}`);
   saveProfile();
 }
+
+// ----- visitors (see visits.js) -----
+function visitContext() {
+  const types = new Set([...world.items.values()].map(i => i.type));
+  return { hour: clock.hour, night: clock.hour >= 21 || clock.hour < 5, day: clock.day, money: me.money, heat: heat(),
+    stash: Object.keys(me.farm.stash).some(k => !product(k).legal), season: weather.state.season.id,
+    has: (...t) => t.some(x => types.has(x)), rel: (id) => relOf(me.rels, npcPid(id)),
+    partied: !!me.partyDay && clock.day - me.partyDay <= 1 && !party.on, pet: true, gossip: me.vis.gossip?.t || '' };
+}
+/** Somebody comes round. False if nobody can right now. */
+function startVisit(force) {
+  if (!leading() || [...party.guests.values()].some(g => g.def.id !== me.vis.boarder?.id)) return false;
+  const c = visitContext(), v = force ? VISITS.find(x => x.id === force) : pickVisit(c, recentEvents); if (!v) return false;
+  const ids = v.who === 'friend' ? [pickOne(LOCALS.filter(d => c.rel(d.id).f >= 25).map(d => d.id))].filter(Boolean) : v.who;
+  const defs = ids.map(id => NPC_DEFS.get(id));
+  if (!defs.length || defs.some(d => !d || party.has(d.id))) return false;
+  for (const d of defs) { const w = neighbors.get(d.id); if (w) { w.onDone = null; neighbors.remove(w); } } // (they were walking past: now they're coming here)
+  const side = Math.random() < 0.5 ? -1 : 1, from = new THREE.Vector3(side * 24, 0, H / 2 + 0.3);
+  let to;
+  if (v.at === 'hedge') { // already there: asleep by a bush near the street, or failing that anywhere in the front garden
+    const bush = [...world.items.values()].filter(i => i.type === 'bush' && !(i.l > 0)).sort((a, b) => b.center.z - a.center.z)[0];
+    const [bx, bz] = bush ? worldToTile(bush.center) : BUS, near = [];
+    world.onLevel(0, () => { for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (isFree(bx + dx, bz + dz) && !world.isIndoor(bx + dx, bz + dz, 0)) near.push([bx + dx, bz + dz, Math.hypot(dx, dz)]); });
+    const t = near.sort((a, b) => a[2] - b[2])[0]; if (!t) return false;
+    to = tileCenter(t[0], t[1]); from.copy(to);
+  } else to = v.at === 'path' ? party.opts.door() : tileCenter(...doorstep());
+  event = { def: v, until: performance.now() + 60000, visit: { gs: [] }, waiting: true };
+  recentEvents.push(v.id); if (recentEvents.length > 10) recentEvents.shift();
+  defs.forEach((d, i) => {
+    const at = to.clone().add(new THREE.Vector3([0, 0.75, -0.75][i] || 0, 0, i ? 0.35 : 0)); // (side by side on the step)
+    event.visit.gs.push(party.call(d, v.at === 'hedge' ? at : from, at, (g) => visitArrived(v, g)));
+  });
+  return true;
+}
+/** Where the front door is, to face it. */
+const frontDoor = () => [...world.items.values()].filter(d => d.def.opening === 'door' && !d.l).sort((a, b) => b.center.z - a.center.z)[0];
+function visitArrived(v, g) {
+  if (event?.def !== v) return;
+  const d = frontDoor();
+  if (v.at === 'hedge') { g.av.setPose(g.av.root.position, Math.random() * 6, 'sleep'); g.av.showBubble('💤 Zzzz', 6000, true); }
+  else if (v.at === 'door' && d) g.av.faceTowards(d.center);
+  else g.av.faceTowards(me.avatar.root.position);
+  if (!event.waiting) return; // (the first one here knocks)
+  event.waiting = false; event.until = performance.now() + 75000; event.reknock = performance.now() + 35000;
+  knock(v, g);
+  const b = $('event'); b.textContent = `${v.icon} ${v.title}`; b.hidden = false;
+  toast(`${v.at === 'door' ? '🚪' : v.icon} ${visitText(v.knock, g.def)}`, 5000);
+}
+function knock(v, g) {
+  if (v.at === 'door') { sound.play('knock', 0.9); g.av.showBubble(pickOne(['*knock knock*', '*KNOCK KNOCK KNOCK*', 'Coo-ee!', 'Hello? I can see you.', 'I know you\'re in!']), 3000, true); }
+  else sound.play('ding');
+}
+function visitTick(now) {
+  const v = event.def, gs = event.visit.gs.filter(g => party.get(g.def.id) === g);
+  if (!gs.length || room !== homeLot()) { $('event').hidden = true; event = null; nextEvent = now + 60000; return; } // (they've gone, or you have)
+  if (event.waiting) { if (now > event.until) { for (const g of gs) party.leave(g); $('event').hidden = true; event = null; nextEvent = now + 60000; } return; } // (couldn't get to the door)
+  if (event.open && !$('menu').hidden) return;
+  if (now > event.reknock) { event.reknock = Infinity; knock(v, gs[0]); }
+  if (now < event.until) return;
+  endEvent(); // left on the step
+  toast(`${v.icon} ${visitText(v.ignore.text, gs[0].def)}`, 6500);
+  applyResult(v.ignore, doorstep());
+  visitThen(v, v.ignore, gs);
+  saveProfile();
+}
+/** How they take it, and what they do next. */
+function visitThen(v, r, gs) {
+  gs = gs.filter(g => party.get(g.def.id) === g);
+  if (r.rel) for (const g of gs) { const d = r.rel.f != null || r.rel.r != null ? r.rel : r.rel[g.def.id]; if (d) bumpNpc(g.def, d); }
+  if (r.gossip) me.vis.gossip = { t: visitText(r.gossip, gs[0]?.def), day: clock.day };
+  if (r.story) { me.vis.story = { t: me.vis.gossip?.t || 'did something', k: r.story, day: clock.day }; me.vis.gossip = null; }
+  if (r.lodger && gs[0]) me.vis.boarder = { id: gs[0].def.id, rent: r.lodger.rent, until: Date.now() + DAY_MS, day: clock.day };
+  if (!gs.length) return;
+  if (r.say) setTimeout(() => party.get(gs[0].def.id) === gs[0] && gs[0].av.showBubble(visitText(r.say, gs[0].def), 4500, true), 500);
+  gs.forEach((g, i) => setTimeout(() => { if (party.get(g.def.id) === g) visitDo(g, r.then || 'leave', r.ms || 120000); }, 1800 + i * 900));
+}
+const SLEEP_ON = ['sofa', 'broken_sofa', 'bed', 'broken_bed', 'mattress', 'armchair'], LIE_ON = new Set(['bed', 'broken_bed', 'mattress']);
+function visitDo(g, then, ms) {
+  const leave = () => party.get(g.def.id) === g && party.leave(g);
+  switch (then) {
+    case 'storm': party.leave(g); g.av.speed = 4.5; sound.play('grumble', 0.6); break;
+    case 'in': party.enter(g, ms); break;
+    case 'stretch': party.enter(g, ms, VISIT_MOVES.stretch); break;
+    case 'film': party.enter(g, ms, VISIT_MOVES.film); setTimeout(() => party.get(g.def.id) === g && filmVerdict(g), Math.max(8000, ms - 6000)); break;
+    case 'sofa': useThing(g, SLEEP_ON, 'sleep', ms, leave) || party.enter(g, ms); break;
+    case 'nap': useThing(g, ['armchair', 'chair', 'sofa', 'broken_sofa'], 'sit', ms, leave, '💤 Zzz… the war… Zzz') || party.enter(g, ms); break;
+    case 'bath': useThing(g, ['bathtub', 'clawtub', 'hottub'], 'sit', ms, leave, '💤🛁') || useThing(g, ['shower', 'rainshower', 'broken_shower'], 'sit', ms, leave, '💤🚿') || party.enter(g, ms); break;
+    case 'loo': useThing(g, ['toilet', 'broken_toilet', 'bidet'], 'sit', 30000, () => { dropMess(Math.random() < 0.5 ? 'stain' : 'bogroll', ...worldToTile(g.av.root.position), world.levelAt(g.av.root.position.y)); g.av.showBubble("I'd give it a minute.", 4000, true); leave(); }, '🚽 …') || leave(); break;
+    case 'fridge': useThing(g, ['fridge', 'broken_fridge', 'minifridge'], 'use', 12000, () => party.enter(g, ms), '🍗 Ooh, what\'s this?') || party.enter(g, ms); break;
+    case 'dig': digLawn(g, 3); break;
+    case 'party': party.enter(g, 60000); freeParty(); break;
+    case 'lodge': party.enter(g, Math.max(60000, (me.vis.boarder?.until || 0) - Date.now())); break;
+    case 'clean': party.enter(g, 150000); setTimeout(() => guestClean(g, 5), 2500); break;
+    case 'gary': leave(); setTimeout(() => { if (room === homeLot()) { toast("🏡 Off round to Gary's…", 2500); setTimeout(() => visitLot('gary'), 1500); } }, 2500); break;
+    case 'sing': {
+      g.av.anim = 'dance'; let n = Math.ceil(ms / 5000);
+      const t = setInterval(() => { if (party.get(g.def.id) !== g || g.state === 'leaving' || --n < 0) { clearInterval(t); leave(); return; } g.av.showBubble(pickOne(['🎶 Fa la la la LAAA', '🎶 …and a PARTRIDGE in a… something', '🎶 Silent niiiight', '🎶 We wish you a merry… is that a stain?', '🎶 Ding dong merrily on HIGH']), 3500, true); }, 5000);
+      break;
+    }
+    default: leave();
+  }
+}
+/** Go and use one of these things (the nearest there is) for a while, then `after`. False if there isn't one to get to. */
+function useThing(g, types, anim, ms, after, bubble) {
+  const p = g.av.root.position;
+  const it = types.map(t => world.nearestOfType(t, p, Infinity)).filter(Boolean).sort((a, b) => a.center.distanceTo(p) - b.center.distanceTo(p))[0];
+  const l = it?.l || 0, tile = it?.useTiles.find(([x, z]) => world.onLevel(l, () => isFree(x, z) && world.canUseFrom(it, x, z)));
+  const by = tile && tileCenter(...tile).setY(l * LEVEL_H), path = by && party.opts.route(p, by);
+  if (!path) return false;
+  g.state = 'busy';
+  g.av.setPath(path, () => {
+    if (party.get(g.def.id) !== g || g.state !== 'busy') return;
+    if (it.seat && anim !== 'use') g.av.setPose(it.seat.pos.clone(), it.seat.yaw, anim === 'sleep' && !LIE_ON.has(it.type) ? 'sit' : anim); // (asleep sitting up, unless it's a bed)
+    else { g.av.faceTowards(it.center); g.av.anim = anim; }
+    if (bubble || anim === 'sleep') g.av.showBubble(bubble || '💤', 5000, true);
+    setTimeout(() => {
+      if (party.get(g.def.id) !== g || g.state !== 'busy') return;
+      g.av.setPose(by, g.av.targetYaw, 'idle');
+      after ? after() : party.leave(g);
+    }, ms);
+  });
+  return true;
+}
+/** Detector Derek digs a few holes in your lawn. */
+function digLawn(g, n) {
+  if (party.get(g.def.id) !== g || g.state === 'leaving') return;
+  if (n <= 0) { party.leave(g); return; }
+  const lawn = world.onLevel(0, () => {
+    const ok = [];
+    for (let z = 0; z < world.tiles.length; z++) for (let x = 0; x < world.tiles[z].length; x++) if (world.tileAt(x, z) === 'g' && isFree(x, z) && !world.isIndoor(x, z, 0)) ok.push([x, z]);
+    return ok.sort(() => Math.random() - 0.5).slice(0, 8);
+  });
+  for (const t of lawn) {
+    const path = party.opts.route(g.av.root.position, tileCenter(...t)); if (!path) continue;
+    g.state = 'busy';
+    g.av.setPath(path, () => {
+      if (party.get(g.def.id) !== g || g.state !== 'busy') return;
+      g.av.anim = 'use'; if (Math.random() < 0.5) g.av.showBubble(pickOne(['*beep* *beep* *BEEEEP*', 'Ooh. Ooh! No.', 'Roman. Definitely Roman.', 'Ring pull.']), 3500, true);
+      setTimeout(() => { if (party.get(g.def.id) !== g) return; dropMess('hole', t[0], t[1], 0); digLawn(g, n - 1); }, 5000);
+    });
+    return;
+  }
+  party.leave(g);
+}
+/** Tash's verdict on your house, out loud, for her followers. */
+function filmVerdict(g) {
+  const mess = [...world.items.values()].filter(i => i.def.junk).length;
+  const [stars, line, r] = mess === 0 ? ['★★★★★', "It's giving CLEAN. It's giving rich. Who ARE you?", { money: 40, mood: 'proud' }]
+    : mess <= 5 ? ['★★★☆☆', 'Cute! If you squint. I squinted.', {}]
+      : mess <= 15 ? ['★★☆☆☆', 'The smell has its own personality. Love that for it.', { mood: 'insulted' }]
+        : ['★☆☆☆☆', "I've seen cleaner crime scenes. I've FILMED cleaner crime scenes.", { mood: 'insulted' }];
+  g.av.showBubble(`${stars} ${line}`, 6000, true);
+  applyResult(r);
+  toast(`📱 Tash's verdict: ${stars} "${line}"${r.money ? ` A brand paid you 🪙${r.money} for the tour.` : ''}`, 7000);
+  saveProfile();
+}
+/** Dave's birthday: the whole street comes round, no charge. */
+function freeParty() {
+  if (party.on || !stereo() || room !== homeLot()) return;
+  party.start(PARTY_MS, true); tellParty(); goalEvent('party');
+  toast('🎉 SURPRISE! Word is out. Dance, pour drinks and keep it going for Dave.', 5000);
+}
+/** The spare room's lodger: pays a day's rent each game day while they're here, and goes when their time's up. */
+let boarderAt = 0;
+function boarderTick() {
+  const b = me.vis.boarder, now = performance.now();
+  if (!b || now < boarderAt) return;
+  boarderAt = now + 5000;
+  const def = NPC_DEFS.get(b.id); if (!def) { me.vis.boarder = null; return; }
+  if (clock.day > b.day) { b.day = clock.day; addMoney(b.rent); toast(`🧳 ${def.name.replace(/ \(.*/, '')} paid the rent: 🪙${b.rent}. ${pickOne(['Mostly in coins.', 'Plus a fish.', 'In an envelope marked "SORRY".', 'On time, which is suspicious.'])}`, 5000); saveProfile(); }
+  if (Date.now() > b.until) {
+    me.vis.boarder = null; saveProfile();
+    const g = party.get(def.id); if (g) { g.av.showBubble("Right, I'm off. I've left you something in the spare room. Don't look.", 5000, true); party.leave(g); }
+    toast(`🧳 ${def.name.replace(/ \(.*/, '')} has moved out. The spare room smells of someone else now.`, 5000);
+    return;
+  }
+  if (room === homeLot() && leading() && !party.has(def.id) && !party.on && !creatorOpen) party.seat(def, b.until - Date.now()); // (they're in when you get home)
+}
 /** Leave something nasty on the floor near a spot. Never in anyone's way, and never more than a dozen. */
-const MESS = new Set(['stain', 'cups', 'puke', 'poop']);
+const MESS = new Set(['stain', 'cups', 'puke', 'poop', 'hole', 'trash', 'bogroll']);
 function dropMess(type, x, z, l = 0) {
   if (room !== homeLot() || !MESS.has(type)) return false;
   const all = [...world.items.values()];
@@ -708,6 +909,44 @@ function spotNear(type, x, z, l = 0) {
     return near.sort((a, b) => a[0] - b[0])[0];
   });
   return spot ? [spot[1], spot[2]] : null;
+}
+
+// ----- going round to theirs: knock on a neighbour's door (see CALLS in visits.js) -----
+function openRound(x, y) {
+  const c = visitContext(), free = LOCALS.filter(d => me.vis.calls[d.id] !== clock.day && !party.has(d.id));
+  if (!free.length) { closeMenu(); toast("You've been round to everyone today. They've started hiding.", 3500); return; }
+  openMenu("Whose door?", free.map(d => {
+    const rel = c.rel(d.id);
+    return { icon: rel.f >= 25 ? '💛' : rel.f <= -15 ? '😠' : '🏠', label: d.name, note: relLabel(rel), run: () => openMenu(`${d.name}'s door`,
+      Object.entries(CALLS).filter(([, k]) => k.when(c)).map(([k, call]) => ({ icon: call.icon, label: call.label, run: () => goRound(d, k) })), x, y) };
+  }), x, y);
+}
+function goRound(def, k) {
+  closeMenu();
+  const call = CALLS[k], door = party.opts.door(), [tx, tz] = worldToTile(door), name = def.name.replace(/ \(.*/, '');
+  const went = walkTo(tx, tz, () => {
+    // along the pavement towards theirs, out of sight for a bit, and back
+    const side = Math.random() < 0.5 ? -1 : 1, out = new THREE.Vector3(door.x + side * 14, 0, H / 2 + 0.3);
+    me.avatar.setPath([new THREE.Vector3(door.x, 0, H / 2 + 0.3), out], () => {
+      me.avatar.root.visible = false;
+      setTimeout(() => {
+        me.avatar.root.visible = true;
+        me.avatar.setPath([new THREE.Vector3(door.x, 0, H / 2 + 0.3), door.clone()], () => roundResult(def, k, name));
+      }, 4500);
+    });
+  });
+  if (went) { me.vis.calls[def.id] = clock.day; toast(`${call.icon} Off round to ${name}'s…`, 3000); }
+}
+function roundResult(def, k, name) {
+  const call = CALLS[k], rel = relOf(me.rels, npcPid(def.id));
+  const good = rel.f > -15 && Math.random() < (call.odds ?? 0.75) + 0.05 * skillLevel(me.skills, 'charisma') + Math.max(0, rel.f) / 200;
+  const r = good ? call.good : call.bad, text = visitText(r.text, def);
+  const got = applyResult(r);
+  if (r.rel) bumpNpc(def, r.rel);
+  if (r.gossip) me.vis.gossip = { t: visitText(r.gossip, def), day: clock.day };
+  goalEvent('visit');
+  openMenu(`${call.icon} Round at ${name}'s`, [{ icon: '👍', label: 'OK', run: closeMenu }], innerWidth / 2, innerHeight / 2, `${text}${got ? '\n\n' + got : ''}`);
+  saveProfile();
 }
 
 // ----- the doorstep: presents and pranks for other players, waiting until they come home (see doorstep.js) -----
@@ -1092,16 +1331,20 @@ function openShop(here, item, x, y) {
   const s = here.staff;
   if (mayBark(8000)) staff?.showBubble(pickOne(s.hi), 4000, true);
   openMenu(here.name, [
-    ...Object.entries(here.menu).map(([k, m]) => ({ icon: m.icon, label: m.name, note: m.cost ? `🪙${m.cost}` : 'free', run: () => buy(here, item, k) })),
+    ...Object.entries(here.menu).filter(([k, m]) => !(m.once && doneOnce.has(k))).map(([k, m]) => ({ icon: m.icon, label: m.name, note: m.cost ? `🪙${m.cost}` : m.earn ? `+🪙${m.earn}` : 'free', run: () => buy(here, item, k) })),
     { icon: '💬', label: `Have a word with ${s.name}`, run: () => enqueue('💬', `A word with ${s.name}`, () => doObjectAction(item, { ...NPC_ACTS.chat, open: () => setTimeout(() => staff && converse(s, staff), 1000) })) },
   ], x, y);
 }
+const doneOnce = new Set(); // (things you can only do once a visit: Gary has one sofa)
 function buy(here, item, k) {
   const m = here.menu[k];
   enqueue(m.icon, m.name, () => {
     if (me.money < m.cost) { closeMenu(); toast(`That's 🪙${m.cost}. You have 🪙${me.money} and a button.`, 3000); return; }
     doObjectAction(item, { id: 'buy_' + k, label: m.name, icon: m.icon, anim: m.anim || 'use', dur: m.dur || 4, gain: m.gain, skill: m.skill, mug: m.booze > 0, done: () => {
       if (m.cost && !pay(m.cost, 'That')) return;
+      if (m.once) doneOnce.add(k);
+      if (m.earn) addMoney(m.earn);
+      if (m.rel) { const who = LOCALS.find(d => d.id === here.staff.id); if (who) bumpNpc(who, m.rel); }
       if (m.booze) drinkUp(m.booze);
       staff?.showBubble(pickOne(here.staff.serve), 3500, true);
       if (m.mood) feel(m.mood);
@@ -2539,6 +2782,7 @@ function openObjectMenu(item, x, y) {
   if (item.type === 'dartboard') return void enqueue('🎯', 'Darts', () => doObjectAction(item, { id: 'pubdarts', label: 'Playing darts', icon: '🎯', anim: 'idle', gain: { fun: 0.5 }, open: playDarts }));
   openMenu(item.name, [
     ...(item.type === 'mailbox' && visiting() ? [{ icon: '🎁', label: 'Leave something on the doorstep', run: () => openLeave(x, y) }] : []),
+    ...(item.type === 'mailbox' && room === homeLot() ? [{ icon: '🚪', label: "Go round to a neighbour's", run: () => openRound(x, y) }] : []),
     ...(item.type === 'mailbox' && lodger ? [{ icon: '💬', label: `Have a word with ${lodger.def.name}`, run: () => { closeMenu(); converse(lodger.def, lodger.av); } },
       ...(room === ownLot() ? [{ icon: '🧳', label: 'Evict them (no more rent)', run: () => { closeMenu(); evict(); } }] : [])] : []),
     ...item.actions.map(a => ({ icon: a.icon, label: a.label, run: () => enqueue(a.icon, a.label, () => world.items.get(item.uid) === item && doObjectAction(item, a)) })),
@@ -3424,7 +3668,7 @@ async function loadCharacter(code, fetched = null) {
   me.friends = sanitizeFriends(data.friends);
   me.shared = sanitizeShared(data.shared); me.rented = sanitizeRented(data.rented);
   me.bills = sanitizeBills(data.bills); me.moods = sanitizeMoods(data.moods); me.partyDay = data.partyDay | 0; me.welcomed = String(data.welcomed || '').slice(0, 80);
-  me.step = sanitizeStep(data.step, false); me.farm = sanitizeFarm(data.farm);
+  me.step = sanitizeStep(data.step, false); me.farm = sanitizeFarm(data.farm); me.vis = sanitizeVis(data.vis);
   me.trophies = sanitizeTrophies(data.trophies); me.avatar.setTitle(trophyTitle(me.trophies.title));
   me.traits = sanitizeTraits(data.traits); me.freeTraits = data.freeTraits | 0; ccTraits = [...me.traits]; askedTraits = true;
   buildShop();
@@ -4013,7 +4257,7 @@ setInterval(() => {
 const SIM_MS = 500, SIM_KEEP = 2500, QUIET_MS = 4000; // (realtime messages are counted: 2 a second at most, and none when nothing moves)
 let simSent = '', simSentAt = 0;
 const PET_STATES = new Set(['idle', 'walk', 'stare', 'purr', 'groom', 'knock', 'beg', 'litter', 'eat', 'dig', 'rummage', 'hump', 'nap', 'perch', 'talk']);
-const NPC_DEFS = new Map([...LOCALS, POSTIE, ...CRASHERS, COP].map(d => [d.id, d]));
+const NPC_DEFS = new Map([...LOCALS, POSTIE, ...CRASHERS, COP, ...VISITORS].map(d => [d.id, d]));
 let simLeader = myId, simSince = 0, simNext = 0, wasLeading = true, lastSimTick = 0;
 const leading = () => simLeader === myId;
 const LATE = 9e15; // (an old version that doesn't say when it came in: never picked)
@@ -4508,5 +4752,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else splashDone();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { get leader() { return simLeader; }, livesHere, goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, pets, openPetMenu, petsState, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick, moveIn, moveOut, rentTick, checkLodger, evict, get lodger() { return lodger; } }; // handy for debugging in the console
+window.__game = { get leader() { return simLeader; }, livesHere, goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, startVisit, visitContext, openRound, goRound, get event() { return event; }, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, pets, openPetMenu, petsState, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick, moveIn, moveOut, rentTick, checkLodger, evict, get lodger() { return lodger; } }; // handy for debugging in the console
 frame();

@@ -166,6 +166,7 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/lines.js` | Picks what to say: no repeats until a list runs out, and fills in the {blanks} so lines change |
 | `js/moods.js` | Moods: what they are, what causes them, how much they matter |
 | `js/events.js` | Life events: the situations, choices, odds and outcomes |
+| `js/visits.js` | Visitors: neighbours who knock (or sleep in your hedge), your choices and what they do next; going round to theirs |
 | `js/party.js` | House parties: the guests, what they get up to, and the verdicts |
 | `js/jobgames.js` | The work minigames (drawing helpers in `js/jobkit.js`). They draw the painted icons, over a painted backdrop per career (`assets/games/<career>.webp`; the pub panel uses `pub.webp` and `oche.webp`; sources in `assets/games/gen`). `tools/games.html` runs all 60 at once |
 | `js/jobtiers.js` | Which minigame each tier of each career gets, and what's in it |

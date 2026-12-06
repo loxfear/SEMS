@@ -9,11 +9,6 @@ export const EVENTS = [
     { icon: '🚶', label: 'Take it to Gary', win: { text: "Gary went purple and gave you 🪙40 to never speak of this.", money: 40, mood: 'smug' } },
     { icon: '✂️', label: 'Open it', odds: 0.5, win: { text: 'An electric toothbrush. Eleven of them. You sold ten.', money: 90 }, lose: { text: "It was what you thought it was. Gary's watching from his window.", mood: 'guilty', needs: { fun: 10 } } },
   ] },
-  { id: 'hoa', icon: '📋', title: 'Karen has a clipboard', text: 'Karen from #7 says your house "brings down the energy of the street". The fine is 🪙60.', choices: [
-    { icon: '🪙', label: 'Pay the fine', cost: 60, win: { text: 'She gave you a receipt. And a pamphlet. And a look.' } },
-    { icon: '😎', label: 'Talk your way out', skill: 'charisma', odds: 0.4, win: { text: "You're now on the HOA board. You didn't want this, but you did win.", mood: 'smug', skill: { charisma: 0.15 } }, lose: { text: 'She fined you twice. Once for the tone.', money: -100, mood: 'robbed' } },
-    { icon: '🍑', label: 'Moon her', win: { text: "Fined for indecency: 🪙80. Worth every coin.", money: -80, needs: { fun: 35 } } },
-  ] },
   { id: 'mlm', icon: '💅', title: 'An old school friend', text: "\"Heyyy hun! Long time! Want to be your OWN BOSS?\" It's leggings. It's always leggings.", choices: [
     { icon: '🪙', label: 'Buy in', cost: 100, odds: 0.25, win: { text: 'You sold the lot to Jogging Jen before the seams went.', money: 320, mood: 'lucky' }, lose: { text: 'You own 100 coins of see-through leggings.', mood: 'robbed' } },
     { icon: '🙅', label: 'Block them', win: { text: 'The most satisfying button ever made.', needs: { fun: 12, social: -4 } } },
@@ -36,22 +31,9 @@ export const EVENTS = [
     { icon: '📞', label: 'Call a plumber', cost: 90, win: { text: 'He hit it once with a hammer. 🪙90.' } },
     { icon: '🎧', label: 'Turn up the music', win: { text: 'Problem solved until it very much is not.', junk: 'stain', needs: { fun: 5 } } },
   ] },
-  { id: 'cult', icon: '🕯️', title: 'Such nice people', text: 'Two people in matching robes would like to talk about your aura. They brought cake.', choices: [
-    { icon: '🍰', label: 'Hear them out, for the cake', odds: 0.6, win: { text: "Great cake. You're their treasurer now, apparently.", needs: { hunger: 30, social: 25 } }, lose: { text: 'You came to in a field, wearing a robe. Your wallet is lighter.', money: -70, mood: 'robbed' } },
-    { icon: '😈', label: 'Try to recruit THEM', skill: 'charisma', odds: 0.3, win: { text: 'You have two followers and a tithe.', money: 110, mood: 'smug', skill: { charisma: 0.2 } }, lose: { text: "They've heard better pitches. From ducks.", mood: 'insulted' } },
-  ] },
-  { id: 'dave', icon: '🥴', title: 'Dave is in your hedge', text: 'Drunk Dave is asleep in your hedge with his trousers on his head.', when: c => c.night || c.hour < 9, choices: [
-    { icon: '☕', label: 'Wake him with coffee', win: { text: "He cried, hugged you, and gave you 🪙30 that's still warm.", money: 30, needs: { social: 20, hygiene: -10 } } },
-    { icon: '🖍️', label: 'Draw on his face', skill: 'creativity', odds: 0.5, win: { text: "Honestly your best work. Dave's keeping it.", mood: 'proud', skill: { creativity: 0.2 } }, lose: { text: 'He woke up mid-moustache and threw up on your shoes.', junk: 'puke', needs: { hygiene: -20 } } },
-    { icon: '👛', label: 'Check his pockets', odds: 0.5, win: { text: '🪙45 and a fish. You kept the 🪙45.', money: 45, mood: 'guilty' }, lose: { text: 'Just the fish.', mood: 'guilty', needs: { hygiene: -10 } } },
-  ] },
   { id: 'crypto', icon: '🚀', title: 'A hot tip', text: 'Your cousin says BUTTCOIN is going to the moon. He has never been right about anything.', when: c => c.money >= 200, choices: [
     { icon: '🪙', label: 'Put in 🪙150', cost: 150, skill: 'logic', odds: 0.3, win: { text: 'It went up for nine minutes and you sold on minute eight. 🪙450!', money: 450, mood: 'lucky', skill: { logic: 0.15 } }, lose: { text: "BUTTCOIN's founder was last seen on a boat.", mood: 'robbed' } },
     { icon: '🧠', label: 'Explain why not', win: { text: "He blocked you. You've never felt so clever.", mood: 'smug', skill: { logic: 0.1 } } },
-  ] },
-  { id: 'lemonade', icon: '🍋', title: 'Lemonade stand', text: 'Old Mr. Pickles is selling lemonade outside your house. It is not lemonade-coloured.', when: c => !c.night, choices: [
-    { icon: '🥤', label: 'Drink it', cost: 5, odds: 0.5, win: { text: "It was beer. It's the best stand on the street.", needs: { fun: 25, bladder: -15 } }, lose: { text: "Don't ask. He didn't know either.", mood: 'queasy', needs: { bladder: -30 } } },
-    { icon: '📈', label: 'Demand a cut', skill: 'charisma', odds: 0.35, win: { text: 'You are now extorting a pensioner. 🪙25.', money: 25, mood: 'guilty' }, lose: { text: 'He has a lawyer. The lawyer is ninety and vicious.', money: -30 } },
   ] },
   { id: 'ghost', icon: '👻', title: 'In the walls', text: 'Someone is whispering in your walls. They want to know your Wi-Fi password.', when: c => c.night, choices: [
     { icon: '📶', label: 'Give it to them', win: { text: 'The whispering stopped. Your search history has gone up a lot.', needs: { fun: 10, social: 10 } } },

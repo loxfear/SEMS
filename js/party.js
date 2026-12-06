@@ -35,6 +35,11 @@ const VISIT_LINES = ["So this is where you live. Hm.", "I've just had a look in 
 const BYE = ["Right. I'm off, I've left something in the oven. Since Monday.", "Well, this was... yes.", 'Lovely. Same time never?', "I'd stay, but I've seen all of it now.", "I've put something in my pocket. You won't miss it.", "I've got to see {person} about {thing}.", "I'm off. {animal}'s waiting in the car.", "I've left {food} in {room}. For later."];
 /** Down the pub (see pub.js). */
 const PUB_MOVES = [{ anim: 'idle', w: 5, sec: [8, 16], drink: true }, { anim: 'chat', w: 4, sec: [6, 12], face: true }, { anim: 'dance', w: 1.5, sec: [6, 12] }, { anim: 'idle', w: 2, sec: [6, 12] }, { anim: 'fart', w: 0.4, sec: [3, 3] }, { anim: 'cry', w: 0.4, sec: [5, 8] }];
+/** What some visitors get up to instead (see visits.js). */
+export const VISIT_MOVES = {
+  stretch: [{ anim: 'flex', w: 3, sec: [4, 7] }, { anim: 'twerk', w: 2, sec: [4, 7] }, { anim: 'idle', w: 1, sec: [3, 5], drink: true }],
+  film: [{ anim: 'use', w: 4, sec: [4, 8] }, { anim: 'chat', w: 2, sec: [3, 6] }, { anim: 'wave', w: 1, sec: [2, 3] }],
+};
 const anyMove = (moves) => { let r = Math.random() * moves.reduce((n, m) => n + m.w, 0); return moves.find(m => (r -= m.w) < 0) || moves[0]; };
 
 /** What people say about it afterwards, by how good it was on average (0-100). */
@@ -99,6 +104,27 @@ export class Party {
     this.guests.set(def.id, g);
     av.setPath([new THREE.Vector3(door.x, 0, SIDEWALK_Z), door], () => { av.speed = 1.7; this.wander(g); });
   }
+  /**
+   * Somebody comes round and waits outside (see visits.js): up the path to `to` (a world point by the front door, or
+   * anywhere on the lot), where they stop and `then(g)`. They stay put ('busy') until you `enter` or `leave` them.
+   */
+  call(def, from, to, then) {
+    const door = this.opts.door(), av = this.body(def);
+    av.root.position.copy(from); av.speed = 2.3;
+    this.scene.add(av.root);
+    const g = { def, av, state: 'coming', until: 0, visit: true };
+    this.guests.set(def.id, g);
+    if (from.distanceTo(to) < 0.01) { g.state = 'busy'; setTimeout(() => then?.(g), 0); return g; } // (already there)
+    const rest = this.opts.route(door, to) || [to];
+    av.setPath([new THREE.Vector3(door.x, 0, SIDEWALK_Z), door, ...rest], () => { g.state = 'busy'; then?.(g); });
+    return g;
+  }
+  /** Come in and make yourself at home for a while (moves: what they get up to, if not the usual). */
+  enter(g, ms = 120000, moves = null) {
+    if (this.guests.get(g.def.id) !== g || g.state === 'leaving') return;
+    g.moves = moves; g.leaveAt = performance.now() + ms; g.av.speed = 1.7;
+    this.wander(g);
+  }
   /** Somebody who was already here when you came in. */
   seat(def, ms = 180000) {
     const door = this.opts.door(); let at = null;
@@ -119,7 +145,7 @@ export class Party {
     g.av.setPath(path, () => this.act(g));
   }
   act(g) {
-    const m = anyMove(this.pub ? PUB_MOVES : this.on ? MOVES : CALM);
+    const m = anyMove(g.moves || (this.pub ? PUB_MOVES : this.on ? MOVES : CALM));
     g.state = 'act'; g.until = performance.now() + (m.sec[0] + Math.random() * (m.sec[1] - m.sec[0])) * 1000;
     g.av.anim = m.anim;
     if (m.drink) { g.av.hold('mug', 20); g.av.drunk = Math.min(1, (g.av.drunk || 0.2) + 0.2); }

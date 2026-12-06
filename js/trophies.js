@@ -17,6 +17,7 @@ export const TROPHIES = [
   { id: 'hedge', icon: '🌳', title: 'Hedge Fund Manager', text: 'Leave 10 orders in the hedge', on: 'order', n: 10, pay: 500 },
   { id: 'sing', icon: '🎤', title: 'Karaoke Criminal', text: 'Sing 10 songs in public', on: 'sang', n: 10, pay: 250 },
   { id: 'spin', icon: '🎰', title: 'The House Always Wins', text: 'Pull the fruit machine 50 times', on: 'spin', n: 50, pay: 200 },
+  { id: 'door', icon: '🚪', title: 'The Revolving Door', text: 'Deal with 25 neighbours at the door (or on theirs)', on: 'visit', n: 25, pay: 250 },
   { id: 'round', icon: '🍻', title: "Everybody's Best Mate", text: 'Buy 5 rounds for everyone', on: 'round', n: 5, pay: 300 },
   { id: 'prank', icon: '🔥', title: 'Terrible Neighbour', text: "Leave 10 horrible things on people's doorsteps", on: 'prank', n: 10, pay: 300 },
   { id: 'gift', icon: '🎁', title: 'Suspiciously Nice', text: 'Leave 5 real presents or notes', on: 'gift', n: 5, pay: 200 },

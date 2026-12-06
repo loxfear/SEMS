@@ -204,6 +204,27 @@ export const PLACES = {
       donate: { name: 'Donate a bag of your old tat', icon: '🎁', cost: 0, dur: 4, gain: { social: 3 }, mood: 'saint' },
     },
   },
+  // Not on the map: you only get in when Gary asks for a hand with his new sofa (see visits.js)
+  gary: {
+    name: "Gary's House", icon: '🏡', where: "round at Gary's 🏡", sub: 'Shoes off', crowd: false, hidden: true,
+    hello: "🏡 Gary's house. It's spotless. The carpet has been hoovered into stripes. The new sofa is in the middle of the room, in plastic. Tap it.",
+    nobuild: '🔨 Gary has gone pale. Put that down. Build at your own place.',
+    layout: () => lot({ box: [4, 17, 4, 13], floor: (x, z) => (x >= 13 ? 't' : 'w'), inner: [['v', 13, 4, 8]] }, [
+      ['sofa', 7, 8, 'S'], ['armchair', 5, 6, 'E'], ['tv', 8, 4, 'S'], ['rug_lilac', 8, 6, 'S'], ['floorlamp', 4, 4, 'S'], ['plant', 11, 4, 'S'], ['bookshelf', 12, 4, 'S'],
+      ['fridge', 14, 4, 'S'], ['stove', 15, 4, 'S'], ['ksink', 16, 4, 'S'], ['table', 15, 7, 'S'], ['chair', 14, 7, 'E'], ['chair', 17, 7, 'W'],
+      ['bigwindow', 10, 13, 'N'], ['window', 4, 10, 'E'], ['window', 17, 10, 'W'], ['floorlamp', 12, 12, 'N'],
+      ['gnome', 9, 15, 'S'], ['gnome', 4, 15, 'S'], ['bush', 2, 15, 'S'], ['bush', 19, 15, 'S'], ['bush', 2, 9, 'S'], ['bush', 19, 9, 'S'], ['tree', 1, 2, 'S'], ['tree', 20, 2, 'S'],
+    ], { s: 'gable', c: 1 }),
+    staff: { id: 'gary', name: 'Gary', till: 'sofa', at: [10, 9], traits: ['neat', 'bodger'], look: { skin: 1, hair: 5, shirt: 3, pants: 1, style: 5, face: 1, build: 2, top: 0 },
+      hi: ['Lift with your legs. Not those legs. Your other legs.', "Mind the carpet. I've just done the stripes.", 'Coaster. COASTER.', "It's leather. It's leather-ish. It's from a leather family.", "Don't look in the spare room. It's for the trains."],
+      serve: ['Lovely. Lovely. Mind the skirting.', "Now THAT is teamwork.", "Don't tell Karen you've been in.", "I'll never forget this. I've written it down."] },
+    menu: {
+      lift: { name: 'Help Gary lift the sofa', icon: '💪', cost: 0, dur: 12, anim: 'use', gain: { energy: -2, hygiene: -1 }, skill: { fitness: 0.25, handy: 0.1 }, earn: 40, rel: { f: 8 }, mood: 'pumped', once: true },
+      tea: { name: "Have a cup of tea (he's got the good biscuits)", icon: '☕', cost: 0, dur: 10, anim: 'idle', gain: { hunger: 2, social: 4, fun: 1 }, rel: { f: 2 } },
+      edges: { name: 'Compliment his edges', icon: '📐', cost: 0, dur: 5, anim: 'chat', gain: { social: 3 }, skill: { charisma: 0.05 }, rel: { f: 4 } },
+      plastic: { name: 'Take the plastic off the sofa', icon: '😱', cost: 0, dur: 4, gain: { fun: 8 }, rel: { f: -10 }, mood: 'smug' },
+    },
+  },
 };
 export const placeOf = (room) => (Object.hasOwn(PLACES, room) ? PLACES[room] : null);
 

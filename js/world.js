@@ -282,6 +282,7 @@ Object.assign(CATALOG, {
     { id: 'oldnews', label: 'Read a newspaper from 1987', icon: '📰', anim: 'read', dur: 8, gain: { fun: 2 }, skill: { logic: 0.02 } }] }),
   bottles: junk('Empty bottle graveyard', '🍾', { actions: [clean('Bag up the bottles', 6)] }),
   stain: junk('Suspicious stain', '🟤', { block: false, haul: 20, actions: [clean("Scrub it (don't ask what it is)", 7, { hygiene: -3 })] }),
+  hole: junk("A hole (Derek's)", '🕳️', { block: false, haul: 15, actions: [clean('Fill it in', 6, { hygiene: -3, fun: -0.5 })] }),
   cups: junk('Party cups', '🥤', { block: false, haul: 10, actions: [clean('Pick up the cups', 4)] }),
   bogroll: junk('Bog roll', '🧻', { left: true, block: false, use: SIT_AROUND, haul: 10, actions: [clean('Pick up the bog roll', 4)] }),
   poop: junk('A little present from the pet', '💩', { block: false, haul: 15, actions: [clean('Pick it up with a bag on your hand', 4, { hygiene: -4, fun: -1 })] }),
@@ -896,6 +897,13 @@ Object.assign(BUILDERS, {
       const m = new THREE.Mesh(new THREE.CircleGeometry(r, 10), noOutline(mat('#5a4a2c', { transparent: true, opacity: 0.8 })));
       m.rotation.x = -Math.PI / 2; m.position.set(x, 0.012, z); m.receiveShadow = true; g.add(m);
     }
+  },
+  hole(g) { // a dark pit in the lawn and the dirt from it, heaped up beside it
+    const m = new THREE.Mesh(new THREE.CircleGeometry(0.27, 12), noOutline(mat('#2e2418')));
+    m.rotation.x = -Math.PI / 2; m.position.set(-0.06, 0.014, 0.04); g.add(m);
+    const rim = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.33, 12), noOutline(mat('#6b5233')));
+    rim.rotation.x = -Math.PI / 2; rim.position.set(-0.06, 0.013, 0.04); g.add(rim);
+    for (const [x, z, r, h] of [[0.27, -0.2, 0.15, 0.1], [0.17, -0.3, 0.1, 0.07], [0.33, -0.06, 0.08, 0.05]]) cyl(g, r * 0.5, r, h, '#7a5c37', x, h / 2, z, 9);
   },
   cups(g) {
     for (const [x, z, tip] of [[-0.2, 0.12, 0], [0.16, 0.22, 1.5], [0.24, -0.16, 0], [-0.14, -0.22, 1.5], [0.02, 0.02, 1.5]]) {

@@ -1274,6 +1274,11 @@ function dailyBill() { return Math.min(250, 30 + Math.round(houseValue(world.get
 function billsTick(day) {
   if (room !== homeLot() || creatorOpen) return; // the bills find you when you get home
   if (!me.bills.day) { me.bills.day = day; return; }
+  if (me.bills.due > 3 * 250) { // more than one bill can be now (3 days at the most, 🪙250 a day at the most): stacked up under the old rules. Written off down to one bill
+    me.bills.due = dailyBill(); me.bills.late = 0;
+    renderMoney(); saveProfile(); cloudSave();
+    toast(`🧾 The council lost your old bills down the back of a radiator. You just owe one: 🪙${me.bills.due}.`, 6000);
+  }
   if (day <= me.bills.day) return;
   const days = Math.min(3, day - me.bills.day), wasOut = powerOut();
   me.bills.day = day;

@@ -11,6 +11,7 @@ const pic = (id) => {
   if (!im) { im = new Image(); im.decoding = 'async'; im.src = new URL(`../assets/games/farm_${id}.webp`, import.meta.url).href; art.set(id, im); }
   return im.complete && im.naturalWidth ? im : null;
 };
+const ART = ['pot', 'trowel', 'glove', 'seeds', 'can', 'secateurs', 'bowl', 'jar', 'board', 'knife', 'spoon', 'portion', 'baggie', 'sealed'];
 const tints = new Map();
 function tinted(id, color) {
   const im = pic(id); if (!im) return null;
@@ -18,7 +19,7 @@ function tinted(id, color) {
   if (!c) {
     c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
     const t = c.getContext('2d'); t.drawImage(im, 0, 0);
-    t.globalCompositeOperation = 'multiply'; t.fillStyle = mixColor(color, '#ffffff', 0.3); // (a bit lighter: multiplying darkens) t.fillRect(0, 0, c.width, c.height);
+    t.globalCompositeOperation = 'multiply'; t.fillStyle = mixColor(color, '#ffffff', 0.3); t.fillRect(0, 0, c.width, c.height); // (a bit lighter: multiplying darkens)
     t.globalCompositeOperation = 'destination-in'; t.drawImage(im, 0, 0);
     tints.set(key, c);
   }
@@ -44,7 +45,14 @@ const seg = (a, b, c, d) => { // do the lines a-b and c-d cross?
 const ell = (g, x, y, rx, ry, color, rot = 0) => { g.fillStyle = color; g.beginPath(); g.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), rot, 0, 7); g.fill(); };
 const mixColor = (a, b, t) => { const p = (c) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); const A = p(a), B = p(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
 
-function pot(g, soil = '#5a3d2b') {
+/** The flowerpot, its soil centred on (180, 262), darker the wetter it is (0-1). */
+function pot(g, wet = 0) {
+  if (pic('pot')) { // (painted: its soil's an ellipse 85% across, 16% down)
+    const w = 280, h = w * 380 / 560; put(g, pic('pot'), 180, 262 - 0.16 * h + h / 2, w);
+    if (wet > 0) { g.globalAlpha = wet * 0.45; ell(g, 180, 262, 116, 21, '#1e120a'); g.globalAlpha = 1; }
+    return;
+  }
+  const soil = mixColor('#5a3d2b', '#3a2619', wet);
   g.fillStyle = '#b8643a'; g.beginPath(); g.moveTo(60, 256); g.lineTo(300, 256); g.lineTo(272, 410); g.lineTo(88, 410); g.closePath(); g.fill();
   g.fillStyle = '#a3552f'; g.fillRect(84, 396, 192, 14);
   box(g, 46, 232, 268, 30, '#c97447', 8);
@@ -98,16 +106,16 @@ export function plantGame(o, c) {
     },
     draw(g) {
       backdrop(g, '#e8dcc0', () => box(g, 0, 330, W, 110, '#cdb58e', 0));
-      pot(g, mixColor('#5a3d2b', '#3a2619', clamp(water * 1.4, 0, 1)));
+      pot(g, clamp(water * 1.4, 0, 1));
       const open = dig * (1 - cover);
       ell(g, 180, 264, 14 + open * 30, 5 + open * 10, '#2e1e14');
       for (let i = 0; i < 6; i++) if (dig > i / 6) ell(g, 120 + i * 24 + (i % 2) * 6, 252 - (i % 3) * 3, 9, 5, '#6b4a33'); // the dug-up pile
       for (const s of seeds) if (!(s.ok && s.y >= 262 && cover > 0.6)) ell(g, s.x, s.y, 5, 3.5, s.ok ? '#e8d6a0' : '#bba070');
       for (const d of drops) ell(g, d.x, d.y, 2.5, 5, '#6fb7e8');
       if (stage === 'over' || stage === 'end') { g.strokeStyle = '#4f9d4a'; g.lineWidth = 4; g.beginPath(); g.moveTo(180, 262); g.lineTo(180, 238); g.stroke(); ell(g, 172, 236, 9, 4, '#6fbf4a', -0.4); ell(g, 188, 236, 9, 4, '#6fbf4a', 0.4); }
-      if (stage === 'dig') emoji(g, '🥄', px + 14, py - 18, 46, 0.6 + Math.sin(o.t * 12) * (prev ? 0.15 : 0));
-      if (stage === 'cover') emoji(g, '🧤', px, py - 14, 46, Math.sin(o.t * 10) * (prev ? 0.2 : 0));
-      if (stage === 'seed') { box(g, px - 20, py - 60, 40, 50, '#f4e7c8', 6); emoji(g, c.crop.icon, px, py - 38, 26); text(g, `${Math.min(3, seeds.filter(s => s.ok).length)}/3`, px, py - 74, 13); }
+      if (stage === 'dig' && !put(g, pic('trowel'), px + 18, py - 22, 66, Math.sin(o.t * 12) * (prev ? 0.15 : 0))) emoji(g, '🥄', px + 14, py - 18, 46, 0.6 + Math.sin(o.t * 12) * (prev ? 0.15 : 0));
+      if (stage === 'cover' && !put(g, pic('glove'), px + 14, py - 18, 68, Math.sin(o.t * 10) * (prev ? 0.2 : 0))) emoji(g, '🧤', px, py - 14, 46, Math.sin(o.t * 10) * (prev ? 0.2 : 0));
+      if (stage === 'seed') { if (!put(g, pic('seeds'), px, py - 38, 48)) box(g, px - 20, py - 60, 40, 50, '#f4e7c8', 6); emoji(g, c.crop.icon, px, py - 37, pic('seeds') ? 20 : 26); text(g, `${Math.min(3, seeds.filter(s => s.ok).length)}/3`, px, py - 74, 13); }
       if (stage === 'water' || stage === 'end') {
         if (!put(g, pic('can'), 214, 118, 120, held ? -0.55 : -0.1)) emoji(g, '🪣', 150, 120, 60, held ? -0.7 : -0.2);
         box(g, 40, 26, 280, 22, '#fff9', 9); box(g, 40 + 280 * LO, 26, 280 * (HI - LO), 22, '#7ccf7c', 6); // (how wet: let go in the green)
@@ -159,7 +167,7 @@ export function harvestGame(o, c) {
         else ell(g, p.x, p.y, 30, 12, '#5f9e48', Math.atan2(p.b[1] - p.a[1], p.b[0] - p.a[0]));
       }
       emoji(g, '🧺', basket.x, basket.y, 58); text(g, `${got}/${n}`, basket.x, basket.y - 44, 15, INK, 'center', 200, 4);
-      emoji(g, '✂️', px + 10, py - 10, 40, prev ? Math.sin(o.t * 30) * 0.3 : 0);
+      if (!put(g, pic('secateurs'), px + 12, py - 12, 60, prev ? Math.sin(o.t * 30) * 0.2 : 0)) emoji(g, '✂️', px + 10, py - 10, 40, prev ? Math.sin(o.t * 30) * 0.3 : 0);
     },
   };
 }
@@ -248,20 +256,23 @@ export function mixGame(o, c) {
     draw(g) {
       backdrop(g, '#efe4d0', () => box(g, 0, 150, W, 290, '#c9a77c', 0));
       // the bowl
-      ell(g, bowl.x, bowl.y + 58, bowl.rx * 0.8, 14, '#0002');
-      g.fillStyle = '#e8e2d6'; g.beginPath(); g.ellipse(bowl.x, bowl.y, bowl.rx, bowl.ry * 2.6, 0, 0, Math.PI); g.fill();
-      ell(g, bowl.x, bowl.y, bowl.rx, bowl.ry, '#f7f3ea'); ell(g, bowl.x, bowl.y + 3, bowl.rx - 10, bowl.ry - 6, '#d8d0c0');
+      if (pic('bowl')) { const w = bowl.rx * 2.2, h = w * 330 / 560; put(g, pic('bowl'), bowl.x, bowl.y - 0.3 * h + h / 2, w); } // (its opening: 90% across, 30% down)
+      else {
+        ell(g, bowl.x, bowl.y + 58, bowl.rx * 0.8, 14, '#0002');
+        g.fillStyle = '#e8e2d6'; g.beginPath(); g.ellipse(bowl.x, bowl.y, bowl.rx, bowl.ry * 2.6, 0, 0, Math.PI); g.fill();
+        ell(g, bowl.x, bowl.y, bowl.rx, bowl.ry, '#f7f3ea'); ell(g, bowl.x, bowl.y + 3, bowl.rx - 10, bowl.ry - 6, '#d8d0c0');
+      }
       const set = lumps.length ? 0.35 : 1; // (once it's set, what's left is a smear)
       if (fill) { ell(g, bowl.x, bowl.y + 6, (bowl.rx - 14) * (0.6 + fill * 0.4) * set, (bowl.ry - 9) * (0.6 + fill * 0.4) * set, color); if (stage === 'stir') for (let i = 0; i < 3; i++) { g.strokeStyle = '#fff6'; g.lineWidth = 3; g.beginPath(); g.ellipse(bowl.x, bowl.y + 6, 20 + i * 18, 6 + i * 5, 0, turns * 6 + i, turns * 6 + i + 2); g.stroke(); } }
       // what's waiting to go in
-      if (stage === 'pour') { const [x, y] = held === 'from' ? [px, py] : [from.x, from.y]; box(g, x - 28, y - 34, 56, 64, '#f4e7c8', 8); emoji(g, c.icon, x, y - 4, 34); }
+      if (stage === 'pour') { const [x, y] = held === 'from' ? [px, py] : [from.x, from.y]; if (put(g, pic('jar'), x, y - 2, 64, held === 'from' && inBowl(px, py, 1.2) ? 1.9 : 0)) { if (held !== 'from') emoji(g, c.icon, x, y + 8, 22); } else { box(g, x - 28, y - 34, 56, 64, '#f4e7c8', 8); emoji(g, c.icon, x, y - 4, 34); } }
       if (stage === 'pour' || stage === 'add' || stage === 'chop') {
-        if (c.grown && stage === 'chop') { box(g, 220, 360, 120, 60, '#b98a57', 10); if (chops < 4) emoji(g, c.addIcon, 280, 388, 44 - chops * 6); emoji(g, '🔪', px + 12, py - 12, 40, -0.6); }
+        if (c.grown && stage === 'chop') { if (!put(g, pic('board'), 280, 390, 136)) box(g, 220, 360, 120, 60, '#b98a57', 10); if (chops < 4) emoji(g, c.addIcon, 280, 388, 44 - chops * 6); if (!put(g, pic('knife'), px + 16, py - 16, 64)) emoji(g, '🔪', px + 12, py - 12, 40, -0.6); }
         else if (!(c.grown && stage === 'pour')) { const [x, y] = held === 'add' ? [px, py] : [add.x, add.y]; emoji(g, c.addIcon, x, y, 52, held === 'add' && !c.grown ? 2.4 + Math.sin(o.t * 20) * 0.3 : 0); }
         else emoji(g, c.addIcon, add.x, add.y, 52);
         for (const p of pieces) ell(g, p.x, p.y, 7, 5, c.addColor);
       }
-      if (stage === 'stir') emoji(g, '🥄', held === 'spoon' ? px : bowl.x + 60, held === 'spoon' ? py - 20 : bowl.y - 40, 50, 0.4);
+      if (stage === 'stir') { const sx = held === 'spoon' ? px : bowl.x + 60, sy = held === 'spoon' ? py - 20 : bowl.y - 40; if (!put(g, pic('spoon'), sx + 6, sy - 14, 58, 0.25)) emoji(g, '🥄', sx, sy, 50, 0.4); }
       if (stage === 'bag' || stage === 'end' || stage === 'over') {
         for (let i = 0; i < c.n; i++) {
           const [x, y] = bagAt(i), b = bags[i];
@@ -286,6 +297,7 @@ export function mixGame(o, c) {
 export function runFarmGame(canvas, make, about, { hint = () => {}, sound = () => {}, done }) {
   const g = canvas.getContext('2d'), pops = [];
   g.scene = null;
+  ART.forEach(pic); // (start them all loading now, so none pops in halfway)
   let raf = 0, last = 0, over = false;
   const o = {
     t: 0, sound, hint,

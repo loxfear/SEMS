@@ -31,7 +31,7 @@ export const CROPS = {
   chilli: { name: 'Arse-burner chillies', icon: '🌶️', seed: 10, min: 7, n: 4, price: 13, legal: true, eat: 5, fx: 'spicy', leaf: '#3f8a3f', fruit: '#e0532a' },
   sunflower: { name: 'Sunflowers', icon: '🌻', seed: 12, min: 8, n: 3, price: 15, legal: true, eat: 4, fx: 'lovedup', leaf: '#5d9a3e', fruit: '#f2c12e' },
   pumpkin: { name: 'Pumpkins', icon: '🎃', seed: 18, min: 14, n: 2, price: 55, legal: true, eat: 30, fx: 'spooky', leaf: '#5d8f3a', fruit: '#e58a2a' },
-  giggle: { name: 'Giggleweed', icon: '🌿', seed: 25, min: 9, n: 4, price: 26, fx: 'giggly', leaf: '#7bbf3f', fruit: '#c9e26a' },
+  giggle: { name: 'Giggleweed', icon: '🍃', seed: 25, min: 9, n: 4, price: 26, fx: 'giggly', leaf: '#7bbf3f', fruit: '#c9e26a' },
   snore: { name: 'Snorewort', icon: '🪻', seed: 35, min: 12, n: 4, price: 36, after: 8, fx: 'sleepy', leaf: '#5a7fa8', fruit: '#9b7bd0' },
   moon: { name: 'Moon Caps', icon: '🍄', seed: 50, min: 16, n: 4, price: 50, after: 25, fx: 'trippy', leaf: '#e9dcc3', fruit: '#7fd6e0' },
   cactus: { name: 'Wobble Cactus', icon: '🌵', seed: 70, min: 18, n: 4, price: 64, after: 45, fx: 'wobbly', leaf: '#4f8a5a', fruit: '#ff7aa2' },
@@ -166,7 +166,7 @@ export const RAID = { id: 'raid', icon: '🚓', title: 'Officer Dunk is at the d
   { icon: '🚽', label: 'Flush the lot', win: { text: "All gone. The sewer rats are having the best night of their lives.", flush: true, heat: -100 } },
   { icon: '🪙', label: 'A donation to the police ball', cost: 150, win: { text: "There is no police ball. There is now a police jet ski.", heat: -60 } },
   { icon: '😎', label: '"It\'s oregano, officer"', skill: 'charisma', odds: 0.35, win: { text: 'He put it on a pizza. He has not blinked since.', heat: -70, mood: 'smug' }, lose: { text: "Evidence bag, 🪙200 fine, and he kept the pizza.", money: -200, flush: true, heat: -60, mood: 'robbed' } },
-  { icon: '🌿', label: 'Offer him some', odds: 0.45, win: { text: 'He gave you 🪙60, a hug and his handcuffs.', money: 60, heat: -100, mood: 'lucky' }, lose: { text: '"I have a drug test on Thursday," he sobbed, and fined you 🪙150.', money: -150, flush: true, heat: -60, mood: 'robbed' } },
+  { icon: '🍃', label: 'Offer him some', odds: 0.45, win: { text: 'He gave you 🪙60, a hug and his handcuffs.', money: 60, heat: -100, mood: 'lucky' }, lose: { text: '"I have a drug test on Thursday," he sobbed, and fined you 🪙150.', money: -150, flush: true, heat: -60, mood: 'robbed' } },
 ] };
 export const DEAL_LINES = {
   yes: ["I'm buying this for a friend. The friend is me.", 'Do you take coupons?', "It's for my back.", 'Put it in the hedge like last time.'],

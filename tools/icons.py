@@ -69,6 +69,7 @@ ICONS = {  # id: (emoji, what to draw)
   'poo': ('💩', 'a cartoon swirl of poo with a cheeky grin'),
   'peach': ('🍑', 'a peach (bum-shaped), orange-pink with a leaf'),
   'plant': ('🌿', 'a green sprig with leaves'),
+  'weed': ('🍃', 'a cannabis leaf, seven serrated leaflets (Giggleweed)'),
   'tree': ('🌳', 'a round leafy tree with a trunk'),
   'cat': ('🐈', 'a sitting grey tabby cat, side view (like the sleeping cat in the concept)'),
   'mic': ('🎤', 'a handheld microphone'),

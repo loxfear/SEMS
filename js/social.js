@@ -19,8 +19,8 @@ export const SOCIAL = {
             askText: 'wants to make out with you 💋', yes: 'Pucker up 💋', no: 'Ew, no' },
   woohoo: { id: 's_woohoo', label: 'WooHoo', icon: '🔥', anim: 'woohoo', dur: 18, gain: { fun: 6, social: 4, energy: -1, hygiene: -1 }, recv: { fun: 6, social: 4 }, rel: { r: 10, f: 3 }, need: { r: 50 }, ask: true, bed: true, seat: true, verb: 'is WooHoo-ing with',
             askText: 'wants to WooHoo 😏🔥', yes: 'Hell yes 🔥', no: 'Not tonight, I have a headache' },
-  share:  { id: 's_share', label: 'Share something from your stash', icon: '🌿', anim: 'use', dur: 4, gain: { social: 5, fun: 6 }, recv: { social: 12, fun: 20 }, rel: { f: 5 }, ask: true, verb: 'shared something suspicious with',
-            askText: 'is offering you something from a little bag 🌿', yes: 'What could go wrong', no: "No thanks, I've seen you afterwards" },
+  share:  { id: 's_share', label: 'Share something from your stash', icon: '🍃', anim: 'use', dur: 4, gain: { social: 5, fun: 6 }, recv: { social: 12, fun: 20 }, rel: { f: 5 }, ask: true, verb: 'shared something suspicious with',
+            askText: 'is offering you something from a little bag 🍃', yes: 'What could go wrong', no: "No thanks, I've seen you afterwards" },
   // Milestones (to: the status you both get. need.s: what you have to be now. cost: what you pay)
   date:   { id: 's_date', label: 'Ask them out', icon: '💕', anim: 'hug', dur: 4, gain: { social: 8, fun: 4 }, recv: { social: 15, fun: 6 }, rel: { r: 8, f: 3 }, need: { r: 40, s: ['', 'ex'] }, ask: true, to: 'dating', mood: 'loved', verb: 'is now dating',
             askText: 'wants to go out with you. Like, officially 💕', yes: "Fine. Yes. Don't make it weird", no: 'I see you more as a cousin' },

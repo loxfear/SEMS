@@ -3339,8 +3339,8 @@ function hideActionChip() { $('actionChip').hidden = true; }
 $('actionCancel').addEventListener('click', () => stopAction());
 
 // Toasts: one at a time, with a breather between them, so they're not on screen back to back. A reply to something
-// you just tapped goes first (cutting in, the one it cut off comes back after); the rest wait while a menu, a
-// minigame or a card is open. Each makes its own sound as it shows (`snd`: 'jingle' for good news).
+// you just tapped is next in line (it never cuts off the one showing), and shows even with a menu open; the rest wait
+// while a menu, a minigame or a card is open. Each makes its own sound as it shows (`snd`: 'jingle' for good news).
 const TOAST_GAP = 1400, toastQ = [];
 let toastOn = null, toastTimer = 0, toastGapUntil = 0;
 const screenBusy = () => !$('menu').hidden || !$('farmOverlay').hidden || !$('noticePanel').hidden || !$('mePanel').hidden || !$('setPanel').hidden || creatorOpen;
@@ -3351,11 +3351,6 @@ function toast(msg, ms = 2200, snd = 'pop') {
   const t = { msg, ms, snd, tap };
   if (tap) toastQ.unshift(t); else toastQ.push(t);
   while (toastQ.length > 6) toastQ.splice(toastQ.findIndex(x => !x.tap), 1); // (old news drops off)
-  if (tap && toastOn && !toastOn.tap) { // cut in: the one showing comes back after, if it wasn't mostly read
-    const cut = toastOn; clearTimeout(toastTimer); toastOn = null;
-    if (performance.now() - cut.at < cut.ms * 0.6) toastQ.splice(1, 0, cut);
-    toastGapUntil = 0;
-  }
   pumpToast();
 }
 function pumpToast() {

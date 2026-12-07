@@ -217,12 +217,12 @@ def female(i, p, b):
         for cx in (-0.05, 0.05): p.y -= 0.05 * bump(p.x, cx, 0.045) * bump(p.z, SHOULDER_Y - 0.13, 0.06)
     if p.y > 0: p.y += 0.03 * bump(p.z, HIP + 0.02, 0.08)   # and a bum
     return p
-body.shape_key_add(name='Basis')
+body.shape_key_add(name='Basis', from_mix=False)
 for name, fn in (('Female', female), ('Heavy', heavy), ('Thin', thin)):
-    key = body.shape_key_add(name=name)
+    key = body.shape_key_add(name=name, from_mix=False)
     for i, p in enumerate(shape(fn)): key.data[i].co = p
 # Blink: each eyelid swings down over its eye, round the eye's middle
-key = body.shape_key_add(name='Blink')
+key = body.shape_key_add(name='Blink', from_mix=False)  # (from_mix would copy the shapes above)
 for g in [g for g in body.vertex_groups if g.name.startswith('lid_')]:
     c = EYE_C[g.name[4:]]; rot = Matrix.Rotation(BLINK, 3, 'X')
     for i, v in enumerate(body.data.vertices):
@@ -250,8 +250,8 @@ for mat, objs in by_mat.items():
     g.name = g.data.name = {'Shirt': 'Shirt', 'Pants': 'Trousers', 'Shoes': 'Shoes'}[mat]
     g.vertex_groups.clear()
     groups = {vg.name: g.vertex_groups.new(name=vg.name) for vg in body.vertex_groups}
-    g.shape_key_add(name='Basis')
-    gk = [g.shape_key_add(name=n) for n in names[1:]]
+    g.shape_key_add(name='Basis', from_mix=False)
+    gk = [g.shape_key_add(name=n, from_mix=False) for n in names[1:]]
     g.data.update()
     for v in g.data.vertices:
         # the body straight in under it (so the inside of a sleeve follows the arm, not the side it hangs against);

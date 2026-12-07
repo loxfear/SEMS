@@ -627,10 +627,11 @@ const BUILDERS = {
   sofa(g) {
     const c1 = '#3f8f8a', c2 = '#357a76', c3 = '#4aa39d';
     // (the arms stand a little proud of the base and the back: faces in the same plane flicker)
-    box(g, 2.76, 0.36, 0.8, c1, 0, 0.18, 0);
-    box(g, 2.76, 0.55, 0.22, c2, 0, 0.6, -0.29);
-    box(g, 0.22, 0.55, 0.84, c2, 1.3, 0.28, 0); box(g, 0.22, 0.55, 0.84, c2, -1.3, 0.28, 0);
-    box(g, 1.18, 0.1, 0.6, c3, -0.6, 0.41, 0.06); box(g, 1.18, 0.1, 0.6, c3, 0.6, 0.41, 0.06);
+    // (and it stops short of the walls at either end: it's often in a corner)
+    box(g, 2.68, 0.36, 0.8, c1, 0, 0.18, 0);
+    box(g, 2.68, 0.55, 0.22, c2, 0, 0.6, -0.29);
+    box(g, 0.22, 0.55, 0.84, c2, 1.26, 0.28, 0); box(g, 0.22, 0.55, 0.84, c2, -1.26, 0.28, 0);
+    box(g, 1.14, 0.1, 0.6, c3, -0.58, 0.41, 0.06); box(g, 1.14, 0.1, 0.6, c3, 0.58, 0.41, 0.06);
     box(g, 0.35, 0.3, 0.12, '#f3a712', -0.95, 0.6, -0.15).rotation.z = 0.2;
   },
   coffeetable(g) {
@@ -1316,7 +1317,23 @@ export function buildModel(type, fin = 1) {
   pieceColor = (WALL_FINISHES[fin] || WALL_FINISHES[1]).color;
   try { BUILDERS[type]?.(g, CATALOG[type]); } finally { pieceColor = WALL_CREAM; }
   if (CATALOG[type].hung) g.traverse(o => { if (o.isMesh) o.userData.upper = true; }); // comes and goes with the wall it's on
+  standOffWall(g, CATALOG[type]);
   return g;
+}
+/** Things go against the wall, not into it: whatever stands taller than a cut-down wall (or hangs on one) and reaches
+ *  back past the wall's face is moved forward, just clear of it (never past the front of its own tiles). */
+function standOffWall(g, def) {
+  if (def.opening || def.ceiling || def.spin || def.stairs) return;
+  const face = -def.d / 2 + WALL_T / 2, bb = new THREE.Box3();
+  let back = Infinity, front = -Infinity;
+  g.updateMatrixWorld(true);
+  g.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh) return;
+    bb.setFromObject(o); front = Math.max(front, bb.max.z);
+    if (def.hung || bb.max.y > WALL_H + 0.04) back = Math.min(back, bb.min.z);
+  });
+  const shift = Math.min(face + 0.01 - back, 0.09, def.d / 2 + 0.02 - front);
+  if (shift > 0.002) for (const c of g.children) c.position.z += shift;
 }
 
 /** The wall edge a door/window sits in: the edge behind its tile (it faces out of the wall, like furniture against one). */
@@ -1917,6 +1934,7 @@ export class World {
     } : null;
 
     const g = mergeStatic(buildModel(p.type, def.opening ? this.onLevel(p.l || 0, () => this.wallFinish(...openingEdge(p.x, p.z, p.face))) || 1 : 1));
+    const bb = def.opening ? null : new THREE.Box3().setFromObject(g); // (its own size, before it's turned and put in place)
     // static parts go into the floor's batch (anything flagged — TV screens, cutaway bits — stays live)
     if (!def.ceiling) g.traverse(o => {
       if (!o.isMesh || o.isInstancedMesh || Object.keys(o.userData).length || Array.isArray(o.material)) return;
@@ -1929,10 +1947,15 @@ export class World {
       const h = Math.abs(Math.sin(p.x * 12.9898 + p.z * 78.233 + (p.l || 0) * 37.719) * 43758.5453) % 1;
       g.rotation.y = yaw + h * Math.PI * 2; g.scale.setScalar(0.9 + ((h * 7) % 1) * 0.2);
     }
-    const hit = def.opening ? new THREE.Mesh(new THREE.BoxGeometry(def.w - 0.05, WALL_H, 0.3), hitMat) // tap target stays low: works cut or not
-      : new THREE.Mesh(new THREE.BoxGeometry(def.w * 0.95, def.block ? 1.3 : 0.1, def.d * 0.95), hitMat);
-    if (def.opening) hit.position.set(0, WALL_H / 2, -0.5);
-    else hit.position.y = def.block ? 0.65 : 0.05;
+    let hit;
+    if (def.opening) { hit = new THREE.Mesh(new THREE.BoxGeometry(def.w - 0.05, WALL_H, 0.3), hitMat); hit.position.set(0, WALL_H / 2, -0.5); } // tap target stays low: works cut or not
+    else { // the size of the thing itself (a little pot isn't a whole tile), but never too small to hit with a finger
+      const size = bb.getSize(new THREE.Vector3()), mid = bb.getCenter(new THREE.Vector3());
+      const fit = (v, most) => Math.min(most, Math.max(0.4, v || 0));
+      const sy = Math.max(0.1, Math.min(def.block ? 2.2 : 1, size.y || 0.1));
+      hit = new THREE.Mesh(new THREE.BoxGeometry(fit(size.x, def.w * 0.95), sy, fit(size.z, def.d * 0.95)), hitMat);
+      const c = THREE.MathUtils.clamp; hit.position.set(c(mid.x || 0, -def.w / 2, def.w / 2), Math.max(0, bb.min.y || 0) + sy / 2, c(mid.z || 0, -def.d / 2, def.d / 2));
+    }
     hit.visible = false; // tap target only: still raycastable, never drawn (or shaded by AO)
     g.add(hit);
     g.userData.objId = p.uid;

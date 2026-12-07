@@ -507,12 +507,13 @@ export function furnitureModels({ box, cyl, blob, mat }) {
       for (const z of [-0.21, 0.21]) box(g, 0.62, 0.14, 0.04, TEAL, 0, 0.07, z);
       for (const x of [-0.285, 0.285]) box(g, 0.04, 0.14, 0.38, TEAL, x, 0.07, 0);
       box(g, 0.52, 0.08, 0.36, '#d8cdb5', 0, 0.07, 0); // (top at 0.11, 3 cm under the rim)
-      for (const [x, z] of [[-0.1, 0.05], [0.12, -0.08]]) blob(g, 0.035, '#6b4a2b', x, 0.12, z, 0); // ...
+      [[-0.1, 0.05], [0.12, -0.08], [0.02, 0.1], [-0.17, -0.09], [0.18, 0.09], [-0.03, -0.04]].forEach(([x, z], i) => { blob(g, 0.035, '#6b4a2b', x, 0.12, z, 0).userData.level = 'poo' + i; }); // ... (as many as it's been used: see petLevels in main.js)
       box(g, 0.08, 0.02, 0.2, '#4a4a4c', 0.38, 0.014, 0.1).rotation.y = 0.4; // the scoop (just off the floor)
     },
     petbowl(g) {
       box(g, 0.56, 0.015, 0.34, BLUSH, 0, 0.008, 0);
-      for (const [x, c] of [[-0.13, '#c9623f'], [0.13, '#4a8fc4']]) { cyl(g, 0.1, 0.08, 0.07, c, x, 0.045, 0, 14); cyl(g, 0.085, 0.085, 0.01, x < 0 ? '#8a5a32' : '#9fd0ee', x, 0.075, 0, 14); }
+      for (const [x, c] of [[-0.13, '#c9623f'], [0.13, '#4a8fc4']]) { cyl(g, 0.1, 0.08, 0.07, c, x, 0.045, 0, 14); if (x < 0) { cyl(g, 0.085, 0.085, 0.004, '#8f4128', x, 0.082, 0, 14); cyl(g, 0.08, 0.08, 0.01, '#8a5a32', x, 0.086, 0, 14).userData.level = 'food'; } else cyl(g, 0.085, 0.085, 0.01, '#9fd0ee', x, 0.075, 0, 14); } // (the inside of the empty bowl, then the kibble)
+      const heap = blob(g, 0.075, '#8a5a32', -0.13, 0.088, 0, 1); heap.scale.y = 0.45; heap.userData.level = 'heap'; // (a mound of kibble when it's full)
     },
   };
 }

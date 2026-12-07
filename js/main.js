@@ -148,7 +148,7 @@ function petEvent(kind, pet, it, remote = false) {
     if (near) toast(`💩 ${name} is doing a poo. On the floor. Maintaining eye contact.`, 3500);
     return;
   }
-  if (kind === 'litter' && !remote) { petsState.litter++; if (petsState.litter > 4 && Math.random() < 0.5) { petEvent('poop', pet); return; } }
+  if (kind === 'litter' && !remote) { petsState.litter++; savePetsState(); if (petsState.litter > 4 && Math.random() < 0.5) { petEvent('poop', pet); return; } }
   if (!near) return;
   const say = {
     knock: () => `😼 ${name} just knocked something off the ${it.name.toLowerCase()}. It's looking right at you.`,
@@ -177,10 +177,22 @@ function loadPetsState() {
   let st = {}; try { st = JSON.parse(localStorage.getItem('ll.pets.' + room)) || {}; } catch { /* ignore */ }
   Object.assign(petsState, { food: st.food | 0, litter: st.litter | 0, room });
 }
-function savePetsState() { try { localStorage.setItem('ll.pets.' + room, JSON.stringify({ food: petsState.food, litter: petsState.litter })); } catch { /* ignore */ } }
+function savePetsState() { try { localStorage.setItem('ll.pets.' + room, JSON.stringify({ food: petsState.food, litter: petsState.litter })); } catch { /* ignore */ } petLevels(); }
+/** The bowl and the litter box show how full they are: kibble going down, a little pile of poo per visit. */
+function petLevels() {
+  const f = petsState.food / 8, lt = petsState.litter;
+  for (const it of world.items.values()) if (it.type === 'petbowl' || it.type === 'litterbox') it.group.traverse(o => {
+    const lv = o.userData.level;
+    if (!lv) return;
+    if (lv === 'food') { o.visible = f > 0; o.scale.set(0.45 + 0.55 * f, 1, 0.45 + 0.55 * f); }
+    else if (lv === 'heap') { o.visible = f > 0.5; o.scale.set(0.6 + 0.4 * f, 0.45 * f, 0.6 + 0.4 * f); }
+    else if (lv.startsWith('poo')) o.visible = +lv.slice(3) < lt;
+  });
+}
 /** Pets come and go with their furniture. */
 function syncPets() {
   if (petsState.room !== room) loadPetsState();
+  petLevels();
   for (const [uid, p] of pets) if (!world.items.has(uid)) { p.remove(); pets.delete(uid); }
   for (const it of world.items.values()) {
     const species = PET_HOMES[it.type];
@@ -1060,6 +1072,7 @@ const stashAdd = (k, n) => { const v = (me.farm.stash[k] || 0) + n; if (v > 0) m
 let farmStop = null;
 function playFarmGame(title, make, about, done) {
   closeFarmGame();
+  $('menu').hidden = true; // (whatever you opened on the way there would sit on top of the game)
   $('farmTitle').textContent = title; $('farmHint').textContent = ''; $('farmOverlay').hidden = false;
   const end = (clean) => { closeFarmGame(); done(clean); };
   $('farmSkip').onclick = () => end(null);
@@ -1284,9 +1297,7 @@ function weatherChanged(was) {
     toast(`${w.season.icon} ${w.season.name} is here. ${SEASON_SAYS[w.season.id]}`, 5000);
     return;
   }
-  const say = { rain: "🌧️ It's started raining. Your washing's out. Course it is.", storm: '⛈️ Thunderstorm. Unplug something. Anything.', snow: "🌨️ It's snowing! Go and build something rude.",
-    sun: was.wet || was.cold ? "☀️ It's stopped. The sun's out. Don't trust it." : null, cloud: was.id === 'sun' ? '☁️ Clouding over. Typical.' : null }[w.id];
-  if (say && !me.work && !creatorOpen) toast(say, 4000);
+  // (no popup when the weather turns: you can see it, and your character grumbles about it out in it)
 }
 const SEASON_SAYS = { spring: 'Everything is sneezing.', summer: 'Hosepipe ban in 3, 2...', autumn: 'Leaves everywhere. Nobody is raking them.', winter: 'Heating bills incoming. Wrap up.' };
 /** Every 4 seconds: rain waters the garden; being out in it does things to you. */

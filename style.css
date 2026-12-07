@@ -9,6 +9,8 @@
   --shadow: 0 4px 18px rgba(20, 40, 60, 0.18);
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
+  /* the bottom bar's gap to the bottom edge: the same 10px as the sides (on phones with a home bar it sits just clear of it) */
+  --bar-b: max(10px, calc(var(--safe-b) - 20px));
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
 }
@@ -202,7 +204,7 @@ button { cursor: pointer; }
 #actionBar .fill { width: 0; background: var(--accent); transition: width .2s linear; }
 #actionCancel { border: 0; background: rgba(0,0,0,0.08); width: 28px; height: 28px; border-radius: 50%; }
 
-#bottom { position: absolute; left: calc(10px + var(--safe-l)); right: calc(10px + var(--safe-r)); bottom: calc(10px + var(--safe-b));
+#bottom { position: absolute; left: calc(10px + var(--safe-l)); right: calc(10px + var(--safe-r)); bottom: var(--bar-b);
   display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 #bottom > * { pointer-events: auto; }
 #event { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; border: 0; border-radius: 999px; padding: 10px 16px;
@@ -293,7 +295,7 @@ button { cursor: pointer; }
 #menu .two small { font: 400 12px system-ui, sans-serif; color: #cdb99c; }
 #menu .ic { font-size: 20px; width: 24px; text-align: center; }
 /* The person card (openPersonMenu): someone's face, how you get on, and a grid of things to do */
-#menu.person { left: 50%; top: auto; bottom: calc(84px + var(--safe-b, 0px)); transform: translateX(-50%); width: min(420px, calc(100vw - 16px)); box-sizing: border-box;
+#menu.person { left: 50%; top: auto; bottom: calc(74px + var(--bar-b)); transform: translateX(-50%); width: min(420px, calc(100vw - 16px)); box-sizing: border-box;
   padding: 14px; gap: 10px; border-radius: 22px; color: #f6ead6; background: rgba(42, 34, 29, .97); border: 1px solid rgba(255, 236, 205, .12);
   box-shadow: 0 10px 34px rgba(0, 0, 0, .45); font-family: Iowan Old Style, Palatino, Charter, Georgia, serif; max-height: calc(100vh - 160px); }
 .pc-head { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid rgba(255, 236, 205, .14); }
@@ -347,7 +349,7 @@ button { cursor: pointer; }
 @media (max-width: 360px) { .tl-grid { grid-template-columns: repeat(3, 1fr); } }
 
 /* pub games */
-#pubGame { position: fixed; z-index: 21; left: 50%; bottom: calc(190px + var(--safe-b, 0px)); transform: translateX(-50%); width: min(340px, calc(100vw - 24px)); box-sizing: border-box;
+#pubGame { position: fixed; z-index: 21; left: 50%; bottom: calc(180px + var(--bar-b)); transform: translateX(-50%); width: min(340px, calc(100vw - 24px)); box-sizing: border-box;
   border-radius: 18px; padding: 14px; text-align: center; color: #f6ead6; border: 2px solid #1c1512;
   background: linear-gradient(rgba(30, 20, 14, .55), rgba(30, 20, 14, .82)), url(assets/games/pub.webp) center 30% / cover, #2a1d16; /* (painted: assets/games/gen) */
   box-shadow: 0 8px 30px rgba(20, 12, 6, .5), inset 0 0 0 1px rgba(255, 214, 150, .18); }
@@ -579,7 +581,7 @@ html.app #game { bottom: auto; height: var(--app-h, 100%); }
 @media (max-width: 380px) { #buildTitle { display: none; } }
 /* a floating card like the play screen's needs / tabs: same 20px corners, same 10px gap from the edges */
 #buildPanel { background: var(--hud); color: var(--hud-ink); font-family: var(--hud-font); border-radius: 20px;
-  left: calc(10px + var(--safe-l)); right: calc(10px + var(--safe-r)); bottom: calc(10px + var(--safe-b));
+  left: calc(10px + var(--safe-l)); right: calc(10px + var(--safe-r)); bottom: var(--bar-b);
   box-shadow: 0 3px 12px rgba(20, 12, 6, 0.35); padding: 12px 0; gap: 10px; }
 #buildPanel .hint { color: var(--hud-muted); }
 #buildCtx { min-height: 0; }

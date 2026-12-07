@@ -1660,11 +1660,23 @@ export class World {
   buyChunk(x, z) {
     const c = this.chunkAt(x, z);
     if (!c.tiles.length) return false;
-    for (const [xx, zz] of c.tiles) this.levels[0].tiles[zz][xx] = 'g';
+    const path = this.frontPath();
+    for (const [xx, zz] of c.tiles) this.levels[0].tiles[zz][xx] = path.has(zz * W + xx) ? 'p' : 'g'; // (the path to the street stays a path)
     this.rebuildTiles(); this.rebuildBlocking();
     return true;
   }
   owns(x, z) { const c = this.levels[0].tiles[z]?.[x]; return c !== undefined && c !== 'o'; }
+  /** The public land between your front path and the street: where the front of your lot is path, it carries on down
+   *  to the pavement. A set of z * W + x. */
+  frontPath() {
+    const t = this.levels[0].tiles, out = new Set();
+    for (let x = 0; x < W; x++) {
+      let z = H - 1; while (z >= 0 && t[z][x] === 'o') z--;
+      if (z < 0 || z === H - 1 || t[z][x] !== 'p') continue;
+      for (let zz = z + 1; zz < H; zz++) out.add(zz * W + x);
+    }
+    return out;
+  }
   /** The 4x4 chunk containing a tile, if you could buy it now: { x0, z0, tiles: [[x,z]…], price }. */
   chunkAt(x, z) {
     const x0 = Math.floor(x / CHUNK) * CHUNK, z0 = Math.floor(z / CHUNK) * CHUNK;
@@ -2017,8 +2029,9 @@ export class World {
     grp.clear();
 
     // Floor: one instanced mesh per floor type (upper floors are thicker slabs, and only where there is floor)
+    const path = l ? null : this.frontPath(), tile = (x, z) => path?.has(z * W + x) ? 'p' : lvl.tiles[z][x];
     const counts = {};
-    for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (this.hasFloor(l, x, z)) { const c = lvl.tiles[z][x]; counts[c] = (counts[c] || 0) + 1; }
+    for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (this.hasFloor(l, x, z)) { const c = tile(x, z); counts[c] = (counts[c] || 0) + 1; }
     const meshes = {};
     for (const [c, n] of Object.entries(counts)) {
       const m = new THREE.InstancedMesh(floorGeo, noOutline(toon({ map: FLOOR_TEX[c] || null, ...(c === 'g' || c === 'o' ? { color: GRASS[SEASON] } : {}) })), n);
@@ -2027,7 +2040,7 @@ export class World {
     const mtx = new THREE.Matrix4(), col = new THREE.Color(), q0 = new THREE.Quaternion(), slab = new THREE.Vector3(1, l ? 2 : 1, 1);
     for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
       if (!this.hasFloor(l, x, z)) continue;
-      const c = lvl.tiles[z][x];
+      const c = tile(x, z);
       const m = meshes[c];
       const p = tileCenter(x, z);
       mtx.compose(p.set(p.x, y0 - (l ? 0.1 : 0.05), p.z), q0, slab);

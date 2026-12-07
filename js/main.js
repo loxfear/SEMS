@@ -3286,7 +3286,7 @@ const screenBusy = () => !$('menu').hidden || !$('farmOverlay').hidden || !$('no
 function toast(msg, ms = 2200, snd = 'pop') {
   const tap = /^(click|pointerup|pointerdown|keydown|submit|change|touchend)$/.test(window.event?.type || '');
   if (toastOn?.msg === msg || toastQ.some(t => t.msg === msg)) return;
-  ms = Math.min(12000, Math.max(ms, 2000 + String(msg).split(/\s+/).length * 320)); // (a bit longer, and time to read each word)
+  ms = Math.min(15000, Math.max(ms, 3000 + String(msg).split(/\s+/).length * 400)); // (a bit longer, and time to read each word)
   const t = { msg, ms, snd, tap };
   if (tap) toastQ.unshift(t); else toastQ.push(t);
   while (toastQ.length > 6) toastQ.splice(toastQ.findIndex(x => !x.tap), 1); // (old news drops off)

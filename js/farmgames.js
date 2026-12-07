@@ -152,6 +152,7 @@ export function waterGame(o, c) {
     },
     draw(g) {
       backdrop(g, '#e8dcc0', () => box(g, 0, 330, W, 110, '#cdb58e', 0));
+      g.save(); g.translate(o.dx || 0, 0);
       pot(g, clamp(water * 1.4, 0, 1));
       const k = 0.4 + c.grown * 0.6; // (the plant, as far as it's got)
       const stalk = pic('stalk'), leaf = pic(c.crop === CROPS.giggle ? 'fanleaf' : 'leaf');
@@ -167,6 +168,7 @@ export function waterGame(o, c) {
         for (let i = 0; i < 3; i++) { const y = 262 - (24 + i * 20) * k; ell(g, 166, y, 14 * k, 6 * k, c.crop.leaf, -0.4); ell(g, 194, y - 6, 14 * k, 6 * k, c.crop.leaf, 0.4); }
       }
       for (const d of drops) ell(g, d.x, d.y, 2.5, 5, '#6fb7e8');
+      g.restore();
       if (!put(g, pic('can'), 214, 118, 120, held ? -0.55 : -0.1)) emoji(g, '🪣', 150, 120, 60, held ? -0.7 : -0.2);
       box(g, 40, 26, 280, 22, '#fff9', 9); box(g, 40 + 280 * LO, 26, 280 * (HI - LO), 22, '#7ccf7c', 6);
       box(g, 44, 30, Math.max(0, 272 * water), 14, '#3f8fd0', 6);
@@ -208,6 +210,7 @@ export function harvestGame(o, c) {
     },
     draw(g) {
       backdrop(g, '#dfe9d2', () => box(g, 0, 360, W, 80, '#cdb58e', 0));
+      g.save(); g.translate(o.dx || 0, 0); // (sliding in or out, when there are several)
       g.save(); g.translate(180, 330); g.scale(0.45, 0.45); g.translate(-180, -330); pot(g); g.restore();
       const branch = pic('branch');
       if (branch) for (const p of parts) if (!p.cut) { // (painted side stems, behind the main one)
@@ -225,6 +228,7 @@ export function harvestGame(o, c) {
           else ell(g, p.x, p.y, 30, 12, '#5f9e48', ang);
         }
       }
+      g.restore();
       emoji(g, '🧺', basket.x, basket.y, 58); text(g, `${got}/${n}`, basket.x, basket.y - 44, 15, INK, 'center', 200, 4);
       if (!put(g, pic('secateurs'), px + 12, py - 12, 60, prev ? Math.sin(o.t * 30) * 0.2 : 0)) emoji(g, '✂️', px + 10, py - 10, 40, prev ? Math.sin(o.t * 30) * 0.3 : 0);
     },
@@ -381,6 +385,31 @@ export function mixGame(o, c) {
 }
 
 /** Run one: opts { hint(text), sound(name, vol), done(clean) }. Returns stop(). */
+// ----- one after another: the same game for several pots without walking between them. Each plant slides out and
+// the next one slides in; c = { list: [about...], each(i, clean) }. Games that draw a plant shift it by o.dx.
+export function seriesGame(make) {
+  return (o, c) => {
+    let i = 0, cur = null, dx = 0, phase = 'play', all = true;
+    const sub = Object.create(o); // (o.t, hint, sound, pop come from the real one)
+    sub.dx = 0;
+    sub.finish = (clean) => { if (phase !== 'play') return; c.each(i, clean); all = all && !!clean; phase = 'out'; };
+    const start = () => { cur = make(sub, c.list[i]); };
+    start();
+    return {
+      down(x, y) { if (phase === 'play') cur.down?.(x, y); },
+      move(x, y) { if (phase === 'play') cur.move?.(x, y); },
+      up(x, y) { if (phase === 'play') cur.up?.(x, y); },
+      step(dt) {
+        cur.step(dt);
+        if (phase === 'out') { dx -= dt * 1300; if (dx < -W) { if (++i >= c.list.length) { phase = 'over'; o.finish(all); return; } dx = W; phase = 'in'; start(); } }
+        else if (phase === 'in') { dx = Math.max(0, dx - dt * 1300); if (!dx) phase = 'play'; }
+        sub.dx = dx;
+      },
+      draw(g) { if (phase !== 'over') cur.draw(g); text(g, `${Math.min(i + 1, c.list.length)}/${c.list.length}`, 330, 66, 15, INK, 'center', 100, 4); },
+    };
+  };
+}
+
 export function runFarmGame(canvas, make, about, { hint = () => {}, sound = () => {}, done }) {
   const g = canvas.getContext('2d'), pops = [];
   g.scene = null;

@@ -654,15 +654,17 @@ function tomato(g, x, y, s, rot, ripe) {
   g.restore();
 }
 export function tomatoGame(o, c) {
-  const n = c.n, k = picking(o, n, 'Pick the red ones. Leave the green ones: they need a few more days.', 'All the ripe ones. The green lot can wait.');
+  const n = c.n, k = picking(o, n, 'Pick the red ones off. Tap or swipe over them.', 'All the ripe ones. The green lot can wait.');
   const spots = [[124, 150], [238, 136], [144, 214], [222, 206], [114, 262], [248, 254], [172, 108], [204, 262]].sort(() => Math.random() - 0.5);
   const ts = spots.slice(0, n + 2).map(([x, y], i) => ({ x: x + rnd(-5, 5), y: y + rnd(-5, 5), ripe: i < n, off: false, wob: 0 }));
   let pressed = false, px = 250, py = 160;
   const pick = (x, y, tap) => {
-    const t = ts.filter(t => !t.off && Math.hypot(t.x - x, t.y - y) < 28).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+    // (a ripe one anywhere near your finger comes off, even with a green one closer: no wrong answers, the green ones just jiggle)
+    const near = (r) => ts.filter(t => !t.off && Math.hypot(t.x - x, t.y - y) < r).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
+    const t = near(38).find(t => t.ripe) || near(28)[0];
     if (!t) return;
     if (t.ripe) { t.off = true; o.sound('pop', 0.6); k.burst(t.x, t.y, '#3f7d33', 4, 110, 2.5); o.pop(['Plip!', 'Juicy', 'Ripe one'][k.sent % 3], t.x, t.y - 30, GOOD); k.send(t.x, t.y, (g, X, Y, s, r) => tomato(g, X, Y, s, r, true)); }
-    else if (t.wob < 0.4) { t.wob = 1; if (tap) { o.sound('blip', 0.3); o.pop('Not yet', t.x, t.y - 30, INK); } }
+    else if (t.wob < 0.4) t.wob = 0.6;
   };
   return {
     down(x, y) { pressed = true; px = x; py = y; pick(x, y, true); },

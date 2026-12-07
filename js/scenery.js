@@ -85,7 +85,7 @@ export class Scenery {
     const spots = [];
     for (let x = -46; x <= 46; x += 11) spots.push([x + (R() - 0.5) * 2, roadZ + 9, 0]);           // across the street, facing us
     for (let x = -42; x <= 42; x += 12) spots.push([x + (R() - 0.5) * 3, -HALF_H - 8, Math.PI]);    // behind
-    for (let z = -HALF_H + 2; z <= HALF_H - 2; z += 11) {
+    for (let z = -HALF_H + 2; z <= HALF_H - 7; z += 11) { // (the last one stays clear of the pavement: they're up to 8 m wide)
       spots.push([-HALF_W - 8, z + (R() - 0.5) * 2, -Math.PI / 2]);                                 // left
       spots.push([HALF_W + 8, z + (R() - 0.5) * 2, Math.PI / 2]);                                   // right
     }

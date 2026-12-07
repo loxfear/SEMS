@@ -130,11 +130,22 @@ button { cursor: pointer; }
 .bar.big { height: 12px; }
 
 /* Me panel */
-#mePanel { position: fixed; inset: 0; display: flex; align-items: flex-end; justify-content: center; z-index: 12; background: rgba(12, 20, 35, 0.3); }
-#mePanel .sheet { max-height: 80vh; }
+#mePanel, #setPanel { position: fixed; inset: 0; display: flex; align-items: flex-end; justify-content: center; z-index: 12; background: rgba(12, 20, 35, 0.3); }
+#mePanel .sheet, #setPanel .sheet { max-height: 85vh; gap: 10px; }
+#mePanel .sheet { min-height: 55vh; padding-top: 14px; } /* (no smaller than this, so switching tabs doesn't jump about much) */
+#mePanel .me-page { display: flex; flex-direction: column; gap: 14px; }
+#mePanel .me-page[hidden] { display: none; }
+/* the Me tabs: stuck to the top while the page under them scrolls */
+#meTabs { position: sticky; top: -14px; z-index: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px; margin: 0 -4px;
+  background: var(--panel-solid); border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); }
+#meTabs button { border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 700; font-size: 13px; padding: 8px 2px; border-radius: 10px;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; white-space: nowrap; }
+#meTabs button.on { background: var(--accent); color: #fff; }
+#meTabs .ico { width: 22px; height: 22px; }
+#meRels details > summary, #meTrophies details > summary { cursor: pointer; font-weight: 700; color: var(--muted); padding: 6px 0; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; }
 .sheet-head .secondary { padding: 6px 12px; }
-.me-block { display: flex; flex-direction: column; gap: 6px; }
+.me-block { display: flex; flex-direction: column; gap: 5px; }
 .me-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .me-job { font-weight: 700; font-size: 16px; }
 /* career ladder */
@@ -361,6 +372,7 @@ button { cursor: pointer; }
 .rel .dump { grid-column: 1 / -1; justify-self: start; font-size: 12px; padding: 4px 10px; margin-top: 2px; }
 .toggle { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; cursor: pointer; }
 .toggle input { width: 20px; height: 20px; margin: 0; flex: none; }
+.toggle.me-block { flex-direction: row; align-items: center; }
 .adult { margin: 4px 0 0; font-size: 12px; opacity: .75; text-align: center; }
 
 /* goals */

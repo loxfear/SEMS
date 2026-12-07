@@ -2616,7 +2616,7 @@ function bestObjectFor(key) {
 }
 function freeWill() {
   if (!me.autonomy || creatorOpen || build.active || me.work || me.action || me.avatar.moving || queue.length) return;
-  if (!$('menu').hidden || !$('mePanel').hidden) return;
+  if (!$('menu').hidden || !$('mePanel').hidden || !$('setPanel').hidden) return;
   if (performance.now() - lastInput < IDLE_BEFORE_FREE_WILL) return;
   const order = NEEDS.map(n => [n.key, me.needs[n.key]]).sort((a, b) => a[1] - b[1]);
   for (const [key, v] of order) {
@@ -3248,7 +3248,7 @@ function renderNeeds() {
   if (al.dataset.t !== txt) { al.dataset.t = txt; al.textContent = txt; al.hidden = !txt; al.classList.toggle('bad', v < 15); }
 }
 $('needAlert').addEventListener('click', () => { const low = NEEDS.reduce((a, n) => (me.needs[n.key] < me.needs[a.key] ? n : a)); toast(low.icon + ' ' + low.low, 3500); });
-$('mood').addEventListener('click', () => { $('mood').classList.remove('news'); openMe(); });
+$('mood').addEventListener('click', () => { const news = $('mood').classList.contains('news'); $('mood').classList.remove('news'); openMe(news ? 'me' : null); }); // (a skill went up: straight to your skills)
 /** A skill went up: no message, just a little tag rising off your face (top left), and a dot on it till you look. */
 function skillUp(sk, level) {
   const m = $('mood'), tag = document.createElement('span');
@@ -3282,7 +3282,7 @@ $('actionCancel').addEventListener('click', () => stopAction());
 // minigame or a card is open. Each makes its own sound as it shows (`snd`: 'jingle' for good news).
 const TOAST_GAP = 1400, toastQ = [];
 let toastOn = null, toastTimer = 0, toastGapUntil = 0;
-const screenBusy = () => !$('menu').hidden || !$('farmOverlay').hidden || !$('noticePanel').hidden || !$('mePanel').hidden || creatorOpen;
+const screenBusy = () => !$('menu').hidden || !$('farmOverlay').hidden || !$('noticePanel').hidden || !$('mePanel').hidden || !$('setPanel').hidden || creatorOpen;
 function toast(msg, ms = 2200, snd = 'pop') {
   const tap = /^(click|pointerup|pointerdown|keydown|submit|change|touchend)$/.test(window.event?.type || '');
   if (toastOn?.msg === msg || toastQ.some(t => t.msg === msg)) return;
@@ -3357,8 +3357,8 @@ $('shareBtn').addEventListener('click', async () => {
 });
 
 // Me panel: job, skills, invite, devices
-function openMe() {
-  closeMenu();
+function openMe(tab) {
+  closeMenu(); $('setPanel').hidden = true;
   $('meName').textContent = `${me.name || 'Me'} · Day ${clock.day}`;
   const job = $('meJob'); job.replaceChildren();
   const lab = document.createElement('div'); lab.className = 'me-label'; lab.textContent = 'Career';
@@ -3406,12 +3406,27 @@ function openMe() {
   renderGoals();
   renderTrophies();
   renderRels();
-  $('autoToggle').checked = me.autonomy;
-  renderSoundBtn();
-  renderGfxBtn();
-  renderDevicePanel();
+  meTab(tab || meTabNow);
   $('mePanel').hidden = false;
 }
+// The Me panel's tabs (remembers the last one you looked at)
+let meTabNow = 'today';
+function meTab(t) {
+  meTabNow = t;
+  for (const b of $('meTabs').children) b.classList.toggle('on', b.dataset.tab === t);
+  for (const p of $('mePanel').querySelectorAll('.me-page')) p.hidden = p.dataset.page !== t;
+  $('mePanel').querySelector('.sheet').scrollTop = 0;
+}
+$('meTabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b) meTab(b.dataset.tab); });
+/** The ••• menu: sound, graphics, free will, your character key and devices, invites. */
+function openSettings() {
+  closeMenu(); $('mePanel').hidden = true; $('setPanel').hidden = true;
+  $('autoToggle').checked = me.autonomy;
+  renderSoundBtn(); renderGfxBtn(); renderFpsBtn(); renderStatsBtn(); renderDevicePanel();
+  $('setPanel').hidden = false;
+}
+$('setClose').addEventListener('click', () => { $('setPanel').hidden = true; });
+$('setPanel').addEventListener('click', (e) => { if (e.target.id === 'setPanel') $('setPanel').hidden = true; });
 function renderHouse() {
   const el = $('meHouse'); el.replaceChildren();
   const lab = document.createElement('div'); lab.className = 'me-label'; el.appendChild(lab);
@@ -3512,7 +3527,9 @@ function renderRels() {
   const score = (x) => x.f + x.r * 2 + (TOGETHER.includes(x.s) ? 1000 : 0);
   const list = Object.entries(me.rels).sort((a, b) => score(b[1]) - score(a[1]));
   if (!list.length) { const h = document.createElement('div'); h.className = 'hint'; h.textContent = "No one yet. Go chat someone up, or insult their mom — your call."; el.appendChild(h); return; }
-  for (const [pid, rel] of list.slice(0, 12)) {
+  let more = null; // (the closest five, the rest folded away)
+  list.slice(0, 30).forEach(([pid, rel], i) => {
+    if (i === 5) { more = document.createElement('details'); const sm = document.createElement('summary'); sm.textContent = `Everyone else (${Math.min(30, list.length) - 5})`; more.append(sm); el.appendChild(more); }
     const row = document.createElement('div'); row.className = 'rel';
     const who = document.createElement('span'); who.className = 'who'; who.textContent = rel.n || 'Someone';
     const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = relLabel(rel);
@@ -3534,8 +3551,8 @@ function renderRels() {
       ], innerWidth / 2, innerHeight * 0.5));
       row.append(b);
     }
-    el.appendChild(row);
-  }
+    (more || el).appendChild(row);
+  });
 }
 // ---------------------------------------------------------------------------
 // Friends & the neighborhood map
@@ -4019,7 +4036,7 @@ async function renderPushRow(el) {
     } catch (e) { console.warn(e); show('error'); }
   });
 }
-$('meBtn').addEventListener('click', openMe);
+$('meBtn').addEventListener('click', openSettings);
 $('meClose').addEventListener('click', () => { $('mePanel').hidden = true; });
 $('mePanel').addEventListener('click', (e) => { if (e.target.id === 'mePanel') $('mePanel').hidden = true; });
 

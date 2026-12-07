@@ -132,7 +132,10 @@ button { cursor: pointer; }
 /* Me panel */
 #mePanel, #setPanel { position: fixed; inset: 0; display: flex; align-items: flex-end; justify-content: center; z-index: 12; background: rgba(12, 20, 35, 0.3); }
 #mePanel .sheet, #setPanel .sheet { max-height: 85vh; gap: 10px; }
-#mePanel .sheet { min-height: 55vh; padding-top: 14px; } /* (no smaller than this, so switching tabs doesn't jump about much) */
+/* Me hangs from just under the top bar: its top stays put whichever tab you're on, only the bottom moves */
+#mePanel { align-items: flex-start; padding-top: calc(62px + var(--safe-t)); }
+#mePanel .sheet { padding-top: 14px; border-radius: 22px; border-bottom: 1px solid var(--hud-line);
+  max-height: calc(100vh - 62px - var(--safe-t) - 12px - var(--safe-b)); max-height: calc(100dvh - 62px - var(--safe-t) - 12px - var(--safe-b)); }
 #mePanel .me-page { display: flex; flex-direction: column; gap: 14px; }
 #mePanel .me-page[hidden] { display: none; }
 /* the Me tabs: stuck to the top while the page under them scrolls */
@@ -339,6 +342,8 @@ button { cursor: pointer; }
   background: rgba(20, 30, 40, 0.85); color: #fff; padding: 9px 16px; border-radius: 12px; font-weight: 600;
   max-width: calc(100vw - 32px); text-align: center; transition: opacity .25s, transform .25s; pointer-events: none; z-index: 30; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+/* (with Me open it hangs from the top: messages go to the bottom instead of over its tabs) */
+body:has(#mePanel:not([hidden])) #toast { top: auto; bottom: calc(24px + var(--safe-b)); }
 
 /* Character creator — bottom sheet on phones, side panel on wide screens */
 #creator { position: fixed; inset: 0; pointer-events: none; display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
@@ -661,8 +666,9 @@ button.code { width: 100%; border: 0; color: inherit; cursor: pointer; user-sele
 /* Me and Settings: the same brown card, cream serif and teal as the rest of the HUD (the generic colours mapped onto it) */
 #mePanel, #setPanel { background: rgba(20, 8, 14, 0.45); --panel-solid: #2a221d; --ink: var(--hud-ink); --muted: var(--hud-muted); --line: var(--hud-line);
   --accent: var(--hud-on); --accent-ink: #fff; }
-#mePanel .sheet, #setPanel .sheet { background: #2a221d; color: var(--hud-ink); font-family: var(--hud-font); border: 1px solid var(--hud-line); border-bottom: 0;
+#mePanel .sheet, #setPanel .sheet { background: #2a221d; color: var(--hud-ink); font-family: var(--hud-font); border: 1px solid var(--hud-line);
   box-shadow: 0 -8px 34px rgba(20, 6, 12, .5); }
+#setPanel .sheet { border-bottom: 0; }
 #mePanel h1, #setPanel h1 { font: 700 21px/1.25 var(--hud-font); }
 #mePanel button, #setPanel button { font-family: var(--hud-font); }
 #mePanel .secondary, #setPanel .secondary { color: var(--hud-ink); border-color: var(--hud-line); }

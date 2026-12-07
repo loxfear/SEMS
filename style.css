@@ -321,6 +321,30 @@ button { cursor: pointer; }
 .pc-act .ic .ico { width: 28px; height: 28px; }
 .pc-txt { display: flex; flex-direction: column; min-width: 0; overflow-wrap: break-word; hyphens: auto; }
 .pc-txt small { font: 500 11px system-ui, sans-serif; opacity: .7; margin-top: 2px; }
+/* Tile menus (yourself, your stash): same card as a person's, with small square tiles, 4 to a row */
+#menu.tiles { overflow-y: auto; }
+.tl-head { display: flex; align-items: center; gap: 8px; }
+.tl-title { flex: 1; font-size: 20px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#menu .tl-line { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 12px; background: rgba(0, 0, 0, .22); color: #f6ead6;
+  font: 600 14px/1.25 Iowan Old Style, Palatino, Charter, Georgia, serif; border: 1px solid transparent; min-height: 0; text-align: left; width: 100%; }
+#menu button.tl-line.go { background: #3e7a72; border-color: #8cc0b4; cursor: pointer; }
+.tl-line .ic { flex: none; width: 22px !important; font-size: 18px !important; } .tl-line .ic .ico { width: 22px; height: 22px; }
+.tl-text { flex: 1; min-width: 0; } .tl-note { flex: none; font-size: 14px; opacity: .9; }
+.tl-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.tl-sec { display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 800 12px system-ui, sans-serif; text-transform: uppercase; letter-spacing: .05em; opacity: .75; margin-top: 2px; }
+#menu .tl-secbtn { flex: none; min-height: 0; padding: 5px 10px; gap: 5px; border-radius: 999px; background: #3e7a72; color: #fff; border: 0; font: 600 13px Iowan Old Style, Palatino, Charter, Georgia, serif; text-transform: none; letter-spacing: 0; }
+.tl-secbtn .ic { width: 18px !important; font-size: 15px !important; } .tl-secbtn .ic .ico { width: 18px; height: 18px; }
+.tl-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+#menu .tl-tile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px; min-height: 0; padding: 8px 3px 7px;
+  border-radius: 14px; background: rgba(255, 236, 205, .06); border: 1px solid rgba(255, 236, 205, .1); color: #f6ead6; text-align: center;
+  font: 600 12px/1.15 Iowan Old Style, Palatino, Charter, Georgia, serif; }
+#menu .tl-tile:hover, #menu .tl-tile:active { background: rgba(255, 236, 205, .14); }
+.tl-tile .ic { width: 30px !important; height: 30px; font-size: 26px !important; display: grid; place-items: center; } .tl-tile .ic .ico { width: 30px; height: 30px; }
+.tl-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 100%; overflow-wrap: anywhere; }
+.tl-badge { position: absolute; top: 3px; right: 4px; font: 700 11px system-ui, sans-serif; background: #3e7a72; color: #fff; border-radius: 999px; padding: 1px 5px; }
+.tl-price { font: 500 11px system-ui, sans-serif; opacity: .75; }
+.tl-more > summary { cursor: pointer; font: 600 13px system-ui, sans-serif; opacity: .75; padding: 2px 2px 8px; }
+@media (max-width: 360px) { .tl-grid { grid-template-columns: repeat(3, 1fr); } }
 
 /* pub games */
 #pubGame { position: fixed; z-index: 21; left: 50%; bottom: calc(190px + var(--safe-b, 0px)); transform: translateX(-50%); width: min(340px, calc(100vw - 24px)); box-sizing: border-box;

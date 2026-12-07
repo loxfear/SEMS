@@ -1231,17 +1231,21 @@ const mixColor = (x, y) => { const p = (c) => [1, 3, 5].map(i => parseInt(c.slic
 /** Everything in the stash that does `fx` (an order wants something that does that). */
 const doing = (fx) => Object.keys(me.farm.stash).map(product).filter(p => !p.legal && p.fx.includes(fx)).sort((a, b) => a.price - b.price);
 function openStash(x, y) {
-  const list = Object.keys(me.farm.stash).map(product), veg = list.filter(p => p.legal), h = Math.round(heat());
+  const list = Object.keys(me.farm.stash).map(product).filter(Boolean).sort((a, b) => b.price - a.price), veg = list.filter(p => p.legal), good = list.filter(p => !p.legal), h = Math.round(heat());
   const worth = veg.reduce((n, p) => n + p.price * me.farm.stash[p.key], 0);
   const o = me.farm.order, d = me.farm.dave, have = o ? doing(o.fx).reduce((n, p) => n + me.farm.stash[p.key], 0) : 0, want = o && EFFECTS[o.fx];
-  openMenu(`Your stash · 🚓 ${h}/100`, [
-    ...(o ? [{ icon: have >= o.n ? '🌳' : '📱', label: have >= o.n ? `Leave ${o.who}'s order in the hedge` : `${o.who} wants ${o.n} × anything ${want.icon} ${want.name} (you have ${have}) · ${Math.max(1, Math.ceil((o.until - Date.now()) / 60000))} min left`, note: `🪙${o.pay}`, run: have >= o.n ? fillOrder : closeMenu }] : []),
-    ...(daveWalk ? [{ icon: '🥴', label: "Dave's on his way round", run: closeMenu }]
-      : d ? [{ icon: '🥴', label: d.at > Date.now() ? `Dave's out selling. Back in ${Math.max(1, Math.ceil((d.at - Date.now()) / 60000))} min` : "Dave's done. He'll bring the money round when you're home", run: closeMenu }]
-      : me.farm.sold >= DAVE_AFTER && list.some(p => !p.legal) ? [{ icon: '🥴', label: 'Send Drunk Dave out to sell', run: () => openDave(x, y) }] : []),
-    ...(worth && room === homeLot() ? [{ icon: '🧺', label: 'Sell all the veg at the gate', note: `🪙${worth}`, run: () => { closeMenu(); for (const p of veg) delete me.farm.stash[p.key]; addMoney(worth, `🧺 Sold your veg for 🪙${worth}. Honest work. Disgusting.`); } }] : []),
-    ...list.map(p => ({ icon: p.icon, label: `${p.legal ? 'Eat' : 'Take'}: ${p.name} × ${me.farm.stash[p.key]}`, note: `${p.legal ? '' : fxIcons(p.fx) + ' '}🪙${p.price}`, run: () => enqueue(p.icon, p.name, () => takeIt(p.key)) })),
-  ], x, y, h > 45 ? 'The police are very interested in you. Lie low for a bit.' : list.some(p => !p.legal) ? 'Tap a neighbour to sell. They each have a favourite effect.' : '');
+  const lines = [{ icon: '🚓', text: h > 45 ? 'The police are very interested in you. Lie low.' : 'Police interest', note: `${h}/100` }];
+  if (o) lines.push(have >= o.n
+    ? { icon: '🌳', text: `Leave ${o.who}'s order in the hedge`, note: `🪙${o.pay}`, run: fillOrder }
+    : { icon: '📱', text: `${o.who} · ${o.n}× ${want.icon} · you have ${have} · ${Math.max(1, Math.ceil((o.until - Date.now()) / 60000))} min`, note: `🪙${o.pay}` });
+  if (daveWalk) lines.push({ icon: '🥴', text: "Dave's on his way round" });
+  else if (d) lines.push({ icon: '🥴', text: d.at > Date.now() ? `Dave's out selling · back in ${Math.max(1, Math.ceil((d.at - Date.now()) / 60000))} min` : "Dave's done: he'll bring the money when you're home" });
+  else if (me.farm.sold >= DAVE_AFTER && good.length) lines.push({ icon: '🥴', text: 'Send Drunk Dave out to sell', note: '›', run: () => openDave(x, y) });
+  const tile = (p) => ({ icon: p.icon, label: p.name, badge: `×${me.farm.stash[p.key]}`, note: `${p.legal ? '' : fxIcons(p.fx) + ' '}🪙${p.price}`, run: () => enqueue(p.icon, p.name, () => takeIt(p.key)) });
+  openTiles({ title: '🎒 Your stash', lines, sections: [
+    { title: '🍃 The good stuff · tap to take', items: good.map(tile) },
+    { title: '🥕 Veg · tap to eat', btn: worth && room === homeLot() ? { icon: '🧺', label: 'Sell all', note: `🪙${worth}`, run: () => { closeMenu(); for (const p of veg) delete me.farm.stash[p.key]; addMoney(worth, `🧺 Sold your veg for 🪙${worth}. Honest work. Disgusting.`); } } : null, items: veg.map(tile) },
+  ], text: good.length && h <= 45 ? 'Tap a neighbour to sell. They each have a favourite effect.' : list.length ? '' : 'Nothing in it. Grow something.' });
 }
 function takeIt(key) {
   const p = product(key); if (!me.farm.stash[key]) return;
@@ -2962,6 +2966,54 @@ function openPersonMenu(p, items) {
   m.hidden = false;
   sound.play('tick');
 }
+/**
+ * A menu of tiles (yourself, your stash), docked above the bottom bar like a person's card:
+ * { title, lines: [{ icon, text, note, run }] (short status lines, tappable if run), top: [{ icon, label, note, run }] (big
+ *   buttons), sections: [{ title, btn, items: [{ icon, label, badge, note, run }], fold }], text }.
+ * A section shows `fold` tiles (default 8) and folds the rest under "N more".
+ */
+function openTiles(spec) {
+  const m = $('menu'), el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  m.replaceChildren(); m.className = 'person tiles'; m.style.left = m.style.top = '';
+  const click = (b, run) => b.addEventListener('click', (ev) => { ev.stopPropagation(); run(); });
+  const head = el('div', 'tl-head'); head.append(el('div', 'tl-title', spec.title));
+  const close = el('button', 'pc-close', '✕'); close.type = 'button'; close.setAttribute('aria-label', 'Close'); close.dataset.noicon = '';
+  click(close, closeMenu); head.append(close); m.append(head);
+  for (const l of spec.lines || []) {
+    const r = el(l.run ? 'button' : 'div', 'tl-line' + (l.run ? ' go' : '')); if (l.run) { r.type = 'button'; click(r, l.run); }
+    r.append(el('span', 'ic', l.icon), el('span', 'tl-text', l.text)); if (l.note) r.append(el('span', 'tl-note', l.note));
+    m.append(r);
+  }
+  if (spec.top?.length) {
+    const t = el('div', 'tl-top');
+    for (const it of spec.top) { const b = el('button', 'pc-act'); b.type = 'button'; const txt = el('span', 'pc-txt', it.label); if (it.note) txt.append(el('small', '', it.note)); b.append(el('span', 'ic', it.icon), txt); click(b, it.run); t.append(b); }
+    m.append(t);
+  }
+  const tile = (it) => {
+    const b = el('button', 'tl-tile'); b.type = 'button';
+    b.append(el('span', 'ic', it.icon), el('span', 'tl-name', it.label));
+    if (it.badge) b.append(el('span', 'tl-badge', it.badge));
+    if (it.note) b.append(el('small', 'tl-price', it.note));
+    click(b, it.run); return b;
+  };
+  for (const sec of spec.sections || []) {
+    if (!sec.items.length && !sec.btn) continue;
+    if (sec.title || sec.btn) {
+      const h = el('div', 'tl-sec'); h.append(el('span', '', sec.title || ''));
+      if (sec.btn) { const b = el('button', 'tl-secbtn'); b.type = 'button'; b.append(el('span', 'ic', sec.btn.icon), sec.btn.label + (sec.btn.note ? ' ' + sec.btn.note : '')); click(b, sec.btn.run); h.append(b); }
+      m.append(h);
+    }
+    const n = sec.fold ?? 8, grid = el('div', 'tl-grid');
+    grid.append(...sec.items.slice(0, n).map(tile)); m.append(grid);
+    if (sec.items.length > n) {
+      const d = el('details', 'tl-more'), sm = el('summary', '', `${sec.items.length - n} more`), g2 = el('div', 'tl-grid');
+      g2.append(...sec.items.slice(n).map(tile)); d.append(sm, g2); m.append(d);
+    }
+  }
+  if (spec.text) m.append(el('div', 'pc-sub', spec.text));
+  m.hidden = false;
+  sound.play('tick');
+}
 
 function openObjectMenu(item, x, y) {
   if (item.b) return openLeft(item, x, y);
@@ -3198,11 +3250,20 @@ function inviteIn(id) {
   party.visit(def, from);
   party.get(id).av.showBubble(pickOne(['Ooh, yes. I love looking in other people\'s bathrooms.', 'Go on then. Five minutes. Or three hours.', 'Will there be snacks?', "Is {thing} still in {room}? I've thought about it a lot.", "I'll bring {food}. It's open."]), 4000, true);
 }
+// Short names for the tiles (the full one is still what's queued and shown)
+const SHORT = { solo_dance: 'Dance', solo_fart: 'Fart', solo_burp: 'Burp', solo_scream: 'Scream', solo_flex: 'Flex', solo_cry: 'Cry', solo_talk: 'Talk to self', solo_wave: 'Wave',
+  'Sniff your own armpit': 'Sniff pits', 'Tut at the state of this place': 'Tut', 'Sleep standing up': 'Stand-up nap', 'Kiss your biceps': 'Kiss biceps',
+  'Eat something off your shirt': 'Shirt snack', 'Shout WOOOO at nobody': 'WOOOO', 'Hiss at the outside': 'Hiss', 'Recite a terrible love poem': 'Bad poem',
+  'Laugh like a villain': 'Evil laugh', 'Phone somebody about somebody': 'Gossip call', 'Correct nobody in particular': 'Correct people',
+  'Stare into the distance, meaningfully': 'Stare', 'Air things out': 'Air out', 'Panic quietly': 'Panic', 'Hit something, then listen to it': 'Hit & listen',
+  'Flip a coin against yourself': 'Coin flip' };
 function openSelfMenu(x, y) {
-  const items = SELF_ACTIONS.filter(a => !a.trait || me.traits.includes(a.trait)).sort((a, b) => !!b.trait - !!a.trait).map(a => ({ icon: a.icon, label: a.label, run: () => enqueue(a.icon, a.label, () => doSelf(a)) }));
-  if (Object.keys(me.farm.stash).length || me.farm.order || me.farm.dave || heat() > 1) items.unshift({ icon: '🎒', label: 'Your stash', run: () => openStash(x, y) });
-  if (me.action) items.unshift({ icon: '✋', label: 'Stop ' + me.action.def.label.toLowerCase(), run: () => { closeMenu(); stopAction(); } });
-  openMenu(me.name || 'You', items, x, y);
+  const acts = SELF_ACTIONS.filter(a => !a.trait || me.traits.includes(a.trait)).sort((a, b) => !!b.trait - !!a.trait)
+    .map(a => ({ icon: a.icon, label: SHORT[a.id] || SHORT[a.label] || a.label, run: () => enqueue(a.icon, a.label, () => doSelf(a)) }));
+  const top = [];
+  if (me.action) top.push({ icon: '✋', label: 'Stop', note: me.action.def.label, run: () => { closeMenu(); stopAction(); } });
+  if (Object.keys(me.farm.stash).length || me.farm.order || me.farm.dave || heat() > 1) top.push({ icon: '🎒', label: 'Your stash', run: () => openStash(x, y) });
+  openTiles({ title: me.name || 'You', top, sections: [{ items: acts, fold: 99 }] });
 }
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { closeMenu(); if (build.active) { build.cancelPlacing(); build.deselect(); } }

@@ -232,7 +232,7 @@ export function mushGame(o, c) {
         if (Math.hypot(m.fx - basket.x, m.fy - basket.y + 6) < 6) { m.home = true; got++; }
       }
       if (!over && got >= n) { over = true; wait = 0.7; o.hint(oops ? 'Got them all. Squashed a couple of babies.' : 'Every one, and the little ones left to grow.'); }
-      if (over && (wait -= dt) <= 0 && wait > -1) { wait = -2; o.finish(!oops); }
+      if (over && (wait -= dt) <= 0 && wait > -1) { wait = -2; o.finish(true); }
     },
     draw(g) {
       backdrop(g, '#dfe9d2', () => box(g, 0, 360, W, 80, '#cdb58e', 0));
@@ -259,16 +259,16 @@ export function harvestGame(o, c) {
     const y = 300 - i * (200 / order.length), tip = [180 + side * (bud ? 48 : 62), y - (bud ? 26 : 14)];
     parts.push({ bud, a: [180, y], b: tip, cut: false, x: tip[0], y: tip[1], v: 0, vx: 0, home: false });
   });
-  let prev = null, px = 180, py = 200, got = 0, oops = 0, wait = 0, over = false;
+  let prev = null, px = 180, py = 200, got = 0, wait = 0, over = false;
   const weed = c.crop === CROPS.giggle; // (it gets its own painted buds and fan leaves)
-  o.hint('Swipe across each stalk to snip the buds off. Not the leaves!');
+  o.hint('Swipe across the stalks to snip the buds off. Hack away: the leaves can go too.');
   o.scene('farm_grow');
   return {
     down(x, y) { prev = [x, y]; px = x; py = y; },
     move(x, y) {
       if (prev && !over) for (const p of parts) if (!p.cut && seg(prev, [x, y], p.a, [(p.a[0] + p.b[0]) / 2 + (p.b[0] - p.a[0]) * 0.25, (p.a[1] + p.b[1]) / 2 + (p.b[1] - p.a[1]) * 0.25])) {
-        p.cut = true; p.vx = (x - prev[0]) * 4; o.sound(p.bud ? 'pop' : 'grumble', 0.5);
-        if (p.bud) o.pop(['Snip!', 'Lovely', 'Clean cut'][got % 3], p.x, p.y - 20, GOOD); else { oops++; o.pop('Not the leaves!', p.x, p.y - 20, BAD); }
+        p.cut = true; p.vx = (x - prev[0]) * 4; o.sound('pop', p.bud ? 0.5 : 0.25);
+        if (p.bud) o.pop(['Snip!', 'Lovely', 'Clean cut'][got % 3], p.x, p.y - 20, GOOD); // (leaves just drop: cutting everything is fine)
       }
       px = x; py = y; if (prev) prev = [x, y];
     },
@@ -278,8 +278,8 @@ export function harvestGame(o, c) {
         if (p.bud) { p.x += (basket.x - p.x) * Math.min(1, dt * 4); p.y += (basket.y - 20 - p.y) * Math.min(1, dt * 4); if (Math.hypot(p.x - basket.x, p.y - basket.y + 20) < 6) { p.home = true; got++; } }
         else { p.v += dt * 900; p.y += p.v * dt; p.x += p.vx * dt; if (p.y > 460) p.home = true; }
       }
-      if (!over && got >= n) { over = true; wait = 0.7; o.hint(oops ? 'Got them all. The plant looks a bit bald.' : 'Every bud, not a leaf touched.'); }
-      if (over && (wait -= dt) <= 0 && wait > -1) { wait = -2; o.finish(!oops); }
+      if (!over && got >= n) { over = true; wait = 0.7; o.hint('Got them all.'); }
+      if (over && (wait -= dt) <= 0 && wait > -1) { wait = -2; o.finish(true); }
     },
     draw(g) {
       backdrop(g, '#dfe9d2', () => box(g, 0, 360, W, 80, '#cdb58e', 0));

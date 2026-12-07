@@ -1,7 +1,7 @@
 // Doing the growing and mixing by hand: little hands-on jobs drawn on the same 360 x 440 canvas as the work games
 // (see jobkit.js). Each is (o, c) => { step(dt), draw(g), down(x, y), move(x, y), up(x, y) }; it tells you what to do
 // next with o.hint(text) and ends with o.finish(clean): clean = done well (a little bonus), false = done anyway.
-import { W, H, clamp, emoji, text, box, scene } from './jobkit.js';
+import { W, H, clamp, rnd, emoji, text, box, scene } from './jobkit.js';
 import { CROPS } from './farm.js';
 
 // Painted bits (assets/games/farm_*.webp, painted by Codex): until they've loaded (or if they're missing) the games
@@ -12,7 +12,7 @@ const pic = (id) => {
   if (!im) { im = new Image(); im.decoding = 'async'; im.src = new URL(`../assets/games/farm_${id}.webp`, import.meta.url).href; art.set(id, im); }
   return im.complete && im.naturalWidth ? im : null;
 };
-const ART = ['pot', 'trowel', 'glove', 'seeds', 'can', 'secateurs', 'stalk', 'leaf', 'fanleaf', 'bud', 'branch', 'bowlin', 'mush', 'bowl', 'jar', 'board', 'knife', 'spoon', 'portion', 'baggie', 'sealed'];
+const ART = ['pot', 'trowel', 'glove', 'seeds', 'can', 'secateurs', 'stalk', 'leaf', 'fanleaf', 'bud', 'branch', 'bowlin', 'mush', 'growkit', 'shroom', 'pin', 'spray', 'bowl', 'jar', 'board', 'knife', 'spoon', 'portion', 'baggie', 'sealed'];
 const tints = new Map();
 function tinted(id, color) {
   const im = pic(id); if (!im) return null;
@@ -130,7 +130,8 @@ export function plantGame(o, c) {
 export function waterGame(o, c) {
   const LO = 0.58, HI = 0.78;
   let water = 0, held = false, drops = [], stage = 'water', wait = 0, perfect = false;
-  o.hint('Hold to water it. Let go in the green');
+  const mist = c.crop === CROPS.moon; // (a grow kit gets misted, not watered)
+  o.hint(mist ? 'Hold to mist it. Let go in the green' : 'Hold to water it. Let go in the green');
   o.scene('farm_grow');
   const done = () => {
     held = false; perfect = water >= LO && water <= HI;
@@ -143,18 +144,30 @@ export function waterGame(o, c) {
     step(dt) {
       if (stage === 'water' && held) {
         water += dt * 0.42;
-        if (Math.random() < dt * 30) drops.push({ x: 160 + Math.random() * 14, y: 132, v: 120 });
+        if (mist) { for (let i = 0; i < 2; i++) if (Math.random() < dt * 40) drops.push({ x: 199, y: 112, vx: -rnd(50, 120), v: rnd(70, 150), a: 1 }); }
+        else if (Math.random() < dt * 30) drops.push({ x: 160 + Math.random() * 14, y: 132, v: 120 });
         if (water > 1) { water = 1; done(); }
       }
-      for (const d of drops) { d.v += dt * 800; d.y += d.v * dt; }
-      drops = drops.filter(d => d.y < 262);
+      for (const d of drops) { if (mist) { d.x += d.vx * dt; d.y += d.v * dt; d.a -= dt * 1.1; } else { d.v += dt * 800; d.y += d.v * dt; } }
+      drops = drops.filter(d => mist ? d.a > 0 : d.y < 262);
       if (stage === 'end' && (wait -= dt) <= 0) { stage = 'over'; o.finish(perfect); }
     },
     draw(g) {
       backdrop(g, '#e8dcc0', () => box(g, 0, 330, W, 110, '#cdb58e', 0));
       g.save(); g.translate(o.dx || 0, 0);
-      pot(g, clamp(water * 1.4, 0, 1));
       const k = 0.4 + c.grown * 0.6; // (the plant, as far as it's got)
+      if (mist) { // the grow kit, with what's come up so far
+        growKit(g); const top = kitTop();
+        if (water > 0) { g.globalAlpha = clamp(water * 1.4, 0, 1) * 0.3; ell(g, KIT.x, top - 16, 96, 18, '#5a7da0'); g.globalAlpha = 1; }
+        for (let i = 0; i < 4; i++) { const x = KIT.x - 72 + i * 48; if (c.grown > 0.4 + i * 0.12) shroom(g, x, top + (i % 2 ? 6 : -3), 40 + c.grown * 40); else pin(g, x, top + 6, 0.8 + c.grown); }
+        for (const d of drops) { g.globalAlpha = clamp(d.a, 0, 1) * 0.7; ell(g, d.x, d.y, 3, 3, '#cfe8f7'); } g.globalAlpha = 1;
+        g.restore();
+        if (!put(g, pic('spray'), 252, 156, 112, held ? -0.15 : 0)) emoji(g, '🧴', 240, 150, 56);
+        box(g, 40, 26, 280, 22, '#fff9', 9); box(g, 40 + 280 * LO, 26, 280 * (HI - LO), 22, '#7ccf7c', 6);
+        box(g, 44, 30, Math.max(0, 272 * water), 14, '#3f8fd0', 6);
+        return;
+      }
+      pot(g, clamp(water * 1.4, 0, 1));
       const stalk = pic('stalk'), leaf = pic(c.crop === CROPS.giggle ? 'fanleaf' : 'leaf');
       if (stalk && leaf) { // (painted: a little version of the plant you'll harvest)
         const h = 165 * k, lw = 72 * k, lh = lw * leaf.height / leaf.width;
@@ -176,8 +189,68 @@ export function waterGame(o, c) {
   };
 }
 
+// ----- mushrooms: a grow kit, not a pot. Slice each grown one off at the stem; leave the little pins be -----
+const KIT = { x: 160, top: 168, w: 290 }; // (its white top: 66% across, its front edge 38% down)
+const kitTop = () => KIT.top + 0.38 * KIT.w * 400 / 520; // (where things stand on it)
+function growKit(g) {
+  if (put(g, pic('growkit'), KIT.x, KIT.top + KIT.w * 400 / 520 / 2, KIT.w)) return;
+  box(g, KIT.x - 120, KIT.top + 30, 240, 170, '#b98a57', 10); ell(g, KIT.x, kitTop(), 104, 16, '#f4f1ea');
+}
+function shroom(g, x, y, h, rot = 0) { // standing on (x, y), h tall
+  const im = pic('shroom');
+  if (im) { const w = h * im.width / im.height; g.save(); g.translate(x, y); g.rotate(rot); g.drawImage(im, -w / 2, -h, w, h); g.restore(); return; }
+  g.save(); g.translate(x, y); g.rotate(rot); box(g, -4, -h * 0.5, 8, h * 0.5, '#efe6d2', 3); ell(g, 0, -h * 0.62, h * 0.3, h * 0.2, '#6f5aa8'); g.restore();
+}
+function pin(g, x, y, s = 1) {
+  if (!put(g, pic('pin'), x, y - 14 * s, 22 * s)) { box(g, x - 2, y - 10 * s, 4, 10 * s, '#efe6d2', 2); ell(g, x, y - 11 * s, 6 * s, 4 * s, '#6f5aa8'); }
+}
+export function mushGame(o, c) {
+  const n = c.n, basket = { x: 318, y: 402 }, top = kitTop(), shrooms = [], pins = [];
+  for (let i = 0; i < n; i++) { // (spread along the white top, the back ones a bit higher)
+    const x = KIT.x - 88 + (i + 0.5) * 176 / n + rnd(-5, 5), y = top + (i % 2 ? 2 : -8), h = rnd(74, 96);
+    shrooms.push({ x, y, h, cut: false, home: false, fx: x, fy: y, r: 0 });
+  }
+  for (let i = 0; i < Math.min(3, n - 1); i++) pins.push({ x: (shrooms[i].x + shrooms[i + 1].x) / 2, y: top + 10, hit: false }); // (in front, between them)
+  let prev = null, px = 180, py = 200, got = 0, oops = 0, wait = 0, over = false;
+  o.hint('Slice each mushroom off at the stem. Leave the little ones to grow!');
+  o.scene('farm_grow');
+  return {
+    down(x, y) { prev = [x, y]; px = x; py = y; },
+    move(x, y) {
+      if (prev && !over) {
+        for (const m of shrooms) if (!m.cut && seg(prev, [x, y], [m.x, m.y - 3], [m.x, m.y - m.h * 0.55])) {
+          m.cut = true; o.sound('pop', 0.5); o.pop(['Snip!', 'Lovely', 'Clean cut'][got % 3], m.x, m.y - m.h - 10, GOOD);
+        }
+        for (const q of pins) if (!q.hit && seg(prev, [x, y], [q.x - 1, q.y - 2], [q.x + 1, q.y - 18])) { q.hit = true; oops++; o.sound('grumble', 0.5); o.pop('Not the babies!', q.x, q.y - 40, BAD); }
+      }
+      px = x; py = y; if (prev) prev = [x, y];
+    },
+    up() { prev = null; },
+    step(dt) {
+      for (const m of shrooms) if (m.cut && !m.home) {
+        m.fx += (basket.x - m.fx) * Math.min(1, dt * 4); m.fy += (basket.y - 6 - m.fy) * Math.min(1, dt * 4); m.r += dt * 5;
+        if (Math.hypot(m.fx - basket.x, m.fy - basket.y + 6) < 6) { m.home = true; got++; }
+      }
+      if (!over && got >= n) { over = true; wait = 0.7; o.hint(oops ? 'Got them all. Squashed a couple of babies.' : 'Every one, and the little ones left to grow.'); }
+      if (over && (wait -= dt) <= 0 && wait > -1) { wait = -2; o.finish(!oops); }
+    },
+    draw(g) {
+      backdrop(g, '#dfe9d2', () => box(g, 0, 360, W, 80, '#cdb58e', 0));
+      g.save(); g.translate(o.dx || 0, 0);
+      growKit(g);
+      for (const m of [...shrooms].sort((a, b) => a.y - b.y)) if (!m.cut) shroom(g, m.x, m.y, m.h); else ell(g, m.x, m.y - 1, 5, 2.5, '#e8dcc0'); // (a little cut stump left)
+      for (const q of pins) if (!q.hit) pin(g, q.x, q.y); else ell(g, q.x, q.y - 2, 7, 3, '#4b3a63'); // (squashed)
+      for (const m of shrooms) if (m.cut && !m.home) shroom(g, m.fx, m.fy, m.h * 0.8, m.r);
+      g.restore();
+      emoji(g, '🧺', basket.x, basket.y, 58); text(g, `${got}/${n}`, basket.x, basket.y - 44, 15, INK, 'center', 200, 4);
+      if (!put(g, pic('knife'), px + 16, py - 16, 64)) emoji(g, '🔪', px + 12, py - 12, 40, -0.6);
+    },
+  };
+}
+
 // ----- harvesting: snip each bud off at its stalk, and leave the leaves alone -----
 export function harvestGame(o, c) {
+  if (c.crop === CROPS.moon) return mushGame(o, c); // (they come off a grow kit)
   const n = c.n, parts = [], basket = { x: 300, y: 402 }, order = [];
   for (let b = 0, l = 0; b < n || l < 3;) if (b < n && (order.length % 2 === 0 || l >= 3)) { order.push(true); b++; } else { order.push(false); l++; } // (buds and leaves, taking turns)
   let nb = 0, nl = 0;

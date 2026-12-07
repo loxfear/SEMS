@@ -50,6 +50,8 @@ export function text(g, s, x, y, size = 16, color = '#23303b', align = 'center',
 // background shows it through a wash of the game's own colour, and its full-width floor strips go see-through too,
 // so the games keep their colours (and their text stays readable) with a real place behind them.
 const scenes = new Map();
+/** Is any picture (an icon or a backdrop) still on its way? */
+export const stillLoading = () => [...pics.values(), ...scenes.values()].some(im => !im.complete);
 export function scene(career) {
   let im = scenes.get(career);
   if (!im) { im = new Image(); im.decoding = 'async'; im.src = new URL(`../assets/games/${career}.webp`, import.meta.url).href; scenes.set(career, im); }

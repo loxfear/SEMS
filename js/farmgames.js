@@ -1,7 +1,7 @@
 // Doing the growing and mixing by hand: little hands-on jobs drawn on the same 360 x 440 canvas as the work games
 // (see jobkit.js). Each is (o, c) => { step(dt), draw(g), down(x, y), move(x, y), up(x, y) }; it tells you what to do
 // next with o.hint(text) and ends with o.finish(clean): clean = done well (a little bonus), false = done anyway.
-import { W, H, clamp, rnd, emoji, text, box, scene } from './jobkit.js';
+import { W, H, clamp, rnd, emoji, text, box, scene, stillLoading } from './jobkit.js';
 import { CROPS } from './farm.js';
 
 // Painted bits (assets/games/farm_*.webp, painted by Codex): until they've loaded (or if they're missing) the games
@@ -13,6 +13,7 @@ const pic = (id) => {
   return im.complete && im.naturalWidth ? im : null;
 };
 const ART = ['pot', 'trowel', 'glove', 'seeds', 'can', 'secateurs', 'stalk', 'leaf', 'fanleaf', 'bud', 'branch', 'bowlin', 'mush', 'growkit', 'shroom', 'pin', 'spray', 'bowl', 'jar', 'board', 'knife', 'spoon', 'portion', 'baggie', 'sealed', 'pad', 'pear', 'tongs_open', 'tongs_shut', 'onion', 'pumpkin', 'barrow', 'saw', 'sunhead', 'tomato_red', 'tomato_green', 'cucumber', 'cucleaf', 'chilli', 'gloves', 'rubberglove'];
+setTimeout(() => ART.forEach(pic), 8000); // (fetched quietly a little after the game starts, so they're there by the first minigame)
 const tints = new Map();
 function tinted(id, color) {
   const im = pic(id); if (!im) return null;
@@ -1006,9 +1007,18 @@ export function runFarmGame(canvas, make, about, { hint = () => {}, sound = () =
   for (const k in on) canvas.addEventListener(k, on[k]);
   const stop = () => { over = true; cancelAnimationFrame(raf); for (const k in on) canvas.removeEventListener(k, on[k]); };
   const px = Math.min(3, (canvas.clientWidth || W) / W * (devicePixelRatio || 1)); canvas.width = W * px; canvas.height = H * px;
+  // Hold the first frame till its pictures are in (a second at most), so nothing starts as a stand-in and flips to
+  // the painted one: a practice draw off screen asks for whatever this game shows
+  const warm = document.createElement('canvas').getContext('2d'); warm.scene = null;
+  let waiting = performance.now();
   const frame = (now) => {
     if (over) return;
     raf = requestAnimationFrame(frame);
+    if (waiting) {
+      warm.scene = g.scene; play.draw(warm);
+      if ((ART.some(id => !art.get(id)?.complete) || stillLoading() || (g.scene && !g.scene.complete)) && now - waiting < 1000) return;
+      waiting = 0; last = now;
+    }
     const dt = Math.min(0.05, (now - (last || now)) / 1000); last = now; o.t += dt;
     play.step(dt);
     if (over) return;

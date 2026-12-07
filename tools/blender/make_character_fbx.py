@@ -26,6 +26,9 @@ BLINK = float(os.environ.get('BLINK', '1.1')) # how far the lids turn to close (
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.fbx(filepath=SRC)
+# the other hats and hair styles, modelled over the same head (make_headwear.py): Hat_* and Hair_*
+EXTRA = os.path.join(ROOT, 'tools', 'blender', 'src', 'headwear.fbx')
+if os.path.exists(EXTRA): bpy.ops.import_scene.fbx(filepath=EXTRA)
 meshes = [o for o in bpy.data.objects if o.type == 'MESH']
 # bake every transform into the meshes, and drop the empties they hung from
 for o in meshes:
@@ -50,6 +53,9 @@ for o in meshes:
 GARMENTS = {'Shirt': 'Shirt', 'Pants': 'Pants', 'Shoe_L': 'Shoes', 'Shoes_R': 'Shoes'}   # object: material
 HEADWEAR = {'Hair': 'Hair', 'Beanie': 'Beanie', 'Eyebrow_L': 'Brow', 'Eyebrow_R': 'Brow', 'Mouth': 'Mouth'}  # object: material
 garments = [o for o in meshes if o.name in GARMENTS]
+for o in meshes:  # (hair styles are hair coloured; hats keep their own colours, col_<hex>)
+    if o.name.startswith('Hair_'): HEADWEAR[o.name] = 'Hair'
+    elif o.name.startswith('Hat_'): HEADWEAR[o.name] = None
 headwear = [o for o in meshes if o.name in HEADWEAR]
 meshes = [o for o in meshes if o not in headwear and o not in garments]
 # (each shoe came with a stray bit of mesh up by the head: keep only the parts below the hips)
@@ -304,8 +310,8 @@ print('UNDER', n_under, 'of', len(body.data.polygons))
 for o in headwear:
     c = sum((v.co for v in o.data.vertices), Vector()) / len(o.data.vertices)
     for v in o.data.vertices: v.co -= c
-    o.data.materials.clear(); o.data.materials.append(MATS[HEADWEAR[o.name]])
-    for p in o.data.polygons: p.use_smooth = o.name in ('Hair', 'Beanie')
+    if HEADWEAR[o.name]: o.data.materials.clear(); o.data.materials.append(MATS[HEADWEAR[o.name]])
+    for p in o.data.polygons: p.use_smooth = o.name not in ('Eyebrow_L', 'Eyebrow_R', 'Mouth')
     mw = Matrix.Translation(c)
     o.parent = rig; o.parent_type = 'BONE'; o.parent_bone = 'head'
     bpy.context.view_layer.update(); o.matrix_world = mw
@@ -351,7 +357,7 @@ if RENDER:
                 bm.to_mesh(b2.data); bm.free()
             for k in b2.data.shape_keys.key_blocks[1:]: k.value = vals.get(k.name, 0)
         for src in headwear:
-            if src.name == 'Beanie' and label != 'sit': continue  # (the beanie on one of them)
+            if src.name.startswith(('Hat_', 'Hair_')) or (src.name == 'Beanie' and label != 'sit'): continue  # (the beanie on one of them)
             h2 = src.copy(); scn.collection.objects.link(h2); h2.parent = r2
         r2.location.x = i * 0.62
         if pose:

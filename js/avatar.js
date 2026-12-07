@@ -69,6 +69,12 @@ const MOUTH_GEO = {
   o: new THREE.CircleGeometry(0.019, 12).scale(1, 1.3, 1).translate(0, -0.004, 0),
 };
 const BROW_GEO = new THREE.BoxGeometry(0.056, 0.017, 0.014);
+// The hand-made hair styles and hats on the newer body (by HAIR_STYLES / ACCESSORIES.hat index), and their colours:
+// a material named col_<hex> is that colour (shared by everyone)
+const HAIR_KIT = ['Hair', 'Hair_Long', 'Hair_Bun', 'Hair_Curly', 'Hair_Ponytail', 'Hair_Buzz'];
+const HAT_KIT = [null, 'Hat_Cap', 'Beanie', 'Hat_Cowboy', 'Hat_Party', 'Hat_Tinfoil', 'Hat_Crown'];
+const KIT_MATS = {};
+const kitMat = (name) => KIT_MATS[name] ||= std(/^col_[0-9a-f]{6}$/i.test(name) ? '#' + name.slice(4) : name === 'Beanie' ? '#5d6b62' : '#888888');
 // dark ink-brown like the concept's, and drawn over a fringe (pulled towards the camera in the depth test, not in space)
 const BROW_MAT = toon({ color: '#3a2a20', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -60 });
 /** Faces: which mouth, the brows (raise, tilt: + = the inner ends up, worried; - = down, cross), eyes shut. */
@@ -303,11 +309,11 @@ export class Avatar {
     this.fitKit();
     if (this.look) this.setLook(this.look);
   }
-  /** The hand-made hair, beanie, brows and mouth that come with the newer body, on its head bone (make_character_fbx.py):
-   *  they stand in for the drawn short hair, beanie, brows and deadpan mouth. Each hangs in a little frame that's square
+  /** The hand-made hair, hats, brows and mouth that come with the newer body, on its head bone (make_character_fbx.py,
+   *  make_headwear.py): they stand in for the drawn hair styles, hats, brows and deadpan mouth (any that's missing stays drawn). Each hangs in a little frame that's square
    *  to the body (y up, z forward), so a brow can be raised and tilted, and the mouth flipped into a smile. */
   fitKit() {
-    const find = (n) => { let f = null; this.body.traverse(o => { if (!f && o.isMesh && !o.isSkinnedMesh && o.name === n) f = o; }); return f; };
+    const find = (n) => { let f = null; this.body.traverse(o => { if (!f && !o.isBone && !o.isSkinnedMesh && o.name === n) f = o; }); return f; };
     const hair = find('Hair'); if (!hair) return;
     const head = hair.parent, inBody = (o) => { const q = new THREE.Quaternion(); for (let x = o; x && x !== this.body; x = x.parent) q.premultiply(x.quaternion); return q; };
     const frame = new THREE.Group(); frame.quaternion.copy(inBody(head)).invert(); head.add(frame);
@@ -315,10 +321,13 @@ export class Avatar {
     const hang = (mesh, mat) => { // a pivot at the piece's middle, in the body's axes
       const pivot = new THREE.Group(); frame.add(pivot);
       frame.updateMatrixWorld(true); pivot.position.copy(frame.worldToLocal(mesh.getWorldPosition(new THREE.Vector3())));
-      pivot.updateMatrixWorld(true); pivot.attach(mesh); mesh.material = mat; mesh.castShadow = mat !== BROW_MAT && mat !== this.m.dark;
+      pivot.updateMatrixWorld(true); pivot.attach(mesh);
+      mesh.traverse(m => { if (m.isMesh) { m.material = mat || kitMat(m.material.name); m.castShadow = mat !== BROW_MAT && mat !== this.m.dark; } });
       return pivot;
     };
-    this.kit = { hair: hang(hair, this.m.hair), beanie: hang(find('Beanie'), std('#5d6b62')) };
+    // hair styles (by look.style) and hats (by look.hat), where there's a hand-made one
+    const piece = (n, mat) => { const o = find(n); return o ? hang(o, mat) : null; };
+    this.kit = { hair: HAIR_KIT.map(n => piece(n, this.m.hair)), hats: HAT_KIT.map(n => n && piece(n, null)) };
     // brows: they still go up and tilt with the mood (see updateFace), about their own middles
     for (const b of this.brows) b.removeFromParent();
     this.brows = ['Eyebrow_L', 'Eyebrow_R'].map(n => { const p = hang(find(n), BROW_MAT); p.userData.sx = Math.sign(p.position.x); p.position.z += 0.012; return p; }); // (a touch forward: cross brows dip over the lids)
@@ -388,8 +397,8 @@ export class Avatar {
     this.hairGroup.clear();
     const add = (geo, x, y, z) => { const m = new THREE.Mesh(geo, this.m.hair); m.position.set(x, y, z); m.castShadow = true; this.hairGroup.add(m); return m; };
     const dome = new THREE.SphereGeometry(0.205, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
-    if (this.kit) { this.kit.hair.visible = this.look.style === 0; this.kit.beanie.visible = this.look.hat === 2; }
-    switch (this.kit && this.look.style === 0 ? -1 : this.look.style) {
+    if (this.kit) { this.kit.hair.forEach((p, i) => p && (p.visible = i === this.look.style)); this.kit.hats.forEach((p, i) => p && (p.visible = i === this.look.hat)); }
+    switch (this.kit?.hair[this.look.style] ? -1 : this.look.style) {
       case 0: add(dome, 0, 0.2, -0.01); add(new THREE.BoxGeometry(0.34, 0.14, 0.1), 0, 0.17, -0.13); break;
       case 1: add(dome, 0, 0.2, -0.01); add(new THREE.BoxGeometry(0.38, 0.4, 0.12), 0, 0.08, -0.13); break;
       case 2: add(dome, 0, 0.2, -0.01); add(new THREE.SphereGeometry(0.1, 10, 8), 0, 0.4, -0.08); break;
@@ -488,7 +497,7 @@ export class Avatar {
       const m = new THREE.Mesh(geo, toon({ color, roughness: opts.rough ?? 0.7, metalness: opts.metal ?? 0, flatShading: true, transparent: !!opts.opacity, opacity: opts.opacity ?? 1 }));
       m.position.set(x, y, z); if (opts.rx) m.rotation.x = opts.rx; m.castShadow = true; this.gear.add(m); return m;
     };
-    switch (this.kit && L.hat === 2 ? -1 : L.hat) { // (the newer body brings its own beanie: see fitKit)
+    switch (this.kit?.hats[L.hat] ? -1 : L.hat) { // (the newer body brings its own hats: see fitKit)
       case 1: add(new THREE.CylinderGeometry(0.2, 0.215, 0.12, 14), '#d64545', 0, 0.36, 0); add(new THREE.BoxGeometry(0.24, 0.025, 0.18), '#d64545', 0, 0.31, 0.19); break;
       case 2: { // slouchy knit beanie with a rolled cuff, worn far back like it's been on for three days
         const top = add(new THREE.SphereGeometry(0.218, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), '#5d6b62', 0, 0.21, -0.02);

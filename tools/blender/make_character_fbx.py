@@ -6,17 +6,17 @@
 #
 # Output: body.glb and body.blend in assets/models/dev (or --out): the game only uses it locally or with ?body=dev.
 #
-# Clothes: each garment is its own skinned mesh with the body's bones and shapes, named by what the game colours it
-# (material Shirt / Pants / Shoes). For now they're made here by lifting the body's own surface off the skin
-# (see GARMENTS); hand-made ones can replace them.
+# Clothes: the hand-made set in character_clothed.fbx (same body, with a shirt, trousers and shoes modelled over it).
+# Each garment becomes its own skinned mesh: it takes its bone weights and its Female / Heavy / Thin shapes from the
+# nearest bit of body, and a material named for what the game colours it (Shirt / Pants / Shoes). See GARMENTS.
+# (The file's hair, beanie, brows and mouth are left out for now: the game draws its own.)
 import bpy, bmesh, math, os, sys
 from mathutils import Vector, Matrix, Quaternion
-from mathutils.kdtree import KDTree
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 OUT = ARGS[ARGS.index('--out') + 1] if '--out' in ARGS else os.path.join(ROOT, 'assets', 'models', 'dev')
-SRC = os.path.join(ROOT, 'tools', 'blender', 'src', 'character_male.fbx')
+SRC = os.path.join(ROOT, 'tools', 'blender', 'src', 'character_clothed.fbx')
 RENDER = '--render' in ARGS
 os.makedirs(OUT, exist_ok=True)
 HIP = 0.6 # the game's hip joint height (js/avatar.js)
@@ -43,6 +43,29 @@ for o in meshes:
     o.data.update()
     for p in o.data.polygons: p.use_smooth = True
 # (flipping x and y together is a turn, not a mirror, so the faces still point the right way)
+
+# ----- the clothes come out of the list (they're skinned after the body); bits the game draws itself are dropped -----
+GARMENTS = {'Shirt': 'Shirt', 'Pants': 'Pants', 'Shoe_L': 'Shoes', 'Shoes_R': 'Shoes'}   # object: material
+DROP = ('Beanie', 'Hair', 'Eyebrow_L', 'Eyebrow_R', 'Mouth')
+garments = [o for o in meshes if o.name in GARMENTS]
+dropped = [o for o in meshes if o.name in DROP]
+meshes = [o for o in meshes if o not in dropped and o not in garments]
+for o in dropped: bpy.data.objects.remove(o)
+# (each shoe came with a stray bit of mesh up by the head: keep only the parts below the hips)
+for o in garments:
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    stray, seen = [], set()
+    for f in bm.faces:
+        if f in seen: continue
+        isl, st = [], [f]; seen.add(f)
+        while st:
+            x = st.pop(); isl.append(x)
+            for e in x.edges:
+                for y in e.link_faces:
+                    if y not in seen: seen.add(y); st.append(y)
+        if o.name.startswith('Shoe') and sum(x.calc_center_median().z for x in isl) / len(isl) > HIP: stray += isl
+    if stray: bmesh.ops.delete(bm, geom=stray, context='FACES')
+    bm.to_mesh(o.data); bm.free()
 
 # ----- landmarks, measured off the mesh -----
 V = [v.co.copy() for v in body.data.vertices]
@@ -74,12 +97,6 @@ print('LANDMARKS', dict(scale=round(S, 4), arm_x=round(ARM_X, 3), shoulder=round
                         hand=round(HAND_Y, 3), leg_x=round(LEG_X, 3), knee=round(KNEE_J, 3), neck=round(NECK_Y, 3), top=round(TOP, 3)))
 print('JOINTS', {k: tuple(round(c, 3) for c in v) for k, v in J.items()})
 
-# ----- clean lines where clothes start and stop, so the garments cut out of the body have straight edges -----
-WAIST, ANKLE, WRIST, COLLAR = HIP + 0.075, 0.085, HAND_Y + 0.085, NECK_Y - 0.03
-bm = bmesh.new(); bm.from_mesh(body.data)
-for z in (WAIST - 0.035, WAIST, ANKLE, ANKLE + 0.02, WRIST, COLLAR):
-    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, z), plane_no=(0, 0, 1))
-bm.to_mesh(body.data); bm.free()
 # the eyelids, and the middle of each eye, for blinking (see the Blink shape)
 LIDS = {o.name: [v.index for v in o.data.vertices] for o in meshes if o.name.startswith('Eyelid')}
 EYE_C = {}
@@ -212,36 +229,73 @@ for g in [g for g in body.vertex_groups if g.name.startswith('lid_')]:
         if any(x.group == g.index for x in v.groups): key.data[i].co = c + rot @ (basis[i] - c)
 for g in [g for g in body.vertex_groups if g.name.startswith('lid_')]: body.vertex_groups.remove(g)
 
-# ----- clothes: a copy of the body's surface where the garment goes, lifted off the skin. Same bones, same shapes, so
-# they bend and change size with the body. (Name: what it is; material: what the game colours it.) -----
-def on_arm(c): return abs(c.x) > 0.125 and HIP - 0.1 < c.z < SHOULDER_Y - 0.02
-GARMENTS = [ # name, material, how far off the skin, which bits of the body it covers (by face middle, at rest)
-    ('Shirt', 'Shirt', 0.008, lambda c: (c.z > WRIST) if on_arm(c) else (WAIST - 0.035 < c.z < COLLAR)),
-    ('Trousers', 'Pants', 0.005, lambda c: not on_arm(c) and ANKLE < c.z < WAIST),
-    ('Shoes', 'Shoes', 0.006, lambda c: c.z < ANKLE + 0.02),
-]
+# ----- clothes: each garment copies the bone weights of the body under it, and moves with the body's shapes: every
+# vertex finds the point on the bare body under it and follows how that point moves in each shape -----
+from mathutils.bvhtree import BVHTree
+from mathutils.interpolate import poly_3d_calc
 body.data.update()
-normals = [v.normal.copy() for v in body.data.vertices]
-eye_mats = {1, 2}
-clothes = []
-for name, mat, off, covers in GARMENTS:
-    g = body.copy(); g.data = body.data.copy(); g.name = name; g.data.name = name
-    bpy.context.collection.objects.link(g)
-    g.modifiers['Rig'].object = rig; g.parent = rig
-    bm = bmesh.new(); bm.from_mesh(g.data)
-    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in eye_mats or not covers(f.calc_center_median())], context='FACES')
-    bm.to_mesh(g.data); bm.free()
-    # (bmesh keeps shape keys: lift every one of them by the same amount along the bare body's normals)
-    tree = KDTree(len(basis))
-    for i, p in enumerate(basis): tree.insert(p, i)
-    tree.balance()
-    lift = [normals[tree.find(v.co)[1]] * off for v in g.data.vertices]
-    for kb in g.data.shape_keys.key_blocks:
-        for i, d in enumerate(kb.data): d.co = d.co + lift[i]
-    for v, l in zip(g.data.vertices, lift): v.co = v.co + l
+skin = [p.index for p in body.data.polygons if p.material_index == 0]          # (the skin, not the eyes)
+gidx = {g.index: g.name for g in body.vertex_groups}                 # (again: the eyelid groups are gone)
+tree = BVHTree.FromPolygons(basis, [list(body.data.polygons[i].vertices) for i in skin])
+keys = body.data.shape_keys.key_blocks
+names = [k.name for k in keys]
+clothes, by_mat = [], {}
+for o in garments: by_mat.setdefault(GARMENTS[o.name], []).append(o)
+for mat, objs in by_mat.items():
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs: o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    if len(objs) > 1: bpy.ops.object.join()
+    g = bpy.context.view_layer.objects.active
+    g.name = g.data.name = {'Shirt': 'Shirt', 'Pants': 'Trousers', 'Shoes': 'Shoes'}[mat]
+    g.vertex_groups.clear()
+    groups = {vg.name: g.vertex_groups.new(name=vg.name) for vg in body.vertex_groups}
+    g.shape_key_add(name='Basis')
+    gk = [g.shape_key_add(name=n) for n in names[1:]]
+    g.data.update()
+    for v in g.data.vertices:
+        # the body straight in under it (so the inside of a sleeve follows the arm, not the side it hangs against);
+        # failing that, the nearest bit of body
+        hit, n, fi, _ = tree.ray_cast(v.co + v.normal * 0.002, -v.normal, 0.06)
+        if hit is None or n.dot(v.normal) < 0.3: hit, _, fi, _ = tree.find_nearest(v.co)
+        poly = body.data.polygons[skin[fi]]
+        ids = list(poly.vertices)
+        w = poly_3d_calc([basis[i] for i in ids], hit)
+        acc = {}
+        for i, wi in zip(ids, w):
+            for x in body.data.vertices[i].groups:
+                acc[x.group] = acc.get(x.group, 0) + wi * x.weight
+        tot = sum(acc.values()) or 1
+        for gi, wt in acc.items():
+            if wt / tot > 0.01: groups[gidx[gi]].add([v.index], wt / tot, 'REPLACE')
+        for k, kb in zip(gk, keys[1:]):
+            d = sum(((kb.data[i].co - basis[i]) * wi for i, wi in zip(ids, w)), Vector())
+            k.data[v.index].co = v.co + d
     g.data.materials.clear(); g.data.materials.append(MATS[mat])
-    for p in g.data.polygons: p.material_index = 0
+    for p in g.data.polygons: p.material_index = 0; p.use_smooth = True
+    g.parent = rig
+    m = g.modifiers.new('Rig', 'ARMATURE'); m.object = rig
     clothes.append(g)
+
+# ----- the skin under the clothes never shows, and pokes through when the body bends: put it under its own material
+# ('Under'), which the game leaves out. (It stays in the file, for outfits that cover less.) A bit of skin is under
+# the clothes when a line straight out from each of its corners meets a garment within a few cm -----
+cv, cf = [], []
+for g in clothes:
+    for v in g.data.vertices: cv.append(v.co.copy())
+    base = len(cv) - len(g.data.vertices)
+    cf += [[base + i for i in p.vertices] for p in g.data.polygons]
+cover = BVHTree.FromPolygons(cv, cf)
+body.data.update()
+hidden = set()
+for v in body.data.vertices:
+    hit = cover.ray_cast(v.co - v.normal * 0.002, v.normal, 0.06)[0]
+    if hit is not None: hidden.add(v.index)
+MATS['Under'] = bpy.data.materials.new('Under'); body.data.materials.append(MATS['Under'])
+under = body.data.materials.find('Under'); n_under = 0
+for p in body.data.polygons:
+    if p.material_index == 0 and all(i in hidden for i in p.vertices): p.material_index = under; n_under += 1
+print('UNDER', n_under, 'of', len(body.data.polygons))
 
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'body.blend'))
 bpy.ops.object.select_all(action='DESELECT')
@@ -278,6 +332,10 @@ if RENDER:
         for src in [body] + clothes:
             b2 = src.copy(); b2.data = src.data.copy(); scn.collection.objects.link(b2)
             b2.parent = r2; b2.modifiers['Rig'].object = r2
+            if src is body:  # (as in the game: no skin under the clothes)
+                bm = bmesh.new(); bm.from_mesh(b2.data)
+                bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == under], context='FACES')
+                bm.to_mesh(b2.data); bm.free()
             for k in b2.data.shape_keys.key_blocks[1:]: k.value = vals.get(k.name, 0)
         r2.location.x = i * 0.62
         if pose:

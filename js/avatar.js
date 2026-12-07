@@ -104,7 +104,10 @@ new GLTFLoader().loadAsync(DEV_BODY ? 'assets/models/dev/body.glb' : 'assets/mod
   BODY = g.scene;
   // It comes as four meshes (skin, shirt, trousers, shoes). Join them into one that carries its colours, so a person is one
   // thing to draw instead of four (see paintBody).
-  const parts = []; BODY.traverse(o => { if (o.isSkinnedMesh) parts.push(o); });
+  let parts = []; BODY.traverse(o => { if (o.isSkinnedMesh) parts.push(o); });
+  // (skin under the clothes, kept for outfits that cover less, isn't drawn: it only pokes through when the body bends)
+  for (const p of parts) if (p.material.name === 'Under') p.removeFromParent();
+  parts = parts.filter(p => p.material.name !== 'Under');
   let from = 0;
   BODY_PARTS = parts.map(p => { const n = p.geometry.attributes.position.count; from += n; return { name: p.material.name, from: from - n, n }; });
   BODY_HEAD = BODY_PARTS.some(p => p.name === 'Eye'); // (the body from make_character_fbx.py brings its own head: see fitModel)
@@ -429,18 +432,19 @@ export class Avatar {
         mk(this.clothes, new THREE.BoxGeometry(0.06, 0.014, 0.014), dark, x * w * 0.45, 0.95 - HIP, d * 0.96 + 0.008);
       }
     }
-    // hem band at the waist (sweater, cardigan), rolled-up or ribbed cuffs on the sleeves
-    if (!top.pockets) {
+    // hem band at the waist (sweater, cardigan), rolled-up or ribbed cuffs on the sleeves. (The hand-made clothes on
+    // the jointed body have their own hem, cuffs and soles.)
+    if (!top.pockets && !this.jointed) {
       const [w, d] = this.torsoAt(0.69);
       const hem = mk(this.clothes, new THREE.CylinderGeometry(1, 1, 0.04, 20, 1, true), dark, 0, 0.69 - HIP, 0.0); hem.scale.set(w * 1.06, 1, d * 1.08);
     }
     const cuffY = top.rolled ? -0.32 : -0.43, cuffR = (top.rolled ? 0.04 : 0.033) * arm * (this.fitted ? 0.85 : 1);
-    for (const g of this.armWear) mk(g, new THREE.CylinderGeometry(cuffR, cuffR, top.rolled ? 0.06 : 0.035, 12), dark, 0.008, cuffY, 0);
+    if (!this.jointed) for (const g of this.armWear) mk(g, new THREE.CylinderGeometry(cuffR, cuffR, top.rolled ? 0.06 : 0.035, 12), dark, 0.008, cuffY, 0);
     // trousers: rolled cuffs; shoes: soles, boot tops
     for (const g of this.legWear) {
       if (bottom.cuffs) mk(g, new THREE.CylinderGeometry(0.043 * leg, 0.043 * leg, 0.04, 12), std(new THREE.Color(PALETTE.pants[L.pants]).multiplyScalar(0.8).getStyle()), 0, -0.47, 0);
       if (shoe.boots) mk(g, new THREE.CylinderGeometry(0.042, 0.045, 0.1, 12), this.m.shoe, 0, -0.5, 0.0);
-      mk(g, new THREE.BoxGeometry(0.085, 0.022, 0.2), shoe.boots ? std('#2b2420') : shoe.low ? std('#4a3426') : std('#ece6da'), 0, -0.588, 0.045);
+      if (!this.jointed) mk(g, new THREE.BoxGeometry(0.085, 0.022, 0.2), shoe.boots ? std('#2b2420') : shoe.low ? std('#4a3426') : std('#ece6da'), 0, -0.588, 0.045);
     }
   }
 

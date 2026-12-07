@@ -24,6 +24,12 @@ function tinted(id, color) {
   }
   return c;
 }
+/** The painted backdrop as it is (no wash over it, unlike the work games), or plain colours (and `floor`) till it's loaded. */
+const backdrop = (g, color, floor) => {
+  const sc = g.scene;
+  if (sc?.complete && sc.naturalWidth) { g.drawImage(sc, 0, 0, W, H); return; }
+  box(g, 0, 0, W, H, color, 0); floor();
+};
 /** Draw a picture centred on (x, y), `w` wide (keeping its shape). False if it isn't there. */
 const put = (g, im, x, y, w, rot = 0) => {
   if (!im) return false;
@@ -91,7 +97,7 @@ export function plantGame(o, c) {
       if (stage === 'end' && (wait -= dt) <= 0) { stage = 'over'; o.finish(perfect && !missed); }
     },
     draw(g) {
-      box(g, 0, 0, W, H, '#e8dcc0', 0); box(g, 0, 330, W, 110, '#cdb58e', 0);
+      backdrop(g, '#e8dcc0', () => box(g, 0, 330, W, 110, '#cdb58e', 0));
       pot(g, mixColor('#5a3d2b', '#3a2619', clamp(water * 1.4, 0, 1)));
       const open = dig * (1 - cover);
       ell(g, 180, 264, 14 + open * 30, 5 + open * 10, '#2e1e14');
@@ -143,7 +149,7 @@ export function harvestGame(o, c) {
       if (over && (wait -= dt) <= 0 && wait > -1) { wait = -2; o.finish(!oops); }
     },
     draw(g) {
-      box(g, 0, 0, W, H, '#dfe9d2', 0); box(g, 0, 360, W, 80, '#cdb58e', 0);
+      backdrop(g, '#dfe9d2', () => box(g, 0, 360, W, 80, '#cdb58e', 0));
       g.save(); g.translate(180, 330); g.scale(0.45, 0.45); g.translate(-180, -330); pot(g); g.restore();
       g.strokeStyle = '#4f7a35'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(180, 330); g.lineTo(180, 90); g.stroke();
       for (const p of parts) {
@@ -240,7 +246,7 @@ export function mixGame(o, c) {
       if (stage === 'end' && (wait -= dt) <= 0) { stage = 'over'; o.finish(!spill); }
     },
     draw(g) {
-      box(g, 0, 0, W, H, '#efe4d0', 0); if (!g.scene?.naturalWidth) box(g, 0, 150, W, 290, '#c9a77c', 0); // (the painted one has its own table)
+      backdrop(g, '#efe4d0', () => box(g, 0, 150, W, 290, '#c9a77c', 0));
       // the bowl
       ell(g, bowl.x, bowl.y + 58, bowl.rx * 0.8, 14, '#0002');
       g.fillStyle = '#e8e2d6'; g.beginPath(); g.ellipse(bowl.x, bowl.y, bowl.rx, bowl.ry * 2.6, 0, 0, Math.PI); g.fill();

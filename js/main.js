@@ -1363,7 +1363,7 @@ function daveRound(does, label = 'Go and see Dave') {
     if (!here(g)) { finish(null); return; }
     const d = frontDoor(); if (d) g.av.faceTowards(d.center);
     sound.play('knock', 0.7); g.av.showBubble(pickOne(["Oi! It's Dave.", '*knocks on the wrong window*', 'Daaave delivery!', "It's me. Dave. Open up."]), 3500, true);
-    enqueue('🥴', label, () => { // you go out to him
+    itself(() => enqueue('🥴', label, () => { // you go out to him
       if (done || !here(g)) return;
       const [dx, dz] = worldToTile(g.av.root.position), [mx, mz] = myTile();
       const spot = world.onLevel(0, () => world.nearestFree(dx, dz, mx, mz));
@@ -1374,7 +1374,7 @@ function daveRound(does, label = 'Go and see Dave') {
         finish(g);
       };
       if (!spot || !walkTo(spot[0], spot[1], meet, null, 0)) meet();
-    });
+    }));
     setTimeout(() => finish(g), 90000); // (you never came out: he shoves it through the letterbox)
   };
   const g = party.call(def, from, to, arrive);
@@ -2553,7 +2553,7 @@ function runQueue() {
   if (!queue.length || me.action || me.avatar.moving || creatorOpen || me.work || build.active) return;
   const next = queue.shift();
   renderQueue();
-  next.run();
+  itself(next.run);
 }
 function clearQueue() { if (queue.length) { queue.length = 0; renderQueue(); } }
 function renderQueue() {
@@ -2923,7 +2923,11 @@ function openMenu(title, items, x, y, text = '') {
   if (top < 60) top = Math.min(innerHeight - r.height - 8, y + 18);
   m.style.left = left + 'px'; m.style.top = top + 'px';
 }
-function closeMenu() { $('menu').hidden = true; }
+// While the game starts something by itself (the next thing in the queue, free will, Dave at the door), whatever
+// menu you've got open stays open: only your own taps close it.
+let byItself = false;
+function itself(fn) { const was = byItself; byItself = true; try { return fn(); } finally { byItself = was; } }
+function closeMenu() { if (!byItself) $('menu').hidden = true; }
 /**
  * The card for a person (another player, a neighbour, a party guest): their face, how you two get on, and
  * what you can do as a grid of tiles, docked above the bottom bar. p: { name, form, rel, sub, extra }.
@@ -4901,7 +4905,7 @@ function frame(now = performance.now()) {
     $('clock').title = `Day ${clock.day} · ${wx.season.name} · ${wx.name}`;
     maybeQuip();
     freeWillTimer -= 0.25;
-    if (freeWillTimer <= 0) { freeWillTimer = 2; freeWill(); }
+    if (freeWillTimer <= 0) { freeWillTimer = 2; itself(freeWill); }
   }
 
   if (stats.on) { renderer.info.autoReset = false; renderer.info.reset(); } // count everything the frame draws

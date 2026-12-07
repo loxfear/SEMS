@@ -400,6 +400,19 @@ export function padLayout(l) {
   return { ...l, tiles, walls, items };
 }
 
+/** Half steps: an item can sit half a tile further along x (h bit 1) and/or z (h bit 2). Doors, windows and stairs
+ *  stay on whole tiles; things hung on a wall only slide along it. */
+export function halfMask(type, face) {
+  const def = CATALOG[type];
+  if (!def || def.opening || def.stairs) return 0;
+  if (def.hung) return face === 'N' || face === 'S' ? 1 : 2;
+  return 3;
+}
+/** The floor an item covers, in half tiles: [x0, z0, x1, z1) (a whole tile is 2 x 2 of them). */
+export function halfSpan(x, z, w, d, h = 0) {
+  const x0 = x * 2 + (h & 1), z0 = z * 2 + ((h >> 1) & 1);
+  return [x0, z0, x0 + w * 2, z0 + d * 2];
+}
 export function sanitizeItem(p) {
   if (!p || typeof p !== 'object' || !CATALOG[p.type] || !FACE_YAW.hasOwnProperty(p.face)) return null;
   const x = p.x | 0, z = p.z | 0;
@@ -408,6 +421,8 @@ export function sanitizeItem(p) {
   if (!uid) return null;
   const l = Math.min(MAX_LEVELS - 1, Math.max(0, p.l | 0));
   const out = l ? { uid, type: p.type, x, z, face: p.face, l } : { uid, type: p.type, x, z, face: p.face };
+  const h = (p.h | 0) & halfMask(p.type, p.face);
+  if (h) out.h = h;
   if (CATALOG[p.type].grow && p.g !== undefined) out.g = sanitizePlant(p.g); // what's growing in it (null = nothing)
   const b = CATALOG[p.type].left && sanitizeLeft(p.b); // who left it on the doorstep
   if (b) out.b = b;
@@ -1461,7 +1476,13 @@ export class World {
     this.rev = 0;
     this.meta = null;
     this.roof = null; // { s: style, c: colour index }, null = terracotta hip
-    this.isFree = (x, z) => x >= 0 && z >= 0 && x < W && z < H && !this.blocked[z * W + x];
+    this.isFree = (x, z) => x >= 0 && z >= 0 && x < W && z < H && !this.blocked[z * W + x]; // (a whole tile: nothing on any of it)
+    // Walking goes on a grid of half tiles, so you can squeeze past something that's been nudged half a tile over
+    this.isFreeFine = (x, z) => x >= 0 && z >= 0 && x < W * 2 && z < H * 2 && !this.levels[this.lv].fine?.[z * W * 2 + x];
+    this.canStepFine = (ax, az, bx, bz) => {
+      const [tax, taz, tbx, tbz] = [ax >> 1, az >> 1, bx >> 1, bz >> 1];
+      return (tax === tbx && taz === tbz) || this.canStep(tax, taz, tbx, tbz);
+    };
     /** Can you step from one tile to a neighbouring one (incl. diagonals) without going through a wall? */
     this.canStep = (ax, az, bx, bz) => {
       const dx = bx - ax, dz = bz - az;
@@ -1483,7 +1504,7 @@ export class World {
     const group = new THREE.Group();
     this.scene.add(group);
     return { tiles: tiles || Array.from({ length: H }, () => Array(W).fill('.')), walls: walls || emptyWalls(W, H),
-      openings: new Map(), blocked: new Uint8Array(W * H), group, wallParts: [] };
+      openings: new Map(), blocked: new Uint8Array(W * H), fine: new Uint8Array(W * H * 4), group, wallParts: [] };
   }
   /** Make sure floor l exists (an empty one: no floor tiles, no walls). */
   ensureLevel(l) {
@@ -1539,7 +1560,7 @@ export class World {
       v: 2, rev: this.rev, meta: this.meta,
       tiles: g.tiles.map(r => r.join('')),
       walls: wallsToStrings(g.walls, W, H),
-      items: [...this.items.values()].map(({ uid, type, x, z, face, l, g, b }) => ({ uid, type, x, z, face, ...(l ? { l } : {}), ...(g ? { g } : {}), ...(b ? { b } : {}) })),
+      items: [...this.items.values()].map(({ uid, type, x, z, face, l, g, b, h }) => ({ uid, type, x, z, face, ...(h ? { h } : {}), ...(l ? { l } : {}), ...(g ? { g } : {}), ...(b ? { b } : {}) })),
       ...(top > 0 ? { floors: this.levels.slice(1, top + 1).map(f => ({ tiles: f.tiles.map(r => r.join('')), walls: wallsToStrings(f.walls, W, H) })) } : {}),
       ...(this.roof ? { roof: this.roof } : {}),
     };
@@ -1618,8 +1639,8 @@ export class World {
     if (!this.owns(...a) && !this.owns(...b)) return false;
     for (const it of this.items.values()) {
       if ((it.l || 0) !== this.lv) continue;
-      const inside = ([tx, tz]) => tx >= it.x && tx < it.x + it.w && tz >= it.z && tz < it.z + it.d;
-      if (inside(a) && inside(b)) return false;
+      const [x0, z0, x1, z1] = halfSpan(it.x, it.z, it.w, it.d, it.h);
+      if (o === 'v' ? x0 < x * 2 && x1 > x * 2 && z0 < z * 2 + 2 && z1 > z * 2 : z0 < z * 2 && z1 > z * 2 && x0 < x * 2 + 2 && x1 > x * 2) return false;
       if (it.def.opening && acrossOpening(openingEdges(it.type, it.x, it.z, it.face)).some(e => e[0] === o && e[1] === x && e[2] === z)) return false;
     }
     return true;
@@ -1653,28 +1674,37 @@ export class World {
   }
 
   // ----- queries -----
-  /** Tiles covered by blocking items (optionally ignoring one uid). */
+  /** Half tiles covered by blocking items (optionally ignoring one uid): (W * 2) x (H * 2). */
   _occupied(ignoreUid) {
-    const occ = new Uint8Array(W * H);
+    const occ = new Uint8Array(W * H * 4), W2 = W * 2;
     for (const it of this.items.values()) {
       if (it.uid === ignoreUid || !it.def.block || (it.l || 0) !== this.lv) continue;
-      for (let z = it.z; z < it.z + it.d; z++) for (let x = it.x; x < it.x + it.w; x++) occ[z * W + x] = 1;
+      const [x0, z0, x1, z1] = halfSpan(it.x, it.z, it.w, it.d, it.h);
+      for (let z = z0; z < Math.min(z1, H * 2); z++) for (let x = x0; x < Math.min(x1, W2); x++) occ[z * W2 + x] = 1;
     }
     return occ;
   }
+  /** Where along its wall something hung covers, in half tiles: [wall line, from, to]. */
+  _hungSpan(it) {
+    const [o, ex, ez] = openingEdge(it.x, it.z, it.face), h = it.h | 0;
+    return o === 'h' ? [`h${ez}`, ex * 2 + (h & 1), ex * 2 + (h & 1) + it.w * 2] : [`v${ex}`, ez * 2 + ((h >> 1) & 1), ez * 2 + ((h >> 1) & 1) + it.d * 2];
+  }
   /** Whatever's hanging on this bit of wall (a picture, a dartboard), if anything. */
-  hungAt(l, o, ex, ez, ignoreUid) {
+  hungAt(l, o, ex, ez, ignoreUid, span = null) {
+    const [key, a, b] = span || (o === 'h' ? [`h${ez}`, ex * 2, ex * 2 + 2] : [`v${ex}`, ez * 2, ez * 2 + 2]);
     for (const it of this.items.values()) {
       if (!it.def.hung || it.uid === ignoreUid || (it.l || 0) !== l) continue;
-      const [o2, x2, z2] = openingEdge(it.x, it.z, it.face);
-      if (o2 === o && x2 === ex && z2 === ez) return it;
+      const [k2, a2, b2] = this._hungSpan(it);
+      if (k2 === key && a2 < b && b2 > a) return it;
     }
     return null;
   }
-  canPlace(type, x, z, face, ignoreUid) {
+  canPlace(type, x, z, face, ignoreUid, h = 0) {
     const { w, d } = footprint(type, face);
     const def = CATALOG[type];
-    if (x < 0 || z < 0 || x + w > W || z + d > H) return false;
+    h &= halfMask(type, face);
+    const hx = h & 1, hz = (h >> 1) & 1, tw = w + hx, td = d + hz; // (the tiles it touches: one more where it's nudged half over)
+    if (x < 0 || z < 0 || x + tw > W || z + td > H) return false;
     if (def.opening) {
       // needs a wall behind it that doesn't already have a door or window in it
       const edges = openingEdges(type, x, z, face);
@@ -1685,14 +1715,19 @@ export class World {
     }
     if (def.hung) {
       const [o, ex, ez] = openingEdge(x, z, face);
-      if (!this.hasWall(o, ex, ez) || this.openingAt(o, ex, ez)) return false; // needs a wall to hang on
-      if (this.hungAt(this.lv, o, ex, ez, ignoreUid)) return false; // and one picture per bit of wall, not a stack of them
+      for (let k = 0; k < (o === 'h' ? tw : td); k++) { // needs a wall all along where it hangs
+        const e = o === 'h' ? ['h', ex + k, ez] : ['v', ex, ez + k];
+        if (!this.hasWall(...e) || this.openingAt(...e)) return false;
+      }
+      if (this.hungAt(this.lv, o, ex, ez, ignoreUid, this._hungSpan({ x, z, face, w, d, h }))) return false; // and one picture per bit of wall, not a stack of them
     }
     if (def.stairs && this.lv >= MAX_LEVELS - 1) return false; // nowhere left to go up to
-    const occ = def.block ? this._occupied(ignoreUid) : null;
-    for (let zz = z; zz < z + d; zz++) for (let xx = x; xx < x + w; xx++) {
+    if (def.block) {
+      const occ = this._occupied(ignoreUid), [x0, z0, x1, z1] = halfSpan(x, z, w, d, h);
+      for (let zz = z0; zz < z1; zz++) for (let xx = x0; xx < x1; xx++) if (occ[zz * W * 2 + xx]) return false;
+    }
+    for (let zz = z; zz < z + td; zz++) for (let xx = x; xx < x + tw; xx++) {
       if (this.tiles[zz][xx] === 'o' || !this.hasFloor(this.lv, xx, zz)) return false;
-      if (occ && occ[zz * W + xx]) return false;
       // no walls running through the middle of it
       if (xx > x && this.wallBetween(xx - 1, zz, xx, zz)) return false;
       if (zz > z && this.wallBetween(xx, zz - 1, xx, zz)) return false;
@@ -1915,11 +1950,22 @@ export class World {
     const def = CATALOG[p.type];
     const l = p.l || 0, y0 = l * LEVEL_H;
     const { w, d } = footprint(p.type, p.face);
-    const yaw = FACE_YAW[p.face];
-    const center = tileToWorld(p.x + w / 2, p.z + d / 2, y0);
+    const yaw = FACE_YAW[p.face], h = (p.h | 0) & halfMask(p.type, p.face);
+    const center = tileToWorld(p.x + w / 2 + (h & 1) / 2, p.z + d / 2 + ((h >> 1) & 1) / 2, y0);
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const toWorld = (lx, lz, y = 0) => new THREE.Vector3(center.x + lx * c + lz * s, y0 + y, center.z - lx * s + lz * c);
-    const useTiles = def.use.map(([ux, uz]) => worldToTile(toWorld(ux + 0.5 - def.w / 2, uz + 0.5 - def.d / 2)));
+    const [sx0, sz0, sx1, sz1] = halfSpan(p.x, p.z, w, d, h);
+    const useTiles = def.use.map(([ux, uz]) => {
+      const v = toWorld(ux + 0.5 - def.w / 2, uz + 0.5 - def.d / 2);
+      if (h) { // (nudged: the spot in front can end up half on it; step out to the next tile)
+        const [tx, tz] = worldToTile(v);
+        if (tx * 2 + 2 > sx0 && tx * 2 < sx1 && tz * 2 + 2 > sz0 && tz * 2 < sz1) {
+          const dx = v.x - center.x, dz = v.z - center.z;
+          if (Math.abs(dx) > Math.abs(dz)) v.x += Math.sign(dx) * 0.5; else v.z += Math.sign(dz) * 0.5;
+        }
+      }
+      return worldToTile(v);
+    });
     // seat.xs: more than one place to sit, this far along from p (one per cushion); `seat` is the first
     const seats = def.seat ? (def.seat.xs || [0]).map(dx => ({
       pos: toWorld(def.seat.p[0] + dx, def.seat.p[1], def.seat.y || 0),
@@ -1975,7 +2021,7 @@ export class World {
 
     const leaves = []; g.traverse(o => { if (o.userData.leaf) leaves.push(o); });
     this.items.set(p.uid, {
-      uid: p.uid, type: p.type, x: p.x, z: p.z, face: p.face, w, d, l,
+      uid: p.uid, type: p.type, x: p.x, z: p.z, face: p.face, w, d, l, h,
       def, name: def.name, actions: def.actions, center, useTiles, seat, seats, stairs, group: g, g: p.g || null, b: p.b || null, plant,
       door: leaves.length ? { leaves, at: toWorld(0, -0.5), t: 0 } : null,
     });
@@ -2065,11 +2111,12 @@ export class World {
 
   rebuildBlocking() {
     for (let l = 0; l < this.levels.length; l++) this.onLevel(l, () => {
-      const b = this.blocked;
-      b.fill(0);
-      const occ = this._occupied();
-      for (let i = 0; i < occ.length; i++) if (occ[i]) b[i] = 1;
-      if (l) for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (!this.hasFloor(l, x, z)) b[z * W + x] = 1;
+      const b = this.blocked, lvl = this.levels[l], W2 = W * 2;
+      if (!lvl.fine) lvl.fine = new Uint8Array(W * H * 4);
+      const f = lvl.fine;
+      f.set(this._occupied());
+      if (l) for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (!this.hasFloor(l, x, z)) { const i = z * 2 * W2 + x * 2; f[i] = f[i + 1] = f[i + W2] = f[i + W2 + 1] = 1; }
+      for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) { const i = z * 2 * W2 + x * 2; b[z * W + x] = f[i] | f[i + 1] | f[i + W2] | f[i + W2 + 1]; }
     });
   }
 

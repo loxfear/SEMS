@@ -13,7 +13,7 @@ import { Neighbors, LOCALS, POSTIE } from './neighbors.js';
 import { Party, CRASHERS, COP, PARTY_COST, PARTY_MS, VERDICTS, VISIT_MOVES } from './party.js';
 import { VISITS, VISITORS, STORY_LINES, CALLS, pickVisit, sanitizeVis } from './visits.js';
 import { World, CATALOG, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, UPPER_CHARS, ACTION_ICONS, W, H, OX, OZ, BASE_H,
-  tileCenter, worldToTile, LEVEL_H, MAX_LEVELS, setSeasonLook, openingEdge } from './world.js';
+  tileCenter, tileToWorld, worldToTile, LEVEL_H, MAX_LEVELS, setSeasonLook, openingEdge } from './world.js';
 import { findPath } from './path.js';
 import { Avatar, PALETTE, HAIR_STYLES, DEFAULT_LOOK, ACCESSORIES, CLOTHES, sanitizeLook } from './avatar.js';
 import { BuildMode } from './build.js';
@@ -405,12 +405,16 @@ function lineFree(a, b) {
     const x = a.x + (b.x - a.x) * i / n, z = a.z + (b.z - a.z) * i / n;
     if (world.nearWall(x, z, R_BODY)) return false;
     for (const [ox, oz] of [[0, 0], [R_BODY, 0], [-R_BODY, 0], [0, R_BODY], [0, -R_BODY]]) {
-      const [tx, tz] = worldToTile({ x: x + ox, z: z + oz });
-      if (!isFree(tx, tz)) return false;
+      if (!world.isFreeFine(...toFine({ x: x + ox, z: z + oz }))) return false; // (half tiles: you can squeeze past something nudged half over)
     }
   }
   return true;
 }
+/** Which half tile a world point is on (see World.isFreeFine). */
+const toFine = (v) => [Math.floor((v.x + W / 2) * 2), Math.floor((v.z + H / 2) * 2)];
+const fineCenter = (fx, fz) => tileToWorld((fx + 0.5) / 2, (fz + 0.5) / 2);
+/** A free half tile of tile (x, z), or null. */
+const freeFineOf = (x, z) => [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => [x * 2 + a, z * 2 + b]).find(c => world.isFreeFine(...c)) || null;
 /** Tile path → a few straight lines (no more zig-zagging along the grid). */
 function smoothPath(start, pts) {
   const out = [];
@@ -429,10 +433,17 @@ function smoothPath(start, pts) {
  */
 function planPath(sl, sx, sz, tl, tx, tz, from) {
   if (sl === tl) return world.onLevel(sl, () => {
-    const tiles = findPath(isFree, W, H, sx, sz, tx, tz, world.canStep);
-    if (!tiles) return null;
-    let pts = (tiles.length ? tiles : [[sx, sz]]).map(([x, z]) => tileCenter(x, z).setY(sl * LEVEL_H));
-    if (from && isFree(...worldToTile(from))) pts = smoothPath(from, pts).map(v => v.setY(sl * LEVEL_H));
+    // on the half-tile grid, from where you're standing (or the tile you start on) to the tile you're going to
+    const fromFine = from && toFine(from);
+    const start = fromFine && world.isFreeFine(...fromFine) ? fromFine : freeFineOf(sx, sz) || [sx * 2, sz * 2];
+    const goal = freeFineOf(tx, tz);
+    if (!goal) return null;
+    const cells = findPath(world.isFreeFine, W * 2, H * 2, ...start, ...goal, world.canStepFine);
+    if (!cells) return null;
+    let pts = cells.map(([x, z]) => fineCenter(x, z).setY(sl * LEVEL_H));
+    if (isFree(tx, tz)) { if (pts.length) pts[pts.length - 1] = tileCenter(tx, tz).setY(sl * LEVEL_H); else pts = [tileCenter(tx, tz).setY(sl * LEVEL_H)]; } // (ending in the middle of the tile)
+    else if (!pts.length) pts = [fineCenter(...goal).setY(sl * LEVEL_H)];
+    if (from && fromFine && world.isFreeFine(...fromFine)) pts = smoothPath(from, pts).map(v => v.setY(sl * LEVEL_H));
     return pts;
   });
   // a different floor: try every staircase that goes the right way, keep the shortest
@@ -1066,7 +1077,7 @@ function unwrap(g) {
 for (const [id, icon] of Object.entries({ farmplant: '🌱', farmwater: '💧', farmpick: '🧺', farmpull: '🗑️', farmmix: '⚗️', farmtake: '🌈', npcdeal: '🤝' })) ACTION_ICONS[id] = icon;
 const heat = () => Math.max(0, me.farm.heat - (Date.now() - me.farm.at) / 60000 * 1.2); // they lose interest in the end
 function setHeat(v) { me.farm.heat = Math.max(0, Math.min(100, v)); me.farm.at = Date.now(); }
-const setPlant = (it, g) => commitBuild({ op: 'put', item: { uid: it.uid, type: it.type, x: it.x, z: it.z, face: it.face, l: it.l || 0, g } });
+const setPlant = (it, g) => commitBuild({ op: 'put', item: { uid: it.uid, type: it.type, x: it.x, z: it.z, face: it.face, l: it.l || 0, g, ...(it.h ? { h: it.h } : {}) } });
 const stashAdd = (k, n) => { const v = (me.farm.stash[k] || 0) + n; if (v > 0) me.farm.stash[k] = Math.min(999, v); else delete me.farm.stash[k]; };
 /** Growing and mixing by hand (see farmgames.js): over the game until it's done, or you skip it. */
 let farmStop = null;
@@ -1963,7 +1974,7 @@ function finishRepair(item, d) {
   const def = item.def;
   if (!world.items.has(item.uid) || !def.fixTo) return;
   if (!pay(d.cost, 'The parts')) return;
-  commitBuild({ op: 'put', item: { uid: item.uid, type: def.fixTo, x: item.x, z: item.z, face: item.face } });
+  commitBuild({ op: 'put', item: { uid: item.uid, type: def.fixTo, x: item.x, z: item.z, face: item.face, ...(item.h ? { h: item.h } : {}) } });
   goalEvent('repaired');
   sound.play('jingle');
   toast(`🔧 Fixed! The ${def.name.toLowerCase()} is now a working ${CATALOG[def.fixTo].name.toLowerCase()}.`, 3500);
@@ -2674,7 +2685,7 @@ function applyOpHere(op, l) {
       if (l ? !UPPER_CHARS.has(op.c) || !world.owns(x, z) : !isTileChar(op.c)) return false; // upper floors: floor or '.' (none)
       if (op.c === 'o' || world.tileAt(x, z) === 'o') return false; // land is bought with 'land'
       // no pulling the floor out from under furniture, or from the top of the stairs
-      if (op.c === '.' && [...world.items.values()].some(it => ((it.l || 0) === l && x >= it.x && x < it.x + it.w && z >= it.z && z < it.z + it.d)
+      if (op.c === '.' && [...world.items.values()].some(it => ((it.l || 0) === l && x >= it.x && x < it.x + it.w + ((it.h | 0) & 1) && z >= it.z && z < it.z + it.d + (((it.h | 0) >> 1) & 1))
         || (it.def.stairs && (it.l || 0) === l - 1 && it.stairs.top[0] === x && it.stairs.top[1] === z))) return false;
       if (world.tileAt(x, z) === op.c) return false;
       world.setTile(x, z, op.c); break;

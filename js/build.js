@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CATALOG, CATEGORIES, FACES, FLOOR_TYPES, CHUNK, LAND_PRICE, W, H, buildModel, footprint, tileToWorld, LEVEL_H, MAX_LEVELS, ROOF_STYLES, ROOF_COLORS, WALL_FINISHES } from './world.js';
+import { CATALOG, CATEGORIES, FACES, FLOOR_TYPES, CHUNK, LAND_PRICE, W, H, buildModel, footprint, halfMask, tileToWorld, LEVEL_H, MAX_LEVELS, ROOF_STYLES, ROOF_COLORS, WALL_FINISHES } from './world.js';
 
 const $ = (id) => document.getElementById(id);
 const newUid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -270,7 +270,7 @@ export class BuildMode {
     if (this.tab === 'walls' && !this.placing) { if (point) this.wallTap(point); return; }
     if (this.tab === 'floors' && !this.placing) { if (tile) this.paint(tile); return; }
     if (this.tab === 'roof') return;
-    if (this.placing) { if (tile) this.moveGhostTo(tile); return; }
+    if (this.placing) { if (tile) this.moveGhostTo(tile, point); return; }
     if (uid) { this.select(uid); this.startMoving(); } else this.deselect(); // tapping furniture picks it up to move
   }
 
@@ -278,7 +278,7 @@ export class BuildMode {
   startPlacing(type) {
     this.deselect(); this.cancelPlacing();
     const [tx, tz] = this.centerTile();
-    this.placing = { type, face: 'S', uid: newUid(), moving: false, x: 0, z: 0 };
+    this.placing = { type, face: 'S', uid: newUid(), moving: false, x: 0, z: 0, h: 0 };
     this.ghost = buildModel(type);
     this.ghost.traverse(o => { if (o.isMesh) { o.material = this.ghostMat; o.castShadow = false; o.receiveShadow = false; } });
     this.scene.add(this.ghost);
@@ -289,7 +289,7 @@ export class BuildMode {
     const it = this.world.items.get(this.selected);
     if (!it) return;
     this.deselect();
-    this.placing = { type: it.type, face: it.face, uid: it.uid, moving: true, x: it.x, z: it.z };
+    this.placing = { type: it.type, face: it.face, uid: it.uid, moving: true, x: it.x, z: it.z, h: it.h | 0 };
     it.group.visible = false; it.group.userData.moving = true; this.world.rebatch();
     this.ghost = buildModel(it.type);
     this.ghost.traverse(o => { if (o.isMesh) { o.material = this.ghostMat; o.castShadow = false; } });
@@ -297,7 +297,7 @@ export class BuildMode {
     this.updateGhost();
     this.renderCtx();
   }
-  moveGhostTo([tx, tz]) {
+  moveGhostTo([tx, tz], point = null) {
     const p = this.placing;
     if (CATALOG[p.type].opening) {
       // doors and windows snap into whichever wall around the tapped tile has room
@@ -308,7 +308,20 @@ export class BuildMode {
     const { w, d } = footprint(p.type, p.face);
     p.x = tx - Math.floor((w - 1) / 2);
     p.z = tz - Math.floor((d - 1) / 2);
+    p.h = 0;
+    if (point) this.snapHalf(p, point.x + W / 2, point.z + H / 2);
     this.updateGhost();
+  }
+  /** Centre it on (cx, cz) (in tiles), to the nearest half tile where it may go half over (see halfMask). */
+  snapHalf(p, cx, cz) {
+    const { w, d } = footprint(p.type, p.face), mask = halfMask(p.type, p.face);
+    let h = 0;
+    for (const [axis, size, bit] of [['x', w, 1], ['z', d, 2]]) {
+      if (!(mask & bit)) continue;
+      const lo = Math.round(((axis === 'x' ? cx : cz) - size / 2) * 2) / 2, whole = Math.floor(lo);
+      p[axis] = whole; if (lo - whole > 0.25) h |= bit;
+    }
+    p.h = h;
   }
   /** Put a door or window in the first wall around the tapped tile that has room, starting with facing number `from`. */
   snapToWall(from) {
@@ -328,24 +341,26 @@ export class BuildMode {
     const p = this.placing; if (!p) return;
     const next = FACES.indexOf(p.face) + 1;
     if (CATALOG[p.type].opening) { this.snapToWall(next); return; } // the next wall around this tile that fits
+    const { w, d } = footprint(p.type, p.face), cx = p.x + w / 2 + ((p.h | 0) & 1) / 2, cz = p.z + d / 2 + (((p.h | 0) >> 1) & 1) / 2;
     p.face = FACES[next % 4];
+    this.snapHalf(p, cx, cz); // (turning on the spot: still centred where it was)
     this.updateGhost();
   }
   updateGhost() {
     const p = this.placing; if (!p || !this.ghost) return;
-    const { w, d } = footprint(p.type, p.face);
-    const c = tileToWorld(p.x + w / 2, p.z + d / 2);
+    const { w, d } = footprint(p.type, p.face), h = (p.h | 0) & halfMask(p.type, p.face);
+    const c = tileToWorld(p.x + w / 2 + (h & 1) / 2, p.z + d / 2 + ((h >> 1) & 1) / 2);
     this.ghost.position.copy(c); this.ghost.position.y = this.level * LEVEL_H + 0.01;
     this.ghost.rotation.y = { S: 0, E: Math.PI / 2, N: Math.PI, W: -Math.PI / 2 }[p.face];
-    const ok = this.world.canPlace(p.type, p.x, p.z, p.face, p.moving ? p.uid : null);
+    const ok = this.world.canPlace(p.type, p.x, p.z, p.face, p.moving ? p.uid : null, h);
     this.ghostMat.color.set(ok ? GOOD : BAD);
-    this.showFoot(p.x, p.z, w, d, ok ? GOOD : BAD);
+    this.showFoot(p.x, p.z, w, d, ok ? GOOD : BAD, h);
     p.ok = ok;
   }
   confirmPlacing() {
     const p = this.placing; if (!p) return;
     if (!p.ok) { this.toast(CATALOG[p.type].opening ? 'Doors and windows go in a wall — tap the floor right next to one' : "There's something in the way"); return; }
-    const item = { uid: p.uid, type: p.type, x: p.x, z: p.z, face: p.face, l: this.level };
+    const item = { uid: p.uid, type: p.type, x: p.x, z: p.z, face: p.face, l: this.level, ...(p.h ? { h: p.h } : {}) };
     if (!p.moving && !this.pay(CATALOG[p.type].price, CATALOG[p.type].name)) return;
     const def = CATALOG[p.type]; // (one at a time: buy it again from the catalogue for another)
     this.clearGhost();
@@ -368,7 +383,7 @@ export class BuildMode {
   select(uid) {
     const it = this.world.items.get(uid); if (!it) return;
     this.selected = uid;
-    this.showFoot(it.x, it.z, it.w, it.d, SEL);
+    this.showFoot(it.x, it.z, it.w, it.d, SEL, it.h);
     this.renderCtx();
   }
   deselect() {
@@ -378,11 +393,13 @@ export class BuildMode {
   rotateSelected() {
     const it = this.world.items.get(this.selected); if (!it) return;
     const face = FACES[(FACES.indexOf(it.face) + 1) % 4];
-    const { w, d } = footprint(it.type, face);
-    // keep it roughly centred where it was
-    const x = Math.round(it.x + it.w / 2 - w / 2), z = Math.round(it.z + it.d / 2 - d / 2);
-    if (!this.world.canPlace(it.type, x, z, face, it.uid)) { this.toast('No room to rotate here'); return; }
-    this.commit({ op: 'put', item: { uid: it.uid, type: it.type, x, z, face, l: it.l || 0 } });
+    // keep it centred where it was (to the half tile)
+    const q = { type: it.type, face, x: it.x, z: it.z, h: 0 };
+    this.snapHalf(q, it.x + it.w / 2 + ((it.h | 0) & 1) / 2, it.z + it.d / 2 + (((it.h | 0) >> 1) & 1) / 2);
+    if (!halfMask(it.type, face)) { const { w, d } = footprint(it.type, face); q.x = Math.round(it.x + it.w / 2 - w / 2); q.z = Math.round(it.z + it.d / 2 - d / 2); }
+    const { x, z, h } = q;
+    if (!this.world.canPlace(it.type, x, z, face, it.uid, h)) { this.toast('No room to rotate here'); return; }
+    this.commit({ op: 'put', item: { uid: it.uid, type: it.type, x, z, face, l: it.l || 0, ...(h ? { h } : {}) } });
     this.select(it.uid);
   }
   deleteSelected() {
@@ -535,8 +552,8 @@ export class BuildMode {
     if (this.pay(FLOOR_TYPES[this.floorType]?.price ?? FLOOR_COST, 'Flooring')) this.commit({ op: 'tile', x, z, c: this.floorType, l });
   }
 
-  showFoot(x, z, w, d, color) {
-    const c = tileToWorld(x + w / 2, z + d / 2);
+  showFoot(x, z, w, d, color, h = 0) {
+    const c = tileToWorld(x + w / 2 + ((h | 0) & 1) / 2, z + d / 2 + (((h | 0) >> 1) & 1) / 2);
     this.foot.position.set(c.x, this.level * LEVEL_H + 0.025, c.z);
     this.foot.scale.set(w, d, 1);
     this.footMat.color.set(color);

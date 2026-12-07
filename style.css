@@ -80,7 +80,7 @@ button { cursor: pointer; }
 .pill { background: var(--panel); border: 0; border-radius: 999px; padding: 7px 12px; box-shadow: var(--shadow);
   font-size: 14px; font-weight: 600; }
 /* The play HUD (top bar, side buttons, needs, tabs): dark brown cards, cream serif type */
-#hud, #buildHud, #workOverlay, #farmOverlay, #pubGame, #installPanel, #installNudge, #toast, #keyPanel, #noticePanel { --hud: rgba(42, 34, 29, 0.94); --hud-ink: #f6ead6; --hud-muted: #cdb99c; --hud-line: rgba(255, 236, 205, 0.12); --hud-on: #3e7a72;
+#hud, #buildHud, #workOverlay, #farmOverlay, #pubGame, #installPanel, #installNudge, #toast, #keyPanel, #noticePanel, #mePanel, #setPanel { --hud: rgba(42, 34, 29, 0.94); --hud-ink: #f6ead6; --hud-muted: #cdb99c; --hud-line: rgba(255, 236, 205, 0.12); --hud-on: #3e7a72;
   --hud-font: "Iowan Old Style", "Palatino Linotype", Palatino, Charter, Georgia, serif; }
 #topbar .pill, #buildTop .pill, #floors .pill, #needs, #tabs .tab, #needAlert { background: var(--hud); color: var(--hud-ink); font-family: var(--hud-font);
   font-weight: 700; box-shadow: 0 3px 12px rgba(20, 12, 6, 0.35); }
@@ -657,6 +657,18 @@ html.app #game { bottom: auto; height: var(--app-h, 100%); }
 #installPanel .inline { display: inline-block; margin-top: 6px; padding: 6px 12px; font: 600 14px var(--hud-font); color: var(--hud-ink); border-color: var(--hud-line); }
 button.code { width: 100%; border: 0; color: inherit; cursor: pointer; user-select: text; }
 .charrow .forget { flex: none; padding: 8px 12px; }
+
+/* Me and Settings: the same brown card, cream serif and teal as the rest of the HUD (the generic colours mapped onto it) */
+#mePanel, #setPanel { background: rgba(20, 8, 14, 0.45); --panel-solid: #2a221d; --ink: var(--hud-ink); --muted: var(--hud-muted); --line: var(--hud-line);
+  --accent: var(--hud-on); --accent-ink: #fff; }
+#mePanel .sheet, #setPanel .sheet { background: #2a221d; color: var(--hud-ink); font-family: var(--hud-font); border: 1px solid var(--hud-line); border-bottom: 0;
+  box-shadow: 0 -8px 34px rgba(20, 6, 12, .5); }
+#mePanel h1, #setPanel h1 { font: 700 21px/1.25 var(--hud-font); }
+#mePanel button, #setPanel button { font-family: var(--hud-font); }
+#mePanel .secondary, #setPanel .secondary { color: var(--hud-ink); border-color: var(--hud-line); }
+#mePanel .bar, #setPanel .bar { background: rgba(0, 0, 0, 0.35); box-shadow: inset 0 0 0 1px rgba(255, 236, 205, .08); }
+#meTabs button.on { background: var(--hud-on); box-shadow: 0 0 0 2px #d9c3a2 inset; }
+#mePanel input, #setPanel input { accent-color: var(--hud-on); }
 
 /* The notice card (welcome home, life goal done…): the same brown card and cream serif as the rest of the HUD */
 #noticePanel { background: rgba(20, 8, 14, 0.55); }

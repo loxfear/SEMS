@@ -1,7 +1,34 @@
 // Doing the growing and mixing by hand: little hands-on jobs drawn on the same 360 x 440 canvas as the work games
 // (see jobkit.js). Each is (o, c) => { step(dt), draw(g), down(x, y), move(x, y), up(x, y) }; it tells you what to do
 // next with o.hint(text) and ends with o.finish(clean): clean = done well (a little bonus), false = done anyway.
-import { W, H, clamp, emoji, text, box } from './jobkit.js';
+import { W, H, clamp, emoji, text, box, scene } from './jobkit.js';
+
+// Painted bits (assets/games/farm_*.webp, painted by Codex): until they've loaded (or if they're missing) the games
+// draw their own stand-ins. The greyscale ones are tinted to whatever's being made.
+const art = new Map();
+const pic = (id) => {
+  let im = art.get(id);
+  if (!im) { im = new Image(); im.decoding = 'async'; im.src = new URL(`../assets/games/farm_${id}.webp`, import.meta.url).href; art.set(id, im); }
+  return im.complete && im.naturalWidth ? im : null;
+};
+const tints = new Map();
+function tinted(id, color) {
+  const im = pic(id); if (!im) return null;
+  const key = id + color; let c = tints.get(key);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+    const t = c.getContext('2d'); t.drawImage(im, 0, 0);
+    t.globalCompositeOperation = 'multiply'; t.fillStyle = mixColor(color, '#ffffff', 0.3); // (a bit lighter: multiplying darkens) t.fillRect(0, 0, c.width, c.height);
+    t.globalCompositeOperation = 'destination-in'; t.drawImage(im, 0, 0);
+    tints.set(key, c);
+  }
+  return c;
+}
+/** Draw a picture centred on (x, y), `w` wide (keeping its shape). False if it isn't there. */
+const put = (g, im, x, y, w, rot = 0) => {
+  if (!im) return false;
+  const h = w * im.height / im.width; g.save(); g.translate(x, y); if (rot) g.rotate(rot); g.drawImage(im, -w / 2, -h / 2, w, h); g.restore(); return true;
+};
 
 const GOOD = '#1d7a46', BAD = '#c0392b', INK = '#23303b';
 const seg = (a, b, c, d) => { // do the lines a-b and c-d cross?
@@ -25,6 +52,7 @@ export function plantGame(o, c) {
   const inSoil = (x, y) => ((x - 180) / 125) ** 2 + ((y - 262) / 48) ** 2 < 1;
   const next = (s, hint) => { stage = s; o.hint(hint); o.sound('ding', 0.5); };
   o.hint('Dig a hole: scrub the trowel back and forth in the soil');
+  o.scene('farm_grow');
   const doneWater = () => {
     held = false;
     perfect = water >= LO && water <= HI;
@@ -35,7 +63,7 @@ export function plantGame(o, c) {
     down(x, y) {
       px = x; py = y; prev = [x, y];
       if (stage === 'seed') {
-        const ok = Math.hypot(x - 180, (y - 262) * 2) < 46;
+        const ok = Math.abs(x - 180) < 44 && y < 270; // (anywhere above the hole: they fall in)
         seeds.push({ x, y: y - 30, v: 0, ok, tx: 180 + (seeds.filter(s => s.ok).length - 1) * 9 });
         if (!ok) { missed++; o.pop('Missed the hole', x, y - 40, BAD); }
       }
@@ -55,7 +83,7 @@ export function plantGame(o, c) {
       if (stage === 'seed' && seeds.filter(s => s.ok).length >= 3 && seeds.every(s => s.y >= 262)) next('cover', 'Cover them up: scrub the soil back over');
       if (stage === 'water' && held) {
         water += dt * 0.42;
-        if (Math.random() < dt * 30) drops.push({ x: 150 + Math.random() * 50, y: 140, v: 120 });
+        if (Math.random() < dt * 30) drops.push({ x: 160 + Math.random() * 14, y: 132, v: 120 });
         if (water > 1) { water = 1; doneWater(); }
       }
       for (const d of drops) { d.v += dt * 800; d.y += d.v * dt; }
@@ -75,9 +103,9 @@ export function plantGame(o, c) {
       if (stage === 'cover') emoji(g, '🧤', px, py - 14, 46, Math.sin(o.t * 10) * (prev ? 0.2 : 0));
       if (stage === 'seed') { box(g, px - 20, py - 60, 40, 50, '#f4e7c8', 6); emoji(g, c.crop.icon, px, py - 38, 26); text(g, `${Math.min(3, seeds.filter(s => s.ok).length)}/3`, px, py - 74, 13); }
       if (stage === 'water' || stage === 'end') {
-        emoji(g, '🪣', 150, 120, 60, held ? -0.7 : -0.2);
-        box(g, 326, 120, 20, 200, '#fff8', 8); box(g, 326, 120 + 200 * (1 - HI), 20, 200 * (HI - LO), '#7ccf7c', 4);
-        box(g, 330, 120 + 200 * (1 - water), 12, 200 * water, '#3f8fd0', 4);
+        if (!put(g, pic('can'), 214, 118, 120, held ? -0.55 : -0.1)) emoji(g, '🪣', 150, 120, 60, held ? -0.7 : -0.2);
+        box(g, 40, 26, 280, 22, '#fff9', 9); box(g, 40 + 280 * LO, 26, 280 * (HI - LO), 22, '#7ccf7c', 6); // (how wet: let go in the green)
+        box(g, 44, 30, Math.max(0, 272 * water), 14, '#3f8fd0', 6);
       }
     },
   };
@@ -95,6 +123,7 @@ export function harvestGame(o, c) {
   });
   let prev = null, px = 180, py = 200, got = 0, oops = 0, wait = 0, over = false;
   o.hint('Swipe across each stalk to snip the buds off. Not the leaves!');
+  o.scene('farm_grow');
   return {
     down(x, y) { prev = [x, y]; px = x; py = y; },
     move(x, y) {
@@ -129,14 +158,25 @@ export function harvestGame(o, c) {
   };
 }
 
+function lump(g, l, k = 1) {
+  const w = 52 * l.s * k;
+  if (!put(g, tinted('portion', l.color || '#888'), l.x, l.y, w)) { ell(g, l.x, l.y + 3, w * 0.42, w * 0.3, l.color || '#888'); ell(g, l.x - w * 0.1, l.y, w * 0.2, w * 0.13, '#fff5'); }
+}
+
 // ----- mixing: tip it in, add the other thing (chop it first if you grew it), stir, bag it up -----
 export function mixGame(o, c) {
   const bowl = { x: 180, y: 250, rx: 96, ry: 30 }, from = { x: 70, y: 96 }, add = { x: 290, y: 96 };
-  let stage = 'pour', held = null, px = 180, py = 200, fill = 0, color = c.from, chops = 0, shake = 0, turns = 0, ang = null, spill = false, spillAt = 0, bags = 0, wait = 0, pieces = [];
+  let stage = 'pour', held = null, px = 180, py = 200, fill = 0, color = c.from, chops = 0, shake = 0, turns = 0, ang = null, spill = false, spillAt = 0, wait = 0, pieces = [];
+  // once it's mixed it sets into portions (one a dose): drag each into a baggie, then zip it shut
+  const bags = Array(c.n).fill(0), zips = Array(c.n).fill(0), lumps = []; // (bags: 0 empty, 1 filled and open, 2 zipped)
+  let zipping = null, zipHint = false;
+  const lumpHome = (i) => [bowl.x + (i - (c.n - 1) / 2) * Math.min(30, 160 / c.n), bowl.y + 4 + (i % 2) * 7];
   const inBowl = (x, y, k = 1) => ((x - bowl.x) / (bowl.rx * k)) ** 2 + ((y - bowl.y - 20) / (bowl.ry * 2.2 * k)) ** 2 < 1;
   const next = (s, hint) => { stage = s; o.hint(hint); o.sound('ding', 0.5); };
   o.hint(`Drag the ${c.what} into the bowl`);
-  const bagAt = (i) => [180 + (i - (c.n - 1) / 2) * Math.min(52, 300 / c.n), 400];
+  o.scene('farm_mix');
+  const bw = Math.min(58, 310 / c.n), bh = bw * 1.25, bagAt = (i) => [180 + (i - (c.n - 1) / 2) * bw, 396];
+  const zipY = (y) => y - bh * 0.38; // (the zip strip along the top)
   return {
     down(x, y) {
       px = x; py = y;
@@ -147,29 +187,66 @@ export function mixGame(o, c) {
         if (chops >= 4) { add.x = 280; add.y = 388; next('add', `Now drag the chopped ${c.addName.toLowerCase()} into the bowl`); }
       }
       if (stage === 'stir' && inBowl(x, y)) { held = 'spoon'; ang = Math.atan2(y - bowl.y - 10, x - bowl.x); }
-      if (stage === 'bag') for (let i = bags; i < c.n; i++) { const [bx, by] = bagAt(i); if (Math.abs(x - bx) < 26 && Math.abs(y - by) < 34 && i === bags) { bags++; o.sound('blip'); if (bags >= c.n) { stage = 'end'; wait = 0.6; o.hint(spill ? 'Done. The table is sticky now.' : 'Neat job.'); } } }
+      if (stage === 'bag') { // pick up the nearest portion, or start zipping a full baggie
+        let best = null, bd = 32;
+        for (const l of lumps) { const d = Math.hypot(x - l.x, y - l.y); if (!l.in && d < bd) { bd = d; best = l; } }
+        if (best) { held = best; o.sound('blip', 0.4); return; }
+        const i = bags.findIndex((b, k) => b === 1 && Math.abs(x - bagAt(k)[0]) < bw * 0.6 && y > zipY(bagAt(k)[1]) - 24 && y < bagAt(k)[1]);
+        if (i >= 0) zipping = { i, x0: x };
+      }
     },
     move(x, y) {
+      if (held?.home) { held.x = x; held.y = y - 10; }
+      if (zipping) {
+        const { i, x0 } = zipping; zips[i] = Math.max(zips[i], clamp(Math.abs(x - x0) / (bw * 0.7), 0, 1));
+        if (zips[i] >= 1) {
+          bags[i] = 2; zipping = null; o.sound('blip', 0.6); o.pop(['Zip!', 'Sealed', 'Lovely'][i % 3], bagAt(i)[0], bagAt(i)[1] - bh * 0.6, GOOD);
+          if (bags.every(b => b === 2)) { stage = 'end'; wait = 0.7; o.hint(spill ? 'Bagged and sealed. The table is sticky now.' : 'All bagged and sealed. Neat job.'); }
+        }
+      }
       if (held === 'add' && !c.grown && inBowl(x, y, 1.2)) { shake += Math.hypot(x - px, y - py) / 900; if (shake >= 1) { held = null; fill = 0.8; next('stir', 'Stir it: hold the spoon in the bowl and go round and round'); } }
       if (held === 'spoon') {
         if (!inBowl(x, y, 1.1)) { if (performance.now() > spillAt) { spill = true; spillAt = performance.now() + 900; o.pop('Splosh! Spilled some', x, y - 20, BAD); o.sound('grumble', 0.5); } }
-        else { const a = Math.atan2(y - bowl.y - 10, x - bowl.x); let d = a - ang; d = Math.atan2(Math.sin(d), Math.cos(d)); turns += Math.abs(d) / (Math.PI * 2); ang = a; color = mixColor(c.from, c.blend, clamp(turns / 4, 0, 1)); if (turns >= 4) { held = null; next('bag', `Bag it up: tap each baggie (${c.n})`); } }
+        else { const a = Math.atan2(y - bowl.y - 10, x - bowl.x); let d = a - ang; d = Math.atan2(Math.sin(d), Math.cos(d)); turns += Math.abs(d) / (Math.PI * 2); ang = a; color = mixColor(c.from, c.blend, clamp(turns / 4, 0, 1)); if (turns >= 4) { // it sets into portions
+          held = null; next('bag', `It's set. Drag each lump into a baggie (${c.n})`);
+          for (let i = 0; i < c.n; i++) { const [hx, hy] = lumpHome(i); lumps.push({ x: hx, y: hy, home: [hx, hy], in: false, s: 0, at: i * 0.08, color }); }
+        } }
       }
       px = x; py = y;
     },
     up(x, y) {
+      if (held?.home) { // dropped on an empty baggie: in it goes. Anywhere else: back it slides
+        const l = held, i = bags.findIndex((b, k) => !b && Math.abs(x - bagAt(k)[0]) < bw * 0.6 && Math.abs(y - bagAt(k)[1]) < bh * 0.6);
+        if (i >= 0) {
+          bags[i] = 1; l.in = true; o.sound('pop', 0.5);
+          if (!zipHint) { zipHint = true; o.hint('Now zip it shut: swipe along the top of the baggie'); }
+        }
+        held = null; return;
+      }
+      if (zipping) { // (let go halfway: it springs open again)
+        if (bags[zipping.i] === 1) zips[zipping.i] = 0;
+        zipping = null; return;
+      }
       if (held === 'from') { if (inBowl(x, y, 1.2)) { fill = 0.5; next(c.grown ? 'chop' : 'add', c.grown ? `Chop the ${c.addName.toLowerCase()}: tap it 4 times` : `Drag the ${c.addName.toLowerCase()} over the bowl and shake it in`); } }
       else if (held === 'add' && c.grown && inBowl(x, y, 1.2)) { fill = 0.8; pieces = []; next('stir', 'Stir it: hold the spoon in the bowl and go round and round'); }
       held = null;
     },
-    step(dt) { if (stage === 'end' && (wait -= dt) <= 0) { stage = 'over'; o.finish(!spill); } },
+    step(dt) {
+      for (const l of lumps) {
+        if (l.at > 0) { l.at -= dt; continue; }
+        l.s = Math.min(1, l.s + dt * 5);
+        if (l !== held && !l.in) { l.x += (l.home[0] - l.x) * Math.min(1, dt * 10); l.y += (l.home[1] - l.y) * Math.min(1, dt * 10); }
+      }
+      if (stage === 'end' && (wait -= dt) <= 0) { stage = 'over'; o.finish(!spill); }
+    },
     draw(g) {
-      box(g, 0, 0, W, H, '#efe4d0', 0); box(g, 0, 150, W, 290, '#c9a77c', 0);
+      box(g, 0, 0, W, H, '#efe4d0', 0); if (!g.scene?.naturalWidth) box(g, 0, 150, W, 290, '#c9a77c', 0); // (the painted one has its own table)
       // the bowl
       ell(g, bowl.x, bowl.y + 58, bowl.rx * 0.8, 14, '#0002');
       g.fillStyle = '#e8e2d6'; g.beginPath(); g.ellipse(bowl.x, bowl.y, bowl.rx, bowl.ry * 2.6, 0, 0, Math.PI); g.fill();
       ell(g, bowl.x, bowl.y, bowl.rx, bowl.ry, '#f7f3ea'); ell(g, bowl.x, bowl.y + 3, bowl.rx - 10, bowl.ry - 6, '#d8d0c0');
-      if (fill) { ell(g, bowl.x, bowl.y + 6, (bowl.rx - 14) * (0.6 + fill * 0.4), (bowl.ry - 9) * (0.6 + fill * 0.4), color); if (stage === 'stir' || stage === 'bag') for (let i = 0; i < 3; i++) { g.strokeStyle = '#fff6'; g.lineWidth = 3; g.beginPath(); g.ellipse(bowl.x, bowl.y + 6, 20 + i * 18, 6 + i * 5, 0, turns * 6 + i, turns * 6 + i + 2); g.stroke(); } }
+      const set = lumps.length ? 0.35 : 1; // (once it's set, what's left is a smear)
+      if (fill) { ell(g, bowl.x, bowl.y + 6, (bowl.rx - 14) * (0.6 + fill * 0.4) * set, (bowl.ry - 9) * (0.6 + fill * 0.4) * set, color); if (stage === 'stir') for (let i = 0; i < 3; i++) { g.strokeStyle = '#fff6'; g.lineWidth = 3; g.beginPath(); g.ellipse(bowl.x, bowl.y + 6, 20 + i * 18, 6 + i * 5, 0, turns * 6 + i, turns * 6 + i + 2); g.stroke(); } }
       // what's waiting to go in
       if (stage === 'pour') { const [x, y] = held === 'from' ? [px, py] : [from.x, from.y]; box(g, x - 28, y - 34, 56, 64, '#f4e7c8', 8); emoji(g, c.icon, x, y - 4, 34); }
       if (stage === 'pour' || stage === 'add' || stage === 'chop') {
@@ -179,7 +256,22 @@ export function mixGame(o, c) {
         for (const p of pieces) ell(g, p.x, p.y, 7, 5, c.addColor);
       }
       if (stage === 'stir') emoji(g, '🥄', held === 'spoon' ? px : bowl.x + 60, held === 'spoon' ? py - 20 : bowl.y - 40, 50, 0.4);
-      if (stage === 'bag' || stage === 'end' || stage === 'over') for (let i = 0; i < c.n; i++) { const [x, y] = bagAt(i); box(g, x - 20, y - 26, 40, 52, i < bags ? '#f7f3ea' : '#fff9', 8); if (i < bags) { ell(g, x, y + 6, 13, 12, color); emoji(g, c.icon, x, y - 12, 16); } }
+      if (stage === 'bag' || stage === 'end' || stage === 'over') {
+        for (let i = 0; i < c.n; i++) {
+          const [x, y] = bagAt(i), b = bags[i];
+          if (b === 2) { if (!put(g, tinted('sealed', color), x, y, bw)) { box(g, x - bw * 0.42, y - bh * 0.42, bw * 0.84, bh * 0.84, '#f7f3ea', 8); ell(g, x, y + 6, bw * 0.26, bw * 0.24, color); } continue; }
+          if (b === 1) lump(g, { x, y: y + bh * 0.12, s: 0.85, color }); // (in the open bag, behind the plastic)
+          if (!put(g, pic('baggie'), x, y, bw)) { g.globalAlpha = 0.45; box(g, x - bw * 0.42, y - bh * 0.42, bw * 0.84, bh * 0.84, '#fff', 8); g.globalAlpha = 1; box(g, x - bw * 0.42, zipY(y) - 3, bw * 0.84, 6, '#c0392b', 3); }
+          if (b === 1) { // the zip: closed as far as you've swiped, with the slider where you've got to
+            const zx = x - bw * 0.4, zw = bw * 0.8 * zips[i];
+            if (zw > 0) box(g, zx, zipY(y) - 3, zw, 6, '#7a1f16', 3);
+            box(g, zx + zw - 5, zipY(y) - 8, 10, 16, '#f2f2f2', 3);
+            if (!zips[i]) { g.globalAlpha = 0.5 + Math.sin(o.t * 6) * 0.3; text(g, '↔', x, zipY(y) - 18, 16, INK, 'center'); g.globalAlpha = 1; }
+          }
+        }
+        for (const l of lumps) if (!l.in && l.s > 0 && l !== held) lump(g, l);
+        if (held?.home) lump(g, held, 1.15);
+      }
     },
   };
 }
@@ -187,9 +279,11 @@ export function mixGame(o, c) {
 /** Run one: opts { hint(text), sound(name, vol), done(clean) }. Returns stop(). */
 export function runFarmGame(canvas, make, about, { hint = () => {}, sound = () => {}, done }) {
   const g = canvas.getContext('2d'), pops = [];
+  g.scene = null;
   let raf = 0, last = 0, over = false;
   const o = {
     t: 0, sound, hint,
+    scene(id) { g.scene = scene(id); }, // (a painted backdrop: see box() in jobkit.js)
     pop(t, x, y, c = INK) { pops.push({ t, x, y, c, a: 0 }); if (pops.length > 4) pops.shift(); },
     finish(clean) { if (over) return; stop(); done(clean); },
   };

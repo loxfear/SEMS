@@ -2750,10 +2750,10 @@ function closeMenu() { $('menu').hidden = true; }
  */
 function openPersonMenu(p, items) {
   const m = $('menu'), el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-  m.replaceChildren(); m.className = 'person'; m.dataset.form = p.form === 1 ? 'f' : 'm'; // (their face is drawn as her or him: see icons.js)
+  m.replaceChildren(); m.className = 'person';
   m.style.left = m.style.top = '';
   const rel = p.rel, f = Math.round(rel.f), r = Math.round(rel.r), label = relLabel(rel);
-  const head = el('div', 'pc-head');
+  const head = el('div', 'pc-head'); head.dataset.form = p.form === 1 ? 'f' : 'm'; // (their face is drawn as her or him, see icons.js; the things you can do are you)
   const face = el('div', 'pc-face', f >= 60 || r >= 30 ? '😄' : f <= -10 ? '😒' : '🙂');
   const who = el('div', 'pc-who'), name = el('div', 'pc-name', p.name);
   const close = el('button', 'pc-close', '✕'); close.type = 'button'; close.setAttribute('aria-label', 'Close'); close.dataset.noicon = ''; // (a plain cream cross)

@@ -1416,6 +1416,13 @@ function roofMaterial() {
 }
 const INDOOR = new Set(['f', 't', 'w', 'x', 'l', 'c', 'k', 'h', 'm', 'a', 'd', 'r', 'e', 'n', 'b']); // floors get a roof; grass, paths and unowned land don't
 const floorGeo = new THREE.BoxGeometry(1, 0.1, 1);
+// Ground-floor tiles only ever show their top (the sides sit against the next tile or the ground): just that face,
+// 2 triangles instead of 12 (there are ~2500 of them)
+const floorTopGeo = (() => {
+  const g = floorGeo.clone(), top = g.groups[2]; // (a box's faces: +x, -x, +y, -y, +z, -z)
+  g.setIndex(Array.from(g.index.array.slice(top.start, top.start + top.count))); g.clearGroups();
+  return g;
+})();
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const hitMat = noOutline(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
 
@@ -2005,8 +2012,14 @@ export class World {
     for (const it of this.items.values()) {
       const moving = it.group.userData.moving, l = it.l || 0, ink = it.group.userData.ink ? 1 : 0;
       it.group.updateMatrixWorld(true);
+      // Indoors, only the big pieces throw a sun shadow: small things (a kettle, a plant, a picture) aren't worth
+      // drawing the shadow map for (each shadow-caster is drawn again into it, every frame)
+      if (it.small === undefined) { const b = new THREE.Box3().setFromObject(it.group), v = b.getSize(new THREE.Vector3()); it.small = !!it.def?.hung || Math.max(v.x, v.y, v.z) < 0.6; }
+      const shade = !(it.small && this.isIndoor(it.x, it.z, l));
       it.group.traverse(o => {
         if (!o.userData.batch) return;
+        if (o.__cast === undefined) o.__cast = o.castShadow; // (as made: moved back outdoors, it casts again)
+        o.castShadow = o.__cast && shade;
         o.visible = !!moving; // the piece being moved draws itself (hidden with its group anyway)
         if (!moving) ((perLevel[l] ||= [[], []])[ink]).push({ o, matrix: o.matrixWorld });
       });
@@ -2054,7 +2067,7 @@ export class World {
     for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (this.hasFloor(l, x, z)) { const c = tile(x, z); counts[c] = (counts[c] || 0) + 1; }
     const meshes = {};
     for (const [c, n] of Object.entries(counts)) {
-      const m = new THREE.InstancedMesh(floorGeo, noOutline(toon({ map: FLOOR_TEX[c] || null, ...(c === 'g' || c === 'o' ? { color: GRASS[SEASON] } : {}) })), n);
+      const m = new THREE.InstancedMesh(l ? floorGeo : floorTopGeo, noOutline(toon({ map: FLOOR_TEX[c] || null, ...(c === 'g' || c === 'o' ? { color: GRASS[SEASON] } : {}) })), n);
       m.receiveShadow = true; m.castShadow = l > 0; m.userData.i = 0; meshes[c] = m; grp.add(m);
     }
     const mtx = new THREE.Matrix4(), col = new THREE.Color(), q0 = new THREE.Quaternion(), slab = new THREE.Vector3(1, l ? 2 : 1, 1);

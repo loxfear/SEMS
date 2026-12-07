@@ -9,38 +9,9 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
 
-// Thin dark-brown ink lines, like the concept art (colour is linear: ≈ #3a2618).
-const OUTLINE = { defaultThickness: 0.0045, defaultColor: [0.04, 0.02, 0.009], defaultAlpha: 1 };
-
-/**
- * Like the concept art, only things you can tap (people, the cat, furniture that does something) get the ink
- * outline: anything under a group with userData.ink = true. Everything else is hidden for the outline pass only.
- */
-function inkOnlyTappable(outline) {
-  const draw = outline.renderOutline.bind(outline), hid = [];
-  const inks = (o) => { for (let p = o; p; p = p.parent) if (p.userData.ink !== undefined) return p.userData.ink; return false; };
-  outline.renderOutline = (scene, camera) => {
-    scene.traverseVisible(o => {
-      if (!(o.isMesh || o.isPoints || o.isLine)) return;
-      if (o.__ink === undefined || o.__inkParent !== o.parent) { o.__ink = inks(o); o.__inkParent = o.parent; }
-      if (!o.__ink) { o.visible = false; hid.push(o); }
-    });
-    try { draw(scene, camera); } finally { for (const o of hid) o.visible = true; hid.length = 0; }
-  };
-}
-
-/** The scene render, but drawn through the OutlineEffect so the ink lines land in the composer. */
-class OutlinedRenderPass extends RenderPass {
-  constructor(scene, camera, outline) { super(scene, camera); this.outline = outline; }
-  render(renderer, ...args) {
-    const real = renderer.render;
-    renderer.render = (s, c) => { renderer.render = real; this.outline.render(s, c); };
-    try { super.render(renderer, ...args); } finally { renderer.render = real; }
-  }
-}
+// (No ink outlines on the 3D scene: drawing everything a second time for them cost ~1.5 ms a frame,
+// and the inked look is for the 2D art.)
 
 // three r180's GTAOPass crashes when handed an existing depth buffer (it still pokes at its own normal
 // target): give it an empty one. It's never drawn into, so it never takes any memory.
@@ -50,21 +21,21 @@ GTAOPass.prototype.setGBuffer = function (depthTexture, normalTexture) {
   return setGBuffer.call(this, depthTexture, normalTexture);
 };
 
-// Final colour grade: a touch warmer and punchier, with soft dark corners (like an illustration).
-const GRADE = {
-  uniforms: { tDiffuse: { value: null } },
-  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `
-    uniform sampler2D tDiffuse; varying vec2 vUv;
-    void main() {
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
+// Final colour grade: a touch warmer and punchier, with soft dark corners (like an illustration). Done inside the
+// output pass (tone mapping + sRGB) so it costs no extra full-screen pass.
+const GRADE = `
+      vec3 c = gl_FragColor.rgb;
       c = (c - 0.5) * 1.06 + 0.5;                 // a little contrast
       c *= vec3(1.03, 1.0, 0.94);                 // warm
       vec2 d = vUv - 0.5;
       c *= 1.0 - smoothstep(0.45, 0.9, length(d * vec2(1.0, 0.8))) * 0.18; // soft vignette
       gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
-    }`,
-};
+`;
+function gradedOutput() {
+  const p = new OutputPass(), f = p.material.fragmentShader, i = f.lastIndexOf('}');
+  p.material.fragmentShader = f.slice(0, i) + GRADE + f.slice(i);
+  return p;
+}
 
 const KEY = 'littlelives.gfx';
 const MODES = ['auto', 'high', 'low'];
@@ -85,8 +56,6 @@ export class Graphics {
     this.composer = null;
     const f = localStorage.getItem(FPS_KEY);
     this.fps = f === null ? 0 : +f || 0; // 0 = as fast as the screen goes (the default: the saver is opt-in)
-    this.outline = new OutlineEffect(renderer, OUTLINE);
-    inkOnlyTappable(this.outline);
     this.resetCheck();
     this.apply();
   }
@@ -113,19 +82,19 @@ export class Graphics {
     const w = vw(), h = vh();
     // the scene's depth is kept so ambient occlusion can work from it (instead of drawing everything again)
     // Edge smoothing (4x multisampling) was about two thirds of a phone's frame. Phones skip it: their pixels are
-    // small enough (and the ink outlines cover enough) that the jaggies hardly show.
+    // small enough that the jaggies hardly show.
     const target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: PHONE ? 0 : 4, depthTexture: new THREE.DepthTexture(w, h) });
     const c = new EffectComposer(this.renderer, target);
-    c.addPass(new OutlinedRenderPass(this.scene, this.camera, this.outline));
+    c.addPass(new RenderPass(this.scene, this.camera));
     const ao = new GTAOPass(this.scene, this.camera, w, h, { depthTexture: c.renderTarget1.depthTexture });
     ao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.5, thickness: 1.2, scale: 1.1, samples: 8 });
     ao.blendIntensity = 0.85;
+    ao.updatePdMaterial({ samples: 8 }); // (its blur: half the default, the shading's soft anyway)
     const setSize = ao.setSize.bind(ao);
     ao.setSize = (sw, sh) => setSize(Math.max(1, Math.round(sw / 2)), Math.max(1, Math.round(sh / 2))); // half resolution: soft anyway
     this.ao = ao;
     c.addPass(ao);
-    c.addPass(new OutputPass());
-    c.addPass(new ShaderPass(GRADE));
+    c.addPass(gradedOutput());
     this.composer = c;
   }
 
@@ -157,7 +126,7 @@ export class Graphics {
       if (ao.depthTexture !== depth) { ao.depthTexture = ao.gtaoMaterial.uniforms.tDepth.value = ao.pdMaterial.uniforms.tDepth.value = depth; }
       this.composer.render(dt);
     }
-    else this.outline.render(this.scene, this.camera);
+    else this.renderer.render(this.scene, this.camera);
     // Auto: watch how long frames take once things have settled, and step down a tier at a time if it's slow
     if (this.checked || document.hidden) return;
     this.warmup += dt;

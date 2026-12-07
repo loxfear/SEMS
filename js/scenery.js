@@ -89,20 +89,22 @@ export class Scenery {
       spots.push([-HALF_W - 8, z + (R() - 0.5) * 2, -Math.PI / 2]);                                 // left
       spots.push([HALF_W + 8, z + (R() - 0.5) * 2, Math.PI / 2]);                                   // right
     }
-    const homes = new THREE.Group(); // (inked like the concept: merged on their own, below, so the outline only goes round the houses)
+    // One merged mesh per side of the lot (not one for the whole street): the ones off screen, or outside the sun's
+    // shadow box, are skipped instead of the whole neighbourhood being drawn into the shadow map every frame
+    const sides = new Map();
     spots.forEach(([x, z, ry], i) => {
       const hs = house(R, i % 7 === 3); // every so often another wreck someone gave up on
       hs.position.set(x, 0, z); hs.rotation.y = ry;
       if (hs.userData.glass && !this.windows.includes(hs.userData.glass)) this.windows.push(hs.userData.glass);
       delete hs.userData.glass;
-      homes.add(hs);
+      if (!sides.has(ry)) { const g = new THREE.Group(); g.userData.homes = true; sides.set(ry, g); } // (kept out of the merge below)
+      sides.get(ry).add(hs);
     });
-    mergeStatic(homes, true); homes.userData.ink = true;
-    this.group.add(homes);
+    for (const homes of sides.values()) { mergeStatic(homes, true); this.group.add(homes); }
 
-    // Trees scattered around (not on the lot, road or houses), drawn like the first concept (trees.js) with the ink
-    // outline. Merged into one trunk mesh and one leaf mesh per slice of the circle (so the ones off screen, and out
-    // of the sun's shadow box, are skipped): the outline effect can't follow instanced meshes.
+    // Trees scattered around (not on the lot, road or houses), drawn like the first concept (trees.js). Merged into
+    // one trunk mesh and one leaf mesh per slice of the circle (so the ones off screen, and out of the sun's shadow
+    // box, are skipped).
     const SLICES = 8, parts = Array.from({ length: SLICES }, () => ({ trunk: [], leaves: [] }));
     const blocked = (x, z) =>
       (Math.abs(x) < HALF_W + 1.5 && Math.abs(z) < HALF_H + 1.5) ||
@@ -120,7 +122,7 @@ export class Scenery {
       slice.trunk.push(t.trunk.applyMatrix4(m4t)); slice.leaves.push(t.leaves.applyMatrix4(m4t));
     }
     const trunkMat = mat('#ffffff', { vertexColors: true }), leafMat = mat('#ffffff', { vertexColors: true });
-    const trees = new THREE.Group(); trees.userData.ink = true; // (the ink outline, like the things you can tap)
+    const trees = new THREE.Group();
     for (const p of parts) for (const [list, m] of [[p.trunk, trunkMat], [p.leaves, leafMat]]) {
       if (!list.length) continue;
       const mesh = new THREE.Mesh(mergeGeometries(list), m); mesh.castShadow = true; mesh.receiveShadow = true;
@@ -131,7 +133,7 @@ export class Scenery {
     // The houses never change: draw them as one mesh per colour instead of ~6 meshes each
     mergeStatic(this.group, true);
 
-    this.group.add(trees); // (after the merge: kept apart, with their own colours and the outline)
+    this.group.add(trees); // (after the merge: kept apart, with their own colours)
 
     // Nothing out here can be tapped or walked on
     this.group.traverse(o => { o.raycast = () => {}; });

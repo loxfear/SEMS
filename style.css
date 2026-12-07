@@ -270,7 +270,7 @@ button { cursor: pointer; }
 /* (red = unread chat; the green pill on Live just says how many people are here with you, it isn't something to read) */
 #tabs .badge.here { left: auto; right: -5px; background: #2f6b45; font-size: 11px; white-space: nowrap; }
 #tabs .badge.here::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 3px; border-radius: 50%; background: #7dff9a; vertical-align: 1px; }
-#moods { grid-column: 1 / -1; display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+#moods { grid-column: 1 / -1; display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: 8px 0 -4px; } /* (as much room above as below: 10px each) */
 #moods[hidden] { display: none; }
 #moods button { flex: none; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; font-size: 16px; line-height: 30px; background: rgba(92, 196, 106, .28); }
 #moods button.down { background: rgba(229, 83, 61, .28); }

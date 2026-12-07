@@ -463,9 +463,9 @@ export function onionGame(o, c) {
     down(x, y) {
       px = x; py = y;
       held = ons.filter(q => !q.out && Math.abs(q.x - x) < 36 && y > S - 120 - q.lift * 70 && y < S + 24).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0] || null;
-      if (held) { y0 = y + held.lift * 110; held.pull = held.lift; }
+      if (held) { y0 = y + held.lift * 55; held.pull = held.lift; }
     },
-    move(x, y) { px = x; py = y; if (held) held.pull = clamp((y0 - y) / 110, 0, 1.3); },
+    move(x, y) { px = x; py = y; if (held) held.pull = clamp((y0 - y) / 55, 0, 1.3); },
     up() { held = null; },
     step(dt) {
       for (const q of ons) if (!q.out) {

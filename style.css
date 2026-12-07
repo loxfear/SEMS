@@ -562,6 +562,11 @@ body:has(#mePanel:not([hidden])) #toast { top: auto; bottom: calc(24px + var(--s
    clips the view anyway, the strip shows the page background: dark, like a bezel, rather than light blue. */
 html.app, html.app body { background: #1e231d; }
 html.app #game { bottom: auto; height: var(--app-h, 100%); }
+/* iOS 26 (WebKit bug 301108): a home-screen app whose page is shorter than the screen gets a viewport cut short at the
+   bottom, and nothing is drawn below it. A page at least screen-tall gets the whole screen: so the page itself is made
+   that tall (capped, so with an opaque status bar it doesn't scroll by the bar's height; see WebKit 316008). */
+html.app { min-height: min(100lvh, calc(100% + env(safe-area-inset-top))); }
+@media (display-mode: standalone), (display-mode: fullscreen) { html { min-height: min(100lvh, calc(100% + env(safe-area-inset-top))); } }
 
 /* Debug frame counter (☰ → 📊) */
 #stats { position: absolute; left: calc(10px + var(--safe-l)); top: calc(52px + var(--safe-t)); white-space: pre; pointer-events: none !important;

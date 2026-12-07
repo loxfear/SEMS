@@ -735,7 +735,7 @@ function startVisit(force) {
   const defs = ids.map(id => NPC_DEFS.get(id));
   if (!defs.length || defs.some(d => !d || party.has(d.id))) return false;
   for (const d of defs) { const w = neighbors.get(d.id); if (w) { w.onDone = null; neighbors.remove(w); } } // (they were walking past: now they're coming here)
-  const side = Math.random() < 0.5 ? -1 : 1, from = new THREE.Vector3(side * 24, 0, H / 2 + 0.3);
+  const side = Math.random() < 0.5 ? -1 : 1, from = new THREE.Vector3(side * (W / 2 + 6), 0, H / 2 + 0.3);
   let to;
   if (v.at === 'hedge') { // already there: asleep by a bush near the street, or failing that anywhere in the front garden
     const bush = [...world.items.values()].filter(i => i.type === 'bush' && !(i.l > 0)).sort((a, b) => b.center.z - a.center.z)[0];
@@ -1418,7 +1418,7 @@ function pubTick() {
   if (now < nextRegular || party.guests.size >= 5 || !leading()) return;
   const def = pickOne([...LOCALS, ...CRASHERS].filter(d => !party.has(d.id) && !neighbors.walkers.has(d.id)));
   const early = party.guests.size < 3 && now - pubSince < 8000, ms = 120000 + Math.random() * 240000;
-  if (def) early ? party.seat(def, ms) : party.visit(def, new THREE.Vector3((Math.random() < 0.5 ? -1 : 1) * 24, 0, H / 2 + 0.3), ms);
+  if (def) early ? party.seat(def, ms) : party.visit(def, new THREE.Vector3((Math.random() < 0.5 ? -1 : 1) * (W / 2 + 6), 0, H / 2 + 0.3), ms);
   nextRegular = now + (early ? 300 : 15000 + Math.random() * 20000);
 }
 let pubSince = performance.now(); // when you walked in

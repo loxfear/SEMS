@@ -4,14 +4,14 @@
 import * as THREE from 'three';
 import { Avatar, sanitizeLook } from './avatar.js';
 import { LOCALS, pose } from './neighbors.js';
-import { H } from './world.js';
+import { W, H } from './world.js';
 import { PUB_LINES } from './pub.js';
 import { nextChat, exchange } from './talk.js';
 import { pick } from './lines.js';
 
 export const PARTY_COST = 100;
 export const PARTY_MS = 150000;
-const SIDEWALK_Z = H / 2 + 0.3, END = 30;
+const SIDEWALK_Z = H / 2 + 0.3, END = W / 2 + 10;
 
 export const CRASHERS = [
   { id: 'brad', traits: ['party', 'gym'], name: 'Brad (nobody knows Brad)', look: { skin: 1, hair: 3, shirt: 5, pants: 5, style: 0, hat: 1, build: 1, top: 2, glasses: 1 },

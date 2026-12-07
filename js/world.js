@@ -36,13 +36,16 @@ export const DEFAULT_TILES = [
   'ggggggppgggggggggggggg', // 18
   'ggggggppgggggggggggggg', // 19
 ];
-// The starting lot (the template above) sits in the middle of a bigger map. Land around it
-// ('o' tiles) is public: you can walk there but only build after buying it (4x4 chunks).
+// The starting lot (the template above) sits in a bigger map: lots of room behind and to the sides, a short front
+// garden down to the street. Land around it ('o' tiles) is public: you can walk there but only build after buying it
+// (4x4 chunks).
 export const BASE_W = DEFAULT_TILES[0].length;
 export const BASE_H = DEFAULT_TILES.length;
-export const OX = 8, OZ = 8;                 // where the starting lot sits in the map
+export const OX = 20, OZ = 20, FRONT = 8;    // where the starting lot sits in the map, and the land in front of it
 export const W = BASE_W + OX * 2;
-export const H = BASE_H + OZ * 2;
+export const H = BASE_H + OZ + FRONT;
+// Maps saved before lots could get this big: 8 tiles all round the starting lot (moved over by growMap)
+const OLD_W = BASE_W + 16, OLD_H = BASE_H + 16;
 export const CHUNK = 4, LAND_PRICE = 12;     // 🪙 per tile of land
 
 export const FACES = ['S', 'W', 'N', 'E']; // rotation order (clockwise seen from above)
@@ -360,7 +363,10 @@ export function defaultLayout() {
 // Public trees around every lot (they become yours when you buy that land)
 const WILD = [[1, 2, 'tree'], [5, 0, 'tree'], [12, 1, 'bush'], [20, 3, 'tree'], [27, 0, 'tree'], [34, 2, 'tree'], [36, 9, 'bush'],
   [33, 15, 'tree'], [36, 22, 'tree'], [32, 30, 'tree'], [35, 34, 'bush'], [25, 33, 'tree'], [17, 32, 'bush'], [10, 34, 'tree'],
-  [3, 31, 'tree'], [0, 24, 'bush'], [2, 17, 'tree'], [5, 10, 'bush'], [29, 5, 'bush'], [14, 4, 'tree']];
+  [3, 31, 'tree'], [0, 24, 'bush'], [2, 17, 'tree'], [5, 10, 'bush'], [29, 5, 'bush'], [14, 4, 'tree']]
+  .map(([x, z, t]) => [x + OX - 8, z + OZ - 8, t]).concat([ // (those were placed on the smaller map)
+  [2, 3, 'tree'], [9, 6, 'bush'], [17, 2, 'tree'], [26, 5, 'tree'], [38, 1, 'bush'], [47, 4, 'tree'], [56, 2, 'tree'], [60, 9, 'bush'],
+  [3, 14, 'tree'], [6, 26, 'bush'], [1, 37, 'tree'], [7, 44, 'tree'], [58, 18, 'tree'], [54, 29, 'bush'], [60, 40, 'tree'], [55, 45, 'bush']]);
 
 /** A starting-lot sized layout (22x20) → the full map, with unowned land around it. */
 export function padLayout(l) {
@@ -420,11 +426,25 @@ function sanitizeFloors(f) {
   return out;
 }
 
+/** A map saved before lots could get this big → this size: more public land round the edges, everything moved over. */
+function growMap(l) {
+  const dx = OX - 8, dz = OZ - 8, pad = (rows, w, h, fill) => Array.from({ length: h }, (_, z) => {
+    const r = rows[z - dz]; return r === undefined ? fill.repeat(w) : fill.repeat(dx) + String(r) + fill.repeat(w - dx - String(r).length);
+  });
+  const walls = (s) => s?.h && s?.v ? { h: pad(s.h, W, H + 1, '0'), v: pad(s.v, W + 1, H, '0') } : s;
+  const moved = new Set(l.items.map(p => p?.uid));
+  return { ...l, tiles: pad(l.tiles, W, H, 'o'), walls: walls(l.walls),
+    floors: Array.isArray(l.floors) ? l.floors.map(f => ({ tiles: pad(f?.tiles || [], W, H, '.'), walls: walls(f?.walls) })) : l.floors,
+    items: [...l.items.map(p => p && typeof p === 'object' ? { ...p, x: (p.x | 0) + dx, z: (p.z | 0) + dz } : p),
+      ...WILD.map(([x, z, type], i) => ({ uid: 'w' + i, type, x, z, face: 'S' })).filter(p => !moved.has(p.uid) && !(p.x >= dx && p.x < dx + OLD_W && p.z >= dz && p.z < dz + OLD_H))] };
+}
+
 /** Validate a layout from the network / database. Returns null if unusable. */
 export function sanitizeLayout(l) {
   if (!l || typeof l !== 'object' || !Array.isArray(l.tiles) || !Array.isArray(l.items)) return null;
   // Houses saved before lots could grow are only the starting lot: put them in the middle of the map
   if (l.tiles.length === BASE_H && String(l.tiles[0]).length === BASE_W) l = padLayout({ ...l, items: l.items.slice(0, 400).filter(p => p && typeof p === 'object') });
+  else if (l.tiles.length === OLD_H && String(l.tiles[0]).length === OLD_W) l = growMap({ ...l, items: l.items.slice(0, 400) });
   if (l.tiles.length !== H) return null;
   let tiles = l.tiles.map(r => String(r));
   if (tiles.some(r => r.length !== W || [...r].some(c => !TILE_CHARS.has(c) && c !== LEGACY_WALL))) return null;

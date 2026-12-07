@@ -8,7 +8,7 @@ import { nextChat, exchange } from './talk.js';
 import { pick } from './lines.js';
 
 const SIDEWALK_Z = H / 2 + 0.3;  // the pavement on our side of the street (see scenery.js)
-const END = 34;                  // they appear / disappear this far along the street
+const END = W / 2 + 12;          // they appear / disappear this far along the street
 
 /** Who lives round here. `hours` = when they're out; `gait` = walk / run / stagger. */
 export const LOCALS = [

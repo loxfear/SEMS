@@ -143,7 +143,7 @@ export const CATALOG = {
     { id: 'mirror', label: 'Hype yourself up in the mirror', icon: '🗣️', anim: 'chat', dur: 12, gain: { fun: 0.5 }, skill: { charisma: 0.08 } },
     { id: 'look', label: 'Change your look', icon: '🪞', anim: 'idle', outfit: 'body', dur: 0 },
   ] },
-  sofa: { name: 'Sofa', icon: '🛋️', cat: 'living', w: 3, use: [[1, 1], [0, 1], [2, 1]], seat: { p: [0, -0.05], y: 0, face: 'front', xs: [-0.6, 0.6] }, actions: [
+  sofa: { name: 'Sofa', icon: '🛋️', cat: 'living', w: 3, use: [[1, 1], [0, 1], [2, 1]], seat: { p: [0, 0.2], y: 0, face: 'front', xs: [-0.6, 0.6], lounge: true }, actions: [
     { id: 'tv_watch', label: 'Watch trashy TV', icon: '📺', anim: 'sit', seat: true, dur: 20, gain: { fun: 5 } },
     { id: 'relax', label: 'Rot on the couch', icon: '🛋️', anim: 'sit', seat: true, dur: 15, gain: { energy: 2, fun: 2 } },
     { id: 'doze', label: 'Pass out', icon: '💤', anim: 'sit', seat: true, dur: 20, gain: { energy: 4 } },
@@ -1839,6 +1839,7 @@ export class World {
     const seats = def.seat ? (def.seat.xs || [0]).map(dx => ({
       pos: toWorld(def.seat.p[0] + dx, def.seat.p[1], def.seat.y || 0),
       yaw: def.seat.face === 'back' ? yaw + Math.PI : yaw,
+      lounge: !!def.seat.lounge, // (a sofa: sit back in it)
     })) : null;
     const seat = seats?.[0] || null;
     // Stairs: on at the front tile, off at the tile behind the top step one floor up, and the way between

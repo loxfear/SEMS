@@ -32,9 +32,9 @@ export const FURNITURE = {
     sit('bidet', 'Blast off', '⛲', { hygiene: 9, fun: 3 }, { dur: 6 })] },
   towels: { name: 'Towel shelf', icon: '🧻', cat: 'bath', price: 60 },
   // ----- living room -----
-  armchair: { name: 'Armchair', icon: '💺', cat: 'living', price: 180, like: 'sofa', use: ROUND, seat: { p: [0, 0.02], y: 0, face: 'front' }, actions: [TV,
+  armchair: { name: 'Armchair', icon: '💺', cat: 'living', price: 180, like: 'sofa', use: ROUND, seat: { p: [0, 0.22], y: 0, face: 'front', lounge: true }, actions: [TV,
     sit('throne', 'Sit like a Bond villain', '😼', { fun: 3, energy: 1 })] },
-  loveseat: { name: 'Loveseat', icon: '❤️', cat: 'living', price: 260, like: 'sofa', w: 2, use: WIDE, seat: { p: [0, -0.02], y: 0, face: 'front', xs: [-0.38, 0.38] }, actions: [TV,
+  loveseat: { name: 'Loveseat', icon: '❤️', cat: 'living', price: 260, like: 'sofa', w: 2, use: WIDE, seat: { p: [0, 0.2], y: 0, face: 'front', xs: [-0.38, 0.38], lounge: true }, actions: [TV,
     sit('relax', 'Rot on the couch', '🛋️', { energy: 2, fun: 2 })] },
   beanbag: { name: 'Beanbag', icon: '🫘', cat: 'living', price: 70, like: 'sofa', use: ROUND, seat: { p: [0, 0], y: -0.12, face: 'front' }, actions: [TV,
     sit('beanbag', 'Sink in and never get up', '🫠', { energy: 2, fun: 2 })] },
@@ -85,7 +85,7 @@ export const FURNITURE = {
   kingbed: { name: 'Four-poster king bed', icon: '👑', cat: 'bedroom', price: 1400, ...BED(2), actions: [
     act('sleep', 'Sleep like royalty', '😴', 'sleep', 45, { energy: 8 }, { seat: true, untilFull: 'energy' }),
     act('lieabout', 'Lie there like a Victorian widow', '🥀', 'sleep', 12, { fun: 4, energy: 2 }, { seat: true })] },
-  chesterfield: { name: 'Chesterfield sofa', icon: '🛋️', cat: 'living', price: 1100, like: 'sofa', w: 3, use: [[1, 1], [0, 1], [2, 1]], seat: { p: [0, -0.05], y: 0, face: 'front', xs: [-0.82, 0.82, 0] }, actions: [{ ...TV, gain: { fun: 6 } },
+  chesterfield: { name: 'Chesterfield sofa', icon: '🛋️', cat: 'living', price: 1100, like: 'sofa', w: 3, use: [[1, 1], [0, 1], [2, 1]], seat: { p: [0, 0.2], y: 0, face: 'front', xs: [-0.82, 0.82, 0], lounge: true }, actions: [{ ...TV, gain: { fun: 6 } },
     sit('relax', 'Recline like an MP', '🛋️', { energy: 3, fun: 2 }),
     sit('doze', 'Nod off with a cigar face', '💤', { energy: 5 }, { dur: 20 })] },
   winefridge: { name: 'Wine fridge', icon: '🍷', cat: 'kitchen', price: 650, actions: [
@@ -116,7 +116,7 @@ export const FURNITURE = {
     act('marshmallow', 'Toast marshmallows', '🍡', 'use', 8, { hunger: 3, fun: 4 }),
     act('firestare', 'Stare into the fire and reflect', '🔥', 'idle', 12, { fun: 3, energy: 1 })] },
   // ----- skint (what the cheap houses come with) -----
-  futon: { name: 'Futon', icon: '🛏️', cat: 'living', price: 120, like: 'sofa', w: 2, use: WIDE, seat: { p: [0, 0], y: -0.08, face: 'front', xs: [-0.45, 0.45] }, actions: [TV,
+  futon: { name: 'Futon', icon: '🛏️', cat: 'living', price: 120, like: 'sofa', w: 2, use: WIDE, seat: { p: [0, 0.2], y: -0.08, face: 'front', xs: [-0.45, 0.45], lounge: true }, actions: [TV,
     sit('relax', 'Sit on it (it was a bed a minute ago)', '🛋️', { energy: 2, fun: 1 }),
     act('sleep', 'Sleep on the futon', '😴', 'sleep', 45, { energy: 3.5 }, { seat: true, untilFull: 'energy' })] },
   minifridge: { name: 'Mini fridge', icon: '🧃', cat: 'kitchen', price: 90, actions: [

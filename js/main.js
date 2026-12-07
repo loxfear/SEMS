@@ -502,7 +502,7 @@ function startAction(def, loc, faceTarget) {
   me.action = { def, loc, t: 0, standPos, quipAt: ACTION_THOUGHTS[def.id] && Math.random() < 0.7 ? Math.min(span * (0.25 + Math.random() * 0.35), 3 + Math.random() * 6) : Infinity };
   if (def.seat && loc?.seat) {
     const seat = loc.seats ? seatFor(loc, a) : loc.seat;
-    a.setPose(seat.pos, seat.yaw, def.anim, def.id, def.icon);
+    a.setPose(seat.pos, seat.yaw, def.anim === 'sit' && seat.lounge ? 'lounge' : def.anim, def.id, def.icon);
   } else {
     let yaw = a.targetYaw;
     if (faceTarget) { const p = a.root.position; yaw = Math.atan2(faceTarget.x - p.x, faceTarget.z - p.z); }
@@ -828,7 +828,8 @@ function useThing(g, types, anim, ms, after, bubble) {
   g.av.setPath(path, () => {
     if (party.get(g.def.id) !== g || g.state !== 'busy') return;
     const seat = it.seat && seatFor(it, g.av);
-    if (seat && anim !== 'use') g.av.setPose(seat.pos.clone(), seat.yaw, anim === 'sleep' && !LIE_ON.has(it.type) ? 'sit' : anim); // (asleep sitting up, unless it's a bed)
+    const sitAs = seat?.lounge ? 'lounge' : 'sit';
+    if (seat && anim !== 'use') g.av.setPose(seat.pos.clone(), seat.yaw, anim === 'sleep' && !LIE_ON.has(it.type) ? sitAs : anim === 'sit' ? sitAs : anim); // (asleep sitting up, unless it's a bed)
     else { g.av.faceTowards(it.center); g.av.anim = anim; }
     if (bubble || anim === 'sleep') g.av.showBubble(bubble || '💤', 5000, true);
     setTimeout(() => {
@@ -4046,7 +4047,7 @@ const pending = new Map();
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
 const vec = (a) => new THREE.Vector3(num(a?.[0]), num(a?.[1]), num(a?.[2]));
 const path2 = (arr) => (Array.isArray(arr) ? arr.slice(0, 200).map(p => new THREE.Vector3(num(p?.[0]), Math.min(20, Math.max(0, num(p?.[2]))), num(p?.[1]))) : []);
-const ANIMS = new Set(['idle', 'walk', 'run', 'away', 'sit', 'sitwork', 'sleep', 'use', 'read', 'dance', 'shower', 'wave', 'chat', 'hug',
+const ANIMS = new Set(['idle', 'walk', 'run', 'away', 'sit', 'lounge', 'sitwork', 'sleep', 'use', 'read', 'dance', 'shower', 'wave', 'chat', 'hug',
   'twerk', 'fart', 'slap', 'kiss', 'woohoo', 'cry', 'flex']);
 const safeAnim = (a) => (ANIMS.has(a) ? a : 'idle');
 ACTION_ICONS.work = '💼';

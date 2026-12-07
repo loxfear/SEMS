@@ -143,7 +143,7 @@ export const CATALOG = {
     { id: 'mirror', label: 'Hype yourself up in the mirror', icon: '🗣️', anim: 'chat', dur: 12, gain: { fun: 0.5 }, skill: { charisma: 0.08 } },
     { id: 'look', label: 'Change your look', icon: '🪞', anim: 'idle', outfit: 'body', dur: 0 },
   ] },
-  sofa: { name: 'Sofa', icon: '🛋️', cat: 'living', w: 3, use: [[1, 1], [0, 1], [2, 1]], seat: { p: [0, 0.2], y: 0, face: 'front', xs: [-0.6, 0.6], lounge: true }, actions: [
+  sofa: { name: 'Sofa', icon: '🛋️', cat: 'living', w: 3, use: [[1, 1], [0, 1], [2, 1]], seat: { p: [0, 0.14], y: 0, face: 'front', xs: [-0.6, 0.6], lounge: true }, actions: [
     { id: 'tv_watch', label: 'Watch trashy TV', icon: '📺', anim: 'sit', seat: true, dur: 20, gain: { fun: 5 } },
     { id: 'relax', label: 'Rot on the couch', icon: '🛋️', anim: 'sit', seat: true, dur: 15, gain: { energy: 2, fun: 2 } },
     { id: 'doze', label: 'Pass out', icon: '💤', anim: 'sit', seat: true, dur: 20, gain: { energy: 4 } },

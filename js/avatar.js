@@ -737,7 +737,7 @@ export class Avatar {
         case 'run': { const rc = Math.cos(t * 16); kL = 0.25 + Math.max(0, -rc) * 1.3; kR = 0.25 + Math.max(0, rc) * 1.3; eL = eR = -1.4; break; }
         case 'walk': kL = 0.08 + Math.max(0, -c) * 0.75; kR = 0.08 + Math.max(0, c) * 0.75; eL = -0.2 - Math.max(0, s) * 0.35; eR = -0.2 - Math.max(0, -s) * 0.35; break;
         case 'sit': kL = kR = 1.35; lean = -0.06; headX = 0; aL = aR = -0.5; aLz = -0.04; aRz = 0.04; eL = eR = -0.45; break; // (hands on the thighs)
-        case 'lounge': kL = kR = 1.0; lean = -0.45; headX = 0.32; aL = aR = -0.15; aLz = -0.12; aRz = 0.12; eL = eR = -0.7; break; // (sofas: sunk back into it, looking at the telly)
+        case 'lounge': kL = kR = 0.85; lean = -0.62; headX = 0.45; aL = aR = -0.15; aLz = -0.12; aRz = 0.12; eL = eR = -0.7; break; // (sofas: sunk back into it, looking at the telly)
         case 'sitwork': aL = -0.7 + Math.sin(t * 16) * 0.05; aR = -0.7 + Math.sin(t * 16 + 1.3) * 0.05; kL = kR = 1.35;
           eL = -0.8 + Math.sin(t * 16) * 0.06; eR = -0.8 + Math.sin(t * 16 + 1.3) * 0.06; break;
         case 'sleep': kL = 0.25; kR = 0.1; eL = eR = -0.4; break;

@@ -12,7 +12,7 @@ const pic = (id) => {
   if (!im) { im = new Image(); im.decoding = 'async'; im.src = new URL(`../assets/games/farm_${id}.webp`, import.meta.url).href; art.set(id, im); }
   return im.complete && im.naturalWidth ? im : null;
 };
-const ART = ['pot', 'trowel', 'glove', 'seeds', 'can', 'secateurs', 'stalk', 'leaf', 'fanleaf', 'bud', 'branch', 'bowlin', 'mush', 'growkit', 'shroom', 'pin', 'spray', 'bowl', 'jar', 'board', 'knife', 'spoon', 'portion', 'baggie', 'sealed'];
+const ART = ['pot', 'trowel', 'glove', 'seeds', 'can', 'secateurs', 'stalk', 'leaf', 'fanleaf', 'bud', 'branch', 'bowlin', 'mush', 'growkit', 'shroom', 'pin', 'spray', 'bowl', 'jar', 'board', 'knife', 'spoon', 'portion', 'baggie', 'sealed', 'pad', 'pear', 'tongs_open', 'tongs_shut'];
 const tints = new Map();
 function tinted(id, color) {
   const im = pic(id); if (!im) return null;
@@ -251,6 +251,7 @@ export function mushGame(o, c) {
 const CACTUS_PADS = [[180, 238, 34, 64, 0], [127, 206, 24, 40, -0.55], [234, 192, 24, 42, 0.5], [190, 150, 19, 30, 0.22]]; // x, y, rx, ry, tilt
 const FRUIT_SPOTS = [[164, 178], [200, 176], [108, 170], [254, 154], [196, 120], [146, 232], [216, 230], [126, 206]];
 function cactusPad(g, x, y, rx, ry, rot) {
+  const im = pic('pad'); if (im) { g.save(); g.translate(x, y); g.rotate(rot); g.drawImage(im, -rx * 1.05, -ry * 1.05, rx * 2.1, ry * 2.1); g.restore(); return; }
   g.save(); g.translate(x, y); g.rotate(rot);
   g.fillStyle = '#4f8a5a'; g.strokeStyle = '#26331f'; g.lineWidth = 3.5; g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, 7); g.fill(); g.stroke();
   ell(g, -rx * 0.32, -ry * 0.18, rx * 0.32, ry * 0.58, '#62a06b'); // (the light side)
@@ -263,6 +264,7 @@ function cactusPad(g, x, y, rx, ry, rot) {
   g.restore();
 }
 function pricklyPear(g, x, y, s = 1, rot = 0) {
+  if (put(g, pic('pear'), x, y - 3 * s, 34 * s, rot)) return;
   g.save(); g.translate(x, y); g.rotate(rot); g.scale(s, s);
   g.fillStyle = '#ff7aa2'; g.strokeStyle = '#4a1f2c'; g.lineWidth = 2.5; g.beginPath(); g.ellipse(0, 0, 11, 15, 0, 0, 7); g.fill(); g.stroke();
   ell(g, -4, -5, 3, 5, '#ffb8cb');
@@ -271,6 +273,7 @@ function pricklyPear(g, x, y, s = 1, rot = 0) {
   g.restore();
 }
 function tongs(g, x, y, shut) { // the jaws at (x, y), the handles off up and to the right
+  if (put(g, pic(shut > 0.7 ? 'tongs_shut' : 'tongs_open'), x + 48, y - 59, 150)) return; // (the jaws meet near the bottom-left corner)
   g.save(); g.translate(x, y); g.rotate(-0.8);
   const gap = 4 + (1 - shut) * 9;
   for (const side of [-1, 1]) {

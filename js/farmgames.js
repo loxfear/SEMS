@@ -462,15 +462,14 @@ export function onionGame(o, c) {
   return {
     down(x, y) {
       px = x; py = y;
-      held = ons.filter(q => !q.out && Math.abs(q.x - x) < 36 && y > S - 120 - q.lift * 70 && y < S + 24).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0] || null;
-      if (held) { y0 = y + held.lift * 55; held.pull = held.lift; }
+      held = ons.filter(q => !q.out && Math.abs(q.x - x) < 50 && y > S - 150 - q.lift * 70 && y < S + 40).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0] || null;
+      if (held) { y0 = y + held.lift * 30; held.pull = held.lift; }
     },
-    move(x, y) { px = x; py = y; if (held) held.pull = clamp((y0 - y) / 55, 0, 1.3); },
-    up() { held = null; },
+    move(x, y) { px = x; py = y; if (held) held.pull = clamp((y0 - y) / 30, 0, 1.3); },
+    up() { if (held && held.pull >= 0.8) held.lift = 1; held = null; }, // (a quick tug's enough: let go and out it pops)
     step(dt) {
       for (const q of ons) if (!q.out) {
         if (q === held) q.lift += (Math.min(q.pull, 1.05) - q.lift) * Math.min(1, dt * 7);
-        else q.lift = Math.max(0, q.lift - dt * 1.5); // (let go and it sinks back in)
         if (q === held && q.lift > 0.15 && (crumbT -= dt) <= 0) { crumbT = 0.07; k.burst(q.x + rnd(-12, 12), S, '#4a3222', 1, 90, 2.5); }
         if (q.lift >= 1) {
           q.out = true; held = null; k.burst(q.x, S, '#4a3222', 16, 230, 3.5); o.sound('pop', 0.7);
@@ -518,9 +517,9 @@ function barrow(g, x, y, load, r) {
 }
 export function pumpkinGame(o, c) {
   const n = c.n, at = { x: 270, y: 398 }, r = n > 2 ? 40 : 48, V = 226;
-  const k = picking(o, n, 'Saw through each stalk, then drag the pumpkin into the wheelbarrow (or just tap it).', 'All in. Mind your back.', { at, basket: false });
+  const k = picking(o, n, 'Saw through each stalk. It rolls into the wheelbarrow by itself.', 'All in. Mind your back.', { at, basket: false });
   const span = Math.min(110, 200 / Math.max(1, n - 1));
-  const pk = Array.from({ length: n }, (_, i) => { const x = 160 + (i - (n - 1) / 2) * span, y = 312 - (i % 2) * 18; return { x, y, tx: x, ty: y, saw: 0, cut: false, in: false, roll: false, tilt: 0, hop: 0 }; });
+  const pk = Array.from({ length: n }, (_, i) => { const x = 160 + (i - (n - 1) / 2) * span, y = 312 - (i % 2) * 18; return { x, y, tx: x, ty: y, saw: 0, wait: 0, cut: false, in: false, roll: false, tilt: 0, hop: 0 }; });
   const load = [];
   let px = 260, py = 150, sawing = null, held = null, off = [0, 0], lastX = 0, moved = 0, dustT = 0, sawWob = 0;
   const stemTop = (p) => [p.x, p.y - r * 0.7 - 16];
@@ -528,8 +527,6 @@ export function pumpkinGame(o, c) {
   return {
     down(x, y) {
       px = x; py = y; moved = 0; lastX = x;
-      held = pk.find(p => p.cut && !p.in && !p.roll && Math.hypot(p.x - x, p.y - y) < r + 6) || null;
-      if (held) { off = [held.x - x, held.y - y]; return; }
       sawing = pk.find(p => !p.cut && Math.hypot(stemTop(p)[0] - x, stemTop(p)[1] + 10 - y) < 52) || null;
     },
     move(x, y) {
@@ -538,9 +535,9 @@ export function pumpkinGame(o, c) {
       if (sawing) {
         const [sx, sy] = stemTop(sawing);
         if (Math.hypot(sx - x, sy + 10 - y) > 80) { sawing = null; return; }
-        sawing.saw += Math.abs(x - lastX) / 320; sawWob = 1;
+        sawing.saw += Math.abs(x - lastX) / 220; sawWob = 1;
         if ((dustT -= Math.abs(x - lastX)) < 0) { dustT = 18; k.burst(sx, sy + 4, '#d9c08a', 2, 110, 2); }
-        if (sawing.saw >= 1) { const p = sawing; p.cut = true; p.hop = 1; sawing = null; o.sound('pop', 0.6); k.burst(sx, sy, '#5b6b2a', 8, 150, 3); o.pop('Free!', sx, sy - 30, GOOD); }
+        if (sawing.saw >= 1) { const p = sawing; p.cut = true; p.hop = 1; p.wait = 0.4; sawing = null; o.sound('pop', 0.6); k.burst(sx, sy, '#5b6b2a', 8, 150, 3); o.pop('Free!', sx, sy - 30, GOOD); }
       }
       lastX = x;
     },
@@ -556,6 +553,7 @@ export function pumpkinGame(o, c) {
       sawWob = Math.max(0, sawWob - dt * 4);
       for (const p of pk) if (!p.in) {
         if (p.roll) { p.x += (at.x - 10 - p.x) * Math.min(1, dt * 4); p.y += (at.y - 40 - p.y) * Math.min(1, dt * 4); p.tilt += dt * 8; if (Math.hypot(p.x - at.x + 10, p.y - at.y + 40) < 12) into(p); continue; }
+        if (p.cut && (p.wait -= dt) <= 0) { p.roll = true; continue; } // (a hop, then off it rolls)
         if (p.cut) { const e = Math.min(1, dt * (p === held ? 6 : 8)), vx = (p.tx - p.x) * e; p.x += vx; p.y += (p.ty - p.y) * e; p.tilt = p.tilt * 0.85 + vx * 0.02; } // (heavy: it lags behind your finger)
         p.hop = Math.max(0, p.hop - dt * 3);
       }

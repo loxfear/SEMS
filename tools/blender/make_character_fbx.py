@@ -9,7 +9,8 @@
 # Clothes: the hand-made set in character_clothed.fbx (same body, with a shirt, trousers and shoes modelled over it).
 # Each garment becomes its own skinned mesh: it takes its bone weights and its Female / Heavy / Thin shapes from the
 # nearest bit of body, and a material named for what the game colours it (Shirt / Pants / Shoes). See GARMENTS.
-# (The file's hair, beanie, brows and mouth are left out for now: the game draws its own.)
+# The file's hair, beanie, brows and mouth ride on the head bone as plain meshes (see HEADWEAR): the game swaps them
+# in for its own drawn ones on this body.
 import bpy, bmesh, math, os, sys
 from mathutils import Vector, Matrix, Quaternion
 
@@ -44,13 +45,12 @@ for o in meshes:
     for p in o.data.polygons: p.use_smooth = True
 # (flipping x and y together is a turn, not a mirror, so the faces still point the right way)
 
-# ----- the clothes come out of the list (they're skinned after the body); bits the game draws itself are dropped -----
+# ----- the clothes and the bits worn on the head come out of the list: they're added after the body is rigged -----
 GARMENTS = {'Shirt': 'Shirt', 'Pants': 'Pants', 'Shoe_L': 'Shoes', 'Shoes_R': 'Shoes'}   # object: material
-DROP = ('Beanie', 'Hair', 'Eyebrow_L', 'Eyebrow_R', 'Mouth')
+HEADWEAR = {'Hair': 'Hair', 'Beanie': 'Beanie', 'Eyebrow_L': 'Brow', 'Eyebrow_R': 'Brow', 'Mouth': 'Mouth'}  # object: material
 garments = [o for o in meshes if o.name in GARMENTS]
-dropped = [o for o in meshes if o.name in DROP]
-meshes = [o for o in meshes if o not in dropped and o not in garments]
-for o in dropped: bpy.data.objects.remove(o)
+headwear = [o for o in meshes if o.name in HEADWEAR]
+meshes = [o for o in meshes if o not in headwear and o not in garments]
 # (each shoe came with a stray bit of mesh up by the head: keep only the parts below the hips)
 for o in garments:
     bm = bmesh.new(); bm.from_mesh(o.data)
@@ -107,7 +107,8 @@ for o in meshes:
 # ----- materials: the game recolours these by name. The body is bare: all skin, and eyes -----
 MATS = {}
 for name, col in (('Skin', (0.86, 0.6, 0.45, 1)), ('Eye', (0.97, 0.96, 0.93, 1)), ('Iris', (0.08, 0.07, 0.07, 1)),
-                  ('Shirt', (0.15, 0.3, 0.3, 1)), ('Pants', (0.2, 0.15, 0.13, 1)), ('Shoes', (0.15, 0.12, 0.1, 1))):
+                  ('Shirt', (0.15, 0.3, 0.3, 1)), ('Pants', (0.2, 0.15, 0.13, 1)), ('Shoes', (0.15, 0.12, 0.1, 1)),
+                  ('Hair', (0.35, 0.23, 0.13, 1)), ('Beanie', (0.36, 0.42, 0.38, 1)), ('Brow', (0.23, 0.16, 0.13, 1)), ('Mouth', (0.16, 0.16, 0.16, 1))):
     m = bpy.data.materials.new(name); m.diffuse_color = col; MATS[name] = m
 for o in meshes:
     o.data.materials.clear()
@@ -297,6 +298,17 @@ for p in body.data.polygons:
     if p.material_index == 0 and all(i in hidden for i in p.vertices): p.material_index = under; n_under += 1
 print('UNDER', n_under, 'of', len(body.data.polygons))
 
+# ----- hair, beanie, brows and mouth: plain meshes hanging off the head bone, each with its middle as its origin (so the
+# game can raise and tilt a brow, or flip the mouth into a smile, about its own middle) -----
+for o in headwear:
+    c = sum((v.co for v in o.data.vertices), Vector()) / len(o.data.vertices)
+    for v in o.data.vertices: v.co -= c
+    o.data.materials.clear(); o.data.materials.append(MATS[HEADWEAR[o.name]])
+    for p in o.data.polygons: p.use_smooth = o.name in ('Hair', 'Beanie')
+    mw = Matrix.Translation(c)
+    o.parent = rig; o.parent_type = 'BONE'; o.parent_bone = 'head'
+    bpy.context.view_layer.update(); o.matrix_world = mw
+
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'body.blend'))
 bpy.ops.object.select_all(action='DESELECT')
 bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, 'body.glb'), export_format='GLB', export_skins=True,
@@ -337,6 +349,9 @@ if RENDER:
                 bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == under], context='FACES')
                 bm.to_mesh(b2.data); bm.free()
             for k in b2.data.shape_keys.key_blocks[1:]: k.value = vals.get(k.name, 0)
+        for src in headwear:
+            if src.name == 'Beanie' and label != 'sit': continue  # (the beanie on one of them)
+            h2 = src.copy(); scn.collection.objects.link(h2); h2.parent = r2
         r2.location.x = i * 0.62
         if pose:
             # the game turns bones in the character's own axes (see js/avatar.js): rest⁻¹ · R · rest, on top of the parent
@@ -345,7 +360,7 @@ if RENDER:
                 rest = pb.bone.matrix_local.to_quaternion()
                 pb.rotation_quaternion = rest.inverted() @ rq @ rest
         copies.append(r2)
-    for o in [body, rig] + clothes: o.hide_render = True
+    for o in [body, rig] + clothes + headwear: o.hide_render = True
     scn.render.filepath = os.path.join(OUT, 'preview_front.png'); bpy.ops.render.render(write_still=True)
     for r2 in copies: r2.rotation_euler.z = math.pi / 2  # (each one turned to show its side)
     scn.render.filepath = os.path.join(OUT, 'preview_side.png'); bpy.ops.render.render(write_still=True)

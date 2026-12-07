@@ -254,7 +254,7 @@ export class Avatar {
     body.traverse(o => { if (o.isBone) this.joints[o.name] = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld); });
     this.bodyMeshes = [];
     body.traverse(o => {
-      if (!o.isMesh) return;
+      if (!o.isSkinnedMesh) return;
       o.geometry = o.geometry.clone(); o.material = BODY_MAT; // (its own copy: everyone's dressed differently)
       o.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(o.geometry.attributes.position.count * 3), 3));
       o.castShadow = true; o.frustumCulled = false;
@@ -299,7 +299,35 @@ export class Avatar {
     this.jointed = !!J.forearmL;
     if (J.handR) { this.foreR.add(this.mug); this.mug.position.copy(rel('handR', 'forearmR')).add(new THREE.Vector3(0.01, -0.05, 0.045)); }
     this.blinks = this.bodyMeshes.map(m => [m, m.morphTargetDictionary?.Blink]).filter(([, i]) => i !== undefined);
+    this.fitKit();
     if (this.look) this.setLook(this.look);
+  }
+  /** The hand-made hair, beanie, brows and mouth that come with the newer body, on its head bone (make_character_fbx.py):
+   *  they stand in for the drawn short hair, beanie, brows and deadpan mouth. Each hangs in a little frame that's square
+   *  to the body (y up, z forward), so a brow can be raised and tilted, and the mouth flipped into a smile. */
+  fitKit() {
+    const find = (n) => { let f = null; this.body.traverse(o => { if (!f && o.isMesh && !o.isSkinnedMesh && o.name === n) f = o; }); return f; };
+    const hair = find('Hair'); if (!hair) return;
+    const head = hair.parent, inBody = (o) => { const q = new THREE.Quaternion(); for (let x = o; x && x !== this.body; x = x.parent) q.premultiply(x.quaternion); return q; };
+    const frame = new THREE.Group(); frame.quaternion.copy(inBody(head)).invert(); head.add(frame);
+    this.body.updateMatrixWorld(true);
+    const hang = (mesh, mat) => { // a pivot at the piece's middle, in the body's axes
+      const pivot = new THREE.Group(); frame.add(pivot);
+      frame.updateMatrixWorld(true); pivot.position.copy(frame.worldToLocal(mesh.getWorldPosition(new THREE.Vector3())));
+      pivot.updateMatrixWorld(true); pivot.attach(mesh); mesh.material = mat; mesh.castShadow = mat !== BROW_MAT && mat !== this.m.dark;
+      return pivot;
+    };
+    this.kit = { hair: hang(hair, this.m.hair), beanie: hang(find('Beanie'), std('#5d6b62')) };
+    // brows: they still go up and tilt with the mood (see updateFace), about their own middles
+    for (const b of this.brows) b.removeFromParent();
+    this.brows = ['Eyebrow_L', 'Eyebrow_R'].map(n => { const p = hang(find(n), BROW_MAT); p.userData.sx = Math.sign(p.position.x); p.position.z += 0.012; return p; }); // (a touch forward: cross brows dip over the lids)
+    this.browY = this.brows[0].position.y;
+    // the mouth: as it is for deadpan, upside down for a smile, deeper for a frown (the open mouths stay the drawn ones)
+    const mouth = hang(find('Mouth'), this.m.dark);
+    const flip = (sy) => { const p = mouth.clone(); p.scale.y = sy; frame.add(p); return p; };
+    for (const k of ['flat', 'smile', 'frown']) this.mouths[k].removeFromParent();
+    Object.assign(this.mouths, { flat: mouth, smile: flip(-1), frown: flip(1.8) });
+    this.faceNow = null;
   }
   /** Skin, shirt, trousers and shoe colours. */
   paintBody() {
@@ -359,7 +387,8 @@ export class Avatar {
     this.hairGroup.clear();
     const add = (geo, x, y, z) => { const m = new THREE.Mesh(geo, this.m.hair); m.position.set(x, y, z); m.castShadow = true; this.hairGroup.add(m); return m; };
     const dome = new THREE.SphereGeometry(0.205, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
-    switch (this.look.style) {
+    if (this.kit) { this.kit.hair.visible = this.look.style === 0; this.kit.beanie.visible = this.look.hat === 2; }
+    switch (this.kit && this.look.style === 0 ? -1 : this.look.style) {
       case 0: add(dome, 0, 0.2, -0.01); add(new THREE.BoxGeometry(0.34, 0.14, 0.1), 0, 0.17, -0.13); break;
       case 1: add(dome, 0, 0.2, -0.01); add(new THREE.BoxGeometry(0.38, 0.4, 0.12), 0, 0.08, -0.13); break;
       case 2: add(dome, 0, 0.2, -0.01); add(new THREE.SphereGeometry(0.1, 10, 8), 0, 0.4, -0.08); break;
@@ -374,7 +403,8 @@ export class Avatar {
     if (this.fitted) for (const m of this.hairGroup.children) m.position.y += 0.05; // (clear of the bigger eyes)
     // Everything that moves together is drawn together: 3 days of stubble alone was 26 things to draw
     for (const o of this.skull.children) o.geometry.dispose();
-    this.skull.clear(); this.skull.add(...this.headParts, ...this.hairGroup.children, ...this.gear.children);
+    this.skull.clear();
+    const onHead = [...this.headParts, ...this.hairGroup.children, ...this.gear.children]; if (onHead.length) this.skull.add(...onHead);
     for (const g of [this.skull, this.clothes, ...this.legWear, ...this.armWear]) fuse(g);
   }
 
@@ -457,7 +487,7 @@ export class Avatar {
       const m = new THREE.Mesh(geo, toon({ color, roughness: opts.rough ?? 0.7, metalness: opts.metal ?? 0, flatShading: true, transparent: !!opts.opacity, opacity: opts.opacity ?? 1 }));
       m.position.set(x, y, z); if (opts.rx) m.rotation.x = opts.rx; m.castShadow = true; this.gear.add(m); return m;
     };
-    switch (L.hat) {
+    switch (this.kit && L.hat === 2 ? -1 : L.hat) { // (the newer body brings its own beanie: see fitKit)
       case 1: add(new THREE.CylinderGeometry(0.2, 0.215, 0.12, 14), '#d64545', 0, 0.36, 0); add(new THREE.BoxGeometry(0.24, 0.025, 0.18), '#d64545', 0, 0.31, 0.19); break;
       case 2: { // slouchy knit beanie with a rolled cuff, worn far back like it's been on for three days
         const top = add(new THREE.SphereGeometry(0.218, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), '#5d6b62', 0, 0.21, -0.02);

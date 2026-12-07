@@ -1085,7 +1085,9 @@ const waterIt = (it, clean) => {
   setPlant(it, g);
 };
 const waterAbout = (it) => ({ crop: CROPS[it.g?.c] || CROPS.tomato, grown: it.g ? grown(it.g) : 0 });
-const water = (uid, quick) => tend(uid, 'farmwater', 'Water it', '💧', 2, waterIt, (it) => [`💧 Watering ${waterAbout(it).crop.name.toLowerCase()}`, waterGame, waterAbout(it)], quick);
+// You water a plant by hand (the minigame) the first time only: after that your character just goes and does it
+const firstWater = (uid) => !(world.items.get(uid)?.g?.w > 0);
+const water = (uid, quick) => tend(uid, 'farmwater', 'Water it', '💧', 2, waterIt, (it) => [`💧 Watering ${waterAbout(it).crop.name.toLowerCase()}`, waterGame, waterAbout(it)], quick || !firstWater(uid));
 /** Do several pots by hand in one go: you go to the first, and they come to you (each slides in, in the game).
  *  Skip it and the ones left are done plainly. */
 function tendAll(uids, id, label, icon, each, about, make) {
@@ -1136,8 +1138,12 @@ function openPlantMenu(item, x, y) {
       { icon: '🧺', label: `Harvest everything ripe (${Math.min(6, ripe.length)})`, note: 'by hand', run: () => tendAll(ripe.slice(0, 6).map(i => i.uid), 'farmpick', 'Harvesting everything ripe', '🧺', reap, harvestAbout, harvestGame) },
       { icon: '⏩', label: `Harvest everything ripe, quickly (${Math.min(6, ripe.length)})`, run: () => ripe.slice(0, 6).forEach(i => harvest(i.uid, true)) }] : []),
     ...(thirsty(g) ? [{ icon: '💧', label: 'Water it', run: () => water(uid) }] : []),
-    ...(dry.length > 1 ? [
-      { icon: '🚿', label: `Water everything thirsty (${Math.min(6, dry.length)})`, note: 'by hand', run: () => tendAll(dry.slice(0, 6).map(i => i.uid), 'farmwater', 'Watering everything thirsty', '💧', waterIt, waterAbout, waterGame) },
+    ...(dry.length > 1 ? [ // (by hand: the ones never watered get the minigame, the rest your character just waters)
+      ...(dry.slice(0, 6).some(i => firstWater(i.uid)) ? [{ icon: '🚿', label: `Water everything thirsty (${Math.min(6, dry.length)})`, note: 'by hand', run: () => {
+        const some = dry.slice(0, 6), fresh = some.filter(i => firstWater(i.uid));
+        tendAll(fresh.map(i => i.uid), 'farmwater', 'Watering everything thirsty', '💧', waterIt, waterAbout, waterGame);
+        some.filter(i => !fresh.includes(i)).forEach(i => water(i.uid, true));
+      } }] : []),
       { icon: '⏩', label: `Water everything thirsty, quickly (${Math.min(6, dry.length)})`, run: () => dry.slice(0, 6).forEach(i => water(i.uid, true)) }] : []),
     ...(mine ? [{ icon: '🗑️', label: 'Pull it out', run: () => tend(uid, 'farmpull', 'Pull it out', '🗑️', 2, it => setPlant(it, null)) }] : []),
   ], x, y, f >= 1 ? 'Ready!' : `About ${left} min to go. ${thirsty(g) ? "It's thirsty: watering speeds it up." : 'Happy and watered.'}`);

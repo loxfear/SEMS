@@ -68,7 +68,7 @@ export function plantGame(o, c) {
   const SCOOPS = 4, HX = 180, HY = 264;
   const PILE = [[96, 262], [122, 263], [146, 261], [108, 251], [134, 251], [84, 256], [121, 241], [158, 256]]; // (where the clods land)
   const DIMPLES = [[HX - 15, HY + 1], [HX, HY + 3], [HX + 15, HY + 1]];
-  let stage = 'dig', pour = 0, scoops = 0, stroke = 0, lift = 0, cover = 0, water = 0, held = false, perfect = false, wait = 0, prev = null, px = 180, py = 170, drops = [], pat = 0;
+  let stage = 'dig', dug = false, pour = 0, scoops = 0, stroke = 0, lift = 0, cover = 0, water = 0, held = false, perfect = false, wait = 0, prev = null, px = 180, py = 170, drops = [], pat = 0;
   const clods = [], bits = [], seeds = [], glows = [];
   const next = (st, hint) => { stage = st; o.hint(hint); o.sound('ding', 0.5); };
   const burst = (x, y, color, n, sp = 120) => { for (let i = 0; i < n; i++) { const a = -Math.PI * Math.random(); bits.push({ x, y, vx: Math.cos(a) * sp * (0.4 + Math.random()), vy: Math.sin(a) * sp * (0.5 + Math.random()), r: 1.5 + Math.random() * 2.5, c: color, life: 0.6 + Math.random() * 0.3 }); } };
@@ -101,7 +101,7 @@ export function plantGame(o, c) {
   const LO = 0.58, HI = 0.78;
   return {
     down(x, y) {
-      px = x; py = y; prev = [x, y]; stroke = 0;
+      px = x; py = y; prev = [x, y]; stroke = 0; dug = false;
       if (stage === 'seed') pour = 0.15; // (the first one falls out almost straight away)
       if (stage === 'water') held = true;
     },
@@ -109,7 +109,7 @@ export function plantGame(o, c) {
       if (prev) {
         const d = Math.hypot(x - prev[0], y - prev[1]);
         if (stage === 'seed') pour -= d / 500; // (shaking it pours them quicker)
-        if (stage === 'dig' && (stroke += d) > 70) { stroke = -9999; scoop(); } // (a good flick counts straight away)
+        if (stage === 'dig' && (stroke += d) > 70 && lift < 0.2) { stroke = 0; dug = true; scoop(); } // (keep scrubbing and it keeps scooping: no need to let go)
         if (stage === 'cover') {
           cover += d / 420;
           const due = Math.min(clods.length, Math.floor(cover * clods.length + 0.001)); // (each bit of swiping sends a clod home)
@@ -120,7 +120,7 @@ export function plantGame(o, c) {
       px = x; py = y;
     },
     up() {
-      if (stage === 'dig' && prev && stroke >= 0) scoop(); // (a tap or a short drag is a scoop too)
+      if (stage === 'dig' && prev && !dug) scoop(); // (a tap or a short drag is a scoop too)
       prev = null; if (stage === 'water' && held) doneWater();
     },
     step(dt) {

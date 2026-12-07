@@ -1280,6 +1280,26 @@ function plantModel(crop) {
       cyl(leaves, 0.02, 0.025, h, '#5a7a35', x, h / 2, z, 6); const l = blob(leaves, 0.07, c.leaf, x + 0.06, h * 0.5, z); l.scale.y = 0.4;
       const d = cyl(fruit, 0.11, 0.11, 0.03, c.fruit, x, h, z + 0.02, 12); d.rotation.x = 1.3; const m = cyl(fruit, 0.05, 0.05, 0.035, '#6b4423', x, h + 0.005, z + 0.035, 10); m.rotation.x = 1.3;
     }
+  } else if (crop === 'giggle') { // (cannabis: tiers of seven-fingered fan leaves round a stalk, fat clumpy buds)
+    cyl(leaves, 0.015, 0.032, 0.72, '#5a7a35', 0, 0.36, 0, 6);
+    const fan = (h, a, len, tilt) => {
+      const f = new THREE.Group(); f.rotation.order = 'YXZ'; f.position.set(Math.sin(a) * 0.03, h, Math.cos(a) * 0.03); f.rotation.set(tilt, a, 0); leaves.add(f);
+      for (let k = -3; k <= 3; k++) {
+        const l = new THREE.Group(); l.rotation.order = 'YXZ'; l.rotation.set(Math.abs(k) * 0.1, k * 0.4, 0); f.add(l);
+        const n = len * (1 - Math.abs(k) * 0.16), m = blob(l, 1, k % 2 ? c.leaf : '#5f9e35', 0, 0, n * 0.55); m.scale.set(n * 0.2, 0.01, n * 0.52);
+      }
+    };
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) fan(0.1 + i * 0.12, i * 1.05 + j * 2.09, 0.27 - i * 0.04, -0.15 - i * 0.12);
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const bud = (x, y, z, s, tall) => { // (a clump of little nuggets, fat at the bottom, with orange hairs)
+      for (let i = 0; i < 14; i++) {
+        const t = i / 13, r = s * (1 - t * 0.6), a = rnd() * 6.3;
+        blob(fruit, s * (0.62 - t * 0.25), i % 3 ? c.fruit : '#a9c95a', x + Math.sin(a) * r * 0.55, y + t * s * tall, z + Math.cos(a) * r * 0.55, 1);
+      }
+      for (let i = 0; i < 8; i++) { const a = rnd() * 6.3, t = rnd(); blob(fruit, s * 0.14, '#d9893a', x + Math.sin(a) * s * 0.75, y + t * s * tall * 0.9, z + Math.cos(a) * s * 0.75); }
+    };
+    bud(0, 0.66, 0, 0.06, 2.6);
+    for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.6; bud(Math.sin(a) * 0.11, 0.34 + (i % 2) * 0.12, Math.cos(a) * 0.11, 0.04, 2); }
   } else if (crop === 'pumpkin') {
     for (let i = 0; i < 5; i++) { const a = i * 1.26; const l = blob(leaves, 0.15, c.leaf, Math.sin(a) * 0.22, 0.12, Math.cos(a) * 0.22); l.scale.y = 0.5; }
     const p = blob(fruit, 0.22, c.fruit, 0, 0.2, 0.05, 1); p.scale.y = 0.8;

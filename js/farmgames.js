@@ -2,6 +2,7 @@
 // (see jobkit.js). Each is (o, c) => { step(dt), draw(g), down(x, y), move(x, y), up(x, y) }; it tells you what to do
 // next with o.hint(text) and ends with o.finish(clean): clean = done well (a little bonus), false = done anyway.
 import { W, H, clamp, emoji, text, box, scene } from './jobkit.js';
+import { CROPS } from './farm.js';
 
 // Painted bits (assets/games/farm_*.webp, painted by Codex): until they've loaded (or if they're missing) the games
 // draw their own stand-ins. The greyscale ones are tinted to whatever's being made.
@@ -11,7 +12,7 @@ const pic = (id) => {
   if (!im) { im = new Image(); im.decoding = 'async'; im.src = new URL(`../assets/games/farm_${id}.webp`, import.meta.url).href; art.set(id, im); }
   return im.complete && im.naturalWidth ? im : null;
 };
-const ART = ['pot', 'trowel', 'glove', 'seeds', 'can', 'secateurs', 'bowl', 'jar', 'board', 'knife', 'spoon', 'portion', 'baggie', 'sealed'];
+const ART = ['pot', 'trowel', 'glove', 'seeds', 'can', 'secateurs', 'stalk', 'leaf', 'fanleaf', 'bud', 'bowl', 'jar', 'board', 'knife', 'spoon', 'portion', 'baggie', 'sealed'];
 const tints = new Map();
 function tinted(id, color) {
   const im = pic(id); if (!im) return null;
@@ -125,6 +126,54 @@ export function plantGame(o, c) {
   };
 }
 
+// ----- watering: hold the can over it, let go when the bar's in the green -----
+export function waterGame(o, c) {
+  const LO = 0.58, HI = 0.78;
+  let water = 0, held = false, drops = [], stage = 'water', wait = 0, perfect = false;
+  o.hint('Hold to water it. Let go in the green');
+  o.scene('farm_grow');
+  const done = () => {
+    held = false; perfect = water >= LO && water <= HI;
+    o.pop(perfect ? 'PERFECT' : water < LO ? 'A bit dry' : 'Drowned it a bit', 180, 150, perfect ? GOOD : BAD);
+    o.sound(perfect ? 'ding' : 'grumble', 0.5); stage = 'end'; wait = 0.8;
+  };
+  return {
+    down() { if (stage === 'water') held = true; },
+    up() { if (stage === 'water' && held) done(); },
+    step(dt) {
+      if (stage === 'water' && held) {
+        water += dt * 0.42;
+        if (Math.random() < dt * 30) drops.push({ x: 160 + Math.random() * 14, y: 132, v: 120 });
+        if (water > 1) { water = 1; done(); }
+      }
+      for (const d of drops) { d.v += dt * 800; d.y += d.v * dt; }
+      drops = drops.filter(d => d.y < 262);
+      if (stage === 'end' && (wait -= dt) <= 0) { stage = 'over'; o.finish(perfect); }
+    },
+    draw(g) {
+      backdrop(g, '#e8dcc0', () => box(g, 0, 330, W, 110, '#cdb58e', 0));
+      pot(g, clamp(water * 1.4, 0, 1));
+      const k = 0.4 + c.grown * 0.6; // (the plant, as far as it's got)
+      const stalk = pic('stalk'), leaf = pic(c.crop === CROPS.giggle ? 'fanleaf' : 'leaf');
+      if (stalk && leaf) { // (painted: a little version of the plant you'll harvest)
+        const h = 165 * k, lw = 72 * k, lh = lw * leaf.height / leaf.width;
+        for (let i = 0; i < 3; i++) for (const s of [-1, 1]) {
+          const y = 262 - h * (0.3 + i * 0.25) - (s > 0 ? 8 : 0), a = s > 0 ? -0.35 : Math.PI + 0.35;
+          g.save(); g.translate(180, y); g.rotate(a); if (s < 0) g.scale(1, -1); g.drawImage(leaf, 0, -lh / 2, lw, lh); g.restore();
+        }
+        g.drawImage(stalk, 180 - h * 120 / 640 / 2, 262 - h, h * 120 / 640, h);
+      } else {
+        g.strokeStyle = '#4f9d4a'; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(180, 262); g.lineTo(180, 262 - 70 * k); g.stroke();
+        for (let i = 0; i < 3; i++) { const y = 262 - (24 + i * 20) * k; ell(g, 166, y, 14 * k, 6 * k, c.crop.leaf, -0.4); ell(g, 194, y - 6, 14 * k, 6 * k, c.crop.leaf, 0.4); }
+      }
+      for (const d of drops) ell(g, d.x, d.y, 2.5, 5, '#6fb7e8');
+      if (!put(g, pic('can'), 214, 118, 120, held ? -0.55 : -0.1)) emoji(g, '🪣', 150, 120, 60, held ? -0.7 : -0.2);
+      box(g, 40, 26, 280, 22, '#fff9', 9); box(g, 40 + 280 * LO, 26, 280 * (HI - LO), 22, '#7ccf7c', 6);
+      box(g, 44, 30, Math.max(0, 272 * water), 14, '#3f8fd0', 6);
+    },
+  };
+}
+
 // ----- harvesting: snip each bud off at its stalk, and leave the leaves alone -----
 export function harvestGame(o, c) {
   const n = c.n, parts = [], basket = { x: 300, y: 402 }, order = [];
@@ -136,6 +185,7 @@ export function harvestGame(o, c) {
     parts.push({ bud, a: [180, y], b: tip, cut: false, x: tip[0], y: tip[1], v: 0, vx: 0, home: false });
   });
   let prev = null, px = 180, py = 200, got = 0, oops = 0, wait = 0, over = false;
+  const weed = c.crop === CROPS.giggle; // (it gets its own painted buds and fan leaves)
   o.hint('Swipe across each stalk to snip the buds off. Not the leaves!');
   o.scene('farm_grow');
   return {
@@ -159,12 +209,16 @@ export function harvestGame(o, c) {
     draw(g) {
       backdrop(g, '#dfe9d2', () => box(g, 0, 360, W, 80, '#cdb58e', 0));
       g.save(); g.translate(180, 330); g.scale(0.45, 0.45); g.translate(-180, -330); pot(g); g.restore();
-      g.strokeStyle = '#4f7a35'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(180, 330); g.lineTo(180, 90); g.stroke();
+      if (!put(g, pic('stalk'), 180, 196, 40)) { g.strokeStyle = '#4f7a35'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(180, 330); g.lineTo(180, 90); g.stroke(); }
       for (const p of parts) {
         if (p.cut && p.home && !p.bud) continue;
-        if (!p.cut) { g.strokeStyle = '#4f7a35'; g.lineWidth = 4; g.beginPath(); g.moveTo(...p.a); g.lineTo(p.x, p.y); g.stroke(); }
-        if (p.bud) { if (!p.home) emoji(g, c.crop.icon, p.x, p.y, 34); }
-        else ell(g, p.x, p.y, 30, 12, '#5f9e48', Math.atan2(p.b[1] - p.a[1], p.b[0] - p.a[0]));
+        if (!p.cut) { g.strokeStyle = '#3f6a2b'; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(...p.a); g.lineTo(p.x, p.y); g.stroke(); }
+        if (p.bud) { if (!p.home && !(weed && put(g, pic('bud'), p.x, p.y - 20, 40))) emoji(g, c.crop.icon, p.x, p.y, 34); }
+        else { // (a leaf on its own stalk: drawn from where it joins, pointing out to its tip; once cut it falls as one)
+          const ang = Math.atan2(p.b[1] - p.a[1], p.b[0] - p.a[0]), ax = p.a[0] + p.x - p.b[0], ay = p.a[1] + p.y - p.b[1], leaf = pic(weed ? 'fanleaf' : 'leaf');
+          if (leaf) { const w = 92, h = w * leaf.height / leaf.width, left = Math.abs(ang) > Math.PI / 2; g.save(); g.translate(ax, ay); g.rotate(ang); if (left) g.scale(1, -1); g.drawImage(leaf, 0, -h / 2, w, h); g.restore(); }
+          else ell(g, p.x, p.y, 30, 12, '#5f9e48', ang);
+        }
       }
       emoji(g, '🧺', basket.x, basket.y, 58); text(g, `${got}/${n}`, basket.x, basket.y - 44, 15, INK, 'center', 200, 4);
       if (!put(g, pic('secateurs'), px + 12, py - 12, 60, prev ? Math.sin(o.t * 30) * 0.2 : 0)) emoji(g, '✂️', px + 10, py - 10, 40, prev ? Math.sin(o.t * 30) * 0.3 : 0);

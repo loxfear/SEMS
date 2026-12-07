@@ -40,7 +40,7 @@ import { TROPHIES, trophyTitle, sanitizeTrophies, countTrophies } from './trophi
 import { STEPS, sanitizeStep } from './steps.js';
 import { Pointer } from './pointer.js';
 import { CROPS, MIXERS, ADDS, EFFECTS, MAX_ADDS, MIX_MAX, DEAL_MAX, product, fxIcons, nameIdeas, useNames, sanitizeFarm, grown, thirsty, watered, RAID, DEAL_LINES, newOrder, ORDER_LINES, DAVE_AFTER, DAVE_MAX, DAVE_MS, DAVE_CUT } from './farm.js';
-import { plantGame, harvestGame, mixGame, runFarmGame } from './farmgames.js';
+import { plantGame, harvestGame, waterGame, mixGame, runFarmGame } from './farmgames.js';
 import { LEAVINGS, LEFT_MAX, SNITCH, SNITCH_LINES } from './doorstep.js';
 import { pushState, enablePush, disablePush, refreshPush, notifyAway } from './push.js';
 import { canInstall, openInstall, maybeNudge, onSaveKey } from './install.js';
@@ -1079,7 +1079,11 @@ function tend(uid, id, label, icon, dur, done, game, quick) {
     doObjectAction(it, def);
   });
 }
-const water = (uid) => tend(uid, 'farmwater', 'Water it', '💧', 2, it => { if (it.g && thirsty(it.g)) setPlant(it, watered(it.g)); });
+const water = (uid, quick) => tend(uid, 'farmwater', 'Water it', '💧', 2, (it, clean) => {
+  if (!it.g || !thirsty(it.g)) return;
+  const g = watered(it.g); if (clean) g.d *= 0.95; // (just right: it grows a bit faster still)
+  setPlant(it, g);
+}, (it) => { const c = CROPS[it.g?.c] || CROPS.tomato; return [`💧 Watering ${c.name.toLowerCase()}`, waterGame, { crop: c, grown: it.g ? grown(it.g) : 0 }]; }, quick);
 const harvest = (uid, quick) => tend(uid, 'farmpick', 'Harvest', '🧺', 3, (it, clean) => {
   if (!it.g || grown(it.g) < 1 || room !== homeLot()) return;
   const c = CROPS[it.g.c], n = c.n + (it.g.w >= 2 ? 1 : 0) + (clean ? 1 : 0);
@@ -1113,9 +1117,13 @@ function openPlantMenu(item, x, y) {
   const c = CROPS[g.c], f = grown(g), left = Math.max(1, Math.ceil((1 - f) * g.d));
   openMenu(`${c.icon} ${c.name}`, [
     ...(f >= 1 && mine ? [{ icon: '🧺', label: 'Harvest', run: () => harvest(uid) }] : []),
-    ...(f >= 1 && mine && ripe.length > 1 ? [{ icon: '🧺', label: `Harvest everything ripe (${Math.min(6, ripe.length)})`, note: 'quick', run: () => ripe.slice(0, 6).forEach(i => harvest(i.uid, true)) }] : []),
+    ...(f >= 1 && mine && ripe.length > 1 ? [
+      { icon: '🧺', label: `Harvest everything ripe (${Math.min(6, ripe.length)})`, note: 'by hand', run: () => ripe.slice(0, 6).forEach(i => harvest(i.uid)) },
+      { icon: '⏩', label: `Harvest everything ripe, quickly (${Math.min(6, ripe.length)})`, run: () => ripe.slice(0, 6).forEach(i => harvest(i.uid, true)) }] : []),
     ...(thirsty(g) ? [{ icon: '💧', label: 'Water it', run: () => water(uid) }] : []),
-    ...(dry.length > 1 ? [{ icon: '🚿', label: `Water everything thirsty (${Math.min(6, dry.length)})`, run: () => dry.slice(0, 6).forEach(i => water(i.uid)) }] : []),
+    ...(dry.length > 1 ? [
+      { icon: '🚿', label: `Water everything thirsty (${Math.min(6, dry.length)})`, note: 'by hand', run: () => dry.slice(0, 6).forEach(i => water(i.uid)) },
+      { icon: '⏩', label: `Water everything thirsty, quickly (${Math.min(6, dry.length)})`, run: () => dry.slice(0, 6).forEach(i => water(i.uid, true)) }] : []),
     ...(mine ? [{ icon: '🗑️', label: 'Pull it out', run: () => tend(uid, 'farmpull', 'Pull it out', '🗑️', 2, it => setPlant(it, null)) }] : []),
   ], x, y, f >= 1 ? 'Ready!' : `About ${left} min to go. ${thirsty(g) ? "It's thirsty: watering speeds it up." : 'Happy and watered.'}`);
 }

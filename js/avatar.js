@@ -19,9 +19,7 @@ export const HAIR_STYLES = ['Short', 'Long', 'Bun', 'Curly', 'Ponytail', 'Buzz']
 /** Clothes (free). Tops with an open front show an undershirt in the `inner` colour. */
 export const CLOTHES = {
   top: [{ name: 'Sweater', icon: '🧶' }, { name: 'Cardigan', icon: '🧥', open: true }, { name: 'Overshirt', icon: '👔', open: true, pockets: true, rolled: true },
-    { name: 'Field jacket', icon: '🧥', open: true, pockets: true, rolled: true },
-    // (only the body being tried out has a hoodie for now: see DEV_BODY)
-    ...(/^(localhost|127\.0\.0\.1)$/.test(location.hostname) || new URLSearchParams(location.search).get('body') === 'dev' ? [{ name: 'Hoodie', icon: '🧥' }] : [])],
+    { name: 'Field jacket', icon: '🧥', open: true, pockets: true, rolled: true }, { name: 'Hoodie', icon: '🧥' }],
   bottom: [{ name: 'Trousers', icon: '👖' }, { name: 'Rolled cuffs', icon: '👖', cuffs: true }],
   shoes: [{ name: 'Sneakers', icon: '👟' }, { name: 'Boots', icon: '🥾', boots: true }, { name: 'Loafers', icon: '👞', low: true }],
 };

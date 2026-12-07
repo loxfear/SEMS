@@ -247,9 +247,85 @@ export function mushGame(o, c) {
   };
 }
 
-// ----- harvesting: snip each bud off at its stalk, and leave the leaves alone -----
+// ----- cactus: grab each prickly pear with tongs and hold till it twists off the pad -----
+const CACTUS_PADS = [[180, 238, 34, 64, 0], [127, 206, 24, 40, -0.55], [234, 192, 24, 42, 0.5], [190, 150, 19, 30, 0.22]]; // x, y, rx, ry, tilt
+const FRUIT_SPOTS = [[164, 178], [200, 176], [108, 170], [254, 154], [196, 120], [146, 232], [216, 230], [126, 206]];
+function cactusPad(g, x, y, rx, ry, rot) {
+  g.save(); g.translate(x, y); g.rotate(rot);
+  g.fillStyle = '#4f8a5a'; g.strokeStyle = '#26331f'; g.lineWidth = 3.5; g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, 7); g.fill(); g.stroke();
+  ell(g, -rx * 0.32, -ry * 0.18, rx * 0.32, ry * 0.58, '#62a06b'); // (the light side)
+  g.strokeStyle = '#f3ead2'; g.lineWidth = 1.5; g.lineCap = 'round';
+  for (let i = -2; i <= 2; i++) for (let j = -3; j <= 3; j++) {
+    if ((i + j) % 2) continue;
+    const sx = i * rx * 0.34, sy = j * ry * 0.25; if ((sx / rx) ** 2 + (sy / ry) ** 2 > 0.62) continue;
+    g.beginPath(); g.moveTo(sx - 3, sy - 3); g.lineTo(sx + 3, sy + 3); g.moveTo(sx + 3, sy - 3); g.lineTo(sx - 3, sy + 3); g.stroke(); // (a little tuft of spines)
+  }
+  g.restore();
+}
+function pricklyPear(g, x, y, s = 1, rot = 0) {
+  g.save(); g.translate(x, y); g.rotate(rot); g.scale(s, s);
+  g.fillStyle = '#ff7aa2'; g.strokeStyle = '#4a1f2c'; g.lineWidth = 2.5; g.beginPath(); g.ellipse(0, 0, 11, 15, 0, 0, 7); g.fill(); g.stroke();
+  ell(g, -4, -5, 3, 5, '#ffb8cb');
+  g.fillStyle = '#7a2e45'; for (const [a, b] of [[-4, 4], [4, -2], [2, 8], [-3, -7], [5, 5]]) { g.beginPath(); g.arc(a, b, 1.2, 0, 7); g.fill(); }
+  g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath(); g.moveTo(-6, -13); g.lineTo(-3, -19); g.lineTo(0, -14); g.lineTo(3, -19); g.lineTo(6, -13); g.stroke(); // (its little crown)
+  g.restore();
+}
+function tongs(g, x, y, shut) { // the jaws at (x, y), the handles off up and to the right
+  g.save(); g.translate(x, y); g.rotate(-0.8);
+  const gap = 4 + (1 - shut) * 9;
+  for (const side of [-1, 1]) {
+    const jaw = [4, side * gap], hinge = [92, side * 3];
+    for (const [w, col] of [[9, '#26331f'], [5, '#c9ced3']]) { g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(...jaw); g.lineTo(...hinge); g.stroke(); }
+    g.fillStyle = '#26331f'; g.beginPath(); g.ellipse(jaw[0], jaw[1], 7, 4, 0, 0, 7); g.fill(); ell(g, jaw[0], jaw[1], 5, 2.5, '#c9ced3');
+  }
+  box(g, 84, -8, 22, 16, '#b5562f', 6); // (the grip)
+  g.restore();
+}
+export function cactusGame(o, c) {
+  const n = c.n, basket = { x: 300, y: 402 }, fruits = [];
+  for (let i = 0; i < n; i++) { const [x, y] = FRUIT_SPOTS[i % FRUIT_SPOTS.length], more = i >= FRUIT_SPOTS.length; fruits.push({ x: x + (more ? rnd(-8, 8) : 0), y: y + (more ? rnd(-8, 8) : 0), t: 0, off: false, home: false, fx: 0, fy: 0, r: 0 }); }
+  let px = 230, py = 120, pressed = false, held = null, got = 0, wait = 0, over = false;
+  const near = (x, y) => fruits.find(f => !f.off && Math.hypot(f.x - x, f.y - y) < 28) || null;
+  o.hint('Grab a prickly pear with the tongs and hold on till it twists off.');
+  o.scene('farm_grow');
+  return {
+    down(x, y) { pressed = true; px = x; py = y; held = near(x, y); },
+    move(x, y) { px = x; py = y; if (pressed && (!held || Math.hypot(held.x - x, held.y - y) > 36)) held = near(x, y); },
+    up() { pressed = false; held = null; },
+    step(dt) {
+      for (const f of fruits) if (!f.off && f !== held) f.t = Math.max(0, f.t - dt * 2); // (let go and it settles back)
+      if (held && !over) {
+        held.t += dt / 0.7;
+        if (held.t >= 1) { const f = held; f.off = true; f.fx = f.x; f.fy = f.y; held = null; o.sound('pop', 0.6); o.pop(['Twist!', 'Got it', 'Ow-free'][got % 3], f.x, f.y - 28, GOOD); }
+      }
+      for (const f of fruits) if (f.off && !f.home) {
+        f.fx += (basket.x - f.fx) * Math.min(1, dt * 4); f.fy += (basket.y - 14 - f.fy) * Math.min(1, dt * 4); f.r += dt * 6;
+        if (Math.hypot(f.fx - basket.x, f.fy - basket.y + 14) < 6) { f.home = true; got++; }
+      }
+      if (!over && got >= n) { over = true; wait = 0.7; o.hint('Every one, and not a single spine in you.'); }
+      if (over && (wait -= dt) <= 0 && wait > -1) { wait = -2; o.finish(true); }
+    },
+    draw(g) {
+      backdrop(g, '#dfe9d2', () => box(g, 0, 360, W, 80, '#cdb58e', 0));
+      g.save(); g.translate(o.dx || 0, 0);
+      g.save(); g.translate(180, 330); g.scale(0.45, 0.45); g.translate(-180, -330); pot(g); g.restore();
+      for (const p of CACTUS_PADS) cactusPad(g, ...p);
+      for (const f of fruits) if (!f.off) {
+        pricklyPear(g, f.x, f.y, 1 + f.t * 0.12, Math.sin(o.t * 38) * 0.4 * f.t);
+        if (f.t > 0) { g.strokeStyle = '#ffffffcc'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.arc(f.x, f.y, 22, -Math.PI / 2, -Math.PI / 2 + f.t * Math.PI * 2); g.stroke(); } // (how close it is to coming off)
+      }
+      for (const f of fruits) if (f.off && !f.home) pricklyPear(g, f.fx, f.fy, 0.85, f.r);
+      g.restore();
+      emoji(g, '🧺', basket.x, basket.y, 58); text(g, `${got}/${n}`, basket.x, basket.y - 44, 15, INK, 'center', 200, 4);
+      tongs(g, px, py, held ? 1 : pressed ? 0.5 : 0);
+    },
+  };
+}
+
+// ----- harvesting: snip each bud off at its stalk (hack away: the leaves can go too) -----
 export function harvestGame(o, c) {
   if (c.crop === CROPS.moon) return mushGame(o, c); // (they come off a grow kit)
+  if (c.crop === CROPS.cactus) return cactusGame(o, c); // (prickly pears: twisted off with tongs)
   const n = c.n, parts = [], basket = { x: 300, y: 402 }, order = [];
   for (let b = 0, l = 0; b < n || l < 3;) if (b < n && (order.length % 2 === 0 || l >= 3)) { order.push(true); b++; } else { order.push(false); l++; } // (buds and leaves, taking turns)
   let nb = 0, nl = 0;

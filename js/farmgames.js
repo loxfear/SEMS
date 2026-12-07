@@ -189,7 +189,7 @@ export function waterGame(o, c) {
   };
 }
 
-// ----- mushrooms: a grow kit, not a pot. Slice each grown one off at the stem; leave the little pins be -----
+// ----- mushrooms: a grow kit, not a pot. Slice each grown one off at the stem; the little pins are left to grow -----
 const KIT = { x: 160, top: 168, w: 290 }; // (its white top: 66% across, its front edge 38% down)
 const kitTop = () => KIT.top + 0.38 * KIT.w * 400 / 520; // (where things stand on it)
 function growKit(g) {
@@ -210,9 +210,9 @@ export function mushGame(o, c) {
     const x = KIT.x - 88 + (i + 0.5) * 176 / n + rnd(-5, 5), y = top + (i % 2 ? 2 : -8), h = rnd(74, 96);
     shrooms.push({ x, y, h, cut: false, home: false, fx: x, fy: y, r: 0 });
   }
-  for (let i = 0; i < Math.min(3, n - 1); i++) pins.push({ x: (shrooms[i].x + shrooms[i + 1].x) / 2, y: top + 10, hit: false }); // (in front, between them)
-  let prev = null, px = 180, py = 200, got = 0, oops = 0, wait = 0, over = false;
-  o.hint('Slice each mushroom off at the stem. Leave the little ones to grow!');
+  for (let i = 0; i < Math.min(3, n - 1); i++) pins.push({ x: (shrooms[i].x + shrooms[i + 1].x) / 2, y: top + 10 }); // (in front, between them)
+  let prev = null, px = 180, py = 200, got = 0, wait = 0, over = false;
+  o.hint('Slice each mushroom off at the stem. Swipe away: the little ones are too small to catch.');
   o.scene('farm_grow');
   return {
     down(x, y) { prev = [x, y]; px = x; py = y; },
@@ -221,7 +221,6 @@ export function mushGame(o, c) {
         for (const m of shrooms) if (!m.cut && seg(prev, [x, y], [m.x, m.y - 3], [m.x, m.y - m.h * 0.55])) {
           m.cut = true; o.sound('pop', 0.5); o.pop(['Snip!', 'Lovely', 'Clean cut'][got % 3], m.x, m.y - m.h - 10, GOOD);
         }
-        for (const q of pins) if (!q.hit && seg(prev, [x, y], [q.x - 1, q.y - 2], [q.x + 1, q.y - 18])) { q.hit = true; oops++; o.sound('grumble', 0.5); o.pop('Not the babies!', q.x, q.y - 40, BAD); }
       }
       px = x; py = y; if (prev) prev = [x, y];
     },
@@ -231,7 +230,7 @@ export function mushGame(o, c) {
         m.fx += (basket.x - m.fx) * Math.min(1, dt * 4); m.fy += (basket.y - 6 - m.fy) * Math.min(1, dt * 4); m.r += dt * 5;
         if (Math.hypot(m.fx - basket.x, m.fy - basket.y + 6) < 6) { m.home = true; got++; }
       }
-      if (!over && got >= n) { over = true; wait = 0.7; o.hint(oops ? 'Got them all. Squashed a couple of babies.' : 'Every one, and the little ones left to grow.'); }
+      if (!over && got >= n) { over = true; wait = 0.7; o.hint('Every one, and the little ones left to grow.'); }
       if (over && (wait -= dt) <= 0 && wait > -1) { wait = -2; o.finish(true); }
     },
     draw(g) {
@@ -239,7 +238,7 @@ export function mushGame(o, c) {
       g.save(); g.translate(o.dx || 0, 0);
       growKit(g);
       for (const m of [...shrooms].sort((a, b) => a.y - b.y)) if (!m.cut) shroom(g, m.x, m.y, m.h); else ell(g, m.x, m.y - 1, 5, 2.5, '#e8dcc0'); // (a little cut stump left)
-      for (const q of pins) if (!q.hit) pin(g, q.x, q.y); else ell(g, q.x, q.y - 2, 7, 3, '#4b3a63'); // (squashed)
+      for (const q of pins) pin(g, q.x, q.y); // (too small to catch: the knife goes over them)
       for (const m of shrooms) if (m.cut && !m.home) shroom(g, m.fx, m.fy, m.h * 0.8, m.r);
       g.restore();
       emoji(g, '🧺', basket.x, basket.y, 58); text(g, `${got}/${n}`, basket.x, basket.y - 44, 15, INK, 'center', 200, 4);

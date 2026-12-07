@@ -1315,7 +1315,7 @@ function farmTick() {
       saveProfile();
       return cash;
     };
-    if (!daveRound((g) => { const cash = pay(); g.av.showBubble(pickOne([`🪙${cash}. Don't count it.`, `Here. 🪙${cash}. I only spent a bit.`, `🪙${cash}! I'm a businessman now.`, `Your money. It's a bit damp. 🪙${cash}`]), 4000, true); })
+    if (!daveRound((g) => { const cash = pay(); g.av.showBubble(pickOne([`🪙${cash}. Don't count it.`, `Here. 🪙${cash}. I only spent a bit.`, `🪙${cash}! I'm a businessman now.`, `Your money. It's a bit damp. 🪙${cash}`]), 4000, true); }, 'Get your money off Dave')
       && (room !== homeLot() ? false : Date.now() > f.dave.at + 120000)) pay(); // (he couldn't get to you: it comes through the letterbox)
   }
   if (f.order && Date.now() > f.order.until) { toast(`📱 ${f.order.who}: "Forget it, I bought oregano."`, 4000); f.order = null; saveProfile(); }
@@ -1336,23 +1336,43 @@ function fillOrder() {
   addMoney(o.pay, `🌳 Left in the hedge. ${o.who} paid 🪙${o.pay} and took some of the hedge.`);
   saveProfile();
 }
-/** Drunk Dave walks round to your front door, then does(g) and wanders off again. False if he can't come right now. */
+/** Drunk Dave walks round to your front door and waits; you go out to him (it goes in your queue as `label`),
+ *  then does(g) and he wanders off again. False if he can't come right now. */
 let daveWalk = false;
-function daveRound(does) {
+function daveRound(does, label = 'Go and see Dave') {
   const def = NPC_DEFS.get('dave');
   if (daveWalk || !def || room !== homeLot() || !leading() || party.has('dave') || creatorOpen) return false;
   const w = neighbors.get('dave'); if (w) { w.onDone = null; neighbors.remove(w); } // (he was staggering past anyway)
   const side = Math.random() < 0.5 ? -1 : 1, from = new THREE.Vector3(side * (W / 2 + 6), 0, H / 2 + 0.3), to = tileCenter(...doorstep());
   daveWalk = true;
   let done = false;
-  const arrive = (g) => {
+  const here = (g) => g && party.get('dave') === g;
+  const finish = (g) => { // the hand-over itself
     if (done) return; done = true; daveWalk = false;
-    if (g && party.get('dave') === g) { const d = frontDoor(); if (d) g.av.faceTowards(d.center); sound.play('knock', 0.7); }
-    does(g && party.get('dave') === g ? g : { av: { showBubble() {} } });
-    if (g) setTimeout(() => party.get('dave') === g && party.leave(g), 4500);
+    does(here(g) ? g : { av: { showBubble() {} } });
+    if (here(g)) setTimeout(() => here(g) && party.leave(g), 4500);
+  };
+  const arrive = (g) => { // at the door: knock, and wait for you to come out
+    if (done) return;
+    if (!here(g)) { finish(null); return; }
+    const d = frontDoor(); if (d) g.av.faceTowards(d.center);
+    sound.play('knock', 0.7); g.av.showBubble(pickOne(["Oi! It's Dave.", '*knocks on the wrong window*', 'Daaave delivery!', "It's me. Dave. Open up."]), 3500, true);
+    enqueue('🥴', label, () => { // you go out to him
+      if (done || !here(g)) return;
+      const [dx, dz] = worldToTile(g.av.root.position), [mx, mz] = myTile();
+      const spot = world.onLevel(0, () => world.nearestFree(dx, dz, mx, mz));
+      const meet = () => {
+        if (done || !here(g)) return;
+        g.av.faceTowards(me.avatar.root.position);
+        startAction({ id: 'davehand', label, icon: '🥴', anim: 'use', dur: 1.6, gain: { social: 4 } }, null, g.av.root.position);
+        finish(g);
+      };
+      if (!spot || !walkTo(spot[0], spot[1], meet, null, 0)) meet();
+    });
+    setTimeout(() => finish(g), 90000); // (you never came out: he shoves it through the letterbox)
   };
   const g = party.call(def, from, to, arrive);
-  setTimeout(() => arrive(party.get('dave') === g ? g : null), 70000); // (lost on the way: it happens anyway)
+  setTimeout(() => { if (!done && !(here(g) && g.state === 'busy')) finish(null); }, 70000); // (lost on the way: it happens anyway)
   return true;
 }
 function openDave(x, y) {
@@ -1367,7 +1387,7 @@ function openDave(x, y) {
         g.av.showBubble(pickOne(['Leave it with Dave.', "I won't eat it. Much.", 'Dave is ON it.', 'Back in a bit. Probably.']), 3500, true);
         toast(`🥴 Dave took ${k} × ${p.name}, saluted, and walked into the fence.`, 3500);
       };
-      if (daveRound(hand)) toast("📱 You rang Dave. He's on his way round.", 3000);
+      if (daveRound(hand, `Give Dave the ${p.name.toLowerCase()}`)) toast("📱 You rang Dave. He's on his way round.", 3000);
       else hand({ av: { showBubble() {} } });
     } };
   }), x, y, `Back in ${DAVE_MS / 60000} minutes, even if you stop playing. He keeps ${DAVE_CUT * 100}% and eats a few.`);

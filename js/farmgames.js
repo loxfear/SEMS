@@ -12,7 +12,7 @@ const pic = (id) => {
   if (!im) { im = new Image(); im.decoding = 'async'; im.src = new URL(`../assets/games/farm_${id}.webp`, import.meta.url).href; art.set(id, im); }
   return im.complete && im.naturalWidth ? im : null;
 };
-const ART = ['pot', 'trowel', 'glove', 'seeds', 'can', 'secateurs', 'stalk', 'leaf', 'fanleaf', 'bud', 'branch', 'bowlin', 'mush', 'growkit', 'shroom', 'pin', 'spray', 'bowl', 'jar', 'board', 'knife', 'spoon', 'portion', 'baggie', 'sealed', 'pad', 'pear', 'tongs_open', 'tongs_shut'];
+const ART = ['pot', 'trowel', 'glove', 'seeds', 'can', 'secateurs', 'stalk', 'leaf', 'fanleaf', 'bud', 'branch', 'bowlin', 'mush', 'growkit', 'shroom', 'pin', 'spray', 'bowl', 'jar', 'board', 'knife', 'spoon', 'portion', 'baggie', 'sealed', 'pad', 'pear', 'tongs_open', 'tongs_shut', 'onion', 'pumpkin', 'barrow', 'saw', 'sunhead', 'tomato_red', 'tomato_green', 'cucumber', 'cucleaf', 'chilli', 'gloves', 'rubberglove'];
 const tints = new Map();
 function tinted(id, color) {
   const im = pic(id); if (!im) return null;
@@ -373,6 +373,7 @@ const twig = (g, a, b, w = 5, col = '#3f6a2b') => { g.strokeStyle = col; g.lineW
 // onions: they're under the soil. Grab the green tops and pull up till the bulb pops out
 function onion(g, x, y, s = 1, rot = 0, sway = 0) { // (x, y): the bulb's middle
   g.save(); g.translate(x, y); g.rotate(rot); g.scale(s, s);
+  const im = pic('onion'); if (im) { g.rotate(sway * 0.5); g.drawImage(im, -42, -0.72 * 126, 84, 126); g.restore(); return; }
   g.lineCap = 'round';
   for (const [a, l] of [[-0.32, 64], [-0.08, 82], [0.16, 74], [0.4, 56]]) { // (the green tops, from the bulb's neck)
     const ang = a + sway, ex = Math.sin(ang) * l, ey = -22 - Math.cos(ang) * l;
@@ -428,6 +429,7 @@ export function onionGame(o, c) {
 
 // pumpkins: too big for a pot, they lie in the patch. Saw through the stalk, then drag it (or tap it) into the wheelbarrow
 function pumpkin(g, x, y, r, rot = 0) { // (x, y): its middle
+  if (put(g, pic('pumpkin'), x, y - r * 0.14, r * 2.35, rot)) return;
   g.save(); g.translate(x, y); g.rotate(rot);
   g.strokeStyle = '#4a2a12'; g.lineWidth = 3;
   for (const [dx, w, col] of [[-0.5, 0.5, '#d9771f'], [0.5, 0.5, '#d9771f'], [-0.24, 0.5, '#ec9a3a'], [0.24, 0.5, '#ec9a3a'], [0, 0.4, '#f0a443']]) { g.fillStyle = col; g.beginPath(); g.ellipse(dx * r, 0, w * r, r * 0.78, 0, 0, 7); g.fill(); g.stroke(); }
@@ -437,6 +439,7 @@ function pumpkin(g, x, y, r, rot = 0) { // (x, y): its middle
 }
 function barrow(g, x, y, load, r) {
   g.strokeStyle = '#26331f'; g.lineCap = 'round';
+  if (pic('barrow')) { load.forEach((_, i) => pumpkin(g, x - 22 + (i % 2) * 30 + (i > 1 ? 12 : 0), y - 34 - (i > 1 ? 20 : 0), r * 0.6, (i % 2 ? 0.2 : -0.15))); put(g, pic('barrow'), x - 2, y - 4, 156); return; }
   g.lineWidth = 7; g.beginPath(); g.moveTo(x + 30, y - 4); g.lineTo(x + 78, y - 26); g.stroke(); g.lineWidth = 4; g.strokeStyle = '#8a5a32'; g.stroke(); // (a handle)
   load.forEach((_, i) => pumpkin(g, x - 26 + (i % 2) * 34 + (i > 1 ? 14 : 0), y - 30 - (i > 1 ? 22 : 0), r * 0.62, (i % 2 ? 0.2 : -0.15)));
   g.fillStyle = '#6f7d3c'; g.strokeStyle = '#26331f'; g.lineWidth = 3;
@@ -503,7 +506,7 @@ export function pumpkinGame(o, c) {
       }
       barrow(g, at.x, at.y, load, r);
       k.front(g);
-      if (held) hand(g, px, py); else emoji(g, '🪚', px + 16, py - 8, 46, Math.sin(o.t * 30) * 0.15 * sawWob);
+      if (held) hand(g, px, py); else if (!put(g, pic('saw'), px + 30, py - 4, 96, Math.sin(o.t * 30) * 0.12 * sawWob)) emoji(g, '🪚', px + 16, py - 8, 46, Math.sin(o.t * 30) * 0.15 * sawWob);
     },
   };
 }
@@ -511,9 +514,13 @@ export function pumpkinGame(o, c) {
 // sunflowers: one big head. Snip it off, it lands in front of you, then rub the seeds out with your hand
 function sunHead(g, x, y, R, rot, seeds) {
   g.save(); g.translate(x, y); g.rotate(rot);
+  const im = pic('sunhead');
+  if (im) g.drawImage(im, -R, -R, R * 2, R * 2);
+  else {
   g.strokeStyle = '#5a3a10'; g.lineWidth = 2.5;
   for (let i = 0; i < 18; i++) { g.save(); g.rotate(i / 18 * Math.PI * 2); g.fillStyle = i % 2 ? '#f2c12e' : '#e8ad1c'; g.beginPath(); g.ellipse(0, -R * 0.8, R * 0.14, R * 0.3, 0, 0, 7); g.fill(); g.stroke(); g.restore(); }
   g.fillStyle = '#5b3418'; g.beginPath(); g.arc(0, 0, R * 0.6, 0, 7); g.fill(); g.stroke();
+  }
   for (const sd of seeds) {
     const sx = sd.x * R, sy = sd.y * R;
     if (sd.out) ell(g, sx, sy, R * 0.022, R * 0.022, '#8a5a32');
@@ -570,6 +577,7 @@ export function sunflowerGame(o, c) {
 
 // tomatoes: pick the red ones (tap them, or sweep over them). The green ones aren't ready and just wobble
 function tomato(g, x, y, s, rot, ripe) {
+  if (put(g, pic(ripe ? 'tomato_red' : 'tomato_green'), x, y - 3 * s, 42 * s, rot)) return;
   g.save(); g.translate(x, y); g.rotate(rot); g.scale(s, s);
   g.fillStyle = ripe ? '#d8392f' : '#8cbf4e'; g.strokeStyle = ripe ? '#4a1410' : '#26331f'; g.lineWidth = 2.5;
   g.beginPath(); g.ellipse(0, 0, 17, 15, 0, 0, 7); g.fill(); g.stroke();
@@ -608,6 +616,7 @@ export function tomatoGame(o, c) {
 
 // cucumbers: hiding under big floppy leaves. Brush the leaves aside, then grab what's underneath
 function cucumber(g, x, y, s = 1, rot = 0) { // (x, y): its middle; it hangs down
+  if (put(g, pic('cucumber'), x, y + 2 * s, 34 * s, rot)) return;
   g.save(); g.translate(x, y); g.rotate(rot); g.scale(s, s);
   g.fillStyle = '#3f7d33'; g.strokeStyle = '#1e3318'; g.lineWidth = 2.5; g.beginPath(); g.ellipse(0, 0, 11, 32, 0, 0, 7); g.fill(); g.stroke();
   ell(g, -4, -4, 3, 20, '#6fae5a');
@@ -616,6 +625,8 @@ function cucumber(g, x, y, s = 1, rot = 0) { // (x, y): its middle; it hangs dow
   g.restore();
 }
 function bigLeaf(g, x, y, r, rot) { // a big scalloped leaf centred on (x, y), its stalk end off to the left (-x)
+  const im = pic('cucleaf');
+  if (im) { const w = r * 2.45, h = w * im.height / im.width; g.save(); g.translate(x, y); g.rotate(rot); if (Math.abs(rot) > Math.PI / 2) g.scale(1, -1); g.drawImage(im, -r * 1.2, -h / 2, w, h); g.restore(); return; }
   g.save(); g.translate(x, y); g.rotate(rot); g.scale(1, 0.86);
   g.fillStyle = '#4a8f3f'; g.strokeStyle = '#1e3318'; g.lineWidth = 3;
   const L = 7, at = (a, rr) => [Math.cos(a) * rr, Math.sin(a) * rr];
@@ -661,6 +672,7 @@ export function cucumberGame(o, c) {
 // chillies: gloves on first (they burn), then grab the plant and give it a good shake till they drop off
 function chilli(g, x, y, s = 1, rot = 0) { // hanging from (x, y)
   g.save(); g.translate(x, y); g.rotate(rot); g.scale(s, s);
+  const im = pic('chilli'); if (im) { g.drawImage(im, -13, -9, 26, 26 * im.height / im.width); g.restore(); return; }
   g.fillStyle = '#e0532a'; g.strokeStyle = '#4a1410'; g.lineWidth = 2.5;
   g.beginPath(); g.moveTo(-7, 4); g.quadraticCurveTo(-10, 28, 5, 42); g.quadraticCurveTo(1, 24, 7, 4); g.closePath(); g.fill(); g.stroke();
   ell(g, -3.5, 15, 1.8, 8, '#ff9a72');
@@ -713,9 +725,9 @@ export function chilliGame(o, c) {
       ch.forEach((q, i) => { if (q.on) chilli(g, q.x, q.y, 1, -ang * 0.8 + Math.sin(o.t * 3 + i) * 0.06 - av * 0.03); });
       g.restore();
       for (const q of ch) if (q.falling) chilli(g, q.fx, q.fy - 20, 1, q.r);
-      if (!gloves) { emoji(g, '🧤', G.x, G.y + Math.sin(o.t * 4) * 3, 58); g.strokeStyle = '#ffffffaa'; g.lineWidth = 3; g.beginPath(); g.arc(G.x, G.y, 36 + Math.sin(o.t * 5) * 3, 0, 7); g.stroke(); }
+      if (!gloves) { if (!put(g, pic('gloves'), G.x, G.y + Math.sin(o.t * 4) * 3, 84)) emoji(g, '🧤', G.x, G.y + Math.sin(o.t * 4) * 3, 58); g.strokeStyle = '#ffffffaa'; g.lineWidth = 3; g.beginPath(); g.arc(G.x, G.y, 36 + Math.sin(o.t * 5) * 3, 0, 7); g.stroke(); }
       k.front(g);
-      if (gloves) emoji(g, '🧤', px + 12, py - 10, 42, grab ? Math.sin(o.t * 20) * 0.1 : 0);
+      if (gloves && !put(g, pic('rubberglove'), px + 22, py - 18, 70, grab ? Math.sin(o.t * 20) * 0.1 : 0)) emoji(g, '🧤', px + 12, py - 10, 42, grab ? Math.sin(o.t * 20) * 0.1 : 0);
     },
   };
 }

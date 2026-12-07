@@ -97,10 +97,11 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 let BODY = null, BODY_PARTS = [], BODY_HEAD = false;
 const BODY_MAT = toon({ color: '#ffffff', vertexColors: true });
 const waitingForBody = new Set();
-// The body still being worked on (assets/models/dev, from make_character_fbx.py) only shows on a local copy of the game,
-// or with ?body=dev in the address: everyone else keeps the finished one.
+// A body still being worked on (make_character_fbx.py --out assets/models/dev) shows on a local copy of the game, or
+// with ?body=dev in the address, if there is one; everyone else (and otherwise) gets the finished one.
 const DEV_BODY = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || new URLSearchParams(location.search).get('body') === 'dev';
-new GLTFLoader().loadAsync(DEV_BODY ? 'assets/models/dev/body.glb' : 'assets/models/body.glb').then((g) => {
+const loadBody = () => new GLTFLoader().loadAsync('assets/models/body.glb');
+(DEV_BODY ? new GLTFLoader().loadAsync('assets/models/dev/body.glb').catch(loadBody) : loadBody()).then((g) => {
   BODY = g.scene;
   // It comes as four meshes (skin, shirt, trousers, shoes). Join them into one that carries its colours, so a person is one
   // thing to draw instead of four (see paintBody).

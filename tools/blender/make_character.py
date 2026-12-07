@@ -7,12 +7,12 @@
 # and a skeleton whose joints match the game's procedural animation (hips, legs, spine, arms, head).
 # The head itself, face, hair and hats stay in the game's code, so they can be swapped freely.
 #
-# Output: assets/models/body.glb (for the game) and assets/models/body.blend (to open and tweak).
+# Output: assets/models/old/body.glb and body.blend. (The older body: the game now uses make_character_fbx.py's.)
 import bpy, bmesh, math, os, sys
 from mathutils import Vector
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-OUT = os.path.join(ROOT, 'assets', 'models')
+OUT = os.path.join(ROOT, 'assets', 'models', 'old')
 os.makedirs(OUT, exist_ok=True)
 RENDER = '--render' in sys.argv
 

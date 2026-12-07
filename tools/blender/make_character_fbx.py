@@ -4,7 +4,8 @@
 #
 #   blender --background --python tools/blender/make_character_fbx.py -- [--render] [--out DIR]
 #
-# Output: body.glb and body.blend in assets/models/dev (or --out): the game only uses it locally or with ?body=dev.
+# Output: body.glb and body.blend in assets/models (the body everyone gets), or --out assets/models/dev to try a change
+# first: a local copy of the game, or ?body=dev in the address, loads that one if it's there.
 #
 # Clothes: the hand-made set in character_clothed.fbx (same body, with a shirt, trousers and shoes modelled over it).
 # Each garment becomes its own skinned mesh: it takes its bone weights and its Female / Heavy / Thin shapes from the
@@ -16,7 +17,7 @@ from mathutils import Vector, Matrix, Quaternion
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-OUT = ARGS[ARGS.index('--out') + 1] if '--out' in ARGS else os.path.join(ROOT, 'assets', 'models', 'dev')
+OUT = ARGS[ARGS.index('--out') + 1] if '--out' in ARGS else os.path.join(ROOT, 'assets', 'models')
 SRC = os.path.join(ROOT, 'tools', 'blender', 'src', 'character_clothed.fbx')
 RENDER = '--render' in ARGS
 os.makedirs(OUT, exist_ok=True)

@@ -1,7 +1,7 @@
 // Doing the growing and mixing by hand: little hands-on jobs drawn on the same 360 x 440 canvas as the work games
 // (see jobkit.js). Each is (o, c) => { step(dt), draw(g), down(x, y), move(x, y), up(x, y) }; it tells you what to do
 // next with o.hint(text) and ends with o.finish(clean): clean = done well (a little bonus), false = done anyway.
-import { W, H, clamp, rnd, emoji, text, box, scene, stillLoading } from './jobkit.js';
+import { W, H, clamp, rnd, any, emoji, text, box, scene, stillLoading } from './jobkit.js';
 import { CROPS } from './farm.js';
 
 // Painted bits (assets/games/farm_*.webp, painted by Codex): until they've loaded (or if they're missing) the games
@@ -62,41 +62,87 @@ function pot(g, wet = 0) {
 }
 
 // ----- planting: dig, drop the seeds in, cover them, water -----
+// Nothing to fail: every scoop, tap and swipe moves it on. Dig = scoop and fling clods onto a pile, seeds = each one
+// snaps into a little dimple in the hole, cover = swipe the pile back in. Only the watering's judged (see doneWater).
 export function plantGame(o, c) {
-  let stage = 'dig', dig = 0, seeds = [], missed = 0, cover = 0, water = 0, held = false, perfect = false, wait = 0, prev = null, px = 180, py = 170, drops = [];
-  const LO = 0.58, HI = 0.78;
-  const inSoil = (x, y) => ((x - 180) / 125) ** 2 + ((y - 262) / 48) ** 2 < 1;
-  const next = (s, hint) => { stage = s; o.hint(hint); o.sound('ding', 0.5); };
-  o.hint('Dig a hole: scrub the trowel back and forth in the soil');
+  const SCOOPS = 4, HX = 180, HY = 264;
+  const PILE = [[96, 262], [122, 263], [146, 261], [108, 251], [134, 251], [84, 256], [121, 241], [158, 256]]; // (where the clods land)
+  const DIMPLES = [[HX - 15, HY + 1], [HX, HY + 3], [HX + 15, HY + 1]];
+  let stage = 'dig', scoops = 0, stroke = 0, lift = 0, cover = 0, water = 0, held = false, perfect = false, wait = 0, prev = null, px = 180, py = 170, drops = [], pat = 0;
+  const clods = [], bits = [], seeds = [], glows = [];
+  const next = (st, hint) => { stage = st; o.hint(hint); o.sound('ding', 0.5); };
+  const burst = (x, y, color, n, sp = 120) => { for (let i = 0; i < n; i++) { const a = -Math.PI * Math.random(); bits.push({ x, y, vx: Math.cos(a) * sp * (0.4 + Math.random()), vy: Math.sin(a) * sp * (0.5 + Math.random()), r: 1.5 + Math.random() * 2.5, c: color, life: 0.6 + Math.random() * 0.3 }); } };
+  o.hint('Dig a hole: scoop the trowel in and flick it up');
   o.scene('farm_grow');
+  const scoop = () => { // (one scoop: two clods fly out onto the pile)
+    scoops++; lift = 1; o.sound('step', 3);
+    burst(HX, HY - 4, '#5a3d2b', 8, 150);
+    for (let i = 0; i < 2; i++) {
+      const [tx, ty] = PILE[clods.length % PILE.length], t = 0.45 + Math.random() * 0.1;
+      clods.push({ x: HX + rnd(-10, 10), y: HY - 6, sx: HX, sy: HY - 6, tx, ty, t: -i * 0.07, dur: t, state: 'fly', r: 11 + Math.random() * 4, rot: Math.random() * 6, spin: rnd(-8, 8) });
+    }
+    if (scoops === 3 && Math.random() < 0.5) o.pop('🪱 ' + any(['"Oi! I live here!"', '"I was NAPPING"', '"Rude."']), HX - 20, HY - 110, INK); // (a worm, unseen, objects)
+    else o.pop(['Scoop!', 'Deeper!', 'Nearly!', 'Lovely hole'][scoops - 1], HX + 50, HY - 60 - scoops * 4, GOOD);
+    if (scoops >= SCOOPS) next('seed', 'Tap to drop in 3 seeds');
+  };
+  const sow = (x, y) => { // (the seed goes to whichever dimple's free and nearest: it can't miss)
+    const free = DIMPLES.map((d, i) => i).filter(i => !seeds.some(s => s.i === i));
+    if (!free.length) return;
+    const i = free.sort((a, b) => Math.abs(DIMPLES[a][0] - x) - Math.abs(DIMPLES[b][0] - x))[0];
+    seeds.push({ i, x, y: y - 34, sx: x, sy: y - 34, t: 0, in: false });
+    o.sound('tick', 1.2);
+  };
   const doneWater = () => {
     held = false;
     perfect = water >= LO && water <= HI;
     o.pop(perfect ? 'PERFECT' : water < LO ? 'A bit dry' : 'Drowned it a bit', 180, 150, perfect ? GOOD : BAD);
     stage = 'end'; wait = 0.9;
   };
+  const LO = 0.58, HI = 0.78;
   return {
     down(x, y) {
-      px = x; py = y; prev = [x, y];
-      if (stage === 'seed') {
-        const ok = Math.abs(x - 180) < 44 && y < 270; // (anywhere above the hole: they fall in)
-        seeds.push({ x, y: y - 30, v: 0, ok, tx: 180 + (seeds.filter(s => s.ok).length - 1) * 9 });
-        if (!ok) { missed++; o.pop('Missed the hole', x, y - 40, BAD); }
-      }
+      px = x; py = y; prev = [x, y]; stroke = 0;
+      if (stage === 'seed') sow(x, y);
       if (stage === 'water') held = true;
     },
     move(x, y) {
-      if (prev && (stage === 'dig' || stage === 'cover') && inSoil(x, y)) {
+      if (prev) {
         const d = Math.hypot(x - prev[0], y - prev[1]);
-        if (stage === 'dig' && (dig += d / 700) >= 1) { dig = 1; next('seed', `Tap over the hole to drop in 3 ${c.crop.name.toLowerCase()} seeds`); }
-        if (stage === 'cover' && (cover += d / 550) >= 1) { cover = 1; next('water', 'Hold to water it. Let go in the green'); }
+        if (stage === 'dig' && (stroke += d) > 70) { stroke = -9999; scoop(); } // (a good flick counts straight away)
+        if (stage === 'cover') {
+          cover += d / 420;
+          const due = Math.min(clods.length, Math.floor(cover * clods.length + 0.001)); // (each bit of swiping sends a clod home)
+          for (const k of clods) if (k.state === 'pile' && clods.filter(q => q.state !== 'pile').length < due) { k.state = 'back'; k.sx = k.x; k.sy = k.y; k.tx = HX + rnd(-6, 6); k.ty = HY; k.t = 0; k.dur = 0.3; o.sound('step', 1.6); }
+        }
+        prev = [x, y];
       }
-      px = x; py = y; if (prev) prev = [x, y];
+      px = x; py = y;
     },
-    up() { prev = null; if (stage === 'water' && held) doneWater(); },
+    up() {
+      if (stage === 'dig' && prev && stroke >= 0) scoop(); // (a tap or a short drag is a scoop too)
+      prev = null; if (stage === 'water' && held) doneWater();
+    },
     step(dt) {
-      for (const s of seeds) if (s.y < 262) { s.v += dt * 900; s.y = Math.min(262, s.y + s.v * dt); if (s.ok) s.x += (s.tx - s.x) * Math.min(1, dt * 8); }
-      if (stage === 'seed' && seeds.filter(s => s.ok).length >= 3 && seeds.every(s => s.y >= 262)) next('cover', 'Cover them up: scrub the soil back over');
+      lift = Math.max(0, lift - dt * 4); pat = Math.max(0, pat - dt * 3);
+      for (const k of clods) {
+        if (k.state === 'fly' || k.state === 'back') {
+          k.t += dt; const t = clamp(k.t / k.dur, 0, 1), tx = k.tx, ty = k.ty;
+          k.x = k.sx + (tx - k.sx) * t; k.y = k.sy + (ty - k.sy) * t - Math.sin(t * Math.PI) * (k.state === 'fly' ? 70 : 40); k.rot += k.spin * dt;
+          if (t >= 1 && k.state === 'fly') { k.state = 'pile'; k.x = tx; k.y = ty; burst(tx, ty + 4, '#6b4a33', 4, 60); o.sound('step', 1.5); }
+          else if (t >= 1) { k.state = 'gone'; burst(HX, HY - 2, '#5a3d2b', 5, 70); }
+        }
+      }
+      if (stage === 'cover' && cover >= 1 && clods.every(k => k.state === 'gone')) { pat = 1; o.sound('slap', 0.7); burst(HX, HY - 2, '#6b4a33', 10, 90); o.pop('Tucked in', HX, HY - 70, GOOD); next('water', 'Hold to water it. Let go in the green'); }
+      for (const sd of seeds) if (!sd.in) {
+        sd.t += dt; const t = clamp(sd.t / 0.32, 0, 1), [tx, ty] = DIMPLES[sd.i];
+        sd.x = sd.sx + (tx - sd.sx) * t; sd.y = sd.sy + (ty - sd.sy) * t * t;
+        if (t >= 1) { sd.in = true; o.sound('pop', 1); burst(tx, ty, '#7a5538', 5, 60); glows.push({ x: tx, y: ty, a: 0 }); const n = seeds.filter(s => s.in).length; o.pop(['One!', 'Two!', 'Three!'][n - 1], HX, ty - 40 - n * 22, GOOD); }
+      }
+      for (const gl of glows) gl.a += dt;
+      while (glows[0]?.a > 0.6) glows.shift();
+      if (stage === 'seed' && seeds.length >= 3 && seeds.every(s => s.in) && !glows.length) next('cover', 'Cover them up: swipe the soil back in');
+      for (const bt of bits) { bt.vy += dt * 500; bt.x += bt.vx * dt; bt.y += bt.vy * dt; bt.life -= dt; }
+      for (let i = bits.length - 1; i >= 0; i--) if (bits[i].life <= 0) bits.splice(i, 1);
       if (stage === 'water' && held) {
         water += dt * 0.42;
         if (Math.random() < dt * 30) drops.push({ x: 160 + Math.random() * 14, y: 132, v: 120 });
@@ -104,20 +150,39 @@ export function plantGame(o, c) {
       }
       for (const d of drops) { d.v += dt * 800; d.y += d.v * dt; }
       drops = drops.filter(d => d.y < 262);
-      if (stage === 'end' && (wait -= dt) <= 0) { stage = 'over'; o.finish(perfect && !missed); }
+      if (stage === 'end' && (wait -= dt) <= 0) { stage = 'over'; o.finish(perfect); }
     },
     draw(g) {
       backdrop(g, '#e8dcc0', () => box(g, 0, 330, W, 110, '#cdb58e', 0));
       pot(g, clamp(water * 1.4, 0, 1));
-      const open = dig * (1 - cover);
-      ell(g, 180, 264, 14 + open * 30, 5 + open * 10, '#2e1e14');
-      for (let i = 0; i < 6; i++) if (dig > i / 6) ell(g, 120 + i * 24 + (i % 2) * 6, 252 - (i % 3) * 3, 9, 5, '#6b4a33'); // the dug-up pile
-      for (const s of seeds) if (!(s.ok && s.y >= 262 && cover > 0.6)) ell(g, s.x, s.y, 5, 3.5, s.ok ? '#e8d6a0' : '#bba070');
+      const open = (scoops / SCOOPS) * (1 - cover);
+      if (open > 0) { // the hole: a rim of loose soil, then darker the deeper it goes
+        ell(g, HX, HY, 10 + open * 30, 4 + open * 9, '#6b4a33');
+        ell(g, HX, HY + 1, 7 + open * 26, 3 + open * 7.5, '#3a2619');
+        ell(g, HX, HY + 2, 4 + open * 18, 2 + open * 5, '#24160d');
+      }
+      if (stage === 'seed') for (const [i, [x, y]] of DIMPLES.entries()) if (!seeds.some(s => s.i === i && s.in)) ell(g, x, y, 6 + Math.sin(o.t * 6 + i) * 1, 3, '#ffe68a66'); // (where they go)
+      for (const gl of glows) { g.globalAlpha = 1 - gl.a / 0.6; g.strokeStyle = '#ffe68a'; g.lineWidth = 3; g.beginPath(); g.ellipse(gl.x, gl.y, 6 + gl.a * 30, 3 + gl.a * 12, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
+      for (const sd of seeds) if (!(sd.in && cover > 0.5)) { ell(g, sd.x, sd.y, 5, 3.5, '#e8d6a0', 0.3); ell(g, sd.x - 1.5, sd.y - 1, 1.8, 1, '#fff8'); }
+      for (const k of clods) if (k.state !== 'gone') { // (a lumpy clod: two blobs and a lighter top)
+        g.save(); g.translate(k.x, k.y); g.rotate(k.rot);
+        g.strokeStyle = '#2a1a10'; g.lineWidth = 2.5;
+        for (const [a, b, rx, ry] of [[0, 0, 1, 0.72], [0.45, -0.25, 0.62, 0.5]]) { g.beginPath(); g.ellipse(k.r * a, k.r * b, k.r * rx, k.r * ry, 0, 0, 7); g.stroke(); } // (inked, like the art)
+        ell(g, 0, 0, k.r, k.r * 0.72, '#7a5538'); ell(g, k.r * 0.45, -k.r * 0.25, k.r * 0.62, k.r * 0.5, '#7a5538');
+        ell(g, 0.1 * k.r, 0.25 * k.r, k.r * 0.8, k.r * 0.4, '#5a3d2b'); ell(g, -k.r * 0.25, -k.r * 0.3, k.r * 0.45, k.r * 0.25, '#a07a55');
+        ell(g, k.r * 0.3, 0, 1.6, 1.6, '#3a2619'); ell(g, -k.r * 0.45, k.r * 0.1, 1.2, 1.2, '#3a2619');
+        g.restore();
+      }
+      for (const bt of bits) { g.globalAlpha = clamp(bt.life * 2, 0, 1); ell(g, bt.x, bt.y, bt.r, bt.r, bt.c); }
+      g.globalAlpha = 1;
       for (const d of drops) ell(g, d.x, d.y, 2.5, 5, '#6fb7e8');
       if (stage === 'over' || stage === 'end') { g.strokeStyle = '#4f9d4a'; g.lineWidth = 4; g.beginPath(); g.moveTo(180, 262); g.lineTo(180, 238); g.stroke(); ell(g, 172, 236, 9, 4, '#6fbf4a', -0.4); ell(g, 188, 236, 9, 4, '#6fbf4a', 0.4); }
-      if (stage === 'dig' && !put(g, pic('trowel'), px + 18, py - 22, 66, Math.sin(o.t * 12) * (prev ? 0.15 : 0))) emoji(g, '🥄', px + 14, py - 18, 46, 0.6 + Math.sin(o.t * 12) * (prev ? 0.15 : 0));
-      if (stage === 'cover' && !put(g, pic('glove'), px + 14, py - 18, 68, Math.sin(o.t * 10) * (prev ? 0.2 : 0))) emoji(g, '🧤', px, py - 14, 46, Math.sin(o.t * 10) * (prev ? 0.2 : 0));
-      if (stage === 'seed') { if (!put(g, pic('seeds'), px, py - 38, 48)) box(g, px - 20, py - 60, 40, 50, '#f4e7c8', 6); emoji(g, c.crop.icon, px, py - 37, pic('seeds') ? 20 : 26); text(g, `${Math.min(3, seeds.filter(s => s.ok).length)}/3`, px, py - 74, 13); }
+      if (stage === 'dig') { // the trowel: sunk in while you push, swung up as a clod flies
+        const tx = px, ty = py + (prev ? 8 : 0), rot = prev ? 0.35 + Math.sin(o.t * 14) * 0.08 : -0.7 * lift;
+        if (!put(g, pic('trowel'), tx + 18, ty - 22 - lift * 30, 66, rot)) emoji(g, '🥄', tx + 14, ty - 18 - lift * 30, 46, 0.6 + rot);
+      }
+      if (stage === 'cover' || (stage === 'water' && pat)) { const y = stage === 'cover' ? py : HY - 26 - pat * 20; if (!put(g, pic('glove'), (stage === 'cover' ? px : HX) + 14, y - 18, 68, Math.sin(o.t * 10) * (prev ? 0.2 : 0))) emoji(g, '🧤', px, y - 14, 46); }
+      if (stage === 'seed') { if (!put(g, pic('seeds'), px, py - 38, 48)) box(g, px - 20, py - 60, 40, 50, '#f4e7c8', 6); emoji(g, c.crop.icon, px, py - 37, pic('seeds') ? 20 : 26); text(g, `${seeds.filter(s => s.in).length}/3`, px, py - 74, 13); }
       if (stage === 'water' || stage === 'end') {
         if (!put(g, pic('can'), 214, 118, 120, held ? -0.55 : -0.1)) emoji(g, '🪣', 150, 120, 60, held ? -0.7 : -0.2);
         box(g, 40, 26, 280, 22, '#fff9', 9); box(g, 40 + 280 * LO, 26, 280 * (HI - LO), 22, '#7ccf7c', 6); // (how wet: let go in the green)

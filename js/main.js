@@ -1141,6 +1141,8 @@ function openAddMenu(p, x, y) {
 function openBook(x, y) {
   const book = me.farm.book.map(product).filter(Boolean).sort((a, b) => b.price - a.price);
   openMenu('✏️ Recipe book', book.map(p => ({ icon: p.icon, label: p.name, note: `${fxIcons(p.fx)} 🪙${p.price}`, run: () => openMenu(p.name, [
+    { icon: '🔁', label: 'Make another batch', note: 'by hand', run: () => remake(p) },
+    { icon: '⏩', label: 'Make another batch, quickly', run: () => remake(p, true) },
     { icon: '✏️', label: 'Rename it', run: () => nameIt(p.key, x, y) },
     { icon: '👍', label: 'OK', run: closeMenu },
   ], x, y, `${recipe(p)}\n\n${fxLine(p)} · 🪙${p.price} a dose`) })), x, y, 'Everything you\'ve mixed, best first. Grown veg and bought stuff both go in.');
@@ -1154,16 +1156,29 @@ function nameIt(key, x, y) {
     { icon: '🤷', label: `Just "${p.plain}"`, run: () => set('') },
   ], x, y, `${recipe(p)}\n${fxLine(p)}`);
 }
-function mix(key, add) {
+/** Mix a recipe from the book again, from the plain crop up: one mix per thing stirred in. */
+function remake(p, quick) {
+  closeMenu();
+  const base = p.key.split('+')[0], need = {}, cost = p.adds.reduce((n, k) => n + (ADDS[k].grown ? 0 : ADDS[k].cost), 0);
+  for (const k of p.adds) if (ADDS[k].grown) need[k] = (need[k] || 0) + 1;
+  const short = Object.keys(need).find(k => (me.farm.stash[k] || 0) < need[k]);
+  if (!me.farm.stash[base]) { toast(`${p.crop.icon} You need some plain ${p.crop.name.toLowerCase()} to start from. Grow some more.`, 3500); return; }
+  if (short) { toast(`${ADDS[short].icon} You need ${need[short]} × ${ADDS[short].name.toLowerCase()} for that. Grow some more.`, 3500); return; }
+  if (me.money < cost) { toast(`That recipe costs 🪙${cost} in bits. You have 🪙${me.money}.`, 3000); return; }
+  const step = (i) => mix(p.adds.slice(0, i).reduce((k, a) => `${k}+${a}`, base), p.adds[i], quick, i + 1 < p.adds.length ? () => setTimeout(() => step(i + 1), 300) : null);
+  step(0);
+}
+/** Stir `add` into everything you've got of `key`. `quick`: no doing it by hand; `then`: what to do next (making a recipe again). */
+function mix(key, add, quick, then) {
   const a = ADDS[add];
   if (a.grown ? !me.farm.stash[add] : me.money < a.cost) { closeMenu(); toast(a.grown ? `You're out of ${a.name.toLowerCase()}. Grow some more.` : `That's 🪙${a.cost}. You have 🪙${me.money}.`, 3000); return; }
   closeMenu();
   enqueue('⚗️', 'Mix a batch', () => {
     const table = world.nearestOfType('mixtable', me.avatar.root.position, Infinity); if (!table) return;
     const from = product(key), n = Math.min(MIX_MAX, me.farm.stash[key] || 0);
-    const def = { id: 'farmmix', label: 'Mixing something regrettable', icon: '⚗️', anim: 'use', dur: 6, gain: { fun: 1 }, skill: { cooking: 0.06, logic: 0.04 }, game: true };
+    const def = { id: 'farmmix', label: 'Mixing something regrettable', icon: '⚗️', anim: 'use', dur: quick ? 4 : 6, gain: { fun: 1 }, skill: { cooking: 0.06, logic: 0.04 }, game: !quick };
     const finish = (clean) => {
-      if (me.action?.def === def) stopAction();
+      if (!quick && me.action?.def === def) stopAction();
       const left = Math.min(MIX_MAX, me.farm.stash[key] || 0); if (!left) return;
       if (a.grown ? !me.farm.stash[add] : !pay(a.cost, 'That')) return;
       if (a.grown) stashAdd(add, -1);
@@ -1175,9 +1190,11 @@ function mix(key, add) {
       sound.play(found.length ? 'jingle' : 'ding');
       toast(`${out.icon} ${made} × ${out.name}${clean ? ' (+1 for a tidy job)' : ''}. ${fxIcons(out.fx)} 🪙${out.price} each.${found.length ? ` New: ${found.map(e => EFFECTS[e].icon + ' ' + EFFECTS[e].name).join(', ')}!` : ''}`, 5000);
       saveProfile();
-      if (first) setTimeout(() => nameIt(out.key, innerWidth / 2, innerHeight * 0.55), 900);
+      if (then) then();
+      else if (first) setTimeout(() => nameIt(out.key, innerWidth / 2, innerHeight * 0.55), 900);
     };
-    def.open = () => playFarmGame(`⚗️ ${from.name} + ${a.name}`, mixGame, { n, what: from.mixed ? from.name : from.name.toLowerCase(), icon: from.icon, from: from.crop.fruit, blend: mixColor(from.crop.fruit, a.color), addName: a.name, addIcon: a.icon, addColor: a.color, grown: !!a.grown }, finish);
+    if (quick) def.done = () => finish(null);
+    else def.open = () => playFarmGame(`⚗️ ${from.name} + ${a.name}`, mixGame, { n, what: from.mixed ? from.name : from.name.toLowerCase(), icon: from.icon, from: from.crop.fruit, blend: mixColor(from.crop.fruit, a.color), addName: a.name, addIcon: a.icon, addColor: a.color, grown: !!a.grown }, finish);
     doObjectAction(table, def);
   });
 }
@@ -1207,9 +1224,11 @@ function takeIt(key) {
 }
 /** Today's "Sell them something" entry for a neighbour, if you've got anything. */
 function dealItem(id, run, x, y) {
-  const list = Object.keys(me.farm.stash).map(product).filter(p => !p.legal).sort((a, b) => b.price - a.price);
+  const like = me.farm.likes[id], loves = (p) => like && p.fx.includes(like);
+  const list = Object.keys(me.farm.stash).map(product).filter(p => !p.legal).sort((a, b) => loves(b) - loves(a) || b.price - a.price);
   if (!list.length) return [];
-  return [{ icon: '🤝', label: 'Sell them something', run: () => openMenu('What are they having?', list.map(p => ({ icon: p.icon, label: `${p.name} × ${me.farm.stash[p.key]}`, note: `${fxIcons(p.fx)} 🪙${p.price}`, run: () => { closeMenu(); run(p.key); } })), x, y) }];
+  return [{ icon: '🤝', label: 'Sell them something', run: () => openMenu('What are they having?', list.map(p => ({ icon: loves(p) ? '❤️' : p.icon, label: `${p.name} × ${me.farm.stash[p.key]}`, note: `${fxIcons(p.fx)} 🪙${p.price}`, run: () => { closeMenu(); run(p.key); } })), x, y,
+    like ? `They love anything ${EFFECTS[like].icon} ${EFFECTS[like].name.toLowerCase()}: it pays more.` : "Everyone's got a favourite effect. Sell them a few things and they'll let it slip.") }];
 }
 /** Count what's been sold. New seeds (and Dave) turn up as word gets around. */
 function countSold(n) {
@@ -1316,6 +1335,11 @@ function dealTo(av, def, key) {
   const dark = clock.hour >= 21 || clock.hour < 6;
   setHeat(heat() + n * (dark || party.has(def.id) ? 2 : 4)); // after dark, or behind your own front door, fewer people notice
   bumpNpc(def, { f: love ? 5 : 2 });
+  const fav = favourite(def.id), knew = me.farm.likes[def.id];
+  if (!knew && (love || Math.random() < 0.4)) { // (they let slip what they're really after)
+    me.farm.likes[def.id] = fav;
+    setTimeout(() => { av.showBubble(love ? `${EFFECTS[fav].icon} Ooh, ${EFFECTS[fav].name.toLowerCase()}. My favourite.` : `Next time, something ${EFFECTS[fav].name.toLowerCase()} ${EFFECTS[fav].icon}. I'd pay extra.`, 5000, true); toast(`📝 ${def.name} loves anything ${EFFECTS[fav].icon} ${EFFECTS[fav].name.toLowerCase()}.`, 4000); }, 2600);
+  }
   addMoney(total, `🤝 ${n} × ${p.name} to ${def.name}: 🪙${total}${love ? `. ${EFFECTS[favourite(def.id)].icon} Their favourite!` : ''}`);
   say(love ? 'love' : 'yes');
   av.setFx(p.fx, 45);

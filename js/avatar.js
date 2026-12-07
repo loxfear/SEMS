@@ -1,4 +1,4 @@
-import { fxList, fxLook } from './farm.js';
+import { EFFECTS, fxList, fxLook } from './farm.js';
 import * as THREE from 'three';
 import { toon, noOutline } from './toon.js';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
@@ -424,7 +424,7 @@ export class Avatar {
   }
   drawName() {
     this.placeLabels();
-    this.nameEl.textContent = this.name;
+    this.nameEl.textContent = this.name + (this.fx ? ' ' + this.fx.map(e => EFFECTS[e].icon).join('') : ''); // (what they're on, while it lasts)
     if (this.title) { const t = document.createElement('small'); t.textContent = this.title; this.nameEl.append(t); }
   }
 
@@ -624,7 +624,7 @@ export class Avatar {
   }
 
   /** Under the influence of something from the mixing table (see farm.js), for a while. */
-  setFx(v, seconds = 1e6) { const l = fxList(v); this.fx = l.length ? l : null; this.fxLook = fxLook(l); this.fxUntil = performance.now() + seconds * 1000; }
+  setFx(v, seconds = 1e6) { const l = fxList(v); this.fx = l.length ? l : null; this.fxLook = fxLook(l); this.fxUntil = performance.now() + seconds * 1000; this.drawName(); }
 
   faceTowards(v) {
     const p = this.root.position;
@@ -681,15 +681,19 @@ export class Avatar {
     else if (!this.bubbleEl.classList.contains('hidden')) this.bubbleEl.classList.add('hidden'); // (keeps its size while it fades)
 
     // Particles: green clouds while farting, hearts while WooHoo-ing, tears while crying
-    const emit = { fart: ['#9bc53d', 0.07, 0.35], woohoo: ['#ff5d8f', 0.12, 1.0], kiss: ['#ff8fb1', 0.3, 1.5], cry: ['#6fb7ff', 0.12, 1.25] }[this.anim];
+    // (and whatever they've taken: steam off the Spicy, hearts off the Loved-up, a cloud round the Stinky...)
+    let emit = { fart: ['#9bc53d', 0.07, 0.35, -0.25], woohoo: ['#ff5d8f', 0.12, 1.0], kiss: ['#ff8fb1', 0.3, 1.5], cry: ['#6fb7ff', 0.12, 1.25] }[this.anim];
+    const fxPuffs = this.fx ? this.fx.map(e => EFFECTS[e].puff).filter(Boolean) : [];
+    if (!emit && fxPuffs.length) emit = fxPuffs[Math.floor(t * 2) % fxPuffs.length];
     this.puffTimer -= dt;
     if (emit && this.root.visible && this.puffTimer <= 0) {
       this.puffTimer = emit[1];
-      const m = new THREE.Mesh(PUFF_GEO, noOutline(new THREE.MeshBasicMaterial({ color: emit[0], transparent: true, opacity: 0.75, depthWrite: false })));
-      const back = this.anim === 'fart' ? -0.25 : 0.1;
-      m.position.set((Math.random() - 0.5) * 0.25, emit[2] + Math.random() * 0.1, back);
-      m.scale.setScalar(this.anim === 'fart' ? 0.6 + Math.random() * 0.6 : 0.35);
-      m.userData.v = this.anim === 'fart' ? -0.35 : 0;
+      const color = emit[0] === 'rainbow' ? new THREE.Color().setHSL(Math.random(), 0.8, 0.65) : emit[0];
+      const m = new THREE.Mesh(PUFF_GEO, noOutline(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, depthWrite: false })));
+      const back = emit[3] ?? 0.1, fart = back < 0;
+      m.position.set((Math.random() - 0.5) * (fart ? 0.25 : 0.4), emit[2] + Math.random() * 0.1, back);
+      m.scale.setScalar(fart ? 0.6 + Math.random() * 0.6 : 0.35);
+      m.userData.v = fart ? -0.35 : 0;
       this.root.add(m); this.puffs.push(m);
     }
     for (let i = this.puffs.length - 1; i >= 0; i--) {
@@ -794,7 +798,7 @@ export class Avatar {
     lerp(this.foreL, 'x', eL); lerp(this.foreR, 'x', eR); lerp(this.shinL, 'x', kL); lerp(this.shinR, 'x', kR);
     if (this.mug.parent === this.foreR) this.mug.rotation.x = -(this.armR.rotation.x + this.foreR.rotation.x) * (this.sipAt < 0 ? 0.55 : 1); // (kept upright, tipped for a sip)
     lerp(this.head, 'x', headX); lerp(this.pose, 'x', lie); lerp(this.pose, 'y', spin); lerp(this.torso, 'x', lean);
-    if (this.fx && now > this.fxUntil) this.fx = null;
+    if (this.fx && now > this.fxUntil) { this.fx = null; this.drawName(); }
     const fx = this.fx ? this.fxLook : null, size = fx?.size || 1, sc = this.root.scale.x;
     if (Math.abs(size - sc) > 0.002) this.root.scale.setScalar(sc + (size - sc) * Math.min(1, dt * 3));
     if (fx?.float) bob += fx.float * (1 + Math.sin(t * 1.4) * 0.15);

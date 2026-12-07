@@ -2,24 +2,25 @@
 // neighbours. All made up: pretend plants with pretend effects. Pure data + helpers (no DOM).
 
 /** What a dose does to whoever takes it. val = how much it adds to the price; anim = what they do when they take
- *  it; size / float / sway = how it changes them for a while (see avatar.js). */
+ *  it; size / float / sway = how it changes them for a while, puff = [colour, every s, height, back] what comes off
+ *  them meanwhile (see avatar.js). */
 export const EFFECTS = {
-  giggly: { name: 'Giggly', icon: '🤣', val: 0.25, anim: 'dance' },
-  sleepy: { name: 'Sleepy', icon: '😴', val: 0.25, anim: 'sleep' },
-  trippy: { name: 'Trippy', icon: '🌀', val: 0.4, anim: 'dance' },
-  wobbly: { name: 'Wobbly', icon: '🥴', val: 0.35, anim: 'idle', sway: 0.8 },
-  gassy: { name: 'Trumpeting', icon: '💨', val: 0.2, anim: 'fart' },
-  jittery: { name: 'Jittery', icon: '⚡', val: 0.25, anim: 'dance' },
+  giggly: { name: 'Giggly', icon: '🤣', val: 0.25, anim: 'dance', puff: ['#ffe066', 0.5, 1.8] },
+  sleepy: { name: 'Sleepy', icon: '😴', val: 0.25, anim: 'sleep', puff: ['#9fb3d1', 0.55, 1.85] },
+  trippy: { name: 'Trippy', icon: '🌀', val: 0.4, anim: 'dance', puff: ['rainbow', 0.22, 1.6] },
+  wobbly: { name: 'Wobbly', icon: '🥴', val: 0.35, anim: 'idle', sway: 0.8, puff: ['#c9e26a', 0.6, 1.7] },
+  gassy: { name: 'Trumpeting', icon: '💨', val: 0.2, anim: 'fart', puff: ['#9bc53d', 0.35, 0.4, -0.25] },
+  jittery: { name: 'Jittery', icon: '⚡', val: 0.25, anim: 'dance', puff: ['#fff27a', 0.18, 1.3] },
   tiny: { name: 'Tiny', icon: '🫧', val: 0.4, anim: 'cry', size: 0.55 },
   massive: { name: 'Massive', icon: '💪', val: 0.45, anim: 'flex', size: 1.4 },
-  fabulous: { name: 'Fabulous', icon: '✨', val: 0.4, anim: 'twerk' },
+  fabulous: { name: 'Fabulous', icon: '✨', val: 0.4, anim: 'twerk', puff: ['#ffd84a', 0.2, 1.2] },
   floaty: { name: 'Floating', icon: '🎈', val: 0.55, anim: 'wave', float: 0.55 },
-  spicy: { name: 'Spicy', icon: '🥵', val: 0.2, anim: 'cry' },
-  saucy: { name: 'Saucy', icon: '😏', val: 0.3, anim: 'kiss' },
-  spooky: { name: 'Spooky', icon: '👻', val: 0.3, anim: 'cry' },
-  chilled: { name: 'Chilled', icon: '🧊', val: 0.2, anim: 'chat' },
-  stinky: { name: 'Stinky', icon: '🤢', val: -0.15, anim: 'fart' },
-  lovedup: { name: 'Loved-up', icon: '🥰', val: 0.35, anim: 'hug' },
+  spicy: { name: 'Spicy', icon: '🥵', val: 0.2, anim: 'cry', puff: ['#ffffff', 0.25, 1.75] },
+  saucy: { name: 'Saucy', icon: '😏', val: 0.3, anim: 'kiss', puff: ['#ff7a5a', 0.5, 1.7] },
+  spooky: { name: 'Spooky', icon: '👻', val: 0.3, anim: 'cry', puff: ['#e8e8f0', 0.4, 1.3] },
+  chilled: { name: 'Chilled', icon: '🧊', val: 0.2, anim: 'chat', puff: ['#bfe9ff', 0.35, 1.6] },
+  stinky: { name: 'Stinky', icon: '🤢', val: -0.15, anim: 'fart', puff: ['#8fa83a', 0.3, 0.9] },
+  lovedup: { name: 'Loved-up', icon: '🥰', val: 0.35, anim: 'hug', puff: ['#ff5d8f', 0.4, 1.7] },
 };
 /** min = real minutes to grow, n = how many you get, price = what one is worth, fx = what it does (a crop you can't
  *  sell as a drug, `legal`, goes INTO mixes instead). Sales you need before the seeds are offered: `after`. */
@@ -131,9 +132,10 @@ export function nameIdeas(n = 3) {
 }
 
 /** { stash: { key: n }, heat: 0-100, at: when heat was last counted, sold: total, day, dealt: { neighbour: n },
- *  best: effects you've found, book: products you've made, names: { key: what you called it }, order, dave } */
+ *  best: effects you've found, book: products you've made, names: { key: what you called it }, likes: { neighbour: the
+ *  effect they've let slip they love }, order, dave } */
 export function sanitizeFarm(f) {
-  const out = { stash: {}, heat: 0, at: Date.now(), sold: 0, day: 0, dealt: {}, best: [], book: [], names: {}, order: null, dave: null };
+  const out = { stash: {}, heat: 0, at: Date.now(), sold: 0, day: 0, dealt: {}, best: [], book: [], names: {}, likes: {}, order: null, dave: null };
   if (!f || typeof f !== 'object') return out;
   const num = (v, max) => Math.max(0, Math.min(max, +v || 0));
   for (const [k, v] of Object.entries(f.stash || {}).slice(0, 80)) if (product(k) && v > 0) out.stash[k] = Math.floor(num(v, 999));
@@ -144,6 +146,7 @@ export function sanitizeFarm(f) {
   if (Array.isArray(f.best)) out.best = [...new Set(f.best)].filter(k => typeof k === 'string' && Object.hasOwn(EFFECTS, k));
   if (Array.isArray(f.book)) out.book = [...new Set(f.book)].filter(k => product(k)?.mixed).slice(-60);
   if (f.names && typeof f.names === 'object') for (const [k, v] of Object.entries(f.names).slice(0, 60)) if (product(k)?.mixed && typeof v === 'string' && v.trim()) out.names[k] = v.trim().slice(0, 28);
+  for (const [k, v] of Object.entries(f.likes || {}).slice(0, 40)) if (/^[a-z0-9_]{2,16}$/.test(k) && Object.hasOwn(EFFECTS, v)) out.likes[k] = v;
   for (const [k, v] of Object.entries(f.dealt || {}).slice(0, 20)) if (/^[a-z]{2,10}$/.test(k)) out.dealt[k] = Math.floor(num(v, 9));
   return out;
 }

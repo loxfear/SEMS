@@ -242,15 +242,16 @@ function lump(g, l, k = 1) {
 
 // ----- mixing: tip it in, add the other thing (chop it first if you grew it), stir, bag it up -----
 export function mixGame(o, c) {
-  const bowl = { x: 180, y: 250, rx: 96, ry: 30 }, from = { x: 70, y: 96 }, add = { x: 290, y: 96 };
-  let stage = 'pour', held = null, px = 180, py = 200, fill = 0, color = c.from, chops = 0, drops = [], dropped = 0, touched = false, turns = 0, ang = null, spill = false, spillAt = 0, wait = 0, pieces = [];
+  const bowl = { x: 180, y: 250, rx: 96, ry: 30 }, from = { x: 70, y: 96 }, add = { x: 290, y: 96 }, spoon = { x: 270, y: 385 }; // (the spoon, lying on the table till you pick it up)
+  let stage = 'pour', held = null, px = 180, py = 200, fill = 0, color = c.from, chops = 0, drops = [], dropped = 0, emitted = 0, emitT = 0, pourT = 0, entered = false, turns = 0, ang = null, spill = false, spillAt = 0, wait = 0, pieces = [];
   // once it's mixed it sets into portions (one a dose): drag each into a baggie, then zip it shut
   const bags = Array(c.n).fill(0), zips = Array(c.n).fill(0), lumps = []; // (bags: 0 empty, 1 filled and open, 2 zipped)
   let zipping = null, zipHint = false;
   const lumpHome = (i) => [bowl.x + (i - (c.n - 1) / 2) * Math.min(30, 160 / c.n), bowl.y + 4 + (i % 2) * 7];
+  const over = (x, y) => Math.abs(x - bowl.x) < bowl.rx * 0.85 && y < bowl.y + 10; // (held above the bowl: it pours in)
   const inBowl = (x, y, k = 1) => ((x - bowl.x) / (bowl.rx * k)) ** 2 + ((y - bowl.y - 20) / (bowl.ry * 2.2 * k)) ** 2 < 1;
   const next = (s, hint) => { stage = s; o.hint(hint); o.sound('ding', 0.5); };
-  o.hint(`Drag the ${c.what} into the bowl`);
+  o.hint(`Drag the ${c.what} over the bowl to tip it in`);
   o.scene('farm_mix');
   const bowlW = bowl.rx * 2.2, bowlH = bowlW * 330 / 560, bowlTop = bowl.y - 0.3 * bowlH, bowlLeft = bowl.x - bowlW / 2; // (its opening: 90% across, 30% down)
   const oc = document.createElement('canvas'); oc.width = Math.ceil(bowlW * 3); oc.height = Math.ceil(bowlH * 3);
@@ -268,17 +269,12 @@ export function mixGame(o, c) {
     down(x, y) {
       px = x; py = y;
       if (stage === 'pour' && Math.hypot(x - from.x, y - from.y) < 50) held = 'from';
-      if (stage === 'add') { // (like the seeds: tap anywhere above the bowl and it drops in)
-        touched = true;
-        const ok = Math.abs(x - bowl.x) < bowl.rx * 0.85 && y < bowl.y + 10;
-        drops.push({ x, y: y - 30, v: 0, ok, vx: (bowl.x - x) * 0.3 });
-        if (!ok) { spill = true; o.pop('Missed the bowl', x, y - 40, BAD); o.sound('grumble', 0.4); }
-      }
+      if (stage === 'add' && Math.hypot(x - add.x, y - add.y) < 55) held = 'add';
       if (stage === 'chop' && Math.hypot(x - 280, y - 390) < 60) {
         chops++; o.sound('pop', 0.5); pieces.push({ x: 262 + Math.random() * 40, y: 380 + Math.random() * 16 });
-        if (chops >= 4) pieces = [], next('add', `Tap above the bowl to drop the chopped ${c.addName.toLowerCase()} in (3)`);
+        if (chops >= 4) { pieces = []; add.x = 280; add.y = 388; next('add', `Drag the chopped ${c.addName.toLowerCase()} over the bowl`); }
       }
-      if (stage === 'stir' && inBowl(x, y)) { held = 'spoon'; ang = Math.atan2(y - bowl.y - 10, x - bowl.x); }
+      if (stage === 'stir' && Math.hypot(x - spoon.x, y - spoon.y) < 50) { held = 'spoon'; ang = null; entered = false; }
       if (stage === 'bag') { // pick up the nearest portion, or start zipping a full baggie
         let best = null, bd = 32;
         for (const l of lumps) { const d = Math.hypot(x - l.x, y - l.y); if (!l.in && d < bd) { bd = d; best = l; } }
@@ -297,7 +293,10 @@ export function mixGame(o, c) {
         }
       }
       if (held === 'spoon') {
-        if (!inBowl(x, y, 1.1)) { if (performance.now() > spillAt) { spill = true; spillAt = performance.now() + 900; o.pop('Splosh! Spilled some', x, y - 20, BAD); o.sound('grumble', 0.5); } }
+        if (!inBowl(x, y, 1.1)) { // (carrying it over's fine; taking it out mid-stir splashes)
+          if (entered && performance.now() > spillAt) { spill = true; spillAt = performance.now() + 900; o.pop('Splosh! Spilled some', x, y - 20, BAD); o.sound('grumble', 0.5); }
+          entered = false; ang = null;
+        } else if (ang === null) { entered = true; ang = Math.atan2(y - bowl.y - 10, x - bowl.x); }
         else { const a = Math.atan2(y - bowl.y - 10, x - bowl.x); let d = a - ang; d = Math.atan2(Math.sin(d), Math.cos(d)); turns += Math.abs(d) / (Math.PI * 2); ang = a; color = mixColor(c.from, c.blend, clamp(turns / 4, 0, 1)); if (turns >= 4) { // it sets into portions
           held = null; next('bag', `It's set. Drag each lump into a baggie (${c.n})`);
           for (let i = 0; i < c.n; i++) { const [hx, hy] = lumpHome(i); lumps.push({ x: hx, y: hy, home: [hx, hy], in: false, s: 0, at: i * 0.08, color }); }
@@ -318,16 +317,24 @@ export function mixGame(o, c) {
         if (bags[zipping.i] === 1) zips[zipping.i] = 0;
         zipping = null; return;
       }
-      if (held === 'from') { if (inBowl(x, y, 1.2)) { fill = 0.5; next(c.grown ? 'chop' : 'add', c.grown ? `Chop the ${c.addName.toLowerCase()}: tap it 4 times` : `Tap above the bowl to drop the ${c.addName.toLowerCase()} in (3)`); } }
-      held = null;
+      held = null; pourT = 0; // (let go: it goes back where it was)
     },
     step(dt) {
+      if (held === 'from' && over(px, py)) { // tipping the jar: crumbs fall till it's empty
+        pourT += dt;
+        if (Math.random() < dt * 25) drops.push({ x: px - 22 + Math.random() * 10, y: py + 6, v: 0, ok: true, vx: (bowl.x - px) * 0.3, crumb: true });
+        if (pourT >= 0.9) { held = null; pourT = 0; fill = 0.5; next(c.grown ? 'chop' : 'add', c.grown ? `Chop the ${c.addName.toLowerCase()}: tap it 4 times` : `Drag the ${c.addName.toLowerCase()} over the bowl`); }
+      }
+      if (held === 'add' && over(px, py) && emitted < 3 && (emitT -= dt) <= 0) { // a piece at a time
+        emitted++; emitT = 0.35; drops.push({ x: px - 6 + Math.random() * 12, y: py + 4, v: 0, ok: true, vx: (bowl.x - px) * 0.3 });
+      }
       for (const d of drops) if (!d.done) { // (falling in: into the mix, or onto the table)
         d.v += dt * 900; d.y += d.v * dt; if (d.ok) d.x += d.vx * dt;
         const floor = d.ok ? bowl.y + 2 : bowl.y + 70;
-        if (d.y >= floor) { d.y = floor; d.done = true; if (d.ok) { dropped++; fill = Math.min(0.8, fill + 0.1); o.sound('pop', 0.4); } }
+        if (d.y >= floor) { d.y = floor; d.done = true; if (d.ok && !d.crumb) { dropped++; fill = Math.min(0.8, fill + 0.1); o.sound('pop', 0.4); } }
       }
-      if (stage === 'add' && dropped >= 3) { fill = 0.8; pieces = []; drops = drops.filter(d => !d.ok); next('stir', 'Stir it: hold the spoon in the bowl and go round and round'); }
+      drops = drops.filter(d => !(d.crumb && d.done));
+      if (stage === 'add' && dropped >= 3) { held = null; fill = 0.8; pieces = []; drops = drops.filter(d => !d.ok); next('stir', 'Pick up the spoon and stir: round and round in the bowl'); }
       for (const l of lumps) {
         if (l.at > 0) { l.at -= dt; continue; }
         l.s = Math.min(1, l.s + dt * 5);
@@ -354,16 +361,21 @@ export function mixGame(o, c) {
         if (stage === 'stir') for (let i = 0; i < 3; i++) { m.strokeStyle = '#fff6'; m.lineWidth = 3; m.beginPath(); m.ellipse(bowl.x, cy, 20 + i * 18, 5 + i * 4, 0, turns * 6 + i, turns * 6 + i + 2); m.stroke(); }
         for (const d of drops) if (d.ok && d.done && stage === 'add') ell(m, d.x, d.y, 7, 5, c.addColor);
       });
-      for (const d of drops) if (!d.ok || !d.done) ell(g, d.x, d.y, 7, 5, c.addColor); // (falling, or missed and on the table)
+      for (const d of drops) if (!d.done) { if (d.crumb) ell(g, d.x, d.y, 3, 2.5, c.from); else ell(g, d.x, d.y, 7, 5, c.addColor); } // (falling in)
       // what's waiting to go in
-      if (stage === 'pour') { const [x, y] = held === 'from' ? [px, py] : [from.x, from.y]; if (put(g, pic('jar'), x, y - 2, 64, held === 'from' && inBowl(px, py, 1.2) ? 1.9 : 0)) { if (held !== 'from') emoji(g, c.icon, x, y + 8, 22); } else { box(g, x - 28, y - 34, 56, 64, '#f4e7c8', 8); emoji(g, c.icon, x, y - 4, 34); } }
+      if (stage === 'pour') { const [x, y] = held === 'from' ? [px, py] : [from.x, from.y]; if (put(g, pic('jar'), x, y - 2, 64, held === 'from' && over(px, py) ? 1.9 : 0)) { if (held !== 'from') emoji(g, c.icon, x, y + 8, 22); } else { box(g, x - 28, y - 34, 56, 64, '#f4e7c8', 8); emoji(g, c.icon, x, y - 4, 34); } }
       if (stage === 'pour' || stage === 'add' || stage === 'chop') {
         if (c.grown && stage === 'chop') { if (!put(g, pic('board'), 280, 390, 136)) box(g, 220, 360, 120, 60, '#b98a57', 10); if (chops < 4) emoji(g, c.addIcon, 280, 388, 44 - chops * 6); if (!put(g, pic('knife'), px + 16, py - 16, 64)) emoji(g, '🔪', px + 12, py - 12, 40, -0.6); }
-        else if (stage === 'add') { const [x, y] = touched ? [px, py - 38] : [add.x, add.y]; emoji(g, c.addIcon, x, y, c.grown ? 38 : 52, touched && !c.grown ? 2.6 : 0); if (c.grown) for (let i = 0; i < 3 - dropped; i++) ell(g, x - 10 + i * 10, y + 14, 6, 4, c.addColor); text(g, `${Math.min(3, dropped)}/3`, x, y - 36, 13); }
+        else if (stage === 'add') {
+          if (c.grown) put(g, pic('board'), 280, 390, 136);
+          const [x, y] = held === 'add' ? [px, py - 10] : [add.x, add.y], tip = held === 'add' && over(px, py);
+          if (c.grown) { emoji(g, c.addIcon, x, y - 6, 30, tip ? 0.5 : 0); for (let i = 0; i < 3 - emitted; i++) ell(g, x - 10 + i * 10, y + 12, 6, 4, c.addColor); }
+          else emoji(g, c.addIcon, x, y, 52, tip ? 2.6 + Math.sin(o.t * 20) * 0.15 : 0);
+        }
         else emoji(g, c.addIcon, add.x, add.y, 52);
         for (const p of pieces) ell(g, p.x, p.y, 7, 5, c.addColor);
       }
-      if (stage === 'stir') { const sx = held === 'spoon' ? px : bowl.x + 60, sy = held === 'spoon' ? py - 20 : bowl.y - 40; if (!put(g, pic('spoon'), sx + 6, sy - 14, 58, 0.25)) emoji(g, '🥄', sx, sy, 50, 0.4); }
+      if (stage === 'stir') { const up = held === 'spoon', [sx, sy] = up ? [px + 6, py - 34] : [spoon.x, spoon.y]; if (!put(g, pic('spoon'), sx, sy, up ? 58 : 84, up ? 0.25 : 1.25)) emoji(g, '🥄', sx, sy + 14, 50, 0.4); }
       if (stage === 'bag' || stage === 'end' || stage === 'over') {
         for (let i = 0; i < c.n; i++) {
           const [x, y] = bagAt(i), b = bags[i];

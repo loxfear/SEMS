@@ -539,7 +539,7 @@ function updateAction(dt) {
   if (joy) me.needs.fun = clampNeed(me.needs.fun + (joy > 0 ? 1.2 : -1) * dt);
   for (const [k, v] of Object.entries(d.skill || {})) {
     const up = addSkill(me.skills, k, v * dt * learnRate() * skillRate(me.traits, k));
-    if (up) { const sk = SKILLS.find(x => x.key === k); sound.play('jingle'); toast(`📈 ${sk.icon} ${sk.label} is now level ${up}!`, 3000); }
+    if (up) skillUp(SKILLS.find(x => x.key === k), up);
   }
   if (d.earn) act.earned = (act.earned || 0) + (d.earn.base + d.earn.per * skillLevel(me.skills, d.earn.skill)) * dt;
   if (act.t >= act.quipAt) {
@@ -1022,7 +1022,7 @@ function openLeft(item, x, y) {
   if (item.type === 'doornote') acts.push(take('🗑️', 'Bin it', 'use', 1.5, () => {}));
   if (item.type === 'parcel') acts.push(take('🎁', 'Open it', 'use', 3, () => {
     unwrap(d.got);
-    if (d.from) { bumpRel(b.p, b.n, { f: 8 }); sound.play('jingle'); toast(`🎁 From ${b.n}: ${d.got.text}`, 6000); }
+    if (d.from) { bumpRel(b.p, b.n, { f: 8 }); toast(`🎁 From ${b.n}: ${d.got.text}`, 6000, 'jingle'); }
     else { sound.play('pop'); blame(b, d.got.text); }
   }));
   if (item.type === 'firebag') acts.push(
@@ -1265,7 +1265,7 @@ function countSold(n) {
   const f = me.farm, before = f.sold; f.sold += n; goalEvent('dealt', n);
   const opened = Object.values(CROPS).find(c => c.after > before && c.after <= f.sold);
   const news = opened ? `${opened.icon} Word gets around. You can now grow ${opened.name}.` : before < DAVE_AFTER && f.sold >= DAVE_AFTER ? "🥴 Drunk Dave wants a job. He'll sell for you, even while you're away: see your 🎒 stash." : '';
-  if (news) setTimeout(() => { sound.play('jingle'); toast(news, 5500); }, 3500);
+  if (news) setTimeout(() => toast(news, 5500, 'jingle'), 3500);
 }
 let farmAt = 0, nextOrder = performance.now() + 90000;
 /** Every few seconds: sprinklers, texts from customers, and Dave coming back. */
@@ -1957,7 +1957,7 @@ function finishRepair(item, d) {
 let announcedDone = false;
 function checkFlipDone() {
   if (room !== homeLot() || !world.meta || announcedDone) return;
-  if (todo(world.getLayout()).done) { announcedDone = true; sound.play('jingle'); toast('🏡 The house is fixed up! Sell it at the 📫 mailbox, or keep it — your call.', 5000); }
+  if (todo(world.getLayout()).done) { announcedDone = true; toast('🏡 The house is fixed up! Sell it at the 📫 mailbox, or keep it — your call.', 5000, 'jingle'); }
 }
 function houseReport() {
   const l = world.getLayout(), t = todo(l), value = houseValue(l);
@@ -2062,22 +2062,21 @@ function goalEvent(ev, amount = 1) {
   if (STEPS[me.step]?.on === ev) {
     const s = STEPS[me.step++], next = STEPS[me.step];
     addMoney(s.pay, null, true);
-    setTimeout(() => { sound.play('jingle'); toast(`✅ ${s.text}: +🪙${s.pay}.${next ? ` Next: ${next.text.toLowerCase()} ${next.icon}` : " That's everything I know. Go and ruin your life your own way."}`, 5000); }, 3200);
+    setTimeout(() => toast(`✅ ${s.text}: +🪙${s.pay}.${next ? ` Next: ${next.text.toLowerCase()} ${next.icon}` : " That's everything I know. Go and ruin your life your own way."}`, 5000, 'jingle'), 600);
   }
   for (const t of countTrophies(me.trophies, ev, amount)) {
     addMoney(t.pay, null, true);
-    setTimeout(() => { sound.play('jingle'); toast(`🏆 ${t.icon} "${t.title}": ${t.text.toLowerCase()}. +🪙${t.pay}, and a title to wear (☰ → Trophies)`, 6000); }, 2500);
+    setTimeout(() => toast(`🏆 ${t.icon} "${t.title}": ${t.text.toLowerCase()}. +🪙${t.pay}, and a title to wear (☰ → Trophies)`, 6000, 'jingle'), 600);
   }
   const life = countLife(me.life, ev, amount);
   if (life) {
     addMoney(life.pay, null, true); feel('living');
     const next = life.life.stages[me.life.stage]?.text.toLowerCase();
     setTimeout(() => {
-      sound.play('jingle');
-      if (life.last) notice(`${life.life.icon} ${life.life.name}: done!`, `You actually did it. +🪙${life.pay}, a trophy and a title to wear. Pick another life goal under ☰ Me whenever you like.`, 'I peaked');
-      else toast(`🌟 Life goal: ${life.stage.text.toLowerCase()} ✅ +🪙${life.pay}. Next: ${next}`, 6000);
+      if (life.last) { sound.play('jingle'); notice(`${life.life.icon} ${life.life.name}: done!`, `You actually did it. +🪙${life.pay}, a trophy and a title to wear. Pick another life goal under ☰ Me whenever you like.`, 'I peaked');
+      } else toast(`🌟 Life goal: ${life.stage.text.toLowerCase()} ✅ +🪙${life.pay}. Next: ${next}`, 6000, 'jingle');
       if (life.last) goalEvent('life:' + life.life.id);
-    }, 1800);
+    }, 600);
   }
   for (const g of todaysGoals()) {
     if (g.on !== ev || me.goals.done.includes(g.id)) continue;
@@ -2086,8 +2085,7 @@ function goalEvent(ev, amount = 1) {
     if (v >= g.n) {
       me.goals.done.push(g.id);
       addMoney(g.pay, null, true);
-      setTimeout(() => sound.play('jingle'), 700);
-      setTimeout(() => toast(`🎯 Goal done: ${g.text} · +🪙${g.pay}` + (me.goals.done.length === 3 ? ' — all done today, you legend!' : ''), 4000), 900);
+      setTimeout(() => toast(`🎯 Goal done: ${g.text} · +🪙${g.pay}` + (me.goals.done.length === 3 ? ' — all done today, you legend!' : ''), 4000, 'jingle'), 600);
     }
   }
 }
@@ -3224,6 +3222,7 @@ for (const n of NEEDS) {
   const fill = document.createElement('div'); fill.className = 'fill'; bar.appendChild(fill);
   const lbl = document.createElement('span'); lbl.className = 'need-label'; lbl.textContent = n.label;
   row.append(ic, lbl, bar); needsEl.appendChild(row);
+  row.addEventListener('click', () => { if (me.needs[n.key] < 30) toast(n.icon + ' ' + n.low, 3500); }); // (tap a low one: what to do about it)
   needBars[n.key] = fill;
 }
 { const row = document.createElement('div'); row.id = 'moods'; row.hidden = true; needsEl.appendChild(row); }
@@ -3243,11 +3242,20 @@ function renderNeeds() {
   const name = me.name || 'You'; if ($('myName').textContent !== name) $('myName').textContent = name;
   // the lowest need, when it's getting low, as a chip above the needs
   const low = NEEDS.reduce((a, n) => (me.needs[n.key] < me.needs[a.key] ? n : a));
-  const v = me.needs[low.key], al = $('needAlert'), txt = v < 30 ? `${low.icon} ${low.label} low` : '';
+  // (shown on the needs bar itself, that need pulsing; the chip above only when the bar's folded away)
+  const v = me.needs[low.key], al = $('needAlert'), folded = document.body.classList.contains('needs-collapsed'), txt = v < 30 && folded ? `${low.icon} ${low.label} low` : '';
+  for (const n of NEEDS) needBars[n.key].closest('.need').classList.toggle('low', n === low && v < 30);
   if (al.dataset.t !== txt) { al.dataset.t = txt; al.textContent = txt; al.hidden = !txt; al.classList.toggle('bad', v < 15); }
 }
 $('needAlert').addEventListener('click', () => { const low = NEEDS.reduce((a, n) => (me.needs[n.key] < me.needs[a.key] ? n : a)); toast(low.icon + ' ' + low.low, 3500); });
-$('mood').addEventListener('click', () => openMe());
+$('mood').addEventListener('click', () => { $('mood').classList.remove('news'); openMe(); });
+/** A skill went up: no message, just a little tag rising off your face (top left), and a dot on it till you look. */
+function skillUp(sk, level) {
+  const m = $('mood'), tag = document.createElement('span');
+  tag.className = 'skillpop'; tag.textContent = `📈 ${sk.icon} ${sk.label} ${level}`;
+  m.append(tag); m.classList.add('news'); sound.play('pop', 0.5);
+  setTimeout(() => tag.remove(), 3200);
+}
 $('liveBtn').addEventListener('click', () => { closeMenu(); document.body.classList.toggle('needs-collapsed'); });
 $('chatBtn').addEventListener('click', () => {
   const bar = $('chatBar'), open = bar.hidden;
@@ -3269,12 +3277,40 @@ function setActionProgress(f) { $('actionBar').firstElementChild.style.width = M
 function hideActionChip() { $('actionChip').hidden = true; }
 $('actionCancel').addEventListener('click', () => stopAction());
 
-// Toasts
-let toastTimer;
-function toast(msg, ms = 2200) {
-  sound.play('pop', 0.6);
-  const t = $('toast'); t.textContent = msg; t.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+// Toasts: one at a time, with a breather between them, so they're not on screen back to back. A reply to something
+// you just tapped goes first (cutting in, the one it cut off comes back after); the rest wait while a menu, a
+// minigame or a card is open. Each makes its own sound as it shows (`snd`: 'jingle' for good news).
+const TOAST_GAP = 1400, toastQ = [];
+let toastOn = null, toastTimer = 0, toastGapUntil = 0;
+const screenBusy = () => !$('menu').hidden || !$('farmOverlay').hidden || !$('noticePanel').hidden || !$('mePanel').hidden || creatorOpen;
+function toast(msg, ms = 2200, snd = 'pop') {
+  const tap = /^(click|pointerup|pointerdown|keydown|submit|change|touchend)$/.test(window.event?.type || '');
+  if (toastOn?.msg === msg || toastQ.some(t => t.msg === msg)) return;
+  const t = { msg, ms, snd, tap };
+  if (tap) toastQ.unshift(t); else toastQ.push(t);
+  while (toastQ.length > 6) toastQ.splice(toastQ.findIndex(x => !x.tap), 1); // (old news drops off)
+  if (tap && toastOn && !toastOn.tap) { // cut in: the one showing comes back after, if it wasn't mostly read
+    const cut = toastOn; clearTimeout(toastTimer); toastOn = null;
+    if (performance.now() - cut.at < cut.ms * 0.6) toastQ.splice(1, 0, cut);
+    toastGapUntil = 0;
+  }
+  pumpToast();
+}
+function pumpToast() {
+  clearTimeout(toastTimer);
+  if (toastOn) { toastTimer = setTimeout(endToast, Math.max(0, toastOn.at + toastOn.ms - performance.now())); return; }
+  if (!toastQ.length) return;
+  const now = performance.now(), i = toastQ.findIndex(t => t.tap || !screenBusy());
+  if (now < toastGapUntil || i < 0) { toastTimer = setTimeout(pumpToast, i < 0 ? 400 : toastGapUntil - now + 10); return; }
+  const t = toastOn = toastQ.splice(i, 1)[0]; t.at = now;
+  sound.play(t.snd, t.snd === 'pop' ? 0.6 : 1);
+  const el = $('toast'); el.textContent = t.msg; el.classList.add('show');
+  toastTimer = setTimeout(endToast, t.ms);
+}
+function endToast() {
+  $('toast').classList.remove('show'); toastOn = null;
+  toastGapUntil = performance.now() + TOAST_GAP;
+  pumpToast();
 }
 
 // Chat
@@ -4947,5 +4983,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else splashDone();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { get leader() { return simLeader; }, livesHere, goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, startVisit, visitContext, openRound, goRound, get event() { return event; }, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, pets, openPetMenu, petsState, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick, moveIn, moveOut, rentTick, checkLodger, evict, get lodger() { return lodger; } }; // handy for debugging in the console
+window.__game = { get leader() { return simLeader; }, toast, skillUp, livesHere, goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, startVisit, visitContext, openRound, goRound, get event() { return event; }, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, pets, openPetMenu, petsState, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick, moveIn, moveOut, rentTick, checkLodger, evict, get lodger() { return lodger; } }; // handy for debugging in the console
 frame();

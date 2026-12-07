@@ -100,6 +100,18 @@ const ACT_FACE = [[/insult|slap|fight|rage|games/, 'cross'], [/joke|laugh|party|
   [/scream|scare|raid|fire/, 'shock'], [/cry|sad|dump$/, 'sad'], [/flirt|compliment|pet|cuddle/, 'smile']];
 // Body measurements. Seats in the world are built for hips at 0.42, so sitting lowers the body.
 const HIP = 0.6, HEAD = 0.82, LABEL_Y = 1.72, SEAT_DROP = 0.42 - HIP;
+// One speech bubble at a time near you: someone else's words wait while a person close by is still being read
+// (yours never wait). Weak refs: people who leave are forgotten.
+const TALKERS = new Set();
+let ME = null;
+function floorBusy(av, now) {
+  if (av === ME) return false;
+  for (const r of TALKERS) {
+    const o = r.deref(); if (!o) { TALKERS.delete(r); continue; }
+    if (o !== av && o.readUntil > now && o.root.parent && o.root.position.distanceTo(av.root.position) < 9) return true;
+  }
+  return false;
+}
 // (the hand-made body's hip joint sits higher in its thighs: up this much more, or its legs sink into the cushion)
 const SEAT_UP = 0.1;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -150,6 +162,7 @@ const _q = new THREE.Quaternion();
 export class Avatar {
   constructor(id, name, look, isMe = false) {
     this.id = id;
+    TALKERS.add(new WeakRef(this)); if (isMe) ME = this;
     this.root = new THREE.Group();
     this.root.userData.avatarId = id;
     this.root.userData.ink = true; // (people get the ink outline: see graphics.js)
@@ -639,7 +652,7 @@ export class Avatar {
     this.onSay?.(text, ms, isText); // (a non-player whose words other players should see too)
     const now = performance.now();
     if (isText) ms = Math.min(18000, Math.max(ms * 1.5, 3000 + String(text).length * 100)); // (time to read it on a phone)
-    if (isText && now < this.readUntil) {
+    if (isText && (now < this.readUntil || floorBusy(this, now))) {
       if (text !== this.bubbleText && !this.bubbleQueue.some(b => b.text === text)) {
         this.bubbleQueue.push({ text, ms, isText });
         if (this.bubbleQueue.length > 2) this.bubbleQueue.shift(); // only the latest couple: stale chatter isn't worth the wait
@@ -675,7 +688,7 @@ export class Avatar {
 
     // Bubble: timed message first, otherwise the current activity icon
     const now = performance.now();
-    if (this.bubbleQueue.length && now >= this.readUntil) { const b = this.bubbleQueue.shift(); this.readUntil = 0; const say = this.onSay; this.onSay = null; this.showBubble(b.text, b.ms, b.isText); this.onSay = say; }
+    if (this.bubbleQueue.length && now >= this.readUntil && !floorBusy(this, now)) { const b = this.bubbleQueue.shift(); this.readUntil = 0; const say = this.onSay; this.onSay = null; this.showBubble(b.text, b.ms, b.isText); this.onSay = say; }
     if (now < this.bubbleUntil) { /* keep */ }
     else if (this.activity) { if (this.bubbleText !== this.activity || this.bubbleEl.className !== 'bubble activity') { this.bubbleEl.textContent = this.bubbleText = this.activity; this.bubbleEl.className = 'bubble activity'; } }
     else if (!this.bubbleEl.classList.contains('hidden')) this.bubbleEl.classList.add('hidden'); // (keeps its size while it fades)

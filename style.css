@@ -229,6 +229,19 @@ button { cursor: pointer; }
   background: #8e3b2c !important; }
 #needAlert.bad { animation: nudge 2.4s ease-in-out infinite; }
 #needAlert .ico { width: 24px; height: 24px; }
+/* the lowest need, when it's low: pulses right there on the needs bar */
+.need.low .need-ic { animation: needPulse 1.6s ease-in-out infinite; }
+.need.low .need-label { color: #ffb4a3; }
+@keyframes needPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.22); } }
+/* a skill went up: a tag rises off your face, and a dot stays on it till you open Me */
+#mood { position: relative; overflow: visible; }
+#mood.news #moodFace { box-shadow: 0 0 0 3px #f3b33d; }
+#mood.news::after { content: ''; position: absolute; left: 34px; top: -2px; width: 12px; height: 12px; border-radius: 50%; background: #f3b33d; border: 2px solid #2a221d; }
+.skillpop { position: absolute; left: 4px; top: 100%; margin-top: 6px; white-space: nowrap; pointer-events: none; font-size: 14px;
+  background: var(--hud); color: var(--hud-ink); padding: 4px 10px; border-radius: 999px; box-shadow: 0 3px 12px rgba(20, 12, 6, 0.35);
+  animation: skillPop 3.2s ease-out forwards; }
+.skillpop .ico { width: 18px; height: 18px; }
+@keyframes skillPop { 0% { opacity: 0; transform: translateY(-14px) scale(.8); } 12% { opacity: 1; transform: none; } 75% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-10px); } }
 #tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: 560px; width: 100%; background: var(--hud); padding: 6px; border-radius: 20px;
   box-shadow: 0 3px 12px rgba(20, 12, 6, 0.35); }
 #tabs .tab { position: relative; border: 1px solid var(--hud-line); border-radius: 14px; padding: 6px 2px 5px; display: flex; flex-direction: column;

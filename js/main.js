@@ -485,6 +485,14 @@ function sendPose() {
   net.send('pose', { pos: [r2(p.x), r2(p.y), r2(p.z)], yaw: r2(a.targetYaw), anim: a.anim, act: a.act, hold: a.holding || null, dr: r2(a.drunk || 0), fx: a.fx || null });
 }
 
+/** Where `av` sits on `it`: the nearest of its seats that nobody else is sitting on (the nearest anyway if they're all taken). */
+function seatFor(it, av) {
+  const seats = it.seats || [it.seat], p = av.root.position;
+  const others = [me.avatar, ...[...remotes.values()].map(r => r.avatar), ...[...party.guests.values()].map(g => g.av)].filter(o => o && o !== av);
+  const byNear = [...seats].sort((a, b) => a.pos.distanceTo(p) - b.pos.distanceTo(p));
+  return byNear.find(s => !others.some(o => o.root.position.distanceTo(s.pos) < 0.35)) || byNear[0];
+}
+
 function startAction(def, loc, faceTarget) {
   const a = me.avatar;
   goalEvent('act:' + def.id);
@@ -493,7 +501,8 @@ function startAction(def, loc, faceTarget) {
   const span = def.dur ? def.dur : 12;
   me.action = { def, loc, t: 0, standPos, quipAt: ACTION_THOUGHTS[def.id] && Math.random() < 0.7 ? Math.min(span * (0.25 + Math.random() * 0.35), 3 + Math.random() * 6) : Infinity };
   if (def.seat && loc?.seat) {
-    a.setPose(loc.seat.pos, loc.seat.yaw, def.anim, def.id, def.icon);
+    const seat = loc.seats ? seatFor(loc, a) : loc.seat;
+    a.setPose(seat.pos, seat.yaw, def.anim, def.id, def.icon);
   } else {
     let yaw = a.targetYaw;
     if (faceTarget) { const p = a.root.position; yaw = Math.atan2(faceTarget.x - p.x, faceTarget.z - p.z); }
@@ -818,7 +827,8 @@ function useThing(g, types, anim, ms, after, bubble) {
   g.state = 'busy';
   g.av.setPath(path, () => {
     if (party.get(g.def.id) !== g || g.state !== 'busy') return;
-    if (it.seat && anim !== 'use') g.av.setPose(it.seat.pos.clone(), it.seat.yaw, anim === 'sleep' && !LIE_ON.has(it.type) ? 'sit' : anim); // (asleep sitting up, unless it's a bed)
+    const seat = it.seat && seatFor(it, g.av);
+    if (seat && anim !== 'use') g.av.setPose(seat.pos.clone(), seat.yaw, anim === 'sleep' && !LIE_ON.has(it.type) ? 'sit' : anim); // (asleep sitting up, unless it's a bed)
     else { g.av.faceTowards(it.center); g.av.anim = anim; }
     if (bubble || anim === 'sleep') g.av.showBubble(bubble || '💤', 5000, true);
     setTimeout(() => {

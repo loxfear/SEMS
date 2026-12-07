@@ -100,6 +100,8 @@ const ACT_FACE = [[/insult|slap|fight|rage|games/, 'cross'], [/joke|laugh|party|
   [/scream|scare|raid|fire/, 'shock'], [/cry|sad|dump$/, 'sad'], [/flirt|compliment|pet|cuddle/, 'smile']];
 // Body measurements. Seats in the world are built for hips at 0.42, so sitting lowers the body.
 const HIP = 0.6, HEAD = 0.82, LABEL_Y = 1.72, SEAT_DROP = 0.42 - HIP;
+// (the hand-made body's hip joint sits higher in its thighs: up this much more, or its legs sink into the cushion)
+const SEAT_UP = 0.1;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 // The body mesh made in Blender (tools/blender/make_character_fbx.py, or the older make_character.py): one smooth skinned
@@ -706,8 +708,8 @@ export class Avatar {
       case 'run': { const r = Math.sin(t * 16); lL = r * 0.8; lR = -r * 0.8; aL = -r * 0.7 - 0.3; aR = r * 0.7 - 0.3; bob = Math.abs(Math.cos(t * 16)) * 0.06; break; }
       case 'walk': lL = s * 0.6; lR = -s * 0.6; aL = -s * 0.6; aR = s * 0.6; bob = Math.abs(Math.cos(t * 10)) * 0.035; spin = Math.sin(t * 5) * 0.08; break;
       case 'idle': bob = Math.sin(t * 2) * 0.006; spin = Math.sin(t * 0.7) * 0.06; headX = -0.12 + Math.sin(t * 1.3) * 0.04; break;
-      case 'sit': lL = lR = -1.5; aL = aR = -0.35; bob = SEAT_DROP; break;
-      case 'sitwork': lL = lR = -1.5; bob = SEAT_DROP; aL = -1.15 + Math.sin(t * 16) * 0.07; aR = -1.15 + Math.sin(t * 16 + 1.3) * 0.07; break;
+      case 'sit': lL = lR = -1.5; aL = aR = -0.35; bob = SEAT_DROP + (this.jointed ? SEAT_UP : 0); break;
+      case 'sitwork': lL = lR = -1.5; bob = SEAT_DROP + (this.jointed ? SEAT_UP : 0); aL = -1.15 + Math.sin(t * 16) * 0.07; aR = -1.15 + Math.sin(t * 16 + 1.3) * 0.07; break;
       case 'sleep': lie = -Math.PI / 2; aLz = -0.1; aRz = 0.1; break;
       case 'use': aL = -1.1 + Math.sin(t * 6) * 0.18; aR = -1.1 + Math.sin(t * 6 + 2) * 0.18; break;
       case 'read': aL = aR = -1.2; aLz = 0.3; aRz = -0.3; headX = 0.3; break;
@@ -734,7 +736,7 @@ export class Avatar {
       switch (this.anim) {
         case 'run': { const rc = Math.cos(t * 16); kL = 0.25 + Math.max(0, -rc) * 1.3; kR = 0.25 + Math.max(0, rc) * 1.3; eL = eR = -1.4; break; }
         case 'walk': kL = 0.08 + Math.max(0, -c) * 0.75; kR = 0.08 + Math.max(0, c) * 0.75; eL = -0.2 - Math.max(0, s) * 0.35; eR = -0.2 - Math.max(0, -s) * 0.35; break;
-        case 'sit': kL = kR = 1.35; eL = eR = -0.9; break;
+        case 'sit': kL = kR = 1.35; lean = -0.06; headX = 0; aL = aR = -0.5; aLz = -0.04; aRz = 0.04; eL = eR = -0.45; break; // (sunk back into it, hands on the thighs)
         case 'sitwork': aL = -0.7 + Math.sin(t * 16) * 0.05; aR = -0.7 + Math.sin(t * 16 + 1.3) * 0.05; kL = kR = 1.35;
           eL = -0.8 + Math.sin(t * 16) * 0.06; eR = -0.8 + Math.sin(t * 16 + 1.3) * 0.06; break;
         case 'sleep': kL = 0.25; kR = 0.1; eL = eR = -0.4; break;

@@ -742,8 +742,9 @@ export class Avatar {
     if (this.jointed) {
       const c = Math.cos(st * 10);
       switch (this.anim) {
-        case 'run': { const rc = Math.cos(st * 16); kL = 0.25 + Math.max(0, -rc) * 1.3 * amp; kR = 0.25 + Math.max(0, rc) * 1.3 * amp; eL = eR = -1.4; break; }
-        case 'walk': kL = 0.08 + Math.max(0, -c) * 0.75 * amp; kR = 0.08 + Math.max(0, c) * 0.75 * amp; eL = -0.2 - Math.max(0, s) * 0.35 * amp; eR = -0.2 - Math.max(0, -s) * 0.35 * amp; break;
+        // (on the way forward the thigh comes up too, so the foot lifts clear instead of skimming the ground)
+        case 'run': { const rc = Math.cos(st * 16); kL = 0.25 + Math.max(0, -rc) * 1.3 * amp; kR = 0.25 + Math.max(0, rc) * 1.3 * amp; lL -= Math.max(0, -rc) * 0.45 * amp; lR -= Math.max(0, rc) * 0.45 * amp; eL = eR = -1.4; break; }
+        case 'walk': kL = 0.08 + Math.max(0, -c) * 1.0 * amp; kR = 0.08 + Math.max(0, c) * 1.0 * amp; lL -= Math.max(0, -c) * 0.42 * amp; lR -= Math.max(0, c) * 0.42 * amp; eL = -0.2 - Math.max(0, s) * 0.35 * amp; eR = -0.2 - Math.max(0, -s) * 0.35 * amp; break;
         case 'sit': kL = kR = 1.35; lean = -0.06; headX = 0; aL = aR = -0.5; aLz = -0.04; aRz = 0.04; eL = eR = -0.45; break; // (hands on the thighs)
         case 'lounge': kL = kR = 0.85; lean = -0.62; headX = 0.45; aL = aR = 0.1; aLz = -0.14; aRz = 0.14; eL = eR = -0.3; break; // (sofas: sunk back into it, looking at the telly)
         case 'sitwork': aL = -0.7 + Math.sin(t * 16) * 0.05; aR = -0.7 + Math.sin(t * 16 + 1.3) * 0.05; kL = kR = 1.35;

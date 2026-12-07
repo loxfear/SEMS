@@ -3932,6 +3932,14 @@ const stats = { on: localStorage.getItem('ll.stats') === '1', frames: 0, cpu: 0,
 function renderStatsBtn() { $('statsBtn').textContent = `📊 Frame counter: ${stats.on ? 'on' : 'off'}`; $('stats').hidden = !stats.on; }
 $('statsBtn').addEventListener('click', () => { stats.on = !stats.on; localStorage.setItem('ll.stats', stats.on ? '1' : '0'); renderStatsBtn(); });
 renderStatsBtn();
+// (the page's size against the screen's, and the safe areas: to see what iOS is handing the home-screen app)
+const safeProbe = document.createElement('div');
+safeProbe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)';
+document.body.append(safeProbe);
+function screenInfo() {
+  const cs = getComputedStyle(safeProbe), html = document.documentElement;
+  return `page ${innerWidth}×${innerHeight} · screen ${screen.width}×${screen.height} · html ${html.clientHeight} · safe ${parseInt(cs.paddingTop)}/${parseInt(cs.paddingBottom)}${html.classList.contains('app') ? ' · app' : ''}`;
+}
 function statsTick(cpuMs) {
   const now = performance.now();
   stats.frames++; stats.cpu += cpuMs;
@@ -3944,7 +3952,8 @@ function statsTick(cpuMs) {
   $('stats').textContent = `${Math.round(stats.frames * 1000 / span)} fps · ${(stats.cpu / stats.frames).toFixed(1)} ms · worst gap ${Math.round(stats.gap)} ms
 ` +
     `${i.calls} draws · ${k(i.triangles)} tris
-${gfx.label} · ${cap} · ${renderer.domElement.width}×${renderer.domElement.height}` +
+${gfx.label} · ${cap} · ${renderer.domElement.width}×${renderer.domElement.height}
+${screenInfo()}` +
     (lastErrors.length ? `
 ⚠️ ${lastErrors[0].slice(0, 80)}` : '');
   stats.frames = 0; stats.cpu = 0; stats.gap = 0; stats.since = now;

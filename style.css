@@ -566,6 +566,8 @@ html.app #game { bottom: auto; height: var(--app-h, 100%); }
    bottom, and nothing is drawn below it. A page at least screen-tall gets the whole screen: so the page itself is made
    that tall (capped, so with an opaque status bar it doesn't scroll by the bar's height; see WebKit 316008). */
 html.app { min-height: min(100lvh, calc(100% + env(safe-area-inset-top))); }
+/* (and the other reported fix: in the app, 100vh is the whole screen, where 100% stops short) */
+html.app, html.app body { height: 100vh; }
 @media (display-mode: standalone), (display-mode: fullscreen) { html { min-height: min(100lvh, calc(100% + env(safe-area-inset-top))); } }
 
 /* Debug frame counter (☰ → 📊) */

@@ -2,7 +2,7 @@
 // Each game is (o, c) => { step(dt), draw(g), down(x, y), move(x, y, dx, dy), up(x, y) } and calls o.good() / o.bad(); `c` is what it's about this time.
 // o.hard goes from 0 to 1 (higher up the career, later rounds).
 import { fresh } from './lines.js';
-import { W, H, rnd, any, clamp, near, line, emoji, text, box, limb, nude, setPx, scene } from './jobkit.js';
+import { W, H, rnd, any, clamp, near, line, emoji, text, box, limb, nude, setPx, scene, fetchIcons, stillLoading } from './jobkit.js';
 
 export const ROUND_SECS = 20;
 
@@ -567,6 +567,7 @@ export function playRound(canvas, game, { hard = 0, help = 0, sound = () => {}, 
     good(n, t, x, y) { o.add(n); o.pop(t, x, y, '#1d7a46'); sound('blip'); },
     bad(n, t, x, y, quiet) { o.add(-n); o.pop(t, x, y, '#c0392b'); if (!quiet) shake = 0.3; sound('grumble', 0.6); },
   };
+  fetchIcons(game.make.toString() + JSON.stringify(game.about || {}) + Object.values(game.about || {}).filter(v => typeof v === 'function').join(''));
   const play = game.make(o, game.about), score = () => clamp(pts / o.par, 0, 1);
   const pos = (e) => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
   const on = {
@@ -582,9 +583,17 @@ export function playRound(canvas, game, { hard = 0, help = 0, sound = () => {}, 
   for (const k in on) canvas.addEventListener(k, on[k]);
   const stop = () => { over = true; cancelAnimationFrame(raf); for (const k in on) canvas.removeEventListener(k, on[k]); };
   const px = Math.min(3, (canvas.clientWidth || W) / W * (devicePixelRatio || 1)); setPx(px); canvas.width = W * px; canvas.height = H * px;
+  // the first frame waits (up to a second) for the pictures, so nothing starts as an emoji and flips to its painting
+  const warm = document.createElement('canvas').getContext('2d'); warm.scene = null;
+  let waiting = performance.now();
   const frame = (now) => {
     if (over) return;
     raf = requestAnimationFrame(frame);
+    if (waiting) {
+      warm.scene = g.scene; play.draw(warm); // (an unseen draw, to ask for anything the first frame shows)
+      if ((stillLoading() || (g.scene && !g.scene.complete)) && now - waiting < 1000) return;
+      waiting = 0; last = now;
+    }
     const dt = Math.min(0.05, (now - (last || now)) / 1000); last = now; o.t += dt; // (stops while you're in another app)
     play.step(dt); shake = Math.max(0, shake - dt);
     g.setTransform(px, 0, 0, px, 0, 0); if (shake) g.translate(Math.sin(now / 9) * shake * 22, 0);

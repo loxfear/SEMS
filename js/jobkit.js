@@ -21,6 +21,9 @@ function painted(e) {
   if (!im) { im = new Image(); im.decoding = 'async'; im.src = DIR + key + '.webp'; pics.set(key, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
+/** Start loading the painted icon of every emoji that turns up in src (a game's settings and code), so none of them
+ *  shows as a plain emoji first and then flips to its picture mid-game. */
+export function fetchIcons(src) { for (const e in OF) if (src.includes(e)) painted(e); }
 export function emoji(g, e, x, y, size, rot = 0, flip = false) {
   const im = painted(e);
   if (im) {

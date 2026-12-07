@@ -2125,13 +2125,11 @@ export class World {
   }
   _wallCut(l, o, x, z) {
     const v = this.view;
-    if (!v.cut || l > v.level) return false;
-    if (l < v.level) { // a floor below the one you're on: the walls holding up the next floor (or a wall on it) stay up
-      const up = this.levels[l + 1], [[ax, az], [bx, bz]] = this.wallSides(o, x, z), laid = (tx, tz) => (up.tiles[tz]?.[tx] ?? '.') !== '.'; // (a stairwell counts)
-      return !laid(ax, az) && !laid(bx, bz) && !(o === 'h' ? up.walls.h[z * W + x] : up.walls.v[z * (W + 1) + x]);
-    }
-    // the tile on the far side of this wall, looking from the camera (the hole over the stairs is still in the room)
-    const inside = (tx, tz) => this.isIndoor(tx, tz, l) || (this.isHole(l, tx, tz) && INDOOR.has(this.levels[l].tiles[tz][tx]));
+    if (!v.cut || l !== v.level) return false; // (floors below the one you're on keep all their walls up)
+    // the tile on the far side of this wall, looking from the camera: a room (the hole over the stairs counts), or no
+    // floor at all with a room below it (you're looking down into it)
+    const inside = (tx, tz) => this.isIndoor(tx, tz, l) || (this.isHole(l, tx, tz) && INDOOR.has(this.levels[l].tiles[tz][tx]))
+      || (l > 0 && (this.levels[l].tiles[tz]?.[tx] ?? '.') === '.' && this.isIndoor(tx, tz, l - 1));
     if (o === 'h') return inside(x, v.sz > 0 ? z - 1 : z);
     return inside(v.sx > 0 ? x - 1 : x, z);
   }

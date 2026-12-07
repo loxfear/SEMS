@@ -325,10 +325,407 @@ export function cactusGame(o, c) {
   };
 }
 
+// ----- the other crops, each picked its own way. picking() is the shared part: the basket, things flying into it, bits of
+// dirt and seed bursting off, and finishing once everything's in -----
+const POT_Y = (s) => 330 + (262 - 330) * s; // (the soil's middle, with the pot drawn at scale s)
+function smallPot(g, s) { g.save(); g.translate(180, 330); g.scale(s, s); g.translate(-180, -330); pot(g); g.restore(); }
+function picking(o, n, hint, done, { at = { x: 300, y: 402 }, basket = true } = {}) {
+  const flying = [], bits = [];
+  let over = false, wait = 0;
+  o.hint(hint); o.scene('farm_grow');
+  const k = {
+    got: 0, sent: 0, at, // (sent: picked so far, counting ones still on their way to the basket)
+    send(x, y, draw, s = 1, count = true) { flying.push({ x, y, draw, s, r: 0, count }); if (count) k.sent++; },
+    burst(x, y, color, num = 8, up = 160, size = 3) { for (let i = 0; i < num; i++) bits.push({ x, y, vx: rnd(-0.8, 0.8) * up, vy: -rnd(0.3, 1) * up, c: color, s: size * rnd(0.6, 1.3), a: 1 }); },
+    step(dt) {
+      for (const f of flying) {
+        const e = Math.min(1, dt * (f.count ? 4 : 6)); f.x += (at.x - f.x) * e; f.y += (at.y - 14 - f.y) * e; f.r += dt * 6;
+        if (Math.hypot(f.x - at.x, f.y - at.y + 14) < 6) { f.home = true; if (f.count) k.got++; }
+      }
+      for (let i = flying.length; i--;) if (flying[i].home) flying.splice(i, 1);
+      for (const b of bits) { b.vy += 700 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.a -= dt * 1.1; }
+      for (let i = bits.length; i--;) if (bits[i].a <= 0) bits.splice(i, 1);
+      if (!over && k.got >= n) { over = true; wait = 0.7; o.hint(done); }
+      if (over && (wait -= dt) <= 0 && wait > -1) { wait = -2; o.finish(true); }
+    },
+    back(g) { backdrop(g, '#dfe9d2', () => box(g, 0, 360, W, 80, '#cdb58e', 0)); g.save(); g.translate(o.dx || 0, 0); },
+    front(g) {
+      for (const b of bits) { g.globalAlpha = clamp(b.a, 0, 1); ell(g, b.x, b.y, b.s, b.s * 0.8, b.c); }
+      g.globalAlpha = 1;
+      for (const f of flying) f.draw(g, f.x, f.y, f.s * (f.count ? 0.8 : 1), f.r);
+      g.restore();
+      if (basket) emoji(g, '🧺', at.x, at.y, 58);
+      text(g, `${k.got}/${n}`, at.x, at.y - 44, 15, INK, 'center', 200, 4);
+    },
+  };
+  return k;
+}
+const hand = (g, x, y) => { if (!put(g, pic('glove'), x + 22, y - 18, 70)) emoji(g, '🧤', x + 12, y - 10, 40); };
+function leafAt(g, ax, ay, ang, w = 92) { // (one of the painted leaves, from where it joins out to its tip)
+  const leaf = pic('leaf');
+  if (!leaf) { ell(g, ax + Math.cos(ang) * w * 0.45, ay + Math.sin(ang) * w * 0.45, w * 0.4, w * 0.15, '#5f9e48', ang); return; }
+  const h = w * leaf.height / leaf.width, left = Math.abs(ang) > Math.PI / 2;
+  g.save(); g.translate(ax, ay); g.rotate(ang); if (left) g.scale(1, -1); g.drawImage(leaf, 0, -h / 2, w, h); g.restore();
+}
+const plantStalk = (g) => { if (!put(g, pic('stalk'), 180, 196, 40)) { g.strokeStyle = '#4f7a35'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(180, 300); g.lineTo(180, 90); g.stroke(); } };
+const twig = (g, a, b, w = 5, col = '#3f6a2b') => { g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(...a); g.quadraticCurveTo((a[0] + b[0]) / 2, Math.min(a[1], b[1]) - 10, ...b); g.stroke(); };
+
+// onions: they're under the soil. Grab the green tops and pull up till the bulb pops out
+function onion(g, x, y, s = 1, rot = 0, sway = 0) { // (x, y): the bulb's middle
+  g.save(); g.translate(x, y); g.rotate(rot); g.scale(s, s);
+  g.lineCap = 'round';
+  for (const [a, l] of [[-0.32, 64], [-0.08, 82], [0.16, 74], [0.4, 56]]) { // (the green tops, from the bulb's neck)
+    const ang = a + sway, ex = Math.sin(ang) * l, ey = -22 - Math.cos(ang) * l;
+    for (const [w, col] of [[9, '#26331f'], [5.5, '#6fa35a']]) { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(0, -20); g.quadraticCurveTo(Math.sin(ang * 0.4) * l * 0.5, -22 - l * 0.55, ex, ey); g.stroke(); }
+  }
+  g.strokeStyle = '#d9c9a8'; g.lineWidth = 1.5; for (const a of [-6, -2, 2, 6]) { g.beginPath(); g.moveTo(a * 0.6, 18); g.lineTo(a, 28); g.stroke(); }
+  g.fillStyle = '#c98fb0'; g.strokeStyle = '#4a2236'; g.lineWidth = 2.5;
+  g.beginPath(); g.moveTo(0, -24); g.bezierCurveTo(20, -12, 28, 10, 0, 20); g.bezierCurveTo(-28, 10, -20, -12, 0, -24); g.fill(); g.stroke();
+  g.strokeStyle = '#a8668a'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, -20); g.quadraticCurveTo(11, 0, 0, 18); g.moveTo(0, -20); g.quadraticCurveTo(-11, 0, 0, 18); g.stroke();
+  ell(g, -8, -3, 3, 7, '#ecc6da');
+  g.restore();
+}
+export function onionGame(o, c) {
+  const n = c.n, k = picking(o, n, 'Grab the green tops and pull them straight up.', 'All up, roots and all.'), S = POT_Y(0.7);
+  const gap = Math.min(54, 170 / Math.max(1, n - 1));
+  const ons = Array.from({ length: n }, (_, i) => ({ x: 180 + (i - (n - 1) / 2) * gap, lift: 0, pull: 0, out: false }));
+  let held = null, y0 = 0, px = 230, py = 150, crumbT = 0;
+  return {
+    down(x, y) {
+      px = x; py = y;
+      held = ons.filter(q => !q.out && Math.abs(q.x - x) < 36 && y > S - 120 - q.lift * 70 && y < S + 24).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0] || null;
+      if (held) { y0 = y + held.lift * 110; held.pull = held.lift; }
+    },
+    move(x, y) { px = x; py = y; if (held) held.pull = clamp((y0 - y) / 110, 0, 1.3); },
+    up() { held = null; },
+    step(dt) {
+      for (const q of ons) if (!q.out) {
+        if (q === held) q.lift += (Math.min(q.pull, 1.05) - q.lift) * Math.min(1, dt * 7);
+        else q.lift = Math.max(0, q.lift - dt * 1.5); // (let go and it sinks back in)
+        if (q === held && q.lift > 0.15 && (crumbT -= dt) <= 0) { crumbT = 0.07; k.burst(q.x + rnd(-12, 12), S, '#4a3222', 1, 90, 2.5); }
+        if (q.lift >= 1) {
+          q.out = true; held = null; k.burst(q.x, S, '#4a3222', 16, 230, 3.5); o.sound('pop', 0.7);
+          o.pop(['Pop!', 'Out it comes', 'Lovely bulb'][k.sent % 3], q.x, S - 140, GOOD);
+          k.send(q.x, S - 58, (g, x, y, s, r) => onion(g, x, y, s * 0.7, r));
+        }
+      }
+      k.step(dt);
+    },
+    draw(g) {
+      k.back(g);
+      smallPot(g, 0.7);
+      for (const q of ons) if (!q.out) {
+        const tug = q === held ? q.lift : 0, sh = tug > 0.1 ? Math.sin(o.t * 55) * 2.2 * tug : 0, by = S + 12 - q.lift * 70;
+        const sway = q === held ? clamp((px - q.x) * 0.004, -0.3, 0.3) : Math.sin(o.t * 2 + q.x) * 0.04;
+        g.save(); g.beginPath(); g.rect(-50, 0, W + 100, S + 3); g.clip(); onion(g, q.x + sh, by, 1, 0, sway); g.restore(); // (only what's above the soil)
+        ell(g, q.x, S + 3, 17 + q.lift * 6, 4.5, '#2f2016'); // (the hole it's coming up out of)
+      }
+      k.front(g);
+      hand(g, px, py);
+    },
+  };
+}
+
+// pumpkins: too big for a pot, they lie in the patch. Saw through the stalk, then drag it (or tap it) into the wheelbarrow
+function pumpkin(g, x, y, r, rot = 0) { // (x, y): its middle
+  g.save(); g.translate(x, y); g.rotate(rot);
+  g.strokeStyle = '#4a2a12'; g.lineWidth = 3;
+  for (const [dx, w, col] of [[-0.5, 0.5, '#d9771f'], [0.5, 0.5, '#d9771f'], [-0.24, 0.5, '#ec9a3a'], [0.24, 0.5, '#ec9a3a'], [0, 0.4, '#f0a443']]) { g.fillStyle = col; g.beginPath(); g.ellipse(dx * r, 0, w * r, r * 0.78, 0, 0, 7); g.fill(); g.stroke(); }
+  ell(g, -0.24 * r, -0.36 * r, 0.1 * r, 0.22 * r, '#ffd08a');
+  g.fillStyle = '#5b6b2a'; g.strokeStyle = '#26331f'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(-6, -r * 0.7); g.lineTo(-4, -r * 0.7 - 16); g.lineTo(6, -r * 0.7 - 18); g.lineTo(6, -r * 0.7); g.closePath(); g.fill(); g.stroke();
+  g.restore();
+}
+function barrow(g, x, y, load, r) {
+  g.strokeStyle = '#26331f'; g.lineCap = 'round';
+  g.lineWidth = 7; g.beginPath(); g.moveTo(x + 30, y - 4); g.lineTo(x + 78, y - 26); g.stroke(); g.lineWidth = 4; g.strokeStyle = '#8a5a32'; g.stroke(); // (a handle)
+  load.forEach((_, i) => pumpkin(g, x - 26 + (i % 2) * 34 + (i > 1 ? 14 : 0), y - 30 - (i > 1 ? 22 : 0), r * 0.62, (i % 2 ? 0.2 : -0.15)));
+  g.fillStyle = '#6f7d3c'; g.strokeStyle = '#26331f'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(x - 60, y - 26); g.lineTo(x + 52, y - 26); g.lineTo(x + 36, y + 12); g.lineTo(x - 46, y + 12); g.closePath(); g.fill(); g.stroke();
+  box(g, x - 58, y - 26, 108, 6, '#8a9a4f', 3);
+  g.lineWidth = 4; g.beginPath(); g.moveTo(x + 28, y + 12); g.lineTo(x + 30, y + 30); g.stroke();
+  ell(g, x - 34, y + 22, 15, 15, '#26331f'); ell(g, x - 34, y + 22, 9, 9, '#5a5a5a'); ell(g, x - 34, y + 22, 3, 3, '#26331f');
+}
+export function pumpkinGame(o, c) {
+  const n = c.n, at = { x: 270, y: 398 }, r = n > 2 ? 40 : 48, V = 226;
+  const k = picking(o, n, 'Saw through each stalk, then drag the pumpkin into the wheelbarrow (or just tap it).', 'All in. Mind your back.', { at, basket: false });
+  const span = Math.min(110, 200 / Math.max(1, n - 1));
+  const pk = Array.from({ length: n }, (_, i) => { const x = 160 + (i - (n - 1) / 2) * span, y = 312 - (i % 2) * 18; return { x, y, tx: x, ty: y, saw: 0, cut: false, in: false, roll: false, tilt: 0, hop: 0 }; });
+  const load = [];
+  let px = 260, py = 150, sawing = null, held = null, off = [0, 0], lastX = 0, moved = 0, dustT = 0, sawWob = 0;
+  const stemTop = (p) => [p.x, p.y - r * 0.7 - 16];
+  const into = (p) => { p.in = true; load.push(p); k.got++; o.sound('pop', 0.8); k.burst(at.x - 10, at.y - 30, '#5a3d2b', 10, 160, 3); o.pop(['Thud!', 'Heavy one', 'In she goes'][(k.got - 1) % 3], at.x - 40, at.y - 90, GOOD); };
+  return {
+    down(x, y) {
+      px = x; py = y; moved = 0; lastX = x;
+      held = pk.find(p => p.cut && !p.in && !p.roll && Math.hypot(p.x - x, p.y - y) < r + 6) || null;
+      if (held) { off = [held.x - x, held.y - y]; return; }
+      sawing = pk.find(p => !p.cut && Math.hypot(stemTop(p)[0] - x, stemTop(p)[1] + 10 - y) < 52) || null;
+    },
+    move(x, y) {
+      moved += Math.hypot(x - px, y - py); px = x; py = y;
+      if (held) { held.tx = x + off[0]; held.ty = y + off[1]; return; }
+      if (sawing) {
+        const [sx, sy] = stemTop(sawing);
+        if (Math.hypot(sx - x, sy + 10 - y) > 80) { sawing = null; return; }
+        sawing.saw += Math.abs(x - lastX) / 320; sawWob = 1;
+        if ((dustT -= Math.abs(x - lastX)) < 0) { dustT = 18; k.burst(sx, sy + 4, '#d9c08a', 2, 110, 2); }
+        if (sawing.saw >= 1) { const p = sawing; p.cut = true; p.hop = 1; sawing = null; o.sound('pop', 0.6); k.burst(sx, sy, '#5b6b2a', 8, 150, 3); o.pop('Free!', sx, sy - 30, GOOD); }
+      }
+      lastX = x;
+    },
+    up() {
+      sawing = null;
+      if (held) {
+        const p = held; held = null;
+        if (moved < 12 || Math.hypot(p.x - at.x, p.y - (at.y - 30)) < 90) p.roll = true; // (a tap, or dropped near enough: it goes in)
+        else p.ty = Math.max(p.ty, 250);
+      }
+    },
+    step(dt) {
+      sawWob = Math.max(0, sawWob - dt * 4);
+      for (const p of pk) if (!p.in) {
+        if (p.roll) { p.x += (at.x - 10 - p.x) * Math.min(1, dt * 4); p.y += (at.y - 40 - p.y) * Math.min(1, dt * 4); p.tilt += dt * 8; if (Math.hypot(p.x - at.x + 10, p.y - at.y + 40) < 12) into(p); continue; }
+        if (p.cut) { const e = Math.min(1, dt * (p === held ? 6 : 8)), vx = (p.tx - p.x) * e; p.x += vx; p.y += (p.ty - p.y) * e; p.tilt = p.tilt * 0.85 + vx * 0.02; } // (heavy: it lags behind your finger)
+        p.hop = Math.max(0, p.hop - dt * 3);
+      }
+      k.step(dt);
+    },
+    draw(g) {
+      k.back(g);
+      ell(g, 170, 318, 178, 46, '#5a3d2b'); ell(g, 170, 312, 168, 38, '#654633'); // (the patch)
+      g.strokeStyle = '#26331f'; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.moveTo(-10, V + 10); g.bezierCurveTo(90, V - 30, 200, V + 30, 370, V - 6); g.stroke();
+      g.strokeStyle = '#5d8f3a'; g.lineWidth = 5; g.stroke(); // (the vine along the back)
+      for (const [x, a] of [[40, -2.4], [120, -0.6], [205, -2.7], [300, -0.5]]) leafAt(g, x, V + (x === 120 ? -6 : 2), a, 80);
+      for (const p of pk) if (!p.in && !p.cut) { const [sx, sy] = stemTop(p); twig(g, [sx, sy + 2], [sx + 14, V + 4], 5, '#5d8f3a'); } // (each one's stalk up to the vine)
+      for (const p of [...pk].sort((a, b) => a.y - b.y)) if (!p.in) {
+        pumpkin(g, p.x, p.y - Math.sin(p.hop * Math.PI) * 10, r, p.tilt + (p === sawing ? Math.sin(o.t * 40) * 0.02 : 0));
+        if (!p.cut && p.saw > 0) { const [sx, sy] = stemTop(p); g.strokeStyle = '#ffffffcc'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.arc(sx, sy + 4, 18, -Math.PI / 2, -Math.PI / 2 + p.saw * Math.PI * 2); g.stroke(); }
+      }
+      barrow(g, at.x, at.y, load, r);
+      k.front(g);
+      if (held) hand(g, px, py); else emoji(g, '🪚', px + 16, py - 8, 46, Math.sin(o.t * 30) * 0.15 * sawWob);
+    },
+  };
+}
+
+// sunflowers: one big head. Snip it off, it lands in front of you, then rub the seeds out with your hand
+function sunHead(g, x, y, R, rot, seeds) {
+  g.save(); g.translate(x, y); g.rotate(rot);
+  g.strokeStyle = '#5a3a10'; g.lineWidth = 2.5;
+  for (let i = 0; i < 18; i++) { g.save(); g.rotate(i / 18 * Math.PI * 2); g.fillStyle = i % 2 ? '#f2c12e' : '#e8ad1c'; g.beginPath(); g.ellipse(0, -R * 0.8, R * 0.14, R * 0.3, 0, 0, 7); g.fill(); g.stroke(); g.restore(); }
+  g.fillStyle = '#5b3418'; g.beginPath(); g.arc(0, 0, R * 0.6, 0, 7); g.fill(); g.stroke();
+  for (const sd of seeds) {
+    const sx = sd.x * R, sy = sd.y * R;
+    if (sd.out) ell(g, sx, sy, R * 0.022, R * 0.022, '#8a5a32');
+    else { ell(g, sx, sy, R * 0.028, R * 0.045, '#2a1a0e', sd.a); ell(g, sx, sy, R * 0.01, R * 0.03, '#d9cdb0', sd.a); }
+  }
+  g.restore();
+}
+const seedPile = (g, x, y, s, r) => { g.save(); g.translate(x, y); g.rotate(r); g.scale(s, s); for (const [a, b, t] of [[-8, 2, 0.4], [0, -4, -0.3], [8, 3, 1], [-3, 7, 2], [5, -9, 0.8], [-10, -6, 1.6]]) { ell(g, a, b, 3.5, 6, '#2a1a0e', t); ell(g, a, b, 1.2, 4, '#d9cdb0', t); } g.restore(); };
+export function sunflowerGame(o, c) {
+  const n = c.n, k = picking(o, n, 'Snip the head off its stalk.', 'Every last seed. The birds will be furious.'), S = POT_Y(0.45);
+  const seeds = []; for (let i = 0; i < 130; i++) { const rr = 0.54 * Math.sqrt((i + 0.5) / 130), a = i * 2.39996; seeds.push({ x: Math.cos(a) * rr, y: Math.sin(a) * rr, a, out: false }); }
+  const HEAD = { x: 182, y: 96, R: 62, rot: -0.12 }, END = { x: 175, y: 222, R: 122, rot: 0.25 };
+  let stage = 'cut', fall = 0, prev = null, px = 250, py = 170, gone = 0, handfuls = 0;
+  const headNow = () => { const t = 1 - (1 - fall) ** 3, l = (a, b) => a + (b - a) * t; return { x: l(HEAD.x, END.x), y: l(HEAD.y, END.y) - Math.sin(fall * Math.PI) * 40, R: l(HEAD.R, END.R), rot: l(HEAD.rot, END.rot) + Math.sin(fall * Math.PI) * 0.6 }; };
+  const rub = (x, y) => {
+    const c0 = Math.cos(END.rot), s0 = Math.sin(END.rot);
+    for (const sd of seeds) if (!sd.out) {
+      const sx = END.x + (sd.x * c0 - sd.y * s0) * END.R, sy = END.y + (sd.x * s0 + sd.y * c0) * END.R;
+      if (Math.hypot(sx - x, sy - y) < 24) { sd.out = true; gone++; k.burst(sx, sy, '#2a1a0e', 1, 120, 2.2); if (gone % 4 === 0) k.send(sx, sy, (g, X, Y) => ell(g, X, Y, 2.5, 4, '#2a1a0e'), 1, false); }
+    }
+    while (handfuls < n && gone / seeds.length >= (handfuls + 1) / n * 0.85) { handfuls++; o.sound('pop', 0.4); k.send(x, y, seedPile); if (handfuls < n) o.pop(['Lovely', 'Keep rubbing', 'Nearly'][handfuls - 1] || 'More', x, y - 30, GOOD); }
+    if (handfuls >= n && stage === 'rub') { stage = 'done'; for (const sd of seeds) sd.out = true; o.pop('Bald!', END.x, END.y - 90, GOOD); }
+  };
+  return {
+    down(x, y) { prev = [x, y]; px = x; py = y; if (stage === 'rub') rub(x, y); },
+    move(x, y) {
+      if (prev && stage === 'cut' && seg(prev, [x, y], [180, 210], [181, 138])) { stage = 'fall'; o.sound('pop', 0.6); o.pop('Snip!', 180, 150, GOOD); k.burst(181, 160, '#5d9a3e', 7, 130); }
+      if (prev && stage === 'rub') { const d = Math.hypot(x - prev[0], y - prev[1]), steps = Math.max(1, Math.ceil(d / 8)); for (let i = 1; i <= steps; i++) rub(prev[0] + (x - prev[0]) * i / steps, prev[1] + (y - prev[1]) * i / steps); }
+      px = x; py = y; if (prev) prev = [x, y];
+    },
+    up() { prev = null; },
+    step(dt) {
+      if (stage === 'fall' && (fall += dt / 0.65) >= 1) { fall = 1; stage = 'rub'; o.sound('pop', 0.8); k.burst(END.x, END.y + 60, '#e8ad1c', 10, 160, 3); o.hint('Now rub the seeds out of it with your hand.'); }
+      k.step(dt);
+    },
+    draw(g) {
+      k.back(g);
+      if (fall < 1) {
+        g.globalAlpha = 1 - fall;
+        smallPot(g, 0.45);
+        g.strokeStyle = '#26331f'; g.lineWidth = 12; g.lineCap = 'round'; g.beginPath(); g.moveTo(180, S); g.quadraticCurveTo(176, 220, 181, 138); g.stroke(); g.strokeStyle = '#5d9a3e'; g.lineWidth = 8; g.stroke();
+        leafAt(g, 179, 250, -2.6, 84); leafAt(g, 179, 214, -0.45, 84);
+        if (stage === 'cut') { g.strokeStyle = '#26331f'; g.lineWidth = 10; g.beginPath(); g.moveTo(181, 140); g.lineTo(182, 110); g.stroke(); g.strokeStyle = '#5d9a3e'; g.lineWidth = 6; g.stroke(); }
+        g.globalAlpha = 1;
+      }
+      const h = stage === 'cut' ? { ...HEAD, rot: HEAD.rot + Math.sin(o.t * 1.6) * 0.04 } : headNow();
+      sunHead(g, h.x, h.y, h.R, h.rot, seeds);
+      k.front(g);
+      if (stage === 'cut') { if (!put(g, pic('secateurs'), px + 12, py - 12, 60, prev ? Math.sin(o.t * 30) * 0.2 : 0)) emoji(g, '✂️', px + 10, py - 10, 40); }
+      else hand(g, px, py);
+    },
+  };
+}
+
+// tomatoes: pick the red ones (tap them, or sweep over them). The green ones aren't ready and just wobble
+function tomato(g, x, y, s, rot, ripe) {
+  g.save(); g.translate(x, y); g.rotate(rot); g.scale(s, s);
+  g.fillStyle = ripe ? '#d8392f' : '#8cbf4e'; g.strokeStyle = ripe ? '#4a1410' : '#26331f'; g.lineWidth = 2.5;
+  g.beginPath(); g.ellipse(0, 0, 17, 15, 0, 0, 7); g.fill(); g.stroke();
+  ell(g, -6, -5, 4.5, 3, ripe ? '#ff8f80' : '#cde89a');
+  for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * Math.PI * 2 / 5; ell(g, Math.cos(a) * 5, -13 + Math.sin(a) * 2.5, 5.5, 2, '#2f6a2a', a); }
+  g.restore();
+}
+export function tomatoGame(o, c) {
+  const n = c.n, k = picking(o, n, 'Pick the red ones. Leave the green ones: they need a few more days.', 'All the ripe ones. The green lot can wait.');
+  const spots = [[124, 150], [238, 136], [144, 214], [222, 206], [114, 262], [248, 254], [172, 108], [204, 262]].sort(() => Math.random() - 0.5);
+  const ts = spots.slice(0, n + 2).map(([x, y], i) => ({ x: x + rnd(-5, 5), y: y + rnd(-5, 5), ripe: i < n, off: false, wob: 0 }));
+  let pressed = false, px = 250, py = 160;
+  const pick = (x, y, tap) => {
+    const t = ts.filter(t => !t.off && Math.hypot(t.x - x, t.y - y) < 28).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+    if (!t) return;
+    if (t.ripe) { t.off = true; o.sound('pop', 0.6); k.burst(t.x, t.y, '#3f7d33', 4, 110, 2.5); o.pop(['Plip!', 'Juicy', 'Ripe one'][k.sent % 3], t.x, t.y - 30, GOOD); k.send(t.x, t.y, (g, X, Y, s, r) => tomato(g, X, Y, s, r, true)); }
+    else if (t.wob < 0.4) { t.wob = 1; if (tap) { o.sound('blip', 0.3); o.pop('Not yet', t.x, t.y - 30, INK); } }
+  };
+  return {
+    down(x, y) { pressed = true; px = x; py = y; pick(x, y, true); },
+    move(x, y) { px = x; py = y; if (pressed) pick(x, y, false); },
+    up() { pressed = false; },
+    step(dt) { for (const t of ts) t.wob = Math.max(0, t.wob - dt * 1.6); k.step(dt); },
+    draw(g) {
+      k.back(g);
+      smallPot(g, 0.45);
+      for (const [y, a] of [[262, -2.75], [236, -0.35], [176, -2.55], [150, -0.5], [112, -2.9]]) leafAt(g, 180, y, a, 84);
+      plantStalk(g);
+      for (const t of ts) if (!t.off) twig(g, [180, t.y - 30], [t.x, t.y - 13], 4);
+      for (const t of ts) if (!t.off) tomato(g, t.x, t.y, 1, Math.sin(o.t * 30) * 0.3 * t.wob, t.ripe);
+      k.front(g);
+      hand(g, px, py);
+    },
+  };
+}
+
+// cucumbers: hiding under big floppy leaves. Brush the leaves aside, then grab what's underneath
+function cucumber(g, x, y, s = 1, rot = 0) { // (x, y): its middle; it hangs down
+  g.save(); g.translate(x, y); g.rotate(rot); g.scale(s, s);
+  g.fillStyle = '#3f7d33'; g.strokeStyle = '#1e3318'; g.lineWidth = 2.5; g.beginPath(); g.ellipse(0, 0, 11, 32, 0, 0, 7); g.fill(); g.stroke();
+  ell(g, -4, -4, 3, 20, '#6fae5a');
+  g.fillStyle = '#d9e8b0'; for (const [a, b] of [[4, -18], [-5, 8], [5, 14], [-3, -14], [3, 0], [-6, 22]]) { g.beginPath(); g.arc(a, b, 1.3, 0, 7); g.fill(); }
+  ell(g, 0, 32, 4, 3, '#f2c12e'); // (the old flower)
+  g.restore();
+}
+function bigLeaf(g, x, y, r, rot) { // a big scalloped leaf centred on (x, y), its stalk end off to the left (-x)
+  g.save(); g.translate(x, y); g.rotate(rot); g.scale(1, 0.86);
+  g.fillStyle = '#4a8f3f'; g.strokeStyle = '#1e3318'; g.lineWidth = 3;
+  const L = 7, at = (a, rr) => [Math.cos(a) * rr, Math.sin(a) * rr];
+  g.beginPath(); g.moveTo(...at(Math.PI, r * 0.7));
+  for (let i = 1; i <= L; i++) { const a0 = Math.PI + (i - 1) / L * Math.PI * 2, a1 = Math.PI + i / L * Math.PI * 2; g.quadraticCurveTo(...at((a0 + a1) / 2, r * 1.18), ...at(a1, i === L ? r * 0.7 : r * 0.86)); }
+  g.closePath(); g.fill(); g.stroke();
+  ell(g, r * 0.1, -r * 0.3, r * 0.45, r * 0.25, '#5fa64f');
+  g.strokeStyle = '#2f6a2a'; g.lineWidth = 2; for (const a of [-1.2, -0.5, 0, 0.5, 1.2]) { g.beginPath(); g.moveTo(-r * 0.62, 0); g.lineTo(...at(a, r * 0.8)); g.stroke(); }
+  g.restore();
+}
+export function cucumberGame(o, c) {
+  const n = c.n, k = picking(o, n, 'Brush the big leaves aside to find the cucumbers, then grab them.', 'Found every one.');
+  const m = n + 2, hide = Array.from({ length: m }, (_, i) => i).sort(() => Math.random() - 0.5).slice(0, n);
+  const lv = Array.from({ length: m }, (_, i) => {
+    const side = i % 2 ? 1 : -1, y = 116 + i * (168 / (m - 1)), ang = side > 0 ? 0.3 : Math.PI - 0.3;
+    return { side, a: [180, y], ang, open: 0, to: 0, cu: hide.includes(i) ? { off: false } : null };
+  });
+  const centre = (l) => { const ang = l.ang - l.side * 1.45 * l.open; return [l.a[0] + Math.cos(ang) * 66, l.a[1] + Math.sin(ang) * 66, ang]; };
+  const cuAt = (l) => [l.a[0] + Math.cos(l.ang) * 64, l.a[1] + Math.sin(l.ang) * 64 + 12];
+  let prev = null, px = 250, py = 160;
+  const touch = (x, y, tap) => {
+    for (const l of lv) if (l.cu && !l.cu.off && l.open > 0.8) { const [cx, cy] = cuAt(l); if (Math.hypot(cx - x, cy - y) < 30) { l.cu.off = true; o.sound('pop', 0.6); o.pop(['Got one', 'Whopper', 'Crunchy'][k.sent % 3], cx, cy - 40, GOOD); k.send(cx, cy, cucumber, 0.9); return; } }
+    for (const l of [...lv].reverse()) if (l.to < 1) { const [lx, ly] = centre(l); if (Math.hypot(lx - x, ly - y) < 46) { l.to = 1; o.sound('pop', 0.15); k.burst(lx, ly, '#4a8f3f', 3, 90, 3); if (tap) return; } }
+  };
+  return {
+    down(x, y) { prev = [x, y]; px = x; py = y; touch(x, y, true); },
+    move(x, y) { px = x; py = y; if (prev) { touch(x, y, false); prev = [x, y]; } },
+    up() { prev = null; },
+    step(dt) { for (const l of lv) l.open += (l.to - l.open) * Math.min(1, dt * 7); k.step(dt); },
+    draw(g) {
+      k.back(g);
+      smallPot(g, 0.45);
+      g.strokeStyle = '#c9a66b'; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(170, 300); g.lineTo(166, 70); g.moveTo(192, 300); g.lineTo(196, 70); g.stroke(); // (canes it climbs)
+      plantStalk(g);
+      for (const l of lv) if (l.cu && !l.cu.off) { const [cx, cy] = cuAt(l); twig(g, l.a, [cx, cy - 30], 4); cucumber(g, cx, cy, 1, l.side * 0.12); }
+      for (const l of lv) { const [lx, ly, ang] = centre(l); twig(g, l.a, [l.a[0] + Math.cos(ang) * 26, l.a[1] + Math.sin(ang) * 26], 4); bigLeaf(g, lx, ly, 44, ang); }
+      k.front(g);
+      hand(g, px, py);
+    },
+  };
+}
+
+// chillies: gloves on first (they burn), then grab the plant and give it a good shake till they drop off
+function chilli(g, x, y, s = 1, rot = 0) { // hanging from (x, y)
+  g.save(); g.translate(x, y); g.rotate(rot); g.scale(s, s);
+  g.fillStyle = '#e0532a'; g.strokeStyle = '#4a1410'; g.lineWidth = 2.5;
+  g.beginPath(); g.moveTo(-7, 4); g.quadraticCurveTo(-10, 28, 5, 42); g.quadraticCurveTo(1, 24, 7, 4); g.closePath(); g.fill(); g.stroke();
+  ell(g, -3.5, 15, 1.8, 8, '#ff9a72');
+  g.fillStyle = '#3f8a3f'; g.beginPath(); g.ellipse(0, 3, 8.5, 4, 0, 0, 7); g.fill(); g.stroke();
+  g.strokeStyle = '#3f8a3f'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 0); g.lineTo(-1, -7); g.stroke();
+  g.restore();
+}
+export function chilliGame(o, c) {
+  const n = c.n, k = picking(o, n, 'These burn. Tap the rubber gloves to put them on first.', 'All off, and your fingers are fine.'), S = POT_Y(0.5), P = [180, S], G = { x: 64, y: 388 };
+  const spots = [[122, 160], [240, 146], [134, 214], [230, 204], [156, 120], [208, 108]].slice(0, n);
+  const ch = spots.map(([x, y]) => ({ x, y, on: true, fx: 0, fy: 0, vx: 0, vy: 0, falling: false, r: 0 }));
+  let gloves = false, grab = null, ang = 0, av = 0, shake = 0, cool = 0, px = 250, py = 160, toldOff = -9;
+  const world = (x, y) => { const dx = x - P[0], dy = y - P[1], cs = Math.cos(ang), sn = Math.sin(ang); return [P[0] + dx * cs - dy * sn, P[1] + dx * sn + dy * cs]; };
+  const onPlant = (x, y) => y < S + 10 && y > 70 && Math.abs(x - 180) < 130;
+  return {
+    down(x, y) {
+      px = x; py = y;
+      if (!gloves) {
+        if (Math.hypot(x - G.x, y - G.y) < 46) { gloves = true; o.sound('pop', 0.7); o.pop('Snap! Gloves on', G.x + 40, G.y - 50, GOOD); o.hint('Grab the plant and give it a good shake.'); }
+        else if (onPlant(x, y) && o.t - toldOff > 1) { toldOff = o.t; o.sound('blip', 0.3); o.pop('Gloves first!', x, y - 30, INK); }
+        return;
+      }
+      if (onPlant(x, y)) grab = { x0: x - ang / 0.45 * 80, tgt: ang };
+    },
+    move(x, y) { px = x; py = y; if (grab) grab.tgt = clamp((x - grab.x0) / 80, -1, 1) * 0.45; },
+    up() { grab = null; },
+    step(dt) {
+      av += ((grab ? grab.tgt : 0) - ang) * 70 * dt; av *= Math.exp(-dt * 3); ang += av * dt;
+      shake += Math.abs(av) * dt; cool -= dt;
+      const left = ch.filter(q => q.on);
+      if (grab && left.length && shake > 0.45 && cool <= 0) { // (enough shaking: one drops off)
+        const q = left.sort((a, b) => Math.abs(b.x - 180) - Math.abs(a.x - 180))[Math.floor(Math.random() * Math.min(2, left.length))];
+        const [wx, wy] = world(q.x, q.y + 20), dx = wx - P[0], dy = wy - P[1];
+        Object.assign(q, { on: false, falling: true, fx: wx, fy: wy, vx: -av * dy * 0.6, vy: av * dx * 0.6 - 60, r: 0 });
+        shake = 0; cool = 0.2; o.sound('pop', 0.45); o.pop(['Plop!', 'Ooh, hot one', 'Down it comes', 'Spicy'][(n - left.length) % 4], wx, wy - 30, GOOD);
+      }
+      for (const q of ch) if (q.falling) {
+        q.vy += 900 * dt; q.fx += q.vx * dt; q.fy += q.vy * dt; q.r += dt * 8;
+        if (q.fy > 392) { q.falling = false; k.burst(q.fx, 392, '#5a3d2b', 4, 100, 2.5); k.send(q.fx, 392, (g, X, Y, s, r) => chilli(g, X, Y - 20, s, r)); }
+      }
+      k.step(dt);
+    },
+    draw(g) {
+      k.back(g);
+      smallPot(g, 0.5);
+      g.save(); g.translate(...P); g.rotate(ang); g.translate(-P[0], -P[1]);
+      g.strokeStyle = '#26331f'; g.lineWidth = 10; g.lineCap = 'round'; g.beginPath(); g.moveTo(180, S); g.quadraticCurveTo(184, 200, 180, 96); g.stroke(); g.strokeStyle = '#4f7a35'; g.lineWidth = 6; g.stroke();
+      for (const [x, y] of spots) twig(g, [180, y + 40], [x, y], 5, '#4f7a35');
+      for (const [y, a] of [[250, -2.7], [226, -0.4], [176, -2.4], [150, -0.6], [110, -2.9], [100, -0.3]]) leafAt(g, 180, y, a, 70);
+      ch.forEach((q, i) => { if (q.on) chilli(g, q.x, q.y, 1, -ang * 0.8 + Math.sin(o.t * 3 + i) * 0.06 - av * 0.03); });
+      g.restore();
+      for (const q of ch) if (q.falling) chilli(g, q.fx, q.fy - 20, 1, q.r);
+      if (!gloves) { emoji(g, '🧤', G.x, G.y + Math.sin(o.t * 4) * 3, 58); g.strokeStyle = '#ffffffaa'; g.lineWidth = 3; g.beginPath(); g.arc(G.x, G.y, 36 + Math.sin(o.t * 5) * 3, 0, 7); g.stroke(); }
+      k.front(g);
+      if (gloves) emoji(g, '🧤', px + 12, py - 10, 42, grab ? Math.sin(o.t * 20) * 0.1 : 0);
+    },
+  };
+}
+
 // ----- harvesting: snip each bud off at its stalk (hack away: the leaves can go too) -----
 export function harvestGame(o, c) {
   if (c.crop === CROPS.moon) return mushGame(o, c); // (they come off a grow kit)
   if (c.crop === CROPS.cactus) return cactusGame(o, c); // (prickly pears: twisted off with tongs)
+  const own = { onion: onionGame, pumpkin: pumpkinGame, sunflower: sunflowerGame, tomato: tomatoGame, cucumber: cucumberGame, chilli: chilliGame };
+  for (const key in own) if (c.crop === CROPS[key]) return own[key](o, c); // (each picked its own way)
   const n = c.n, parts = [], basket = { x: 300, y: 402 }, order = [];
   for (let b = 0, l = 0; b < n || l < 3;) if (b < n && (order.length % 2 === 0 || l >= 3)) { order.push(true); b++; } else { order.push(false); l++; } // (buds and leaves, taking turns)
   let nb = 0, nl = 0;

@@ -150,7 +150,13 @@ export class Graphics {
   setNight() { /* (no night glow: it didn't suit the flat cartoon look) */ }
 
   render(dt) {
-    if (this.high && this.composer) this.composer.render(dt);
+    if (this.high && this.composer) {
+      // The composer swaps its two buffers an odd number of times a frame, so the scene lands in the other one each
+      // frame: point the ambient occlusion at this frame's depth (reading last frame's made the shading flicker)
+      const depth = this.composer.readBuffer.depthTexture, ao = this.ao;
+      if (ao.depthTexture !== depth) { ao.depthTexture = ao.gtaoMaterial.uniforms.tDepth.value = ao.pdMaterial.uniforms.tDepth.value = depth; }
+      this.composer.render(dt);
+    }
     else this.outline.render(this.scene, this.camera);
     // Auto: watch how long frames take once things have settled, and step down a tier at a time if it's slow
     if (this.checked || document.hidden) return;

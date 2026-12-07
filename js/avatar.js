@@ -19,7 +19,9 @@ export const HAIR_STYLES = ['Short', 'Long', 'Bun', 'Curly', 'Ponytail', 'Buzz']
 /** Clothes (free). Tops with an open front show an undershirt in the `inner` colour. */
 export const CLOTHES = {
   top: [{ name: 'Sweater', icon: '🧶' }, { name: 'Cardigan', icon: '🧥', open: true }, { name: 'Overshirt', icon: '👔', open: true, pockets: true, rolled: true },
-    { name: 'Field jacket', icon: '🧥', open: true, pockets: true, rolled: true }],
+    { name: 'Field jacket', icon: '🧥', open: true, pockets: true, rolled: true },
+    // (only the body being tried out has a hoodie for now: see DEV_BODY)
+    ...(/^(localhost|127\.0\.0\.1)$/.test(location.hostname) || new URLSearchParams(location.search).get('body') === 'dev' ? [{ name: 'Hoodie', icon: '🧥' }] : [])],
   bottom: [{ name: 'Trousers', icon: '👖' }, { name: 'Rolled cuffs', icon: '👖', cuffs: true }],
   shoes: [{ name: 'Sneakers', icon: '👟' }, { name: 'Boots', icon: '🥾', boots: true }, { name: 'Loafers', icon: '👞', low: true }],
 };
@@ -73,6 +75,10 @@ const BROW_GEO = new THREE.BoxGeometry(0.056, 0.017, 0.014);
 // a material named col_<hex> is that colour (shared by everyone)
 const HAIR_KIT = ['Hair', 'Hair_Long', 'Hair_Bun', 'Hair_Curly', 'Hair_Ponytail', 'Hair_Buzz'];
 const HAT_KIT = [null, 'Hat_Cap', 'Beanie', 'Hat_Cowboy', 'Hat_Party', 'Hat_Tinfoil', 'Hat_Crown'];
+// The hand-made clothes on the newer body (by CLOTHES index; null = the body's own Shirt / Pants / shoes). A top is worn
+// over the Shirt (which shows down an open front, in the "Underneath" colour); trousers and shoes replace the body's own.
+const OUTFIT_KIT = { top: [null, 'Top_Cardigan', 'Top_Overshirt', 'Top_FieldJacket', 'Top_Hoodie'], bottom: [null, 'Pants_Rolled'], shoes: [null, 'Shoes_Boots', 'Shoes_Loafers'] };
+const OUTFIT_INDEX = new Map(); // which triangles of the body to draw, per outfit (shared by everyone wearing it)
 const KIT_MATS = {};
 const kitMat = (name) => KIT_MATS[name] ||= std(/^col_[0-9a-f]{6}$/i.test(name) ? '#' + name.slice(4) : name === 'Beanie' ? '#5d6b62' : '#888888');
 // dark ink-brown like the concept's, and drawn over a fringe (pulled towards the camera in the depth test, not in space)
@@ -116,8 +122,21 @@ const loadBody = () => new GLTFLoader().loadAsync('assets/models/body.glb');
   for (const p of parts) if (p.material.name === 'Under') p.removeFromParent();
   parts = parts.filter(p => p.material.name !== 'Under');
   let from = 0;
-  BODY_PARTS = parts.map(p => { const n = p.geometry.attributes.position.count; from += n; return { name: p.material.name, from: from - n, n }; });
+  let ifrom = 0;
+  BODY_PARTS = parts.map(p => {
+    const n = p.geometry.attributes.position.count, ni = p.geometry.index.count; from += n; ifrom += ni;
+    // a part of one of the extra clothes is named '<piece>:<role>' (see make_character_fbx.py)
+    const [piece, role] = p.material.name.includes(':') ? p.material.name.split(':') : [null, p.material.name];
+    return { name: role, piece, from: from - n, n, ifrom: ifrom - ni, ni };
+  });
   BODY_HEAD = BODY_PARTS.some(p => p.name === 'Eye'); // (the body from make_character_fbx.py brings its own head: see fitModel)
+  // (pieces modelled elsewhere may bring extra channels, like UVs: keep only what every part has, or they won't merge)
+  const common = (get) => Object.keys(get(parts[0].geometry)).filter(k => parts.every(p => k in get(p.geometry)));
+  const attrs = common(g => g.attributes), morphs = common(g => g.morphAttributes);
+  for (const { geometry: g } of parts) {
+    for (const k of Object.keys(g.attributes)) if (!attrs.includes(k)) g.deleteAttribute(k);
+    for (const k of Object.keys(g.morphAttributes)) if (!morphs.includes(k)) delete g.morphAttributes[k];
+  }
   const whole = mergeGeometries(parts.map(p => p.geometry));
   whole.morphTargetsRelative = parts[0].geometry.morphTargetsRelative; // (merging forgets this, and any body shape but the plain one vanishes)
   parts[0].geometry = whole;
@@ -341,11 +360,37 @@ export class Avatar {
   }
   /** Skin, shirt, trousers and shoe colours. */
   paintBody() {
-    const mats = { Skin: this.m.skin, Shirt: this.m.shirt, Pants: this.m.pants, Shoes: this.m.shoe, Eye: EYE_WHITE, Iris: this.m.dark };
-    for (const { geometry: { attributes: { color } } } of this.bodyMeshes || []) {
-      for (const { name, from, n } of BODY_PARTS) { const c = (mats[name] || this.m.shirt).color; for (let i = from; i < from + n; i++) color.setXYZ(i, c.r, c.g, c.b); }
+    if (!this.bodyMeshes?.length || !this.look) return;
+    // which of the hand-made clothes are on (see OUTFIT_KIT): the rest of the body's triangles are left out
+    const L = this.look, has = (n) => n && BODY_PARTS.some(p => p.piece === n);
+    const top = has(OUTFIT_KIT.top[L.top]) ? OUTFIT_KIT.top[L.top] : null, bottom = has(OUTFIT_KIT.bottom[L.bottom]) ? OUTFIT_KIT.bottom[L.bottom] : null;
+    const shoes = has(OUTFIT_KIT.shoes[L.shoes]) ? OUTFIT_KIT.shoes[L.shoes] : null, over = top && CLOTHES.top[L.top].open;
+    const shown = (p) => p.piece ? p.piece === top || p.piece === bottom || p.piece === shoes
+      : !(p.name === 'Shirt' && top && !over) && !(p.name === 'Pants' && bottom) && !(p.name === 'Shoes' && shoes);
+    const key = [top, bottom, shoes].join();
+    const cols = { Skin: this.m.skin.color, Pants: this.m.pants.color, Shoes: this.m.shoe.color, Eye: EYE_WHITE.color, Iris: this.m.dark.color,
+      Sole: new THREE.Color('#2b2420'), ShirtTrim: this.m.shirt.color.clone().multiplyScalar(0.72), PantsTrim: this.m.pants.color.clone().multiplyScalar(0.8) };
+    for (const m of this.bodyMeshes) {
+      const { color } = m.geometry.attributes;
+      for (const p of BODY_PARTS) {
+        if (!shown(p)) continue;
+        // the body's own Shirt is the undershirt under an open top
+        const c = p.name === 'Shirt' ? (p.piece || !over ? this.m.shirt : this.m.inner).color : cols[p.name] || kitMat(p.name).color;
+        for (let i = p.from; i < p.from + p.n; i++) color.setXYZ(i, c.r, c.g, c.b);
+      }
       color.needsUpdate = true;
+      if (!BODY_PARTS.some(p => p.piece)) continue;
+      if (!OUTFIT_INDEX.has(key)) {
+        const all = m.userData.allIndex ||= m.geometry.index.array, keep = [];
+        for (const p of BODY_PARTS) if (shown(p)) keep.push(all.subarray(p.ifrom, p.ifrom + p.ni));
+        const out = new all.constructor(keep.reduce((a, k) => a + k.length, 0)); let o = 0;
+        for (const k of keep) { out.set(k, o); o += k.length; }
+        OUTFIT_INDEX.set(key, new THREE.BufferAttribute(out, 1));
+      }
+      m.userData.allIndex ||= m.geometry.index.array;
+      m.geometry.setIndex(OUTFIT_INDEX.get(key));
     }
+    this.handClothes = { top, bottom, shoes };
   }
 
   /** Body shape from the look: male/female form, build, height. */
@@ -449,7 +494,8 @@ export class Avatar {
     const shirt = this.m.shirt, dark = std(new THREE.Color(PALETTE.shirt[L.shirt]).multiplyScalar(0.72).getStyle());
     const arm = L.build > 0 ? 1 + L.build * 0.17 : 1 + L.build * 0.1, leg = L.build > 0 ? 1 + L.build * 0.16 : 1 + L.build * 0.09;
     const HIP = 0.6;
-    if (top.open) {
+    const H = this.handClothes || {}; // (the hand-made clothes bring their own open fronts, pockets, cuffs and boots)
+    if (top.open && !H.top) {
       // the undershirt showing down the open front, following the belly
       // a smooth strip hugging the curve of the chest and belly (cross-section ≈ ellipse)
       const pos = [], idx = [], NX = 5, NY = 12, half = 0.04;
@@ -465,7 +511,7 @@ export class Avatar {
       mk(this.clothes, g, this.m.inner, 0, 0, 0);
       if (!top.pockets) for (let y = 0.74; y < 1.0; y += 0.07) { const [, d] = this.torsoAt(y); mk(this.clothes, new THREE.SphereGeometry(0.008, 6, 4), dark, 0.048, y - HIP, d + 0.006); }
     }
-    if (top.pockets) {
+    if (top.pockets && !H.top) {
       const [w, d] = this.torsoAt(0.93);
       for (const x of [-1, 1]) {
         mk(this.clothes, new THREE.BoxGeometry(0.055, 0.05, 0.01), dark, x * w * 0.45, 0.92 - HIP, d * 0.96 + 0.004);
@@ -482,8 +528,8 @@ export class Avatar {
     if (!this.jointed) for (const g of this.armWear) mk(g, new THREE.CylinderGeometry(cuffR, cuffR, top.rolled ? 0.06 : 0.035, 12), dark, 0.008, cuffY, 0);
     // trousers: rolled cuffs; shoes: soles, boot tops
     for (const g of this.legWear) {
-      if (bottom.cuffs) mk(g, new THREE.CylinderGeometry(0.043 * leg, 0.043 * leg, 0.04, 12), std(new THREE.Color(PALETTE.pants[L.pants]).multiplyScalar(0.8).getStyle()), 0, -0.47, 0);
-      if (shoe.boots) mk(g, new THREE.CylinderGeometry(0.042, 0.045, 0.1, 12), this.m.shoe, 0, -0.5, 0.0);
+      if (bottom.cuffs && !H.bottom) mk(g, new THREE.CylinderGeometry(0.043 * leg, 0.043 * leg, 0.04, 12), std(new THREE.Color(PALETTE.pants[L.pants]).multiplyScalar(0.8).getStyle()), 0, -0.47, 0);
+      if (shoe.boots && !H.shoes) mk(g, new THREE.CylinderGeometry(0.042, 0.045, 0.1, 12), this.m.shoe, 0, -0.5, 0.0);
       if (!this.jointed) mk(g, new THREE.BoxGeometry(0.085, 0.022, 0.2), shoe.boots ? std('#2b2420') : shoe.low ? std('#4a3426') : std('#ece6da'), 0, -0.588, 0.045);
     }
   }

@@ -29,6 +29,19 @@ bpy.ops.import_scene.fbx(filepath=SRC)
 # the other hats and hair styles, modelled over the same head (make_headwear.py): Hat_* and Hair_*
 EXTRA = os.path.join(ROOT, 'tools', 'blender', 'src', 'headwear.fbx')
 if os.path.exists(EXTRA): bpy.ops.import_scene.fbx(filepath=EXTRA)
+# more clothes, modelled over the same body (make_clothes.py): Top_* (worn over the Shirt), Pants_* and Shoes_* (instead
+# of the Pants and the shoes). Their materials are colour roles (Shirt, ShirtTrim, Pants, PantsTrim, Shoes, Sole, col_<hex>):
+# each piece gets its own copy named '<piece>:<role>', so the game knows which piece a bit belongs to and how to colour it
+import re
+CLOTHES = os.path.join(ROOT, 'tools', 'blender', 'src', 'clothes.fbx')
+if os.path.exists(CLOTHES):
+    bpy.ops.import_scene.fbx(filepath=CLOTHES)
+    for o in bpy.data.objects:
+        if o.type != 'MESH' or not re.match(r'(Top|Pants|Shoes)_', o.name) or o.name == 'Shoes_R': continue  # (the file's own shoe)
+        for slot in o.material_slots:
+            role = re.sub(r'\.\d+$', '', slot.material.name) if slot.material else 'Shirt'
+            slot.material = bpy.data.materials.get(o.name + ':' + role) or bpy.data.materials.new(o.name + ':' + role)
+    for m in [m for m in bpy.data.materials if m.users == 0]: bpy.data.materials.remove(m)
 meshes = [o for o in bpy.data.objects if o.type == 'MESH']
 # bake every transform into the meshes, and drop the empties they hung from
 for o in meshes:
@@ -53,11 +66,12 @@ for o in meshes:
 GARMENTS = {'Shirt': 'Shirt', 'Pants': 'Pants', 'Shoe_L': 'Shoes', 'Shoes_R': 'Shoes'}   # object: material
 HEADWEAR = {'Hair': 'Hair', 'Beanie': 'Beanie', 'Eyebrow_L': 'Brow', 'Eyebrow_R': 'Brow', 'Mouth': 'Mouth'}  # object: material
 garments = [o for o in meshes if o.name in GARMENTS]
+outfits = [o for o in meshes if re.match(r'(Top|Pants|Shoes)_', o.name) and o.name not in GARMENTS]  # (Shoes_R is the file's own)   # (the extra clothes: see CLOTHES)
 for o in meshes:  # (hair styles are hair coloured; hats keep their own colours, col_<hex>)
     if o.name.startswith('Hair_'): HEADWEAR[o.name] = 'Hair'
     elif o.name.startswith('Hat_'): HEADWEAR[o.name] = None
 headwear = [o for o in meshes if o.name in HEADWEAR]
-meshes = [o for o in meshes if o not in headwear and o not in garments]
+meshes = [o for o in meshes if o not in headwear and o not in garments and o not in outfits]
 # (each shoe came with a stray bit of mesh up by the head: keep only the parts below the hips)
 for o in garments:
     bm = bmesh.new(); bm.from_mesh(o.data)
@@ -247,26 +261,75 @@ gidx = {g.index: g.name for g in body.vertex_groups}                 # (again: t
 tree = BVHTree.FromPolygons(basis, [list(body.data.polygons[i].vertices) for i in skin])
 keys = body.data.shape_keys.key_blocks
 names = [k.name for k in keys]
-clothes, by_mat = [], {}
-for o in garments: by_mat.setdefault(GARMENTS[o.name], []).append(o)
-for mat, objs in by_mat.items():
-    bpy.ops.object.select_all(action='DESELECT')
-    for o in objs: o.select_set(True)
-    bpy.context.view_layer.objects.active = objs[0]
-    if len(objs) > 1: bpy.ops.object.join()
-    g = bpy.context.view_layer.objects.active
-    g.name = g.data.name = {'Shirt': 'Shirt', 'Pants': 'Trousers', 'Shoes': 'Shoes'}[mat]
+# (the extra clothes only look for body below the neck: a collar or a hood lying on the shoulders would otherwise take
+# its weights from the head, and float off when the head turns)
+skin_low = [i for i in skin if all(basis[v].z < NECK_Y - 0.02 for v in body.data.polygons[i].vertices)]
+tree_low = BVHTree.FromPolygons(basis, [list(body.data.polygons[i].vertices) for i in skin_low])
+# (and a top's body never looks to the arms for its weights, only its sleeves do: a long hem hanging by the hands
+# would otherwise swing with them)
+ARMS = {gi for gi, n in gidx.items() if n.startswith(('shoulder', 'arm', 'forearm', 'hand'))}
+def armish(i):
+    return sum(x.weight for x in body.data.vertices[i].groups if x.group in ARMS) > 0.5
+skin_trunk = [i for i in skin_low if not any(armish(v) for v in body.data.polygons[i].vertices)]
+tree_trunk = BVHTree.FromPolygons(basis, [list(body.data.polygons[i].vertices) for i in skin_trunk])
+def sleeves(g):
+    """Which of a top's vertices are sleeve. Along the cloth, a sleeve is nearer a cuff (the openings at the wrists) than
+    any other edge of the garment (the hem, the neck, an open front), or it's around the upper arm. (Not by distance to
+    the arm: a long hem hangs right by the hands.)"""
+    import heapq
+    bm = bmesh.new(); bm.from_mesh(g.data); bm.verts.ensure_lookup_table()
+    edge = {v.index for v in bm.verts if any(e.is_boundary for e in v.link_edges)}
+    loops, seen = [], set()
+    for i in edge:
+        if i in seen: continue
+        st, grp = [i], []; seen.add(i)
+        while st:
+            x = st.pop(); grp.append(x)
+            for e in bm.verts[x].link_edges:
+                y = e.other_vert(bm.verts[x]).index
+                if e.is_boundary and y not in seen: seen.add(y); st.append(y)
+        loops.append(grp)
+    cuffs = set()
+    for side in ('L', 'R'):
+        w = J['wrist' + side]
+        best = min(loops, key=lambda l: (sum((bm.verts[i].co for i in l), Vector()) / len(l) - w).length)
+        if (sum((bm.verts[i].co for i in best), Vector()) / len(best) - w).length < 0.15: cuffs.update(best)
+    def walk(src):
+        d = {i: 0.0 for i in src}; q = [(0.0, i) for i in src]
+        while q:
+            k, x = heapq.heappop(q)
+            if k > d[x]: continue
+            for e in bm.verts[x].link_edges:
+                y = e.other_vert(bm.verts[x]).index; n = k + e.calc_length()
+                if n < d.get(y, 1e9): d[y] = n; heapq.heappush(q, (n, y))
+        return d
+    dc, dh = walk(cuffs), walk(edge - cuffs)
+    out = set()
+    for v in bm.verts:
+        p = v.co
+        for side, sx in (('L', -1), ('R', 1)):
+            a, b = Vector((sx * (ARM_X - 0.01), J['elbow' + side].y, SHOULDER_Y)), J['elbow' + side]
+            ab = b - a; t = max(0.0, min(1.0, (p - a).dot(ab) / ab.length_squared))
+            if (p - (a + ab * t)).length < 0.085: out.add(v.index)
+        if dc.get(v.index, 1e9) < dh.get(v.index, 1e9): out.add(v.index)
+    bm.free()
+    print('SLEEVES', g.name, len(out), 'of', len(g.data.vertices), 'cuff verts', len(cuffs))
+    return out
+def dress(g, low=False):
+    tr, sk = (tree_low, skin_low) if low else (tree, skin)
     g.vertex_groups.clear()
     groups = {vg.name: g.vertex_groups.new(name=vg.name) for vg in body.vertex_groups}
     g.shape_key_add(name='Basis', from_mix=False)
     gk = [g.shape_key_add(name=n, from_mix=False) for n in names[1:]]
     g.data.update()
+    arms = sleeves(g) if low and g.name.startswith('Top_') else None
     for v in g.data.vertices:
+        tr, sk = (tree_trunk, skin_trunk) if arms is not None and v.index not in arms else (tree_low, skin_low) if low else (tree, skin)
         # the body straight in under it (so the inside of a sleeve follows the arm, not the side it hangs against);
         # failing that, the nearest bit of body
-        hit, n, fi, _ = tree.ray_cast(v.co + v.normal * 0.002, -v.normal, 0.06)
-        if hit is None or n.dot(v.normal) < 0.3: hit, _, fi, _ = tree.find_nearest(v.co)
-        poly = body.data.polygons[skin[fi]]
+        hit, n, fi, _ = tr.ray_cast(v.co + v.normal * 0.002, -v.normal, 0.06)
+        if hit is None or n.dot(v.normal) < 0.3: hit, _, fi, _ = tr.find_nearest(v.co)
+        poly = body.data.polygons[sk[fi]]
         ids = list(poly.vertices)
         w = poly_3d_calc([basis[i] for i in ids], hit)
         acc = {}
@@ -279,11 +342,30 @@ for mat, objs in by_mat.items():
         for k, kb in zip(gk, keys[1:]):
             d = sum(((kb.data[i].co - basis[i]) * wi for i, wi in zip(ids, w)), Vector())
             k.data[v.index].co = v.co + d
+
+clothes, by_mat = [], {}
+for o in garments: by_mat.setdefault(GARMENTS[o.name], []).append(o)
+for mat, objs in by_mat.items():
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs: o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    if len(objs) > 1: bpy.ops.object.join()
+    g = bpy.context.view_layer.objects.active
+    g.name = g.data.name = {'Shirt': 'Shirt', 'Pants': 'Trousers', 'Shoes': 'Shoes'}[mat]
+    dress(g)
     g.data.materials.clear(); g.data.materials.append(MATS[mat])
     for p in g.data.polygons: p.material_index = 0; p.use_smooth = True
     g.parent = rig
     m = g.modifiers.new('Rig', 'ARMATURE'); m.object = rig
     clothes.append(g)
+# the extra clothes: dressed the same way, but each stays its own piece (the game shows one top, one pair of trousers
+# and one pair of shoes at a time), and they don't count for which skin is hidden (they all cover at least as much)
+for g in outfits:
+    dress(g, low=True)
+    for p in g.data.polygons: p.use_smooth = True
+    g.parent = rig
+    m = g.modifiers.new('Rig', 'ARMATURE'); m.object = rig
+print('OUTFITS', [(g.name, len(g.data.vertices)) for g in outfits])
 
 # ----- the skin under the clothes never shows, and pokes through when the body bends: put it under its own material
 # ('Under'), which the game leaves out. (It stays in the file, for outfits that cover less.) A bit of skin is under
@@ -357,7 +439,7 @@ if RENDER:
                 bm.to_mesh(b2.data); bm.free()
             for k in b2.data.shape_keys.key_blocks[1:]: k.value = vals.get(k.name, 0)
         for src in headwear:
-            if src.name.startswith(('Hat_', 'Hair_')) or (src.name == 'Beanie' and label != 'sit'): continue  # (the beanie on one of them)
+            if src.name.startswith(('Hat_', 'Hair_', 'Top_', 'Pants_', 'Shoes_')) or (src.name == 'Beanie' and label != 'sit'): continue  # (the beanie on one of them)
             h2 = src.copy(); scn.collection.objects.link(h2); h2.parent = r2
         r2.location.x = i * 0.62
         if pose:

@@ -707,10 +707,14 @@ export class Avatar {
     // Procedural animation
     // default posture: slouched, head poking forward, arms hanging a bit loose
     let lL = 0, lR = 0, aL = 0.05, aR = 0.05, aLz = -0.12, aRz = 0.12, bob = 0, lie = 0, headX = -0.12, spin = 0, lean = 0.12;
-    const s = Math.sin(t * 10);
+    // Steps keep up with how fast you're actually going (the cycle's made for 2.6 m/s walking, 4.2 running): slower
+    // people take slower AND shorter steps, so the feet don't slide
+    const pace = this.speed / (this.anim === 'run' ? 4.2 : 2.6), rate = Math.min(1.6, Math.max(0.4, Math.sqrt(pace))), amp = Math.min(1.3, Math.max(0.35, pace / rate));
+    this.stepT = (this.stepT || 0) + dt * rate;
+    const st = this.stepT, s = Math.sin(st * 10);
     switch (this.anim) {
-      case 'run': { const r = Math.sin(t * 16); lL = r * 0.8; lR = -r * 0.8; aL = -r * 0.7 - 0.3; aR = r * 0.7 - 0.3; bob = Math.abs(Math.cos(t * 16)) * 0.06; break; }
-      case 'walk': lL = s * 0.6; lR = -s * 0.6; aL = -s * 0.6; aR = s * 0.6; bob = Math.abs(Math.cos(t * 10)) * 0.035; spin = Math.sin(t * 5) * 0.08; break;
+      case 'run': { const r = Math.sin(st * 16) * amp; lL = r * 0.8; lR = -r * 0.8; aL = -r * 0.7 - 0.3; aR = r * 0.7 - 0.3; bob = Math.abs(Math.cos(st * 16)) * 0.06 * amp; break; }
+      case 'walk': lL = s * 0.6 * amp; lR = -lL; aL = -s * 0.6 * amp; aR = -aL; bob = Math.abs(Math.cos(st * 10)) * 0.035 * amp; spin = Math.sin(st * 5) * 0.08; break;
       case 'idle': bob = Math.sin(t * 2) * 0.006; spin = Math.sin(t * 0.7) * 0.06; headX = -0.12 + Math.sin(t * 1.3) * 0.04; break;
       case 'sit': case 'lounge': lL = lR = -1.5; aL = aR = -0.35; bob = SEAT_DROP + (this.jointed ? SEAT_UP : 0); break;
       case 'sitwork': lL = lR = -1.5; bob = SEAT_DROP + (this.jointed ? SEAT_UP : 0); aL = -1.15 + Math.sin(t * 16) * 0.07; aR = -1.15 + Math.sin(t * 16 + 1.3) * 0.07; break;
@@ -736,10 +740,10 @@ export class Avatar {
     // the newer body has elbows and knees: bend them, and hold the arms more naturally where they bend
     let eL = -0.15, eR = -0.15, kL = 0.04, kR = 0.04;
     if (this.jointed) {
-      const c = Math.cos(t * 10);
+      const c = Math.cos(st * 10);
       switch (this.anim) {
-        case 'run': { const rc = Math.cos(t * 16); kL = 0.25 + Math.max(0, -rc) * 1.3; kR = 0.25 + Math.max(0, rc) * 1.3; eL = eR = -1.4; break; }
-        case 'walk': kL = 0.08 + Math.max(0, -c) * 0.75; kR = 0.08 + Math.max(0, c) * 0.75; eL = -0.2 - Math.max(0, s) * 0.35; eR = -0.2 - Math.max(0, -s) * 0.35; break;
+        case 'run': { const rc = Math.cos(st * 16); kL = 0.25 + Math.max(0, -rc) * 1.3 * amp; kR = 0.25 + Math.max(0, rc) * 1.3 * amp; eL = eR = -1.4; break; }
+        case 'walk': kL = 0.08 + Math.max(0, -c) * 0.75 * amp; kR = 0.08 + Math.max(0, c) * 0.75 * amp; eL = -0.2 - Math.max(0, s) * 0.35 * amp; eR = -0.2 - Math.max(0, -s) * 0.35 * amp; break;
         case 'sit': kL = kR = 1.35; lean = -0.06; headX = 0; aL = aR = -0.5; aLz = -0.04; aRz = 0.04; eL = eR = -0.45; break; // (hands on the thighs)
         case 'lounge': kL = kR = 0.85; lean = -0.62; headX = 0.45; aL = aR = 0.1; aLz = -0.14; aRz = 0.14; eL = eR = -0.3; break; // (sofas: sunk back into it, looking at the telly)
         case 'sitwork': aL = -0.7 + Math.sin(t * 16) * 0.05; aR = -0.7 + Math.sin(t * 16 + 1.3) * 0.05; kL = kR = 1.35;

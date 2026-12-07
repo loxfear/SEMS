@@ -23,7 +23,7 @@ export const LIFE = [
   ] },
   { id: 'kingpin', icon: '🌿', name: 'Garden Kingpin', text: "It's just tomatoes, officer. Lots and lots of tomatoes.", stages: [
     { text: 'Harvest 20 things', on: 'harvest', n: 20 },
-    { text: 'Find a perfect mix', on: 'bestmix', n: 1 },
+    { text: 'Find 4 different effects at the mixing table', on: 'bestmix', n: 4 },
     { text: 'Sell 50 doses of nonsense', on: 'dealt', n: 50 },
     { text: 'Leave 10 orders in the hedge', on: 'order', n: 10 },
   ] },

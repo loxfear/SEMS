@@ -1251,6 +1251,15 @@ function plantModel(crop) {
       const cap = blob(leaves, r, '#6f5aa8', x, h, z, 1); cap.scale.y = 0.6;
       blob(fruit, r * 0.35, c.fruit, x + r * 0.5, h + r * 0.45, z + r * 0.3);
     }
+  } else if (crop === 'cactus') {
+    cyl(leaves, 0.09, 0.11, 0.55, c.leaf, 0, 0.28, 0, 8); blob(leaves, 0.09, c.leaf, 0, 0.55, 0);
+    for (const s of [-1, 1]) { cyl(leaves, 0.05, 0.05, 0.16, c.leaf, s * 0.13, 0.3, 0, 6).rotation.z = s * 1.57; cyl(leaves, 0.05, 0.05, 0.2, c.leaf, s * 0.2, 0.4, 0, 6); }
+    for (const [x, y] of [[0, 0.64], [-0.2, 0.52], [0.2, 0.52], [0.05, 0.45]]) blob(fruit, 0.05, c.fruit, x, y, 0.03);
+  } else if (crop === 'sunflower') {
+    for (const [x, z, h] of [[0, 0, 0.7], [0.14, 0.08, 0.55], [-0.13, 0.06, 0.6]]) {
+      cyl(leaves, 0.02, 0.025, h, '#5a7a35', x, h / 2, z, 6); const l = blob(leaves, 0.07, c.leaf, x + 0.06, h * 0.5, z); l.scale.y = 0.4;
+      const d = cyl(fruit, 0.11, 0.11, 0.03, c.fruit, x, h, z + 0.02, 12); d.rotation.x = 1.3; const m = cyl(fruit, 0.05, 0.05, 0.035, '#6b4423', x, h + 0.005, z + 0.035, 10); m.rotation.x = 1.3;
+    }
   } else if (crop === 'pumpkin') {
     for (let i = 0; i < 5; i++) { const a = i * 1.26; const l = blob(leaves, 0.15, c.leaf, Math.sin(a) * 0.22, 0.12, Math.cos(a) * 0.22); l.scale.y = 0.5; }
     const p = blob(fruit, 0.22, c.fruit, 0, 0.2, 0.05, 1); p.scale.y = 0.8;

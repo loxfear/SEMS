@@ -1,4 +1,4 @@
-import { MIXERS } from './farm.js';
+import { fxList, fxLook } from './farm.js';
 import * as THREE from 'three';
 import { toon, noOutline } from './toon.js';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
@@ -624,7 +624,7 @@ export class Avatar {
   }
 
   /** Under the influence of something from the mixing table (see farm.js), for a while. */
-  setFx(key, seconds = 1e6) { this.fx = key && MIXERS[key] ? key : null; this.fxUntil = performance.now() + seconds * 1000; }
+  setFx(v, seconds = 1e6) { const l = fxList(v); this.fx = l.length ? l : null; this.fxLook = fxLook(l); this.fxUntil = performance.now() + seconds * 1000; }
 
   faceTowards(v) {
     const p = this.root.position;
@@ -795,12 +795,12 @@ export class Avatar {
     if (this.mug.parent === this.foreR) this.mug.rotation.x = -(this.armR.rotation.x + this.foreR.rotation.x) * (this.sipAt < 0 ? 0.55 : 1); // (kept upright, tipped for a sip)
     lerp(this.head, 'x', headX); lerp(this.pose, 'x', lie); lerp(this.pose, 'y', spin); lerp(this.torso, 'x', lean);
     if (this.fx && now > this.fxUntil) this.fx = null;
-    const fx = MIXERS[this.fx], size = fx?.size || 1, sc = this.root.scale.x;
+    const fx = this.fx ? this.fxLook : null, size = fx?.size || 1, sc = this.root.scale.x;
     if (Math.abs(size - sc) > 0.002) this.root.scale.setScalar(sc + (size - sc) * Math.min(1, dt * 3));
     if (fx?.float) bob += fx.float * (1 + Math.sin(t * 1.4) * 0.15);
     this.pose.position.y += (bob - this.pose.position.y) * (fx?.float ? Math.min(1, dt * 3) : k);
     // a few drinks in: swaying, and no longer walking in straight lines
-    const w = ['idle', 'walk', 'run', 'chat', 'wave'].includes(this.anim) ? this.drunk || 0 : 0;
+    const w = ['idle', 'walk', 'run', 'chat', 'wave'].includes(this.anim) ? Math.max(this.drunk || 0, fx?.sway || 0) : 0;
     lerp(this.pose, 'z', Math.sin(t * 2.1) * 0.2 * w);
     this.pose.position.x += (Math.sin(t * 1.6) * (this.path.length ? 0.22 : 0.05) * w - this.pose.position.x) * k;
     if (this.bones) for (const b of this.bones) b.bone.quaternion.copy(b.parentInv).multiply(_q.copy(b.group.quaternion)).multiply(b.rest);

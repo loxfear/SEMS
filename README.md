@@ -177,7 +177,8 @@ startup `index.html` fetches it fresh, re-downloads only the files that changed 
 | `js/showhome.js` | The Show Home's layout |
 | `js/places.js` | The gym, park, corner shop and club: layouts, who's behind the counter, what they sell |
 | `js/doorstep.js` | What you can leave on other players' doorsteps, and what it does to them |
-| `js/farm.js` | Crops, mixers, prices, the police visit and what customers say |
+| `js/farm.js` | Crops, mix-ins (bought, or veg you grew), the effects each adds and which ones it turns into others, prices, orders, the police visit and what customers say |
+| `js/farmgames.js` | Planting, harvesting and mixing by hand: dig, seed, cover and water; snip the buds and not the leaves; tip it in, chop or shake the extra in, stir, bag it up. Doing it well earns a little bonus; ⏩ skips it |
 | `js/icons.js` | Swaps emojis on the page for painted icons (`assets/icons/png/<id>.webp`, or a drawn SVG from `assets/icons.svg` as a fallback); emojis without one stay emojis. Faces come as him and her (`<id>_f.webp`): a face in a character's bubble shows that character, anything else shows yours |
 | `tools/icons.py` | The icon list (emoji → icon) and the build → `js/iconmap.js` (+ `assets/icons.svg` for any icon without a painted PNG). Icons are painted by Codex's image generator as 4×4 sheets (`assets/icons/gen`, style and pipeline in `gen/STYLE.md`), cut up by `tools/slice_icons.py`. See them all at `assets/icons/review.html?p=0`…`8` |
 | `js/pets.js` | Pets: the house cat everyone has, plus the ones that move in with pet furniture (🐾 Pets in build mode): a dog (dog bed), a raccoon (dented bin), a rude parrot (perch, repeats what you say in chat) and a hamster (cage). They wander, nap, beg, eat from the 🥣 bowl, use the litter box (or the floor) and misbehave in their own way |

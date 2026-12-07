@@ -80,7 +80,7 @@ button { cursor: pointer; }
 .pill { background: var(--panel); border: 0; border-radius: 999px; padding: 7px 12px; box-shadow: var(--shadow);
   font-size: 14px; font-weight: 600; }
 /* The play HUD (top bar, side buttons, needs, tabs): dark brown cards, cream serif type */
-#hud, #buildHud, #workOverlay, #pubGame, #installPanel, #installNudge, #toast, #keyPanel, #noticePanel { --hud: rgba(42, 34, 29, 0.94); --hud-ink: #f6ead6; --hud-muted: #cdb99c; --hud-line: rgba(255, 236, 205, 0.12); --hud-on: #3e7a72;
+#hud, #buildHud, #workOverlay, #farmOverlay, #pubGame, #installPanel, #installNudge, #toast, #keyPanel, #noticePanel { --hud: rgba(42, 34, 29, 0.94); --hud-ink: #f6ead6; --hud-muted: #cdb99c; --hud-line: rgba(255, 236, 205, 0.12); --hud-on: #3e7a72;
   --hud-font: "Iowan Old Style", "Palatino Linotype", Palatino, Charter, Georgia, serif; }
 #topbar .pill, #buildTop .pill, #floors .pill, #needs, #tabs .tab, #needAlert { background: var(--hud); color: var(--hud-ink); font-family: var(--hud-font);
   font-weight: 700; box-shadow: 0 3px 12px rgba(20, 12, 6, 0.35); }
@@ -640,3 +640,12 @@ button.code { width: 100%; border: 0; color: inherit; cursor: pointer; user-sele
 #noticePanel h1 { font: 700 21px/1.25 var(--hud-font); }
 #noticeText { color: var(--hud-ink); white-space: pre-line; }
 #noticePanel .primary { background: var(--hud-on); color: #fff; font-family: var(--hud-font); font-size: 17px; }
+
+/* growing and mixing by hand (farmgames.js): over the game, which still shows round the edges */
+#farmOverlay { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; position: fixed; inset: 0; display: grid; place-items: center; background: rgba(20, 16, 12, 0.55); z-index: 15; padding: calc(12px + var(--safe-t)) 12px calc(12px + var(--safe-b)); color: var(--hud-ink); font-family: var(--hud-font); }
+#farmOverlay[hidden] { display: none; }
+#farmOverlay .card { background: var(--hud); border: 1px solid var(--hud-line); border-radius: 22px; padding: 14px; width: min(400px, 100%); display: flex; flex-direction: column; gap: 8px; align-items: center; text-align: center; box-shadow: 0 10px 30px rgba(0, 0, 0, .4); }
+#farmTitle { font-weight: 800; font-size: 17px; }
+#farmHint { color: var(--hud-muted); font-weight: 700; min-height: 2.6em; display: grid; place-items: center; line-height: 1.3; }
+#farmGame { width: min(100%, (100dvh - 190px) * 360 / 440); aspect-ratio: 360 / 440; border-radius: 14px; display: block; touch-action: none; border: 2px solid var(--hud-line); }
+#farmSkip { align-self: stretch; }

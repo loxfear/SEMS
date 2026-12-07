@@ -1,60 +1,149 @@
-// Growing things, mixing them with whatever's under the sink, and selling them to the neighbours.
-// All made up: pretend plants with pretend effects. Pure data + helpers (no DOM).
+// Growing things, mixing them with whatever's under the sink (or whatever else you grew), and selling them to the
+// neighbours. All made up: pretend plants with pretend effects. Pure data + helpers (no DOM).
 
-/** min = real minutes to grow, n = how many you get, price = what one is worth. Sales you need before the seeds are offered: `after`. */
+/** What a dose does to whoever takes it. val = how much it adds to the price; anim = what they do when they take
+ *  it; size / float / sway = how it changes them for a while (see avatar.js). */
+export const EFFECTS = {
+  giggly: { name: 'Giggly', icon: '🤣', val: 0.25, anim: 'dance' },
+  sleepy: { name: 'Sleepy', icon: '😴', val: 0.25, anim: 'sleep' },
+  trippy: { name: 'Trippy', icon: '🌀', val: 0.4, anim: 'dance' },
+  wobbly: { name: 'Wobbly', icon: '🥴', val: 0.35, anim: 'idle', sway: 0.8 },
+  gassy: { name: 'Trumpeting', icon: '💨', val: 0.2, anim: 'fart' },
+  jittery: { name: 'Jittery', icon: '⚡', val: 0.25, anim: 'dance' },
+  tiny: { name: 'Tiny', icon: '🫧', val: 0.4, anim: 'cry', size: 0.55 },
+  massive: { name: 'Massive', icon: '💪', val: 0.45, anim: 'flex', size: 1.4 },
+  fabulous: { name: 'Fabulous', icon: '✨', val: 0.4, anim: 'twerk' },
+  floaty: { name: 'Floating', icon: '🎈', val: 0.55, anim: 'wave', float: 0.55 },
+  spicy: { name: 'Spicy', icon: '🥵', val: 0.2, anim: 'cry' },
+  saucy: { name: 'Saucy', icon: '😏', val: 0.3, anim: 'kiss' },
+  spooky: { name: 'Spooky', icon: '👻', val: 0.3, anim: 'cry' },
+  chilled: { name: 'Chilled', icon: '🧊', val: 0.2, anim: 'chat' },
+  stinky: { name: 'Stinky', icon: '🤢', val: -0.15, anim: 'fart' },
+  lovedup: { name: 'Loved-up', icon: '🥰', val: 0.35, anim: 'hug' },
+};
+/** min = real minutes to grow, n = how many you get, price = what one is worth, fx = what it does (a crop you can't
+ *  sell as a drug, `legal`, goes INTO mixes instead). Sales you need before the seeds are offered: `after`. */
 export const CROPS = {
-  tomato: { name: 'Tomatoes', icon: '🍅', seed: 5, min: 4, n: 3, price: 9, legal: true, eat: 10, leaf: '#4f9d4a', fruit: '#d8392f' },
-  chilli: { name: 'Arse-burner chillies', icon: '🌶️', seed: 10, min: 7, n: 4, price: 13, legal: true, eat: 5, leaf: '#3f8a3f', fruit: '#e0532a' },
-  pumpkin: { name: 'Pumpkins', icon: '🎃', seed: 18, min: 14, n: 2, price: 55, legal: true, eat: 30, leaf: '#5d8f3a', fruit: '#e58a2a' },
-  giggle: { name: 'Giggleweed', icon: '🌿', seed: 25, min: 9, n: 4, price: 26, leaf: '#7bbf3f', fruit: '#c9e26a' },
-  snore: { name: 'Snorewort', icon: '🪻', seed: 35, min: 12, n: 4, price: 36, after: 8, leaf: '#5a7fa8', fruit: '#9b7bd0' },
-  moon: { name: 'Moon Caps', icon: '🍄', seed: 50, min: 16, n: 4, price: 50, after: 25, leaf: '#e9dcc3', fruit: '#7fd6e0' },
+  tomato: { name: 'Tomatoes', icon: '🍅', seed: 5, min: 4, n: 3, price: 9, legal: true, eat: 10, fx: 'saucy', leaf: '#4f9d4a', fruit: '#d8392f' },
+  cucumber: { name: 'Cucumbers', icon: '🥒', seed: 6, min: 5, n: 3, price: 9, legal: true, eat: 8, fx: 'chilled', leaf: '#4a8f3f', fruit: '#3f7d33' },
+  onion: { name: 'Onions', icon: '🧅', seed: 4, min: 5, n: 3, price: 7, legal: true, eat: 6, fx: 'stinky', leaf: '#6fa35a', fruit: '#c98fb0' },
+  chilli: { name: 'Arse-burner chillies', icon: '🌶️', seed: 10, min: 7, n: 4, price: 13, legal: true, eat: 5, fx: 'spicy', leaf: '#3f8a3f', fruit: '#e0532a' },
+  sunflower: { name: 'Sunflowers', icon: '🌻', seed: 12, min: 8, n: 3, price: 15, legal: true, eat: 4, fx: 'lovedup', leaf: '#5d9a3e', fruit: '#f2c12e' },
+  pumpkin: { name: 'Pumpkins', icon: '🎃', seed: 18, min: 14, n: 2, price: 55, legal: true, eat: 30, fx: 'spooky', leaf: '#5d8f3a', fruit: '#e58a2a' },
+  giggle: { name: 'Giggleweed', icon: '🌿', seed: 25, min: 9, n: 4, price: 26, fx: 'giggly', leaf: '#7bbf3f', fruit: '#c9e26a' },
+  snore: { name: 'Snorewort', icon: '🪻', seed: 35, min: 12, n: 4, price: 36, after: 8, fx: 'sleepy', leaf: '#5a7fa8', fruit: '#9b7bd0' },
+  moon: { name: 'Moon Caps', icon: '🍄', seed: 50, min: 16, n: 4, price: 50, after: 25, fx: 'trippy', leaf: '#e9dcc3', fruit: '#7fd6e0' },
+  cactus: { name: 'Wobble Cactus', icon: '🌵', seed: 70, min: 18, n: 4, price: 64, after: 45, fx: 'wobbly', leaf: '#4f8a5a', fruit: '#ff7aa2' },
 };
-/** What you can stir in. `fx` = what it does to whoever takes it: an animation, and sometimes their size or their feet leaving the floor. */
+/** Things you buy to stir in. (The legal crops go in too: see ADDS.) */
 export const MIXERS = {
-  beans: { name: 'Beans', icon: '🥫', cost: 6, adj: 'Trumpeting', mult: 1.35, anim: 'fart' },
-  coffee: { name: 'Instant coffee', icon: '☕', cost: 8, adj: 'Jittery', mult: 1.4, anim: 'dance' },
-  yoghurt: { name: 'Old yoghurt', icon: '🥛', cost: 6, adj: 'Tiny', mult: 1.5, anim: 'cry', size: 0.55 },
-  protein: { name: 'Protein powder', icon: '💪', cost: 14, adj: 'Massive', mult: 1.6, anim: 'flex', size: 1.4 },
-  glitter: { name: 'Craft glitter', icon: '✨', cost: 12, adj: 'Fabulous', mult: 1.55, anim: 'twerk' },
-  paste: { name: 'Toothpaste', icon: '🪥', cost: 16, adj: 'Floating', mult: 1.7, anim: 'wave', float: 0.55 },
+  beans: { name: 'Beans', icon: '🥫', cost: 6, fx: 'gassy', color: '#c46a32' },
+  coffee: { name: 'Instant coffee', icon: '☕', cost: 8, fx: 'jittery', color: '#5b3a24' },
+  yoghurt: { name: 'Old yoghurt', icon: '🥛', cost: 6, fx: 'tiny', color: '#f2efe4' },
+  protein: { name: 'Protein powder', icon: '💪', cost: 14, fx: 'massive', color: '#d9c7a3' },
+  glitter: { name: 'Craft glitter', icon: '✨', cost: 12, fx: 'fabulous', color: '#e7a6ff' },
+  paste: { name: 'Toothpaste', icon: '🪥', cost: 16, fx: 'floaty', color: '#8fd3e8' },
 };
-const BEST = { giggle: 'beans', snore: 'protein', moon: 'glitter' };  // made for each other: worth a lot more
-const WORST = { giggle: 'yoghurt', snore: 'coffee', moon: 'beans' };  // and the ones that taste of regret
-export const MIX_MAX = 4;   // per batch
+/** Everything that can go in a mix: { name, icon, fx, color, cost (coins) | grown (one from your stash) }. */
+export const ADDS = { ...MIXERS };
+for (const [k, c] of Object.entries(CROPS)) if (c.legal) ADDS[k] = { name: c.name, icon: c.icon, fx: c.fx, color: c.fruit, grown: true };
+/** Adding one of these turns an effect that's already in there into another (then adds its own, if there's room). */
+export const TURNS = {
+  beans: { tiny: 'floaty', chilled: 'stinky' },
+  coffee: { sleepy: 'giggly', wobbly: 'jittery' },
+  yoghurt: { massive: 'tiny', spicy: 'chilled' },
+  protein: { tiny: 'massive', sleepy: 'wobbly' },
+  glitter: { stinky: 'fabulous', spooky: 'trippy' },
+  paste: { stinky: 'chilled', gassy: 'floaty' },
+  tomato: { giggly: 'saucy', spooky: 'lovedup' },
+  cucumber: { spicy: 'chilled', jittery: 'sleepy' },
+  onion: { lovedup: 'stinky', trippy: 'wobbly' },
+  chilli: { sleepy: 'jittery', chilled: 'spicy', lovedup: 'saucy' },
+  sunflower: { saucy: 'lovedup', wobbly: 'giggly' },
+  pumpkin: { fabulous: 'spooky', jittery: 'trippy' },
+};
+export const MAX_ADDS = 4;  // mix-ins per product (so up to five effects)
+export const MIX_MAX = 6;   // doses per batch
 export const ORDER_MS = 24 * 60000;  // how long a customer waits for an order: one game day
 export const DAVE_AFTER = 15, DAVE_MAX = 10, DAVE_MS = 10 * 60000, DAVE_CUT = 0.3; // Drunk Dave sells for you, even while you're not playing
-/** Somebody texts you wanting something particular, and pays well over the odds for it. */
-export function newOrder(sold, names) {
+
+/** What a list of mix-ins does to a list of effects, one at a time. */
+export function mixFx(fx, adds) {
+  let out = [...fx];
+  for (const a of adds) {
+    const turn = TURNS[a] || {};
+    out = [...new Set(out.map(e => turn[e] || e))];
+    const own = ADDS[a].fx;
+    if (!out.includes(own) && out.length < MAX_ADDS + 1) out.push(own);
+  }
+  return out;
+}
+
+// Names you've given your own products (main.js says where to find them: see useNames).
+let names = () => ({});
+export const useNames = (get) => { names = get; };
+
+/** Stash keys: 'giggle', and once it's been mixed 'giggle+beans+chilli' (in the order they went in). */
+export function product(key) {
+  const [c, ...adds] = String(key).split('+');
+  const crop = Object.hasOwn(CROPS, c) ? CROPS[c] : null;
+  if (!crop || adds.length > MAX_ADDS || adds.some(a => !Object.hasOwn(ADDS, a)) || (adds.length && crop.legal)) return null;
+  const fx = mixFx([crop.fx], adds);
+  const extra = fx.reduce((n, e) => n + (e === crop.fx ? 0 : EFFECTS[e].val), 0);
+  const price = Math.round(crop.price * Math.max(0.5, 1 + extra));
+  const adj = fx.filter(e => e !== crop.fx).slice(-2).map(e => EFFECTS[e].name);
+  const plain = (adj.length ? adj.join(' ') + ' ' : '') + crop.name + (fx.length > 3 ? ' Deluxe' : '');
+  const last = [...fx].reverse().find(e => EFFECTS[e].anim && EFFECTS[e].anim !== 'idle');
+  return { key, crop, cropKey: c, adds, fx, price, icon: crop.icon, legal: !!crop.legal, mixed: adds.length > 0, name: names()?.[key] || plain, plain, anim: last ? EFFECTS[last].anim : 'dance' };
+}
+/** "🤣 🎈 ✨": what something does, as icons. */
+export const fxIcons = (fx) => fx.map(e => EFFECTS[e]?.icon || '').join(' ');
+
+/** For the avatar: what a list of effects (or an old mixer name) does to someone's body. */
+const OLD = Object.fromEntries(Object.entries(MIXERS).map(([k, m]) => [k, m.fx]));
+export function fxList(v) {
+  const list = (Array.isArray(v) ? v : v ? [v] : []).map(e => OLD[e] || e).filter(e => typeof e === 'string' && Object.hasOwn(EFFECTS, e));
+  return [...new Set(list)].slice(0, MAX_ADDS + 1);
+}
+export function fxLook(list) {
+  let size = 1, float = 0, sway = 0;
+  for (const e of list) { const f = EFFECTS[e]; if (f.size) size *= f.size; float = Math.max(float, f.float || 0); sway = Math.max(sway, f.sway || 0); }
+  return { size, float, sway };
+}
+
+/** Somebody texts you wanting something that does a particular thing, and pays well over the odds for it. */
+export function newOrder(sold, names, found = []) {
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
-  const c = pick(Object.keys(CROPS).filter(k => !CROPS[k].legal && sold >= (CROPS[k].after || 0)));
-  const key = Math.random() < 0.7 ? `${c}+${pick(Object.keys(MIXERS))}` : c, n = 2 + Math.floor(Math.random() * 3);
-  return { who: pick(names), key, n, pay: Math.round(n * Math.max(product(key).price, CROPS[c].price) * 1.9), until: Date.now() + ORDER_MS };
+  const open = Object.values(CROPS).filter(c => !c.legal && sold >= (c.after || 0));
+  const can = [...new Set([...open.map(c => c.fx), ...found.filter(e => EFFECTS[e].val > 0)])]; // (something you know how to make)
+  const fx = pick(can), n = 2 + Math.floor(Math.random() * 3), base = Math.max(...open.map(c => c.price));
+  return { who: pick(names), fx, n, pay: Math.round(n * base * (1 + EFFECTS[fx].val) * 1.6), until: Date.now() + ORDER_MS };
 }
 export const ORDER_LINES = ["It's for a funeral.", 'My mum is visiting.', 'No questions. Please ask no questions.', "It's book club tonight.", 'The dog ate the last lot. The dog wants more.', 'I have a job interview.'];
 export const DEAL_MAX = 3;  // per customer per game day
-
-/** Stash keys: 'giggle', or 'giggle+beans' once it's been mixed. */
-export function product(key) {
-  const [c, m] = String(key).split('+');
-  const crop = Object.hasOwn(CROPS, c) ? CROPS[c] : null, mix = m && Object.hasOwn(MIXERS, m) ? MIXERS[m] : null;
-  if (!crop || (m !== undefined && (!mix || crop.legal))) return null;
-  const best = mix && BEST[c] === m, worst = mix && WORST[c] === m;
-  const price = Math.round(crop.price * (mix ? mix.mult * (best ? 1.4 : worst ? 0.5 : 1) : 1));
-  return { key, crop, mix, mixKey: m, best, worst, price, icon: crop.icon, legal: !!crop.legal, name: (best ? '⭐ ' : '') + (mix ? mix.adj + ' ' : '') + crop.name };
+/** Silly names for a new product, to pick from. */
+const NAME_A = ["Gary's", "Nan's", 'Council', 'Tuesday', 'Hedge', "Karen's", 'Bin Day', 'Wheelie', 'Allotment', 'Church Hall', "Dave's", 'Bus Stop'];
+const NAME_B = ['Revenge', 'Surprise', 'Kush', 'Special', 'Dream', 'Haze', 'Mistake', 'Delight', 'Reserve', 'Regret', 'Blend', 'Lightning'];
+export function nameIdeas(n = 3) {
+  const out = new Set();
+  while (out.size < n) out.add(NAME_A[Math.floor(Math.random() * NAME_A.length)] + ' ' + NAME_B[Math.floor(Math.random() * NAME_B.length)]);
+  return [...out];
 }
 
-/** { stash: { key: n }, heat: 0-100, at: when heat was last counted, sold: total, day, dealt: { neighbour: n } } */
+/** { stash: { key: n }, heat: 0-100, at: when heat was last counted, sold: total, day, dealt: { neighbour: n },
+ *  best: effects you've found, book: products you've made, names: { key: what you called it }, order, dave } */
 export function sanitizeFarm(f) {
-  const out = { stash: {}, heat: 0, at: Date.now(), sold: 0, day: 0, dealt: {}, best: [], order: null, dave: null };
+  const out = { stash: {}, heat: 0, at: Date.now(), sold: 0, day: 0, dealt: {}, best: [], book: [], names: {}, order: null, dave: null };
   if (!f || typeof f !== 'object') return out;
   const num = (v, max) => Math.max(0, Math.min(max, +v || 0));
-  for (const [k, v] of Object.entries(f.stash || {}).slice(0, 60)) if (product(k) && v > 0) out.stash[k] = Math.floor(num(v, 999));
+  for (const [k, v] of Object.entries(f.stash || {}).slice(0, 80)) if (product(k) && v > 0) out.stash[k] = Math.floor(num(v, 999));
   out.heat = num(f.heat, 100); out.at = num(f.at, Date.now()) || Date.now(); out.sold = Math.floor(num(f.sold, 1e6)); out.day = Math.floor(num(f.day, 1e6));
   const o = f.order, d = f.dave;
-  if (o && product(o.key) && typeof o.who === 'string' && o.until > Date.now()) out.order = { who: o.who.slice(0, 24), key: o.key, n: Math.floor(num(o.n, 4)) || 1, pay: Math.floor(num(o.pay, 1500)), until: Math.min(+o.until, Date.now() + ORDER_MS) };
+  if (o && typeof o.fx === 'string' && Object.hasOwn(EFFECTS, o.fx) && typeof o.who === 'string' && o.until > Date.now()) out.order = { who: o.who.slice(0, 24), fx: o.fx, n: Math.floor(num(o.n, 4)) || 1, pay: Math.floor(num(o.pay, 3000)), until: Math.min(+o.until, Date.now() + ORDER_MS) };
   if (d && product(d.key) && d.n > 0) out.dave = { key: d.key, n: Math.floor(num(d.n, DAVE_MAX)) || 1, at: Math.min(num(d.at, 1e15), Date.now() + DAVE_MS) };
-  if (Array.isArray(f.best)) out.best = [...new Set(f.best)].filter(k => product(k)?.best).slice(0, 3);
+  if (Array.isArray(f.best)) out.best = [...new Set(f.best)].filter(k => typeof k === 'string' && Object.hasOwn(EFFECTS, k));
+  if (Array.isArray(f.book)) out.book = [...new Set(f.book)].filter(k => product(k)?.mixed).slice(-60);
+  if (f.names && typeof f.names === 'object') for (const [k, v] of Object.entries(f.names).slice(0, 60)) if (product(k)?.mixed && typeof v === 'string' && v.trim()) out.names[k] = v.trim().slice(0, 28);
   for (const [k, v] of Object.entries(f.dealt || {}).slice(0, 20)) if (/^[a-z]{2,10}$/.test(k)) out.dealt[k] = Math.floor(num(v, 9));
   return out;
 }

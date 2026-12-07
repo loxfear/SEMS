@@ -21,7 +21,7 @@ export const TROPHIES = [
   { id: 'round', icon: '🍻', title: "Everybody's Best Mate", text: 'Buy 5 rounds for everyone', on: 'round', n: 5, pay: 300 },
   { id: 'prank', icon: '🔥', title: 'Terrible Neighbour', text: "Leave 10 horrible things on people's doorsteps", on: 'prank', n: 10, pay: 300 },
   { id: 'gift', icon: '🎁', title: 'Suspiciously Nice', text: 'Leave 5 real presents or notes', on: 'gift', n: 5, pay: 200 },
-  { id: 'best', icon: '⭐', title: 'Mixologist', text: 'Find all 3 perfect mixes', on: 'bestmix', n: 3, pay: 400 },
+  { id: 'best', icon: '⭐', title: 'Mixologist', text: 'Find 12 different effects at the mixing table', on: 'bestmix', n: 12, pay: 400 },
   { id: 'sweat', icon: '🏃', title: 'Sweaty Legend', text: 'Work out 25 times', on: 'act:workout', n: 25, pay: 250 },
   { id: 'twerk', icon: '🍑', title: 'Cheek Engineer', text: 'Twerk 25 times', on: 'act:twerk', n: 25, pay: 150 },
   { id: 'docs', icon: '🫣', title: 'Documentary Buff', text: 'Watch 15 "documentaries"', on: 'act:docs', n: 15, pay: 100 },

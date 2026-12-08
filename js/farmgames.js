@@ -196,11 +196,11 @@ export function plantGame(o, c) {
       for (const k of clods) if (k.state !== 'gone') { // (a crumbly lump of the same soil: ragged, inked, a lighter broken top and a few crumbs)
         g.save(); g.translate(k.x, k.y); g.rotate(k.rot);
         const r = k.r, sd = k.seed, lumps = [[0, 0, 0.8], [r * 0.5, -r * 0.15, 0.6], [-r * 0.5, r * 0.05, 0.55], [r * 0.1, -r * 0.4, 0.5]]; // (a few lumps stuck together)
-        for (const [lx, ly, f] of lumps) lumpy(g, lx, ly + 2.5, r * f, r * f * 0.8, SOIL[1], sd + lx, 0.22); // (a darker underside, so it stands out from the soil it sits on)
-        for (const [lx, ly, f] of lumps) lumpy(g, lx, ly, r * f, r * f * 0.8, SOIL[3], sd + lx, 0.22); // (flat, the soil's own colour)
-        lumpy(g, -r * 0.1, -r * 0.3, r * 0.5, r * 0.25, SOIL[0], sd, 0.2); // (and a little lighter on top)
+        for (const [lx, ly, f] of lumps) lumpy(g, lx, ly + 2.5, r * f, r * f * 0.8, SOIL[2], sd + lx, 0.22); // (a darker underside, like the bottom of the hole)
+        for (const [lx, ly, f] of lumps) lumpy(g, lx, ly, r * f, r * f * 0.8, SOIL[1], sd + lx, 0.22); // (flat, the dug-up colour of the hole's inside)
+        lumpy(g, -r * 0.1, -r * 0.3, r * 0.5, r * 0.25, SOIL[0], sd, 0.2); // (and the hole's rim colour on top)
         g.restore();
-        if (k.state === 'pile') for (let i = 0; i < 2; i++) ell(g, k.x + Math.cos(sd * 3 + i * 2) * r * 1.3, k.y + r * 0.6 + Math.sin(sd + i) * 2, 1.5, 1.2, SOIL[3]);
+        if (k.state === 'pile') for (let i = 0; i < 2; i++) ell(g, k.x + Math.cos(sd * 3 + i * 2) * r * 1.3, k.y + r * 0.6 + Math.sin(sd + i) * 2, 1.5, 1.2, SOIL[1]);
       }
       for (const bt of bits) { g.globalAlpha = clamp(bt.life * 2, 0, 1); ell(g, bt.x, bt.y, bt.r, bt.r, bt.c); }
       g.globalAlpha = 1;

@@ -2207,8 +2207,17 @@ export class World {
     const low = parts.filter(p => isLow(p.fin));
     if (low.length) {
       const list = [];
+      // The rails go on the inside, the plank faces out: inside is your side of a fence on the edge of the lot, else
+      // the side towards the house (the middle of the indoor tiles)
+      let hx = 0, hz = 0, hn = 0;
+      for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (INDOOR.has(this.levels[0].tiles[z][x])) { hx += x; hz += z; hn++; }
+      hx = hn ? hx / hn : W / 2; hz = hn ? hz / hn : H / 2;
+      const inside = (a, b, toB) => { const oa = this.owns(...a), ob = this.owns(...b); return oa !== ob ? ob : toB; };
       for (const p of low) {
-        const m = buildModel(WALL_FINISHES[p.fin].model); m.position.set(p.x, y0, p.z); if (p.o === 'v') m.rotation.y = Math.PI / 2;
+        const m = buildModel(WALL_FINISHES[p.fin].model); m.position.set(p.x, y0, p.z);
+        // (the model's rails are on its -z side)
+        if (p.o === 'h') { if (inside([p.ex, p.ez - 1], [p.ex, p.ez], hz + 0.5 > p.ez)) m.rotation.y = Math.PI; }
+        else m.rotation.y = inside([p.ex - 1, p.ez], [p.ex, p.ez], hx + 0.5 > p.ex) ? -Math.PI / 2 : Math.PI / 2;
         let h = (p.ex * 73856093) ^ (p.ez * 19349663) ^ (p.o === 'v' ? 83492791 : 0); // each plank leans a little, the same way every time
         m.traverse(o => { if (o.userData.plank) { h = (h * 1103515245 + 12345) & 0x7fffffff; o.rotation.z = (h / 0x7fffffff - 0.5) * 0.12; } });
         m.updateMatrixWorld(true); m.traverse(o => { if (o.isMesh) list.push({ o, matrix: o.matrixWorld }); });

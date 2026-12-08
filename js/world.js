@@ -992,7 +992,6 @@ Object.assign(BUILDERS, {
 const WALL_CREAM = '#efe2c6', CAP = '#b5743f';
 // Door and window trim (frames, headers, sills, the wall-top trim over them): no ink outline, like the trim along
 // the top of the walls. The outlines of these thin pieces showed as dark stubs and dashed lines next to the wall.
-const TOP_TRIM = toon({ color: CAP }); // (the same as the trim along the tops of walls, in _drawWalls)
 const TRIM = { userData: { outlineParameters: { visible: false } } }; // (box / vbox opts)
 let pieceColor = WALL_CREAM; // the finish of the wall the door/window being built sits in (see buildModel)
 function wallPiece(g, y0, y1, w = 1) {
@@ -1022,13 +1021,8 @@ function wallSpan(g, y0, y1, w) {
 }
 function openingCaps(g, w = 1) {
   box(g, w + WALL_T + 0.06, 0.06, WALL_T + 0.06, CAP, 0, WALL_H + 0.03, -0.5, TRIM).userData.cutcap = true;
-  // the wall-top trim over the opening: made exactly like the trim along the walls, an instanced box (its outline
-  // is drawn before the instance's scale, so it's a hairline along the top and bottom, not a thick line), so the
-  // outline along the top carries on over doors and windows without a dark line under the trim.
-  const top = new THREE.InstancedMesh(unitBoxGeo, TOP_TRIM, 1);
-  top.setMatrixAt(0, new THREE.Matrix4().compose(new THREE.Vector3(0, WALL_FULL + 0.03, -0.5), new THREE.Quaternion(), new THREE.Vector3(w + WALL_T + 0.06, 0.06, WALL_T + 0.06)));
-  top.computeBoundingBox(); top.computeBoundingSphere(); // (else it's culled as if it sat at the origin)
-  top.castShadow = top.receiveShadow = true; top.userData.upper = true; g.add(top);
+  // (the wall-top trim over the opening is drawn with the walls' own, in _drawWalls: as a piece of its own its ink
+  // outline came out as a thick dark bar on phones)
 }
 Object.assign(BUILDERS, {
   fencegate(g) {
@@ -2306,11 +2300,14 @@ export class World {
       }
     }
     lvl.wallMesh = lvl.capMesh = null;
+    // the doors and windows in walls: they get the same wall-top trim as the wall either side (see _drawWalls)
+    lvl.openCaps = [...lvl.openings.keys()].map(k => k.split(':')).map(([o, x, z]) => [o, +x, +z])
+      .filter(([o, x, z]) => { const f = o === 'h' ? lvl.walls.h[z * W + x] : lvl.walls.v[z * (W + 1) + x]; return f && !isLow(f); });
     if (parts.length) {
       const geo = unitBox.clone(); // (its own copy: it carries which corners of each run get ink)
       geo.setAttribute('aInk', new THREE.InstancedBufferAttribute(new Float32Array(parts.length * 4), 4));
       lvl.wallMesh = new THREE.InstancedMesh(geo, panelled('#ffffff', 'xz', true), parts.length); // (coloured per run: its finish)
-      lvl.capMesh = new THREE.InstancedMesh(unitBox, toon({ color: '#b5743f' }), parts.length);
+      lvl.capMesh = new THREE.InstancedMesh(unitBox, toon({ color: '#b5743f' }), parts.length + lvl.openCaps.length);
       lvl.wallMesh.castShadow = lvl.wallMesh.receiveShadow = true;
       grp.add(lvl.wallMesh, lvl.capMesh);
     }
@@ -2397,6 +2394,11 @@ export class World {
         if (h === WALL_FULL) lvl.capMesh.setMatrixAt(nc++, mtx.compose(v.set(cx, y0 + h + 0.03, cz), q, sc.set(sx + 0.06, 0.06, sz + 0.06)));
         n++; i = j;
       }
+      for (const [o, x, z] of lvl.openCaps) { // (over doors and windows, unless their wall's cut down)
+        if (this._wallCut(l, o, x, z)) continue;
+        const c = o === 'h' ? tileToWorld(x + 0.5, z) : tileToWorld(x, z + 0.5), len = 1 + WALL_T + 0.06, th = WALL_T + 0.06;
+        lvl.capMesh.setMatrixAt(nc++, mtx.compose(v.set(c.x, y0 + WALL_FULL + 0.03, c.z), q, sc.set(o === 'h' ? len : th, 0.06, o === 'h' ? th : len)));
+      }
       lvl.wallMesh.count = n; lvl.capMesh.count = nc;
       lvl.wallMesh.instanceMatrix.needsUpdate = lvl.capMesh.instanceMatrix.needsUpdate = inkAttr.needsUpdate = true;
       if (lvl.wallMesh.instanceColor) lvl.wallMesh.instanceColor.needsUpdate = true;
@@ -2416,7 +2418,6 @@ export class World {
       it.group.traverse(m => {
         if (!m.userData.upper && !m.userData.cutcap) return;
         const on = m.userData.upper ? !cut : false; // (no trim along the cut line either)
-        if (m.isInstancedMesh) { m.visible = on; return; } // (the wall-top trim: drawn as it is, never batched)
         if (it.door?.leaves.some(lf => lf !== m && isAncestor(lf, m))) { m.visible = on; return; } // (door leaves move: drawn live)
         m.visible = on && !!moving;
         if (on && !moving) (perLevel[l] ||= []).push({ o: m, matrix: m.matrixWorld });

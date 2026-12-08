@@ -1079,19 +1079,18 @@ const heat = () => Math.max(0, me.farm.heat - (Date.now() - me.farm.at) / 60000 
 function setHeat(v) { me.farm.heat = Math.max(0, Math.min(100, v)); me.farm.at = Date.now(); }
 const setPlant = (it, g) => commitBuild({ op: 'put', item: { uid: it.uid, type: it.type, x: it.x, z: it.z, face: it.face, l: it.l || 0, g, ...(it.h ? { h: it.h } : {}) } });
 const stashAdd = (k, n) => { const v = (me.farm.stash[k] || 0) + n; if (v > 0) me.farm.stash[k] = Math.min(999, v); else delete me.farm.stash[k]; };
-/** Growing and mixing by hand (see farmgames.js): over the game until it's done, or you skip it. */
+/** Growing and mixing by hand (see farmgames.js): over the game until it's done (cancelling the action closes it). */
 let farmStop = null;
 function playFarmGame(title, make, about, done) {
   closeFarmGame();
   $('menu').hidden = true; // (whatever you opened on the way there would sit on top of the game)
   $('farmTitle').textContent = title; $('farmHint').textContent = ''; $('farmOverlay').hidden = false;
   const end = (clean) => { closeFarmGame(); done(clean); };
-  $('farmSkip').onclick = () => end(null);
   farmStop = runFarmGame($('farmGame'), make, about, { hint: (t) => { $('farmHint').textContent = t; }, sound: (n, v) => sound.play(n, v), done: end });
 }
 function closeFarmGame() { farmStop?.(); farmStop = null; $('farmOverlay').hidden = true; }
 /** Go to a pot and do something to it. The pot's looked up again at each step: it's rebuilt whenever its plant changes.
- *  With `game` (and not `quick`), you do it by hand when you get there: done(it, clean) (clean: done well; null: skipped). */
+ *  With `game` (and not `quick`), you do it by hand when you get there: done(it, clean) (clean: done well). */
 function tend(uid, id, label, icon, dur, done, game, quick) {
   enqueue(icon, label, () => {
     const it = world.items.get(uid); if (!it) return;
@@ -1111,9 +1110,9 @@ const waterIt = (it, clean) => {
 const waterAbout = (it) => ({ crop: CROPS[it.g?.c] || CROPS.tomato, grown: it.g ? grown(it.g) : 0 });
 // You water a plant by hand (the minigame) the first time only: after that your character just goes and does it
 const firstWater = (uid) => !(world.items.get(uid)?.g?.w > 0);
-const water = (uid, quick) => tend(uid, 'farmwater', 'Water it', '💧', 2, waterIt, (it) => [`💧 Watering ${waterAbout(it).crop.name.toLowerCase()}`, waterGame, waterAbout(it)], quick || !firstWater(uid));
+const water = (uid) => tend(uid, 'farmwater', 'Water it', '💧', 2, waterIt, (it) => [`💧 Watering ${waterAbout(it).crop.name.toLowerCase()}`, waterGame, waterAbout(it)], !firstWater(uid));
 /** Do several pots by hand in one go: you go to the first, and they come to you (each slides in, in the game).
- *  Skip it and the ones left are done plainly. */
+ *  Cancel it (the ✖ on the action) and none of them are done. */
 function tendAll(uids, id, label, icon, each, about, make) {
   const got = new Map(); // (how each one went: applied at the end, as changing a pot mid-game would stop it)
   tend(uids[0], id, label, icon, 3, () => {
@@ -1134,7 +1133,7 @@ const reap = (it, clean) => {
   saveProfile();
 };
 const harvestAbout = (it) => { const c = CROPS[it.g?.c] || CROPS.tomato; return { crop: c, n: c.n + (it.g?.w >= 2 ? 1 : 0) + (it.g?.p ? 1 : 0) }; };
-const harvest = (uid, quick) => tend(uid, 'farmpick', 'Harvest', '🧺', 3, reap, (it) => [`🧺 Harvesting ${harvestAbout(it).crop.name.toLowerCase()}`, harvestGame, harvestAbout(it)], quick);
+const harvest = (uid) => tend(uid, 'farmpick', 'Harvest', '🧺', 3, reap, (it) => [`🧺 Harvesting ${harvestAbout(it).crop.name.toLowerCase()}`, harvestGame, harvestAbout(it)]);
 const plant = (uid, k) => {
   if (me.money < CROPS[k].seed) { toast(`Seeds are 🪙${CROPS[k].seed}. You have 🪙${me.money}.`, 3000); return; }
   tend(uid, 'farmplant', `Plant ${CROPS[k].name.toLowerCase()}`, CROPS[k].icon, 3, (it, clean) => {
@@ -1165,16 +1164,14 @@ function openPlantMenu(item, x, y) {
   openMenu(`${c.icon} ${c.name}`, [
     ...(f >= 1 && mine ? [{ icon: '🧺', label: 'Harvest', run: () => harvest(uid) }] : []),
     ...(f >= 1 && mine && ripe.length > 1 ? [
-      { icon: '🧺', label: `Harvest everything ripe (${Math.min(6, ripe.length)})`, note: 'by hand', run: () => tendAll(ripe.slice(0, 6).map(i => i.uid), 'farmpick', 'Harvesting everything ripe', '🧺', reap, harvestAbout, harvestGame) },
-      { icon: '⏩', label: `Harvest everything ripe, quickly (${Math.min(6, ripe.length)})`, run: () => ripe.slice(0, 6).forEach(i => harvest(i.uid, true)) }] : []),
+      { icon: '🧺', label: `Harvest everything ripe (${Math.min(6, ripe.length)})`, run: () => tendAll(ripe.slice(0, 6).map(i => i.uid), 'farmpick', 'Harvesting everything ripe', '🧺', reap, harvestAbout, harvestGame) }] : []),
     ...(thirsty(g) ? [{ icon: '💧', label: 'Water it', run: () => water(uid) }] : []),
     ...(dry.length > 1 ? [ // (by hand: the ones never watered get the minigame, the rest your character just waters)
-      ...(dry.slice(0, 6).some(i => firstWater(i.uid)) ? [{ icon: '🚿', label: `Water everything thirsty (${Math.min(6, dry.length)})`, note: 'by hand', run: () => {
+      { icon: '🚿', label: `Water everything thirsty (${Math.min(6, dry.length)})`, run: () => {
         const some = dry.slice(0, 6), fresh = some.filter(i => firstWater(i.uid));
-        tendAll(fresh.map(i => i.uid), 'farmwater', 'Watering everything thirsty', '💧', waterIt, waterAbout, waterGame);
-        some.filter(i => !fresh.includes(i)).forEach(i => water(i.uid, true));
+        if (fresh.length) tendAll(fresh.map(i => i.uid), 'farmwater', 'Watering everything thirsty', '💧', waterIt, waterAbout, waterGame);
+        some.filter(i => !fresh.includes(i)).forEach(i => water(i.uid));
       } }] : []),
-      { icon: '⏩', label: `Water everything thirsty, quickly (${Math.min(6, dry.length)})`, run: () => dry.slice(0, 6).forEach(i => water(i.uid, true)) }] : []),
     ...(mine && f < 1 && !g.p && me.farm.poo > 0 ? [{ icon: '💩', label: `Spread cat poo on it (you have ${me.farm.poo})`, note: 'grows faster, +1 at harvest', run: () => fertilise(uid) }] : []),
     ...(mine ? [{ icon: '🗑️', label: 'Pull it out', run: () => tend(uid, 'farmpull', 'Pull it out', '🗑️', 2, it => setPlant(it, null)) }] : []),
   ], x, y, f >= 1 ? 'Ready!' : `About ${left} min to go. ${thirsty(g) ? "It's thirsty: watering speeds it up." : 'Happy and watered.'}${g.p ? ' Fertilised with love. And cat.' : ''}`);

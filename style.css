@@ -730,4 +730,3 @@ button.code { width: 100%; border: 0; color: inherit; cursor: pointer; user-sele
 #farmTitle { font-weight: 800; font-size: 17px; }
 #farmHint { color: var(--hud-muted); font-weight: 700; min-height: 2.6em; display: grid; place-items: center; line-height: 1.3; }
 #farmGame { width: min(100%, (100dvh - 190px) * 360 / 440); aspect-ratio: 360 / 440; border-radius: 14px; display: block; touch-action: none; border: 2px solid var(--hud-line); }
-#farmSkip { align-self: stretch; }

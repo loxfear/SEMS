@@ -116,9 +116,11 @@ export class Scenery {
       const walk = new THREE.Mesh(new THREE.BoxGeometry(320, 0.08, 1.4), mat('#cfc8bb'));
       walk.position.set(0, 0.02, roadZ + s * 2.9); walk.receiveShadow = true; this.group.add(walk);
     }
-    // the pool of light under each lamp: flat cream like the lit windows, with just a short soft rim (not a glare)
-    const pool = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,226,160,1)'); gr.addColorStop(0.72, 'rgba(255,226,160,1)'); gr.addColorStop(1, 'rgba(255,226,160,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
-    this.pools = noOutline(new THREE.MeshBasicMaterial({ map: pool, transparent: true, opacity: 0, depthWrite: false }));
+    // The pool of light under each lamp: lights up what's under it (ground × (1 + warm light)), like the light lit
+    // windows spill onto the ground, instead of laying a see-through cream disc over it. Flat, with a short soft edge.
+    const pool = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, '#ffc46b'); gr.addColorStop(0.7, '#ffc46b'); gr.addColorStop(1, '#000000'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
+    this.pools = noOutline(new THREE.MeshBasicMaterial({ map: pool, color: '#000000', transparent: true, depthWrite: false, toneMapped: false,
+      blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor }));
     const lamps = new THREE.Group(); lamps.userData.ink = true;
     for (const side of [-1, 1]) for (let x = -63 + (side > 0 ? 6 : 0); x <= 63; x += 12) {
       const z = roadZ + side * 2.45, out = -side; // (by the kerb, so the ones in front of your lot stay off it; they lean out over the road)
@@ -235,6 +237,6 @@ export class Scenery {
   }
   setNight(night) {
     for (const g of this.windows) g.emissiveIntensity = night ? 0.9 : 0;
-    LAMP.emissiveIntensity = night ? 0.9 : 0; this.pools.opacity = night ? 0.28 : 0;
+    LAMP.emissiveIntensity = night ? 0.9 : 0; this.pools.color.setScalar(night ? 0.85 : 0); // (black: no light at all)
   }
 }

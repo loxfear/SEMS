@@ -4935,20 +4935,26 @@ renderer.domElement.addEventListener('pointermove', (e) => {
 for (const ev of ['pointerup', 'pointercancel']) renderer.domElement.addEventListener(ev, (e) => {
   twist.pts.delete(e.pointerId); twist.last = null; twist.sum = 0;
 }, true);
-// PC: WASD and the arrow keys slide the camera over the ground (whichever way it's facing), like dragging it
-const panKeys = new Set();
+// PC: WASD and the arrow keys slide the camera over the ground (whichever way it's facing), like dragging it;
+// , and . turn it round (like the Sims), as long as they're held
+const panKeys = new Set(), TURN_KEYS = { Comma: 1, Period: -1 };
 const PAN_DIRS = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
 addEventListener('keydown', (e) => {
-  if (!PAN_DIRS[e.code] || e.ctrlKey || e.metaKey || e.altKey || typing()) return;
+  if (!(PAN_DIRS[e.code] || TURN_KEYS[e.code]) || e.ctrlKey || e.metaKey || e.altKey || typing()) return;
   panKeys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('keyup', (e) => panKeys.delete(e.code));
 addEventListener('blur', () => panKeys.clear());
 function keyPan(dt) {
-  if (!panKeys.size || !handCam() || typing()) return;
-  let ax = 0, az = 0;
-  for (const k of panKeys) { ax += PAN_DIRS[k][0]; az += PAN_DIRS[k][1]; }
+  if (!panKeys.size || typing() || creatorOpen || me.work) return;
+  let ax = 0, az = 0, turn = 0;
+  for (const k of panKeys) { if (TURN_KEYS[k]) turn += TURN_KEYS[k]; else { ax += PAN_DIRS[k][0]; az += PAN_DIRS[k][1]; } }
+  if (turn) { // (round the spot you're looking at: also with the camera following you)
+    const off = camera.position.clone().sub(controls.target).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn * 1.8 * dt);
+    camera.position.copy(controls.target).add(off);
+  }
+  if (!handCam()) return;
   if (!ax && !az) return;
   const fwd = controls.target.clone().sub(camera.position).setY(0).normalize(), right = new THREE.Vector3(-fwd.z, 0, fwd.x);
   const speed = Math.max(4, camera.position.distanceTo(controls.target) * 0.9) * dt; // (further out: faster)

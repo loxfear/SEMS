@@ -2172,7 +2172,7 @@ export class World {
         let h = (x * 73856093) ^ (z * 19349663); const rnd = () => { h = (h * 1103515245 + 12345) & 0x7fffffff; return h / 0x7fffffff; };
         rnd(); if (rnd() > (c === 'o' ? 0.3 : 0.07)) continue;
         const p = tileToWorld(x + 0.15 + rnd() * 0.7, z + 0.15 + rnd() * 0.7);
-        spots.push([p.x, y0, p.z, 0.6 + rnd() * 0.3, Math.floor(rnd() * 6)]);
+        spots.push([p.x, y0, p.z, 0.8 + rnd() * 0.35, Math.floor(rnd() * 4)]);
       }
       if (spots.length) grp.add(tuftMesh(spots, tuftMaterial(TUFT[SEASON])));
     }

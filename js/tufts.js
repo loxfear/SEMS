@@ -1,10 +1,10 @@
-// Grass tufts: a few painted sprites (assets/textures/tufts.webp, 6 side by side) standing on the lawn as billboards,
+// Grass tufts: a few painted sprites (assets/textures/tufts.webp, 4 side by side, each 2.5 wide to 1 tall) standing on the lawn as billboards,
 // turned to face the camera in the shader. One instanced mesh per lot / per street, so they cost one draw call each.
 import * as THREE from 'three';
 import { toon, noOutline } from './toon.js';
 import { lmPatch } from './lightmap.js';
 
-const CELLS = 6;
+const CELLS = 4, ASPECT = 0.4; // (height / width of each painted tuft)
 let atlas = null;
 const waiting = new Set();
 function texture() {
@@ -14,9 +14,9 @@ function texture() {
   return atlas;
 }
 
-// a 1 x 1 quad standing on y = 0 (lit like the ground under it: its normal points up)
+// a quad 1 wide and ASPECT tall standing on y = 0 (lit like the ground under it: its normal points up)
 const QUAD = (() => {
-  const g = new THREE.PlaneGeometry(1, 1); g.translate(0, 0.5, 0);
+  const g = new THREE.PlaneGeometry(1, ASPECT); g.translate(0, ASPECT / 2, 0);
   const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
   return g;
 })();
@@ -39,7 +39,7 @@ export function tuftMaterial(color = '#ffffff') {
   return m;
 }
 
-/** An instanced mesh of tufts at `spots`: [x, y, z, size, cell] each (cell: which of the painted ones, 0-5). */
+/** An instanced mesh of tufts at `spots`: [x, y, z, size, cell] each (size: how wide, in metres; cell: which of the painted ones). */
 export function tuftMesh(spots, material) {
   const mesh = new THREE.InstancedMesh(QUAD, material, Math.max(1, spots.length));
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();

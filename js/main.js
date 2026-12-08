@@ -4628,7 +4628,7 @@ setInterval(() => {
 const SIM_MS = 500, SIM_KEEP = 2500, QUIET_MS = 4000; // (realtime messages are counted: 2 a second at most, and none when nothing moves)
 let simSent = '', simSentAt = 0;
 const PET_STATES = new Set(['idle', 'walk', 'stare', 'purr', 'groom', 'knock', 'beg', 'litter', 'eat', 'dig', 'rummage', 'hump', 'nap', 'perch', 'talk']);
-const NPC_DEFS = new Map([...LOCALS, POSTIE, ...CRASHERS, COP, ...VISITORS].map(d => [d.id, d]));
+const NPC_DEFS = new Map([...LOCALS, POSTIE, ...CRASHERS, COP, { ...LANDLADY, lines: LANDLADY.hi }, ...VISITORS].map(d => [d.id, d])); // (Sheila comes round from the pub, too)
 let simLeader = myId, simSince = 0, simNext = 0, wasLeading = true, lastSimTick = 0;
 const leading = () => simLeader === myId;
 const LATE = 9e15; // (an old version that doesn't say when it came in: never picked)

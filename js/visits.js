@@ -375,6 +375,125 @@ export const VISITS = [
         lose: { text: 'He sat in your armchair and it gave way. He cried. You hugged. It\'s fine.', mood: 'ick', rel: { f: 8 }, say: "I'll buy you a new one. A strong one.", then: 'in', ms: 60000 } },
       { icon: '🙈', label: 'Pretend you\'re out', win: { text: 'He left the scones on the step with a note: "I know you\'re in. Enjoy x"', needs: { hunger: 10 }, rel: { f: -3 }, then: 'leave' } },
     ], ignore: { text: 'Big Terry left the scones on the step with a note: "I know you\'re in. Enjoy x"', needs: { hunger: 10 }, then: 'leave' } },
+
+  // ---- so everyone comes round at least twice ----
+  { id: 'tedsink', who: ['ted'], icon: '🔧', title: "Tradesman Ted's back", at: 'door', when: (c) => day(c) && c.hour < 16,
+    knock: "Tradesman Ted is at the door with a toolbox. You didn't call him.",
+    text: '"Morning! I was passing, and I heard your boiler. From the road. It\'s crying out for me, that boiler."', choices: [
+      { icon: '🪙', label: 'Let him have a look', cost: 40, odds: 0.6, win: { text: 'He hit it twice with a spanner and it works better than ever. He took a biscuit for the road. And the tin.', mood: 'handy', rel: { f: 5 }, say: "Told you. It just wanted a man who listens.", then: 'in', ms: 50000 },
+        lose: { text: 'He took the front off, sucked his teeth, and put it back on. Different. Worse. "That\'s a Tuesday job, that."', mood: 'robbed', rel: { f: -2 }, say: "I'll be back Tuesday. Don't touch it. Don't LOOK at it.", then: 'leave' } },
+      { icon: '☕', label: 'Just make him a tea', win: { text: 'He drank three, told you about his hernia, and left without looking at anything. Lovely bloke.', needs: { social: 20 }, rel: { f: 6 }, say: 'Two sugars next time. I\'ll be back Tuesday.', then: 'in', ms: 70000 } },
+      { icon: '😬', label: '*suck your teeth at him*', win: { text: 'He stared at you. You stared back. He went pale and gave YOU 🪙10.', money: 10, mood: 'smug', rel: { f: 4 }, say: "...Who trained you? Respect.", then: 'leave', gossip: "out-sucked Tradesman Ted's teeth" } },
+    ], ignore: { text: 'Ted left a card: "CALLED. BOILER SOUNDS BAD. QUOTE: 🪙900. BACK TUESDAY."', then: 'leave' } },
+
+  { id: 'seance', who: ['mags'], icon: '🕯️', title: 'Mystic Mags wants your lounge', at: 'door', when: (c) => c.night || c.hour >= 19,
+    knock: 'Mystic Mags is at the door with a bag of candles and a Ouija board.',
+    text: '"Your house has a presence. A strong one. I think it\'s a Victorian. Or damp. Can I do a séance? It\'s free. Mostly."', choices: [
+      { icon: '👻', label: 'Let her do the séance', odds: 0.5, win: { text: 'The glass spelled out "B-I-N-S T-U-E-S-D-A-Y". She says it was your great-gran. Very practical woman.', needs: { fun: 30 }, mood: 'glow', rel: { f: 8 }, say: "She says you need to eat more greens. And move the sofa.", then: 'in', ms: 80000 },
+        lose: { text: 'A candle got the curtains. Mags says the ghost did it. The ghost has got very good aim.', needs: { fun: 15 }, mood: 'ick', rel: { f: 3 }, say: "Spirits can be spicy. That's normal. That's fine.", then: 'leave' } },
+      { icon: '🔮', label: 'Ask about your love life', win: { text: '"I see someone tall. Or short. In a house. Possibly yours." It was the best 🪙5 you\'ve ever spent.', money: -5, mood: 'loved', rel: { f: 5 }, say: "Wear blue on Thursday. Trust me.", then: 'leave' } },
+      { icon: '🚫', label: '"I don\'t believe in it"', win: { text: 'She looked at you with deep pity and gave you a crystal "for later".', rel: { f: -2 }, say: "That's exactly what the last lot said. Before.", then: 'storm' } },
+    ], ignore: { text: 'Mags lit a candle on your step and chanted at the letterbox. A fox watched the whole thing.', then: 'leave' } },
+
+  { id: 'pramrace', who: ['wendy'], icon: '🛒', title: 'Wendy needs a pusher', at: 'path', when: (c) => day(c) && c.hour < 18,
+    knock: "Wendy and Baby are at the end of your path with the pram. She's wearing a racing number.",
+    text: '"It\'s the street pram race! My pusher pulled a hamstring. Baby\'s raring to go. LOOK at him. Raring."', choices: [
+      { icon: '🏁', label: 'Push the pram', skill: 'fitness', odds: 0.5, win: { text: 'You WON. Baby stood up in the pram the whole way like a little captain. You got a medal made of a jam lid.', mood: 'proud', skill: { fitness: 0.15 }, needs: { energy: -20, fun: 30 }, rel: { f: 10 }, say: 'He loves you. He bit you, but that means love.', then: 'leave', gossip: 'won the pram race with a ferret' },
+        lose: { text: 'You hit the kerb. Baby went airborne and landed in Karen\'s hanging basket. He\'s fine. The basket isn\'t.', needs: { energy: -15, fun: 15 }, rel: { f: 2 }, say: "He's had worse. He's been in a bin lorry.", then: 'leave' } },
+      { icon: '🍌', label: 'Give Baby a snack', win: { text: 'He took your whole sandwich and went into the pram with it. Wendy cried a little.', needs: { hunger: -10 }, rel: { f: 5 }, say: "He's never shared with anyone. Except the postman's glove.", then: 'leave' } },
+      { icon: '🙅', label: '"I\'m busy"', win: { text: 'Wendy pushed the pram herself and came last. Baby glared at your window as they went past.', rel: { f: -4 }, say: 'We will remember this, won\'t we, Baby.', then: 'storm' } },
+    ], ignore: { text: 'Wendy entered your name anyway. You came last. Baby did it alone and still beat you.', rel: { f: -2 }, then: 'leave' } },
+
+  { id: 'terryhide', who: ['terry'], icon: '🫣', title: 'Big Terry is hiding', at: 'hedge', when: (c) => c.night || c.hour >= 21,
+    knock: 'Big Terry is crouching behind your hedge. Most of him is still visible.',
+    text: '"Shh. Don\'t look. Mags has done my reading and it says I\'m meeting someone special tonight. I panicked."', choices: [
+      { icon: '💌', label: 'Give him a pep talk', skill: 'charisma', odds: 0.6, win: { text: 'He stood up, all seven foot of him, and marched off towards the pub. You heard cheering. Or screaming. Good cheering.', mood: 'proud', skill: { charisma: 0.1 }, rel: { f: 10 }, say: "Right. RIGHT. I'm going. Hold my scone.", then: 'leave' },
+        lose: { text: 'He got more nervous and ate the hedge. Not all of it. A good bit, though.', rel: { f: 4 }, say: 'Sorry. Sorry. Stress hedge.', then: 'leave' } },
+      { icon: '🛋️', label: 'Let him hide in yours', win: { text: 'He hid on your sofa under a cushion. It did not cover him. You watched telly together. Nice, actually.', needs: { social: 25 }, rel: { f: 8 }, say: "If anyone special knocks, I'm not in.", then: 'sofa', ms: 90000 } },
+      { icon: '📣', label: 'Shout "TERRY\'S HERE!"', win: { text: 'He stood up very slowly, looked at you, and walked away. Nobody has ever looked so let down.', rel: { f: -10 }, mood: 'guilty', say: '...Why.', then: 'storm', gossip: 'grassed up Big Terry' } },
+    ], ignore: { text: 'Terry stayed in the hedge till 3am. The hedge has a Terry-shaped hole in it now.', then: 'leave' } },
+
+  { id: 'dunkcake', who: ['cop'], icon: '🍰', title: 'Officer Dunk smells cake', at: 'door', when: (c) => day(c) && c.heat < 25,
+    knock: "Officer Dunk is at the door. He's off duty. He's very on duty about something.",
+    text: '"Afternoon. I\'ve had a report. Of cake. Coming from this address. I\'ll need to check it. For safety."', choices: [
+      { icon: '🍰', label: 'Give him some cake', need: (c) => c.has('fridge'), win: { text: 'He had three slices and wrote you a glowing character reference.', heat: -15, needs: { hunger: -10 }, rel: { f: 8 }, say: 'All in order. Very much in order. Any custard?', then: 'fridge', ms: 40000 } },
+      { icon: '🚫', label: '"There\'s no cake"', odds: 0.5, win: { text: 'He looked crushed, then suspicious, then crushed again.', rel: { f: -2 }, say: "No cake. Right. I'll be making a note.", then: 'leave' },
+        lose: { text: "He saw crumbs on your top. That's a 🪙20 fine for wasting police cake.", money: -20, heat: 5, mood: 'robbed', rel: { f: -4 }, say: 'Crumbs. CRUMBS. You think I was born yesterday?', then: 'leave' } },
+      { icon: '🧁', label: 'Bake with him', skill: 'cooking', odds: 0.6, win: { text: 'You made a lemon drizzle together. He wept. "Just like the exam one."', mood: 'proud', skill: { cooking: 0.15 }, rel: { f: 12 }, say: "You'd have made a cracking copper.", then: 'in', ms: 80000 },
+        lose: { text: 'It came out flat. He ate it anyway, out of respect.', rel: { f: 5 }, say: "It's about the effort. And the sugar.", then: 'leave' } },
+    ], ignore: { text: 'Officer Dunk stood at your window, staring at the kitchen, for an uncomfortable amount of time.', heat: 5, then: 'leave' } },
+
+  { id: 'postread', who: ['postie'], icon: '✉️', title: 'The Postie has read your post', at: 'door', when: (c) => day(c) && c.hour < 15,
+    knock: "The Postie is at the door, holding a letter that's already been opened.",
+    text: '"This came for you. I\'ve read it. Don\'t worry, it\'s good news. Mostly. Well. Have a look."', choices: [
+      { icon: '📬', label: 'Read it', odds: 0.5, win: { text: 'A cheque for 🪙40 from a competition you don\'t remember entering. The Postie says you\'re welcome.', money: 40, mood: 'lucky', rel: { f: 3 }, say: "I'd frame it. I wouldn't cash it. I'd cash it.", then: 'leave' },
+        lose: { text: 'A parking fine. 🪙25. The Postie has written "OUCH" on it.', money: -25, mood: 'robbed', rel: { f: 1 }, say: 'Sorry. I did say mostly.', then: 'leave' } },
+      { icon: '😠', label: '"You can\'t read people\'s post!"', win: { text: '"I don\'t READ it. I skim it. Very different." He told you who on the street gets the most letters from solicitors.', needs: { fun: 10 }, rel: { f: -1 }, say: "It's Linda. It's always Linda.", then: 'leave' } },
+      { icon: '🍵', label: 'Ask what else he\'s read', win: { text: 'He came in and told you everything over a cuppa. You know things about Gary now that you can\'t unknow.', needs: { social: 25, fun: 15 }, mood: 'smug', rel: { f: 8 }, say: "You didn't hear it from me. You heard it from the post.", then: 'in', ms: 60000 } },
+    ], ignore: { text: 'The letter came through the door with "READ IT, IT\'S GOOD" written on the back. It was a pizza menu.', then: 'leave' } },
+
+  { id: 'bradgym', who: ['brad'], icon: '💪', title: 'Brad wants a spotter', at: 'door', when: (c) => day(c),
+    knock: 'Brad is at the door in a vest. He is holding a fridge.',
+    text: '"Steve! Bro! I need a spotter. My gym banned me. For bringing my own fridge. This is the fridge."', choices: [
+      { icon: '🏋️', label: 'Spot him', skill: 'fitness', odds: 0.6, win: { text: 'He lifted the fridge forty times on your lawn. You lifted it once. He cried with pride.', mood: 'pumped', skill: { fitness: 0.15 }, needs: { energy: -20 }, rel: { f: 8 }, say: 'BRO. You are a BEAST, Steve.', then: 'stretch', ms: 50000 },
+        lose: { text: 'The fridge went on your foot. Brad carried you round the garden like a bride to make up for it.', needs: { energy: -10 }, mood: 'ick', rel: { f: 5 }, say: 'Walk it off, Steve. Or I will.', then: 'leave' } },
+      { icon: '🥤', label: 'Make him a protein shake', win: { text: 'You used yoghurt, a banana and a raw egg. He said it was the best of his life.', needs: { hunger: -10 }, rel: { f: 6 }, say: "Steve, you're a chef. A gym chef.", then: 'leave' } },
+      { icon: '🙄', label: '"My name isn\'t Steve"', win: { text: 'He looked confused for a full minute. "...Okay, Steve."', rel: { f: 1 }, say: 'Whatever you say, Steve.', then: 'leave' } },
+    ], ignore: { text: 'Brad left the fridge on your step. It has a note on it: "SPOT ME LATER STEVE".', then: 'leave' } },
+
+  { id: 'lindahusband', who: ['linda'], icon: '💍', title: 'Aunt Linda is shopping', at: 'door', when: (c) => c.hour >= 10 && c.hour < 22,
+    knock: 'Aunt Linda is at the door in a fur coat. She is looking you up and down.',
+    text: '"Hello, darling. I\'m between husbands. I\'m just doing the rounds. Measuring up. Turn round for me?"', choices: [
+      { icon: '💃', label: 'Give her a twirl', win: { text: 'She wrote something in a little book and gave you a 6. "Out of ten, darling. That\'s a good six."', needs: { fun: 15 }, mood: 'smug', rel: { f: 5, r: 3 }, say: "I'll be in touch. My lawyer will be in touch.", then: 'leave' } },
+      { icon: '🍷', label: 'Invite her in for a drink', odds: 0.5, win: { text: 'She drank your wine and told you about husband number four. You laughed till you cried. She cried for different reasons.', needs: { social: 30 }, mood: 'tipsy', rel: { f: 8, r: 4 }, say: "You're a good listener. They never listen. Well. They can't, now.", then: 'sofa', ms: 90000 },
+        lose: { text: 'She went through your drawers "looking for the loo" and took your nice spoons.', mood: 'robbed', rel: { f: 2 }, say: 'Spoons are a sign of a good husband. I\'m keeping these.', then: 'leave' } },
+      { icon: '🏃', label: 'Close the door', win: { text: 'She shouted "PLAYING HARD TO GET!" through the letterbox. She sounded thrilled.', rel: { f: 1, r: 2 }, say: 'I LIKE a chase, darling!', then: 'leave' } },
+    ], ignore: { text: 'Linda posted her number through the letterbox. It has a lipstick kiss on it. And her lawyer\'s number.', then: 'leave' } },
+
+  { id: 'lindawill', who: ['linda'], icon: '📜', title: "Aunt Linda's will", at: 'door', when: (c) => day(c) && c.rel('linda').f >= 10,
+    knock: 'Aunt Linda is at the door with a pen and a very long document.',
+    text: '"Darling! I\'m putting you in my will. Don\'t get excited. You\'re getting the parrot. Sign here. And here. And initial there."', choices: [
+      { icon: '✍️', label: 'Sign it', win: { text: 'You are now the future owner of a parrot that only says "HE HAD IT COMING". She gave you 🪙20 for its seed.', money: 20, mood: 'loved', rel: { f: 8 }, say: "He's ninety. He'll outlive us all. He outlived Gerald.", then: 'leave' } },
+      { icon: '🔍', label: 'Read the small print', skill: 'logic', odds: 0.5, win: { text: 'Small print: you also get husband number five. He\'s in a shed. He\'s fine. She took that page out and laughed.', mood: 'smug', skill: { logic: 0.1 }, rel: { f: 5 }, say: "Clever. I like clever. Gerald wasn't.", then: 'leave' },
+        lose: { text: 'You couldn\'t read it. It\'s in French. She says it\'s fine. You\'ve agreed to something in Monaco.', mood: 'guilty', rel: { f: 3 }, say: 'Pack light, darling. Bring a shovel.', then: 'leave' } },
+    ], ignore: { text: 'A letter from Linda\'s lawyer: you\'ve been written OUT of her will. You were never in it. "Still," she wrote.', then: 'leave' } },
+
+  { id: 'magnusgig', who: ['magnus'], icon: '🎧', title: 'DJ Magnus needs a venue', at: 'door', when: (c) => c.night || c.hour >= 18,
+    knock: 'DJ Magnus is at the door with a speaker the size of a wardrobe.',
+    text: '"Your front room has the right... acoustics. And by that I mean it has a plug. One night. Intimate. Very underground."', choices: [
+      { icon: '🎉', label: 'Let him play', odds: 0.5, win: { text: 'He played one song for forty minutes. It was a fridge humming. People came. People wept. You were a venue.', needs: { fun: 40, energy: -15 }, mood: 'hyped', rel: { f: 10 }, say: "That was... adequate. Rare praise.", then: 'party', gossip: 'had DJ Magnus play their front room' },
+        lose: { text: 'Nobody came except Dave, who fell asleep in the speaker. Magnus called it "a statement".', needs: { fun: 15 }, rel: { f: 4 }, say: 'Small crowd. Perfect crowd. One man in a box.', then: 'leave' } },
+      { icon: '🎵', label: 'Give him notes on his music', skill: 'creativity', odds: 0.4, win: { text: '"Fewer fridges." He was silent for a long time. Then he said you were a genius and left to rethink everything.', mood: 'proud', skill: { creativity: 0.15 }, rel: { f: 12 }, say: 'I have so much to unlearn.', then: 'leave' },
+        lose: { text: 'He listened to your notes and played them back to you as a song. It was humiliating. It had a beat.', mood: 'insulted', rel: { f: -3 }, say: 'Thank you. I\'ll be performing that. Without you.', then: 'storm' } },
+      { icon: '🚪', label: '"Not tonight, Magnus"', win: { text: 'He played his set on your step anyway, to nobody. It went on till two.', needs: { energy: -10 }, rel: { f: -2 }, say: 'Your loss. Literally. It was about loss.', then: 'storm' } },
+    ], ignore: { text: 'Magnus recorded your closed door for twenty minutes. It\'s on his new EP, "Unanswered".', then: 'leave' } },
+
+  { id: 'magnusart', who: ['magnus'], icon: '🖼️', title: 'DJ Magnus wants to film your wall', at: 'door', when: (c) => day(c),
+    knock: "DJ Magnus is at the door with a camera and his sunglasses on. It's cloudy.",
+    text: '"I\'m doing a music video. About walls. Yours is the most ordinary wall I\'ve ever seen. It\'s perfect. Nobody will get it."', choices: [
+      { icon: '🎬', label: 'Be in the video', skill: 'creativity', odds: 0.5, win: { text: 'You leaned on the wall for three hours. He said it was "devastating". It got eleven views. Ten of them were Magnus.', mood: 'proud', skill: { creativity: 0.1 }, rel: { f: 8 }, say: "You were born to lean.", then: 'leave', gossip: 'was in a DJ Magnus music video, leaning' },
+        lose: { text: 'You smiled. He said smiling "ruins it" and cut you out. You\'re still in the credits as "Wall".', mood: 'insulted', rel: { f: 3 }, say: 'The wall was better. No offence. Some offence.', then: 'leave' } },
+      { icon: '🪙', label: 'Charge him a fee', skill: 'charisma', odds: 0.5, win: { text: 'He paid 🪙35 in cash and a signed vinyl of a fridge.', money: 35, mood: 'smug', rel: { f: 2 }, say: 'Art costs. Fine. I respect a wall with a manager.', then: 'leave' },
+        lose: { text: 'He said real art can\'t be bought, and filmed your neighbour\'s wall instead. It was a worse wall. He knew it.', rel: { f: -3 }, say: "Their wall's more honest anyway.", then: 'storm' } },
+    ], ignore: { text: 'Magnus filmed your wall anyway, through the hedge. It\'s called "Shut".', then: 'leave' } },
+
+  { id: 'sheiladave', who: ['sheila'], icon: '🍺', title: "Big Sheila's looking for Dave", at: 'door', when: (c) => c.night || c.hour >= 17,
+    knock: "Big Sheila from the pub is at the door. She's got a rolled-up tab in her fist.",
+    text: '"Is Dave here? Don\'t lie to me. He owes me for eleven pints, a pickled egg and a window. I\'ve tried his house. I\'ve tried his hedge. I\'m trying yours."', choices: [
+      { icon: '👉', label: 'Point her to the hedge', win: { text: 'She found Dave. You heard everything. You heard Dave apologise to the window.', needs: { fun: 20 }, rel: { f: 6 }, say: "Ta, love. First one's on the house. Second one's on Dave.", then: 'leave', gossip: 'grassed Drunk Dave up to Big Sheila' } },
+      { icon: '🪙', label: 'Pay Dave\'s tab', cost: 30, win: { text: 'She looked at you very strangely and took the money. Dave will never know. Dave will know.', mood: 'proud', rel: { f: 10 }, say: "You're either a saint or an idiot. Pint's on me.", then: 'leave' } },
+      { icon: '🤐', label: '"Never heard of him"', skill: 'charisma', odds: 0.5, win: { text: 'She believed you. She doesn\'t believe anyone. You\'ve got a gift.', mood: 'smug', rel: { f: 3 }, say: "Hm. If he turns up, send him round. In a bag.", then: 'leave' },
+        lose: { text: 'She sniffed the air. "He\'s been here. I can smell the egg." You\'re barred now too. Briefly.', mood: 'insulted', rel: { f: -5 }, say: "Two weeks. And you're not getting the good crisps.", then: 'storm' } },
+    ], ignore: { text: 'Big Sheila taped Dave\'s tab to your door, "for your information".', then: 'leave' } },
+
+  { id: 'sheilarest', who: ['sheila'], icon: '🧦', title: 'Big Sheila has a night off', at: 'door', when: (c) => day(c) && c.hour >= 11,
+    knock: 'Big Sheila is at the door in slippers. You have never seen her outside the pub. It feels wrong.',
+    text: '"My first day off in nine years. I don\'t know what people DO. Do you lot just... sit? Show me how you sit."', choices: [
+      { icon: '🛋️', label: 'Show her the sofa', win: { text: 'She sat. She lay down. She was asleep in a minute and snored like a brewery.', needs: { social: 15 }, rel: { f: 8 }, say: "Oh, this is nice. Is this what you all do? Every day?", then: 'nap', ms: 90000 } },
+      { icon: '🍺', label: 'Pour her a pint', odds: 0.5, win: { text: 'She said it was the worst pint she\'s ever had, and the best, because she didn\'t pour it.', needs: { social: 25 }, mood: 'proud', rel: { f: 10 }, say: "Too much head. I love you. Don't tell anyone.", then: 'in', ms: 70000 },
+        lose: { text: 'She took over, pulled it properly, and charged you 🪙6 out of habit.', money: -6, rel: { f: 4 }, say: "Sorry, love. Can't switch it off.", then: 'leave' } },
+      { icon: '🍻', label: '"Shouldn\'t you be at the pub?"', win: { text: 'She went pale and went straight back to work. Dave was behind the bar. Pouring for himself.', rel: { f: -3 }, say: "You're right. You're right. He'll be in the till.", then: 'storm' } },
+    ], ignore: { text: 'Sheila stood on your step for ten minutes, then went back to the pub. She says she enjoyed it.', then: 'leave' } },
 ];
 
 /** What the street says about the gossip, depending on your side of the story (neighbours say it in passing). */

@@ -57,7 +57,7 @@ const mixColor = (a, b, t) => { const p = (c) => [1, 3, 5].map(i => parseInt(c.s
 function pot(g, wet = 0) {
   if (pic('pot')) { // (painted: its soil's an ellipse 85% across, 16% down)
     const w = 280, h = w * 380 / 560; put(g, pic('pot'), 180, 262 - 0.16 * h + h / 2, w);
-    if (wet > 0) { g.globalAlpha = wet * 0.45; ell(g, 180, 262, 116, 21, '#1e120a'); g.globalAlpha = 1; }
+    if (wet > 0) { g.globalAlpha = wet * 0.45; ell(g, 179, 268, 120, 19.5, '#1e120a'); g.globalAlpha = 1; } // (over the painted soil exactly: measured off the picture)
     return;
   }
   const soil = mixColor('#5a3d2b', '#3a2619', wet);

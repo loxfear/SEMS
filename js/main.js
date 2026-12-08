@@ -2297,6 +2297,7 @@ function doObjectAction(item, def) {
   walkTo(tile[0], tile[1], () => {
     startAction(def, loc, item.center);
     if (def.fillbowl && pay(10, 'Pet food')) { toast('🥣 Bowl filled. Every animal in the house heard that.', 3000); petEffect(null, 'fill'); sharePetAct(null, 'fill'); }
+    if (def.smoke) smokeIt(def.smoke);
     if (def.scoop) { bagPoo(petsState.litter, 'litter'); petEffect(null, 'scoop'); sharePetAct(null, 'scoop'); }
     if (def.wakeHamster) { const p = pets.get(item.uid); if (p) { petEffect(p, 'watch'); sharePetAct(p, 'watch'); } }
   }, null, loc.l || 0);
@@ -3070,7 +3071,23 @@ function openObjectMenu(item, x, y) {
     ...(item.type === 'mailbox' && lodger ? [{ icon: '💬', label: `Have a word with ${lodger.def.name}`, run: () => { closeMenu(); converse(lodger.def, lodger.av); } },
       ...(room === ownLot() ? [{ icon: '🧳', label: 'Evict them (no more rent)', run: () => { closeMenu(); evict(); } }] : [])] : []),
     ...item.actions.map(a => ({ icon: a.icon, label: a.label, run: () => enqueue(a.icon, a.label, () => world.items.get(item.uid) === item && doObjectAction(item, a)) })),
+    ...smokeOption(item, x, y),
   ], x, y);
+}
+/** Somewhere to sit, and something in the stash: sit back and smoke a bit of it (like the start screen's painting). */
+function smokeOption(item, x, y) {
+  const sitting = item.actions.find(a => a.seat && a.anim === 'sit'), bag = Object.keys(me.farm.stash).map(product).filter(p => !p.legal);
+  if (!sitting || !bag.length || item.def.junk) return [];
+  return [{ icon: '🚬', label: 'Sit back and smoke something', run: () => openMenu('Smoke what?', bag.map(p => ({ icon: p.icon, label: `${p.name} × ${me.farm.stash[p.key]}`, note: fxIcons(p.fx),
+    run: () => { closeMenu(); enqueue('🚬', 'Smoke', () => world.items.get(item.uid) === item && doObjectAction(item, { id: 'smoke', label: `Smoking ${p.name}`, icon: '🚬', anim: 'sit', seat: true, dur: 16, gain: { fun: 5, hunger: -1.5 }, smoke: p.key })); } })), x, y) }];
+}
+/** The smoking itself (once you're sat down): one dose out of the stash, the effects, and a joint in your hand. */
+function smokeIt(key) {
+  const p = product(key); if (!p || !me.farm.stash[key]) return;
+  stashAdd(key, -1); saveProfile();
+  me.avatar.hold('joint', 40); me.avatar.setFx(p.fx, 60);
+  sendPose(); feel('high');
+  think(pickOne(['This sofa gets me.', "I've been here for an hour. Or a minute. Both.", 'What if the cat is the landlord?', 'Somebody should invent a sandwich you can sit on.', 'I am at one with the cushions.']));
 }
 function openSocialMenu(r, x, y) {
   const rel = relWith(r);
@@ -4438,7 +4455,7 @@ function onMessage(ev, m) {
     case 'pose': {
       const act = safeAct(m.act);
       av.setPose(vec(m.pos), num(m.yaw), safeAnim(m.anim), act, act ? ACTION_ICONS[act] : null);
-      av.hold(m.hold === 'mug' ? 'mug' : null, 120);
+      av.hold(m.hold === 'mug' || m.hold === 'joint' ? m.hold : null, 120);
       if (m.fx !== undefined) av.setFx(m.fx);
       av.drunk = Math.min(1, Math.max(0, num(m.dr)));
       break;

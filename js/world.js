@@ -2074,6 +2074,8 @@ export class World {
     queueMicrotask(() => { this.batchQueued = false; this._rebatch(); });
   }
   _rebatch() {
+    const leaks = [...this.items.values()].filter(it => it.def.leak).map(it => it.uid + it.x + ',' + it.z).join();
+    if (leaks !== this.leakKey) { this.leakKey = leaks; this._roofExtras(); } // (a tarp over each leak: see roofExtras)
     this.lightChanged(); // (rooms, windows and lamps: see updateLight)
     for (const b of this.batches) { this.scene.remove(b); b.traverse(o => o.geometry?.dispose()); }
     this.batches = [];
@@ -2330,7 +2332,7 @@ export class World {
 
   /** Roofs: on every floor, over the indoor tiles that don't have another floor above them. */
   _buildRoofs() {
-    for (const m of this.roofGroup.children) m.geometry.dispose();
+    for (const m of this.roofGroup.children) m.geometry?.dispose(); // (the chimney and tarps go in roofExtras)
     this.roofGroup.clear();
     this.levels.forEach((_, l) => {
       const above = this.levels[l + 1];
@@ -2339,6 +2341,64 @@ export class World {
       const floored = (x, z) => !!above && above.tiles[z]?.[x] !== '.' && above.tiles[z]?.[x] !== undefined;
       this._buildRoof(l, (x, z) => indoor(x, z) && !floored(x, z), (x, z) => indoor(x, z) && floored(x, z));
     });
+    this._roofExtras();
+  }
+  /** What sits on the roof: a chimney with a TV aerial up at the top, and over each leaky roof (see FURNITURE.roofleak)
+   *  a tarp tied down over the hole, with moss round it. Found by dropping a line onto the roof from the sky. */
+  _roofExtras() {
+    if (this.roofExtra) { this.roofExtra.traverse(o => o.geometry?.dispose()); this.roofExtra.removeFromParent(); }
+    const roofs = this.roofGroup.children.filter(m => m.isMesh && m.material !== this.gableMat);
+    const g = this.roofExtra = new THREE.Group(); this.roofGroup.add(g);
+    if (!roofs.length) return;
+    const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), from = new THREE.Vector3();
+    const onRoof = (x, z) => {
+      const hits = []; ray.set(from.set(x, 60, z), down);
+      for (const m of roofs) THREE.Mesh.prototype.raycast.call(m, ray, hits); // (roofs can't be tapped: theirs is switched off)
+      hits.sort((a, b) => a.distance - b.distance);
+      const h = hits[0]; if (!h) return null;
+      const n = h.face.normal.clone(); if (n.y < 0) n.negate();
+      return { p: h.point, n };
+    };
+    const ink = (geo, color, opts) => { const m = new THREE.Mesh(geo, mat(color, opts)); m.castShadow = true; m.raycast = () => {}; g.add(m); return m; };
+    // the chimney, at the highest point (not on a flat roof)
+    if (this.roof?.s !== 'flat') {
+      // (the highest corners of the roof are along the ridge: the one nearest the middle of them)
+      let y = -1, ridge = [];
+      for (const m of roofs) { const a = m.geometry.attributes.position; for (let i = 0; i < a.count; i++) { const v = a.getY(i); if (v > y + 0.01) { y = v; ridge = []; } if (v > y - 0.01) ridge.push([a.getX(i), a.getZ(i)]); } }
+      if (ridge.length) {
+        const mx = ridge.reduce((t, r) => t + r[0], 0) / ridge.length, mz = ridge.reduce((t, r) => t + r[1], 0) / ridge.length;
+        const [x, z] = ridge.reduce((b, r) => Math.hypot(r[0] - mx, r[1] - mz) < Math.hypot(b[0] - mx, b[1] - mz) ? r : b);
+        const cx = x + 0.6, cz = z;
+        ink(new THREE.BoxGeometry(0.55, 1.5, 0.55), '#a0533d').position.set(cx, y + 0.2, cz);
+        ink(new THREE.BoxGeometry(0.65, 0.1, 0.65), '#7a3b2a').position.set(cx, y + 0.98, cz);
+        for (const dx of [-0.12, 0.12]) ink(new THREE.CylinderGeometry(0.06, 0.07, 0.2, 10), '#b8643a').position.set(cx + dx, y + 1.13, cz);
+        // the TV aerial, strapped to the side
+        ink(new THREE.CylinderGeometry(0.018, 0.018, 1.1, 6), '#3a3d42').position.set(cx + 0.3, y + 1.25, cz);
+        ink(new THREE.BoxGeometry(0.03, 0.03, 0.9), '#3a3d42').position.set(cx + 0.3, y + 1.72, cz);
+        for (let i = 0; i < 5; i++) ink(new THREE.BoxGeometry(0.34 - i * 0.04, 0.02, 0.02), '#3a3d42').position.set(cx + 0.3, y + 1.72, cz - 0.38 + i * 0.19);
+      }
+    }
+    // tarps over the leaks
+    let k = 0;
+    for (const it of this.items.values()) {
+      if (!it.def.leak) continue;
+      const r = onRoof(it.center.x, it.center.z); if (!r) continue;
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), r.n).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.3 + (k++ % 3) * 0.5));
+      const geo = new THREE.PlaneGeometry(1.6, 1.25, 4, 3), pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin(pos.getX(i) * 5 + pos.getY(i) * 3) * 0.035); // (lumpy: it's flapping a bit)
+      geo.computeVertexNormals();
+      const tarp = ink(geo, '#2f7d70', { side: THREE.DoubleSide });
+      tarp.quaternion.copy(q); tarp.position.copy(r.p).addScaledVector(r.n, 0.06);
+      for (const [cx, cy] of [[-0.74, -0.56], [0.74, -0.56], [-0.74, 0.56], [0.74, 0.56]]) { // tied down at the corners
+        const tie = ink(new THREE.SphereGeometry(0.05, 6, 4), '#c9b18a'); tie.position.set(cx, cy, 0.02).applyQuaternion(q).add(tarp.position);
+      }
+      // moss on the tiles round it
+      for (const [dx, dz, s] of [[1.2, 0.5, 0.32], [-1.1, -0.6, 0.26], [0.4, -1.3, 0.22], [-0.6, 1.1, 0.3], [1.6, -0.9, 0.2]]) {
+        const m2 = onRoof(it.center.x + dx, it.center.z + dz); if (!m2) continue;
+        const moss = ink(new THREE.SphereGeometry(s, 8, 4), '#7a8a3e'); moss.scale.y = 0.18;
+        moss.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), m2.n); moss.position.copy(m2.p).addScaledVector(m2.n, 0.02);
+      }
+    }
   }
   /**
    * A hip roof over the tiles `inside` says, worked out from how far each corner is from the edge

@@ -141,6 +141,23 @@ export const FURNITURE = {
   cattree: { art: 'pet_cattree', name: 'Cat tree', icon: '🐈', cat: 'pets', price: 160, use: ROUND },
   litterbox: { art: 'pet_litterbox', name: 'Litter box', icon: '💩', cat: 'pets', price: 40, block: false, use: ROUND, actions: [
     act('scoop', 'Scoop the poop', '💩', 'use', 5, { hygiene: -3, fun: -1 }, { scoop: true })] },
+  // ----- the street (what the start screen's painting has: see assets/splash/street.webp) -----
+  streetlamp: { name: 'Street lamp', icon: '🏮', cat: 'outdoor', price: 160, light: 2.9, use: ROUND, actions: [
+    act('lamplean', 'Lean on it like a 1950s gangster', '🚬', 'idle', 8, { fun: 2, social: 0.5 })] },
+  porchlamp: { name: 'Porch lamp', icon: '🏮', cat: 'outdoor', price: 55, hung: true, block: false, light: 1.9 },
+  wheeliebin: { name: 'Wheelie bin', icon: '🗑️', cat: 'outdoor', price: 40, use: ROUND, actions: [
+    act('binsout', 'Put the bins out (the street is watching)', '🗑️', 'use', 4, { fun: 1, social: 0.5 }),
+    act('binrummage', "Rummage in it for anything good", '🍌', 'use', 5, { hunger: 3, hygiene: -5, fun: 1 })] },
+  fence: { name: 'Garden fence', icon: '🪵', cat: 'outdoor', price: 25, use: [[0, 1], [0, -1]] },
+  gardenwall: { name: 'Low brick wall', icon: '🧱', cat: 'outdoor', price: 45, use: [[0, 1], [0, -1]], actions: [
+    sit('wallsit', 'Sit on the wall and judge passers-by', '🧐', { fun: 2, social: 1 }, { dur: 12 })], seat: { p: [0, 0.05], y: 0.18, face: 'front' } },
+  gardengate: { name: 'Garden gate', icon: '🚪', cat: 'outdoor', price: 60, block: false, use: [[0, 1], [0, -1]] },
+  rottenfence: { name: 'Falling-down fence', icon: '🪵', cat: 'junk', junk: true, haul: 20, price: 0, fixTo: 'fence', fixCost: 10, use: [[0, 1], [0, -1]], yard: true, actions: [
+    { id: 'repair', label: 'Nail it back up · 🪙10 when done', icon: '🔧', anim: 'use', dur: 8, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost: 10 }] },
+  // a hole in the roof right above it (the tarp on the roof's drawn by world.js: see roofExtras), and a bucket under the drip
+  roofleak: { name: 'Leaky roof', icon: '☔', cat: 'junk', junk: true, haul: 20, price: 0, block: false, leak: true, indoor: true, use: ROUND, actions: [
+    { id: 'clean', label: 'Get up a ladder and patch the roof', icon: '🪜', anim: 'use', dur: 10, gain: { hygiene: -2, fun: -0.5 }, skill: { handy: 0.06 }, clean: true },
+    act('leakdrink', 'Have a sip from the bucket', '🪣', 'use', 3, { hunger: 1, hygiene: -3, fun: -1 })] },
   petbowl: { art: 'pet_petbowl', name: 'Pet food bowl', icon: '🥣', cat: 'pets', price: 25, block: false, use: ROUND, actions: [
     act('fillbowl', 'Fill the bowl (🪙10)', '🥣', 'use', 4, { fun: 1 }, { fillbowl: true })] },
 };
@@ -509,6 +526,56 @@ export function furnitureModels({ box, cyl, blob, mat }) {
       box(g, 0.52, 0.08, 0.36, '#d8cdb5', 0, 0.07, 0); // (top at 0.11, 3 cm under the rim)
       [[-0.1, 0.05], [0.12, -0.08], [0.02, 0.1], [-0.17, -0.09], [0.18, 0.09], [-0.03, -0.04]].forEach(([x, z], i) => { blob(g, 0.035, '#6b4a2b', x, 0.12, z, 0).userData.level = 'poo' + i; }); // ... (as many as it's been used: see petLevels in main.js)
       box(g, 0.08, 0.02, 0.2, '#4a4a4c', 0.38, 0.014, 0.1).rotation.y = 0.4; // the scoop (just off the floor)
+    },
+    streetlamp(g) {
+      cyl(g, 0.09, 0.12, 0.24, '#2f3237', 0, 0.12, 0, 12); // (the foot)
+      cyl(g, 0.045, 0.06, 2.9, '#3a3d42', 0, 1.55, 0, 10);
+      box(g, 0.06, 0.06, 0.62, '#3a3d42', 0, 2.98, 0.28); // the arm out over the pavement
+      box(g, 0.34, 0.1, 0.24, '#2f3237', 0, 2.94, 0.56);
+      glow(g, 0.26, 0.05, 0.18, '#ffd27a', 0, 2.87, 0.56);
+    },
+    porchlamp(g) {
+      box(g, 0.08, 0.2, 0.06, '#2f3237', 0, 1.78, -0.41);
+      box(g, 0.04, 0.04, 0.16, '#2f3237', 0, 1.86, -0.33);
+      box(g, 0.18, 0.05, 0.18, '#2f3237', 0, 1.88, -0.25); // its little roof
+      glow(g, 0.13, 0.17, 0.13, '#ffd27a', 0, 1.76, -0.25);
+      box(g, 0.15, 0.03, 0.15, '#2f3237', 0, 1.66, -0.25);
+    },
+    wheeliebin(g) {
+      box(g, 0.56, 0.86, 0.6, '#3f5a3a', 0, 0.5, 0);
+      box(g, 0.62, 0.06, 0.66, '#35502f', 0, 0.96, -0.01); // the lid
+      box(g, 0.5, 0.04, 0.06, '#2b3b27', 0, 0.98, -0.34); // its handle
+      for (const x of [-0.24, 0.24]) { const w = cyl(g, 0.08, 0.08, 0.06, '#1e1f22', x, 0.08, -0.26, 12); w.rotation.z = Math.PI / 2; }
+      box(g, 0.2, 0.14, 0.01, '#f1e6d0', 0, 0.72, 0.305); // the house number, in marker pen
+    },
+    fence(g) {
+      box(g, 1.0, 0.06, 0.04, '#7a4f2e', 0, 0.3, -0.03); box(g, 1.0, 0.06, 0.04, '#7a4f2e', 0, 0.78, -0.03);
+      for (let i = 0; i < 6; i++) box(g, 0.13, 0.98 + (i % 2) * 0.04, 0.03, i % 3 ? '#9a6a42' : '#8a5c38', -0.42 + i * 0.168, 0.5, 0);
+    },
+    rottenfence(g) {
+      box(g, 1.0, 0.06, 0.04, '#5e4b3a', 0, 0.3, -0.03).rotation.z = 0.12;
+      [[-0.42, 0.18], [-0.25, -0.05], [0.09, 0.32], [0.26, -0.22], [0.42, 0.5]].forEach(([x, r], i) => { const b = box(g, 0.13, 0.9 - (i % 2) * 0.25, 0.03, i % 2 ? '#6e5a46' : '#7b6650', x, 0.42, 0); b.rotation.z = r; });
+      box(g, 0.14, 0.9, 0.03, '#6e5a46', -0.05, 0.04, 0.3).rotation.x = -Math.PI / 2; // (one's fallen off)
+    },
+    gardenwall(g) {
+      for (let r = 0; r < 4; r++) for (let i = 0; i < 4 + (r % 2); i++) {
+        const w = r % 2 ? (i === 0 || i === 4 ? 0.12 : 0.245) : 0.245, x = r % 2 ? (i === 0 ? -0.44 : i === 4 ? 0.44 : -0.255 + (i - 1) * 0.25) : -0.375 + i * 0.25;
+        box(g, w - 0.012, 0.115, 0.26, ['#a85a42', '#b8664a', '#9a4f3a'][(r * 3 + i) % 3], x, 0.065 + r * 0.125, 0, { sharp: true });
+      }
+      box(g, 1.02, 0.06, 0.32, '#c9b8a0', 0, 0.53, 0); // capstones
+    },
+    gardengate(g) {
+      for (const x of [-0.46, 0.46]) { box(g, 0.1, 1.05, 0.1, '#7a4f2e', x, 0.52, 0); box(g, 0.13, 0.04, 0.13, '#6a4226', x, 1.06, 0); }
+      const gate = new g.constructor(); gate.position.set(-0.4, 0, 0); gate.rotation.y = -1.1; g.add(gate); // (left open, swung in)
+      box(gate, 0.78, 0.06, 0.04, '#9a6a42', 0.39, 0.3, 0); box(gate, 0.78, 0.06, 0.04, '#9a6a42', 0.39, 0.78, 0);
+      for (let i = 0; i < 5; i++) box(gate, 0.11, 0.85, 0.03, '#a8774f', 0.08 + i * 0.155, 0.54, 0.02);
+      box(gate, 0.06, 0.06, 0.04, '#2f3237', 0.74, 0.6, 0.04); // the latch
+    },
+    roofleak(g) {
+      cyl(g, 0.16, 0.13, 0.26, '#8a9aa6', 0.05, 0.13, 0.05, 14); // a bucket
+      cyl(g, 0.15, 0.15, 0.01, '#7fb4d6', 0.05, 0.24, 0.05, 14);
+      const p = cyl(g, 0.36, 0.36, 0.006, '#8cc1e0', -0.1, 0.004, -0.08, 20); p.scale.z = 0.7; // and the bit it missed
+      for (const [y, r] of [[0.9, 0.025], [1.45, 0.022], [1.95, 0.02]]) blob(g, r, '#7fb4d6', 0.05, y, 0.05, 1); // drips on the way down
     },
     petbowl(g) {
       box(g, 0.56, 0.015, 0.34, BLUSH, 0, 0.008, 0);

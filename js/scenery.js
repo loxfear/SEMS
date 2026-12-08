@@ -24,6 +24,9 @@ const mat = (color, extra = {}) => toon({ color, roughness: 0.9, ...extra });
 
 // every house's windows share one material, so they can all be drawn at once (and light up together at night)
 const GLASS = mat('#bfe3f2', { emissive: '#ffcf70', emissiveIntensity: 0 });
+// porch lamps and street lamps: off by day, glowing at night (see setNight)
+const LAMP = mat('#fff1c4', { emissive: '#ffcf70', emissiveIntensity: 0 });
+const box = (g, w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof m === 'string' ? mat(m) : m); b.position.set(x, y, z); b.castShadow = true; g.add(b); return b; };
 const WALLS = ['#f4e2c4', '#d8e6ef', '#f2cfc4', '#e3edd2', '#efe3a8', '#d9d0ea', '#c9b8a2'];
 const ROOFS = ['#a8524a', '#5d6a7a', '#7a5a46', '#3f5d4a', '#8c6d9e'];
 
@@ -49,6 +52,40 @@ function house(R, wreck) {
     win.position.set(x, 1.6, d / 2 + 0.04); g.add(win);
   }
   if (!wreck) g.userData.glass = glass; // lit up at night
+  const peak = roofShape.getPoints()[2].y, roofAt = (x) => h + peak * (1 - Math.abs(x) / (w / 2 + 0.3));
+  // a chimney (and most of them a TV aerial)
+  const cx = (R() < 0.5 ? -1 : 1) * w / 4, ctop = roofAt(cx) + 0.9;
+  box(g, 0.6, ctop - roofAt(cx) + 0.6, 0.6, '#a0533d', cx, (ctop + roofAt(cx) - 0.6) / 2, -d / 6);
+  box(g, 0.7, 0.1, 0.7, '#7a3b2a', cx, ctop, -d / 6);
+  if (R() < 0.75) {
+    box(g, 0.04, 1.2, 0.04, '#3a3d42', cx + 0.35, ctop + 0.4, -d / 6);
+    box(g, 0.04, 0.04, 1.0, '#3a3d42', cx + 0.35, ctop + 0.9, -d / 6);
+    for (let i = 0; i < 4; i++) box(g, 0.4 - i * 0.06, 0.03, 0.03, '#3a3d42', cx + 0.35, ctop + 0.9, -d / 6 - 0.4 + i * 0.27);
+  }
+  // a lamp by the door
+  if (!wreck) { box(g, 0.08, 0.16, 0.1, '#2f3237', -w / 4 + 0.65, 1.95, d / 2 + 0.06); box(g, 0.14, 0.2, 0.14, LAMP, -w / 4 + 0.65, 1.8, d / 2 + 0.14); }
+  // the front garden: a low brick wall or a fence, a gap (or a gate) in line with the door, and a wheelie bin
+  const fz = d / 2 + 2.2, x0 = -w / 2 - 0.4, x1 = w / 2 + 0.4, gap = [-w / 4 - 0.6, -w / 4 + 0.6], brick = !wreck && R() < 0.5;
+  for (const [a, b] of [[x0, gap[0]], [gap[1], x1]]) {
+    const len = b - a, mid = (a + b) / 2;
+    if (brick) { box(g, len, 0.55, 0.28, '#a85a42', mid, 0.28, fz); box(g, len + 0.04, 0.06, 0.34, '#c9b8a0', mid, 0.58, fz); }
+    else {
+      box(g, len, 0.06, 0.04, wreck ? '#5e4b3a' : '#7a4f2e', mid, 0.72, fz - 0.03);
+      for (let x = a + 0.08; x < b - 0.05; x += 0.2) { const p = box(g, 0.13, 0.95, 0.03, wreck ? '#6e5a46' : '#9a6a42', x, 0.47, fz); if (wreck) p.rotation.z = (R() - 0.5) * 0.7; }
+    }
+  }
+  if (!brick && !wreck && R() < 0.6) { const gt = box(g, 1.0, 0.85, 0.04, '#a8774f', gap[0] + 0.1, 0.5, fz + 0.45); gt.rotation.y = -1.2; gt.position.x += 0.4; } // a gate, left open
+  box(g, 0.56, 0.95, 0.6, ['#3f5a3a', '#4a5560', '#3a4f6e'][Math.floor(R() * 3)], w / 2 - 0.2, 0.48, d / 2 + 0.9);
+  box(g, 0.62, 0.06, 0.66, '#2b3b27', w / 2 - 0.2, 0.98, d / 2 + 0.9);
+  // the wrecks: a tarp over the hole in the roof, and plaster off the front showing the bricks
+  if (wreck) {
+    const tx = w / 5, slope = Math.atan2(peak, w / 2 + 0.3);
+    const tarp = box(g, 1.8, 0.04, 1.6, '#2f7d70', tx, roofAt(tx) + 0.05, 0.2); tarp.rotation.z = -slope;
+    for (const [x, y, s2] of [[-w / 3, 1.0, 0.7], [w / 4, 2.1, 0.5], [w / 2.6, 0.6, 0.4]]) {
+      box(g, s2, s2 * 0.6, 0.05, '#9a4f3a', x, y, d / 2 + 0.02);
+      for (let r = 0; r < 2; r++) box(g, s2 * 0.9, 0.025, 0.06, '#c9b8a0', x, y - s2 * 0.15 + r * s2 * 0.3, d / 2 + 0.025); // (mortar lines)
+    }
+  }
   return g;
 }
 
@@ -75,6 +112,19 @@ export class Scenery {
       const walk = new THREE.Mesh(new THREE.BoxGeometry(320, 0.08, 1.4), mat('#cfc8bb'));
       walk.position.set(0, 0.02, roadZ + s * 2.9); walk.receiveShadow = true; this.group.add(walk);
     }
+    const pool = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,170,70,1)'); gr.addColorStop(1, 'rgba(255,170,70,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+    this.pools = noOutline(new THREE.MeshBasicMaterial({ map: pool, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const lamps = new THREE.Group(); lamps.userData.ink = true;
+    for (const side of [-1, 1]) for (let x = -63 + (side > 0 ? 6 : 0); x <= 63; x += 12) {
+      if (side < 0 && Math.abs(x) < HALF_W + 1) continue; // (not in front of your own lot: it's yours to light)
+      const z = roadZ + side * 3.35, out = -side; // (they lean out over the road)
+      box(lamps, 0.1, 3.0, 0.1, '#3a3d42', x, 1.5, z);
+      box(lamps, 0.06, 0.06, 0.7, '#3a3d42', x, 3.0, z + out * 0.33);
+      box(lamps, 0.34, 0.1, 0.26, '#2f3237', x, 2.95, z + out * 0.66);
+      box(lamps, 0.26, 0.05, 0.18, LAMP, x, 2.88, z + out * 0.66);
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), this.pools); p.rotation.x = -Math.PI / 2; p.position.set(x, 0.07, z + out * 0.9); p.userData.glow = true; this.group.add(p); // (flagged: kept out of the merge)
+    }
+    mergeStatic(lamps, true); this.group.add(lamps);
     const dashGeo = new THREE.PlaneGeometry(1.4, 0.16), dashMat = noOutline(mat('#f1d55a'));
     const dashes = new THREE.InstancedMesh(dashGeo, dashMat, 100);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
@@ -155,5 +205,6 @@ export class Scenery {
   }
   setNight(night) {
     for (const g of this.windows) g.emissiveIntensity = night ? 0.9 : 0;
+    LAMP.emissiveIntensity = night ? 1.1 : 0; this.pools.opacity = night ? 0.45 : 0;
   }
 }

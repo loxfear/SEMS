@@ -18,27 +18,27 @@ export const THEMES = {
   crack: {
     name: 'a former crackhouse', icon: '🏚️',
     intro: 'It smells like regret and burnt spoons. Clean it up, fix it up, flip it for profit.',
-    junk: { trash: 5, stain: 6, mattress: 2, bottles: 2, raccoons: 1 }, broken: 0.7, remove: 0.55, rot: 0.25, holes: 6,
+    junk: { trash: 5, stain: 6, mattress: 2, bottles: 2, raccoons: 1, roofleak: 1, rottenfence: 2 }, broken: 0.7, remove: 0.55, rot: 0.25, holes: 6,
   },
   hoarder: {
     name: "a hoarder's paradise", icon: '📰',
     intro: 'Someone kept EVERY newspaper since 1987. Haul it all out and make it livable.',
-    junk: { newspapers: 9, trash: 4, stain: 2 }, broken: 0.4, remove: 0.2, rot: 0.1, holes: 2,
+    junk: { newspapers: 9, trash: 4, stain: 2, roofleak: 1 }, broken: 0.4, remove: 0.2, rot: 0.1, holes: 2,
   },
   frat: {
     name: 'an abandoned frat house', icon: '🍺',
     intro: 'The party ended in 2011. Nobody cleaned up. Ever.',
-    junk: { pizzaboxes: 5, bottles: 5, stain: 5, mattress: 1, trash: 2 }, broken: 0.6, remove: 0.4, rot: 0.15, holes: 4,
+    junk: { pizzaboxes: 5, bottles: 5, stain: 5, mattress: 1, trash: 2, rottenfence: 2 }, broken: 0.6, remove: 0.4, rot: 0.15, holes: 4,
   },
   foreclosed: {
     name: 'a foreclosed money pit', icon: '💸',
     intro: 'The bank took everything worth taking. Including the toilet seat.',
-    junk: { trash: 3, stain: 3 }, broken: 0.5, remove: 0.75, rot: 0.3, holes: 3,
+    junk: { trash: 3, stain: 3, roofleak: 1, rottenfence: 1 }, broken: 0.5, remove: 0.75, rot: 0.3, holes: 3,
   },
   raccoon: {
     name: 'a raccoon-infested dump', icon: '🦝',
     intro: 'The raccoons think this is THEIR house. Evict the little bastards.',
-    junk: { raccoons: 4, trash: 4, stain: 3 }, broken: 0.6, remove: 0.45, rot: 0.2, holes: 5,
+    junk: { raccoons: 4, trash: 4, stain: 3, roofleak: 1, rottenfence: 2 }, broken: 0.6, remove: 0.45, rot: 0.2, holes: 5,
   },
   // ----- fixer-uppers -----
   divorce: {
@@ -49,12 +49,12 @@ export const THEMES = {
   grandma: {
     tier: 'fixer', name: "grandma's old place", icon: '🧶',
     intro: 'Smells of cabbage and Werther’s. Some damp, some doilies, and a bed nobody wants to ask about.',
-    junk: { newspapers: 2, stain: 1 }, broken: 0.3, remove: 0.1, rot: 0.06, holes: 0, damp: 0.25, boarded: 0.1,
+    junk: { newspapers: 2, stain: 1, roofleak: 1 }, broken: 0.3, remove: 0.1, rot: 0.06, holes: 0, damp: 0.25, boarded: 0.1,
   },
   landlord: {
     tier: 'fixer', name: 'a landlord special', icon: '🧾',
     intro: 'Painted over the mould, called it "characterful", charged six grand a month. Undo his crimes.',
-    junk: { trash: 2, stain: 2 }, broken: 0.35, remove: 0.1, rot: 0.08, holes: 2, damp: 0.35, boarded: 0.25,
+    junk: { trash: 2, stain: 2, roofleak: 1, rottenfence: 1 }, broken: 0.35, remove: 0.1, rot: 0.08, holes: 2, damp: 0.35, boarded: 0.25,
   },
   // ----- luxury -----
   footballer: {
@@ -286,7 +286,7 @@ function buildHouse(R, T, plan, code, flips, themeId) {
   for (const [type, count] of Object.entries(T.junk || {})) {
     for (let c = 0; c < count; c++) {
       for (let attempt = 0; attempt < 40; attempt++) {
-        const inside = R() < 0.8;
+        const inside = CATALOG[type].indoor ? true : CATALOG[type].yard ? false : R() < 0.8; // (a leak's under the roof; a fence is out in the garden)
         const x = inside ? ix0 + Math.floor(R() * (ix1 - ix0)) : Math.floor(R() * W);
         const z = inside ? iz0 + Math.floor(R() * (iz1 - iz0)) : yz0 + Math.floor(R() * (yz1 - yz0 + 1));
         const face = ['S', 'E', 'N', 'W'][Math.floor(R() * 4)];

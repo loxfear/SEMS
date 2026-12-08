@@ -256,6 +256,10 @@ export class Avatar {
     const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.034, 0.085, 12), mugMat); this.mug.add(cup);
     const handle = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.007, 4, 10), mugMat); handle.position.set(0.04, 0, 0); this.mug.add(handle);
     const brew = new THREE.Mesh(new THREE.CircleGeometry(0.032, 10), toon({ color: '#4a2c1a' })); brew.rotation.x = -Math.PI / 2; brew.position.y = 0.036; this.mug.add(brew);
+    // ...or a joint (see hold), in the same hand: rolled paper, and the end glowing
+    this.joint = new THREE.Group(); this.joint.visible = false; this.mug.add(this.joint);
+    const paper = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.011, 0.09, 6), toon({ color: '#f4efe4' })); paper.rotation.x = Math.PI / 2; this.joint.add(paper);
+    const ember = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 4), noOutline(new THREE.MeshBasicMaterial({ color: '#ff7a2a' }))); ember.position.z = 0.047; this.joint.add(ember);
     this.holding = null; this.holdLeft = 0;
     this.blinkAt = 2 + Math.random() * 3; this.sighAt = 12 + Math.random() * 10; this.sighT = -1; this.sipAt = 5;
 
@@ -453,7 +457,8 @@ export class Avatar {
   /** Carry something (just 'mug' for now) for a while, or null to put it down. */
   hold(kind, seconds = 120) {
     this.holding = kind; this.holdLeft = kind ? seconds : 0;
-    this.mug.visible = kind === 'mug';
+    this.mug.visible = kind === 'mug' || kind === 'joint';
+    for (const c of this.mug.children) c.visible = kind === 'joint' ? c === this.joint : c !== this.joint;
   }
 
   setName(name) { this.name = name; this.drawName(); }
@@ -727,6 +732,7 @@ export class Avatar {
     // Particles: green clouds while farting, hearts while WooHoo-ing, tears while crying
     // (and whatever they've taken: steam off the Spicy, hearts off the Loved-up, a cloud round the Stinky...)
     let emit = { fart: ['#9bc53d', 0.07, 0.35, -0.25], woohoo: ['#ff5d8f', 0.12, 1.0], kiss: ['#ff8fb1', 0.3, 1.5], cry: ['#6fb7ff', 0.12, 1.25] }[this.anim];
+    if (!emit && this.holding === 'joint') emit = ['#e8e4dc', this.sipAt < 0 ? 0.12 : 0.5, ['sit', 'lounge'].includes(this.anim) ? 1.15 : 1.5]; // (a wisp off the end, and a big cloud after a drag)
     const fxPuffs = this.fx ? this.fx.map(e => EFFECTS[e].puff).filter(Boolean) : [];
     if (!emit && fxPuffs.length) emit = fxPuffs[Math.floor(t * 2) % fxPuffs.length];
     this.puffTimer -= dt;
@@ -833,7 +839,7 @@ export class Avatar {
       this.holdLeft -= dt;
       if (this.holdLeft <= 0 || ['sleep', 'shower', 'woohoo', 'dance', 'twerk', 'run', 'away'].includes(this.anim)) this.hold(null);
     }
-    if (this.holding === 'mug' && ['idle', 'walk', 'chat', 'sit', 'lounge'].includes(this.anim)) {
+    if ((this.holding === 'mug' || this.holding === 'joint') && ['idle', 'walk', 'chat', 'sit', 'lounge'].includes(this.anim)) {
       aR = this.jointed ? -0.25 : -0.75; aRz = 0.05; eR = -1.3;
       this.sipAt -= dt;
       if (this.sipAt < 0) { aR = this.jointed ? -0.9 : -2.05; eR = -1.9; aRz = 0.45; headX = -0.25; if (this.sipAt < -1.1) this.sipAt = 5 + Math.random() * 5; }

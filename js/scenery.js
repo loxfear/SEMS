@@ -26,7 +26,7 @@ const mat = (color, extra = {}) => toon({ color, roughness: 0.9, ...extra });
 // every house's windows share one material, so they can all be drawn at once (and light up together at night)
 const GLASS = mat('#bfe3f2', { emissive: '#ffcf70', emissiveIntensity: 0 });
 // porch lamps and street lamps: off by day, glowing at night (see setNight)
-const LAMP = mat('#bfe3f2', { emissive: '#ffcf70', emissiveIntensity: 0 });
+const LAMP = mat('#bfe3f2', { emissive: '#ffad4a', emissiveIntensity: 0 });
 const box = (g, w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof m === 'string' ? mat(m) : m); b.position.set(x, y, z); b.castShadow = true; g.add(b); return b; };
 const WALLS = ['#f4e2c4', '#d8e6ef', '#f2cfc4', '#e3edd2', '#efe3a8', '#d9d0ea', '#c9b8a2'];
 const ROOFS = ['#a8524a', '#5d6a7a', '#7a5a46', '#3f5d4a', '#8c6d9e'];
@@ -118,7 +118,7 @@ export class Scenery {
     }
     // The pool of light under each lamp: lights up what's under it (ground × (1 + warm light)), like the light lit
     // windows spill onto the ground, instead of laying a see-through cream disc over it. Flat, with a short soft edge.
-    const pool = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, '#ffc46b'); gr.addColorStop(0.7, '#ffc46b'); gr.addColorStop(1, '#000000'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
+    const pool = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, '#ff7d22'); gr.addColorStop(0.7, '#ff7d22'); gr.addColorStop(1, '#000000'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
     this.pools = noOutline(new THREE.MeshBasicMaterial({ map: pool, color: '#000000', transparent: true, depthWrite: false, toneMapped: false,
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor }));
     const lamps = new THREE.Group(); lamps.userData.ink = true;

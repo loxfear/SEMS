@@ -2186,11 +2186,7 @@ export class World {
         const p = tileToWorld(x + 0.15 + rnd() * 0.7, z + 0.15 + rnd() * 0.7);
         spots.push([p.x, y0, p.z, 0.4 + rnd() * 0.18, Math.floor(rnd() * 4)]);
       }
-      if (spots.length) {
-        const tm = tuftMaterial(TUFT[SEASON]);
-        if (painted.grass) tm.userData.setGround(FLOOR_TEX.g, [1 / LAWN_M, 1 / LAWN_M]); // (coloured by the lawn under each one: see lawnUv)
-        grp.add(tuftMesh(spots, tm));
-      }
+      if (spots.length) grp.add(tuftMesh(spots, tuftMaterial(TUFT[SEASON])));
     }
 
     // Walls: one segment per grid line edge, a bit longer so corners close up (heights set in _drawWalls)

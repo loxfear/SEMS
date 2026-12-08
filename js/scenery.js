@@ -3,7 +3,7 @@
 // and the same for everyone because it uses a fixed seed.
 import * as THREE from 'three';
 import { toon, noOutline } from './toon.js';
-import { W, H, mergeStatic } from './world.js';
+import { W, H, mergeStatic, LAWN_M } from './world.js';
 import { TEX, painted } from './textures.js';
 import { treeGeometry, bushGeometry } from './trees.js';
 import { tuftMesh, tuftMaterial } from './tufts.js';
@@ -101,7 +101,7 @@ export class Scenery {
     const R = rng(1337);
 
     // Endless grass (fog hides where it stops). Sits just under the lot's floor tiles.
-    const grassTex = TEX.grass.clone(); grassTex.repeat.set(320, 320); // 1 texture per metre, like the lot tiles
+    const grassTex = TEX.grass.clone(); grassTex.repeat.set(320 / LAWN_M, 320 / LAWN_M); // one texture every LAWN_M metres, like the lawn on the lot
     const ground = new THREE.Mesh(new THREE.CircleGeometry(160, 48), noOutline(mat('#8fa556', { map: grassTex })));
     this.grassTex = grassTex; this.ground = ground;
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.015; ground.receiveShadow = true;
@@ -210,7 +210,7 @@ export class Scenery {
     for (let tries = 0; tries < 3000 && tuftSpots.length < 140; tries++) {
       const a = R() * Math.PI * 2, r = Math.sqrt(R()) * 34, x = Math.cos(a) * r, z = Math.sin(a) * r;
       if ((Math.abs(x) < HALF_W + 0.2 && Math.abs(z) < HALF_H + 0.2) || Math.abs(z - roadZ) < 3.7 || spots.some(([sx, sz]) => Math.abs(x - sx) < 4.6 && Math.abs(z - sz) < 4.2)) continue;
-      tuftSpots.push([x, 0, z, 0.8 + R() * 0.4, Math.floor(R() * 4)]);
+      tuftSpots.push([x, 0, z, 0.4 + R() * 0.2, Math.floor(R() * 4)]);
     }
     this.tufts = tuftMaterial();
     this.group.add(tuftMesh(tuftSpots, this.tufts));
@@ -222,7 +222,7 @@ export class Scenery {
   /** A painted grass texture arrived: use it on the ground too, untinted. */
   refreshPainted() {
     if (!painted.grass || this.grassTex.userData.painted) return;
-    const t = TEX.grass.clone(); t.repeat.set(320, 320); t.userData.painted = true;
+    const t = TEX.grass.clone(); t.repeat.set(320 / LAWN_M, 320 / LAWN_M); t.userData.painted = true;
     this.grassTex.dispose(); this.grassTex = this.ground.material.map = t;
     this.ground.material.color.set('#fbfdf0');
   }

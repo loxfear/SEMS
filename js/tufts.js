@@ -21,20 +21,47 @@ const QUAD = (() => {
   return g;
 })();
 
-/** A material for the tufts, tinted `color` (the season). */
+// the painted lawn's average colour (linear): a tuft is drawn as its own shading times the lawn under it over this
+const LAWN_MEAN = 'vec3(0.3431, 0.3357, 0.051)';
+
+/**
+ * A material for the tufts, tinted `color` (the season). Once the painted lawn has loaded, setGround(texture, scale,
+ * offset) colours each tuft from the lawn right under it (uv = world xz * scale + offset, the same as the lawn's own),
+ * so a tuft on a light patch is light and one on a dark patch is dark.
+ */
 export function tuftMaterial(color = '#ffffff') {
   const m = noOutline(toon({ color, map: texture(), alphaTest: 0.5, side: THREE.DoubleSide }));
+  const U = { uGround: { value: null }, uGScale: { value: new THREE.Vector2(1, 1) }, uGOffset: { value: new THREE.Vector2() } };
+  m.userData.setGround = (tex, scale, offset = [0, 0]) => {
+    const was = !!U.uGround.value; U.uGround.value = tex; U.uGScale.value.set(...scale); U.uGOffset.value.set(...offset);
+    if (!was) { m.defines = { ...m.defines, USE_GROUND: '' }; m.needsUpdate = true; }
+  };
   m.onBeforeCompile = s => {
     lmPatch(s);
+    Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aCell;')
-      .replace('#include <uv_vertex>', `#include <uv_vertex>\n  vMapUv.x = (vMapUv.x + aCell) / ${CELLS}.0;`)
+      .replace('#include <common>', `#include <common>
+        attribute float aCell;
+        uniform vec2 uGScale, uGOffset;
+        varying vec2 vGround;`)
+      .replace('#include <uv_vertex>', `#include <uv_vertex>
+        vMapUv.x = (vMapUv.x + aCell) / ${CELLS}.0;`)
       .replace('#include <project_vertex>', `
         // a billboard: the quad's corners laid out across the screen around where the tuft stands
-        vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        vec4 base = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        vGround = base.xz * uGScale + uGOffset;
+        vec4 mvPosition = viewMatrix * base;
         vec2 sz = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
         mvPosition.xy += transformed.xy * sz;
         gl_Position = projectionMatrix * mvPosition;`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform sampler2D uGround;
+        varying vec2 vGround;`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+  #ifdef USE_GROUND
+    diffuseColor.rgb *= min(texture2D(uGround, vGround).rgb / ${LAWN_MEAN}, vec3(2.0));
+  #endif`);
   };
   return m;
 }

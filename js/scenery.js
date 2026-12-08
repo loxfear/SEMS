@@ -225,6 +225,8 @@ export class Scenery {
     const t = TEX.grass.clone(); t.repeat.set(320 / LAWN_M, 320 / LAWN_M); t.userData.painted = true;
     this.grassTex.dispose(); this.grassTex = this.ground.material.map = t;
     this.ground.material.color.set('#fbfdf0');
+    // the tufts take their colour from the ground under them (its uv: x / LAWN_M + 160 / LAWN_M, -z the same way)
+    this.tufts.userData.setGround(TEX.grass, [1 / LAWN_M, -1 / LAWN_M], [160 / LAWN_M, 160 / LAWN_M]);
   }
 
   /** Neighbors turn their lights on at night. */

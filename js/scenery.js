@@ -25,7 +25,7 @@ const mat = (color, extra = {}) => toon({ color, roughness: 0.9, ...extra });
 // every house's windows share one material, so they can all be drawn at once (and light up together at night)
 const GLASS = mat('#bfe3f2', { emissive: '#ffcf70', emissiveIntensity: 0 });
 // porch lamps and street lamps: off by day, glowing at night (see setNight)
-const LAMP = mat('#fff1c4', { emissive: '#ffcf70', emissiveIntensity: 0 });
+const LAMP = mat('#bfe3f2', { emissive: '#ffcf70', emissiveIntensity: 0 });
 const box = (g, w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof m === 'string' ? mat(m) : m); b.position.set(x, y, z); b.castShadow = true; g.add(b); return b; };
 const WALLS = ['#f4e2c4', '#d8e6ef', '#f2cfc4', '#e3edd2', '#efe3a8', '#d9d0ea', '#c9b8a2'];
 const ROOFS = ['#a8524a', '#5d6a7a', '#7a5a46', '#3f5d4a', '#8c6d9e'];
@@ -112,8 +112,9 @@ export class Scenery {
       const walk = new THREE.Mesh(new THREE.BoxGeometry(320, 0.08, 1.4), mat('#cfc8bb'));
       walk.position.set(0, 0.02, roadZ + s * 2.9); walk.receiveShadow = true; this.group.add(walk);
     }
-    const pool = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,170,70,1)'); gr.addColorStop(1, 'rgba(255,170,70,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
-    this.pools = noOutline(new THREE.MeshBasicMaterial({ map: pool, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+    // the pool of light under each lamp: flat cream like the lit windows, with just a short soft rim (not a glare)
+    const pool = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,226,160,1)'); gr.addColorStop(0.72, 'rgba(255,226,160,1)'); gr.addColorStop(1, 'rgba(255,226,160,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+    this.pools = noOutline(new THREE.MeshBasicMaterial({ map: pool, transparent: true, opacity: 0, depthWrite: false }));
     const lamps = new THREE.Group(); lamps.userData.ink = true;
     for (const side of [-1, 1]) for (let x = -63 + (side > 0 ? 6 : 0); x <= 63; x += 12) {
       if (side < 0 && Math.abs(x) < HALF_W + 1) continue; // (not in front of your own lot: it's yours to light)
@@ -121,8 +122,8 @@ export class Scenery {
       box(lamps, 0.1, 3.0, 0.1, '#3a3d42', x, 1.5, z);
       box(lamps, 0.06, 0.06, 0.7, '#3a3d42', x, 3.0, z + out * 0.33);
       box(lamps, 0.34, 0.1, 0.26, '#2f3237', x, 2.95, z + out * 0.66);
-      box(lamps, 0.26, 0.05, 0.18, LAMP, x, 2.88, z + out * 0.66);
-      const p = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), this.pools); p.rotation.x = -Math.PI / 2; p.position.set(x, 0.07, z + out * 0.9); p.userData.glow = true; this.group.add(p); // (flagged: kept out of the merge)
+      box(lamps, 0.3, 0.12, 0.22, LAMP, x, 2.86, z + out * 0.66);
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(4, 3.2), this.pools); p.rotation.x = -Math.PI / 2; p.position.set(x, 0.07, z + out * 0.6); p.userData.glow = true; this.group.add(p); // (flagged: kept out of the merge)
     }
     mergeStatic(lamps, true); this.group.add(lamps);
     const dashGeo = new THREE.PlaneGeometry(1.4, 0.16), dashMat = noOutline(mat('#f1d55a'));
@@ -205,6 +206,6 @@ export class Scenery {
   }
   setNight(night) {
     for (const g of this.windows) g.emissiveIntensity = night ? 0.9 : 0;
-    LAMP.emissiveIntensity = night ? 1.1 : 0; this.pools.opacity = night ? 0.45 : 0;
+    LAMP.emissiveIntensity = night ? 0.9 : 0; this.pools.opacity = night ? 0.28 : 0;
   }
 }

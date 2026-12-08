@@ -5,7 +5,7 @@ import { LM, LM_RES, LM_LEVELS, lmPatch, opsTexture } from './lightmap.js';
 import { CROPS, sanitizePlant, grown } from './farm.js';
 import { sanitizeLeft } from './doorstep.js';
 import { FURNITURE, furnitureModels } from './furniture.js';
-import { treeGeometry } from './trees.js';
+import { treeGeometry, bushGeometry, tuftGeometry } from './trees.js';
 import { FLOOR_TEX, painted } from './textures.js';
 import { emptyWalls, wallsToStrings, wallsFromStrings, wallBetween, convertWallTiles } from './walls.js';
 
@@ -495,6 +495,9 @@ const BUSHES = { spring: ['#5a9e45', '#6db552', '#ff7aa2'], summer: ['#4f9640', 
 // the lot's trees all look the same (the same seed): a tree that changed shape every time the house redrew would be odd
 const rngTree = () => { let a = 7; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; };
 const GRASS = { spring: '#ffffff', summer: '#fff2c8', autumn: '#f0d9a4', winter: '#f2f6fb' };
+// grass tufts on the lawn (see _buildLevel): one shape, tinted for the season
+const TUFT_GEO = tuftGeometry();
+const TUFT = { spring: '#ffffff', summer: '#fff0c0', autumn: '#e8c890', winter: '#c8d4cc' };
 /** Change the season the world is drawn in (the caller rebuilds the layout). */
 export function setSeasonLook(id) { if (LEAVES[id]) SEASON = id; }
 const matCache = new Map();
@@ -765,7 +768,12 @@ const BUILDERS = {
       const m = new THREE.Mesh(geo.deleteAttribute('color'), mat(c)); m.scale.setScalar(0.72); m.castShadow = m.receiveShadow = true; g.add(m);
     }
   },
-  bush(g) { const [a, b, c] = BUSHES[SEASON]; blob(g, 0.38, a, 0, 0.3, 0); blob(g, 0.26, b, 0.18, 0.45, 0.1); blob(g, 0.08, c, -0.1, 0.62, 0.15); },
+  bush(g) { // a mound of lumpy leaf clumps with flowers (berries in autumn, snow in winter) dotted over it (see trees.js)
+    let a = 11; const R = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+    for (const [geo, c] of bushGeometry(R, BUSHES[SEASON]).pieces) {
+      const m = new THREE.Mesh(geo.deleteAttribute('color'), mat(c)); m.scale.setScalar(0.85); m.castShadow = m.receiveShadow = true; g.add(m);
+    }
+  },
   bar(g) {
     box(g, 1.0, 0.94, 0.5, '#6b4226', 0, 0.47, 0); box(g, 1.02, 0.07, 0.72, '#8f5a34', 0, 0.98, 0.04);
     for (const x of [-0.25, 0.25]) box(g, 0.4, 0.6, 0.02, '#7d4e2d', x, 0.5, 0.26);
@@ -2154,6 +2162,23 @@ export class World {
       const ci = c === 't' ? (x + z) % 2 : c === 'f' || PLANKS.has(c) ? x % 2 : (x * 7 + z * 13) % pal.length;
       m.setColorAt(m.userData.i, col.set(pal[ci % pal.length]));
       m.userData.i++;
+    }
+
+    // Grass tufts: a few on each grass tile, the same spots every time (they'd shuffle about whenever the house redrew)
+    if (!l) {
+      const spots = [];
+      for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+        if (!this.hasFloor(l, x, z)) continue; const c = tile(x, z); if (c !== 'g' && c !== 'o') continue;
+        let h = (x * 73856093) ^ (z * 19349663); const rnd = () => { h = (h * 1103515245 + 12345) & 0x7fffffff; return h / 0x7fffffff; };
+        const n = (c === 'o' ? 5 : 3) + (rnd() < 0.5 ? 1 : 0);
+        for (let i = 0; i < n; i++) spots.push([x + 0.1 + rnd() * 0.8, z + 0.1 + rnd() * 0.8, rnd() * 6.28, 0.7 + rnd() * 0.7]);
+      }
+      if (spots.length) {
+        const tufts = new THREE.InstancedMesh(TUFT_GEO, noOutline(toon({ color: TUFT[SEASON], vertexColors: true, side: THREE.DoubleSide })), spots.length);
+        const qt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3();
+        spots.forEach(([x, z, a, s], i) => { const p = tileToWorld(x, z); tufts.setMatrixAt(i, mtx.compose(p.set(p.x, y0, p.z), qt.setFromAxisAngle(up, a), sc.set(s, s * (0.8 + (a % 1) * 0.5), s))); });
+        tufts.receiveShadow = true; tufts.raycast = () => {}; grp.add(tufts);
+      }
     }
 
     // Walls: one segment per grid line edge, a bit longer so corners close up (heights set in _drawWalls)

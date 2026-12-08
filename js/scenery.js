@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { toon, noOutline } from './toon.js';
 import { W, H, mergeStatic } from './world.js';
 import { TEX, painted } from './textures.js';
-import { treeGeometry } from './trees.js';
+import { treeGeometry, bushGeometry, tuftGeometry } from './trees.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const HALF_W = W / 2, HALF_H = H / 2;
@@ -77,6 +77,9 @@ function house(R, wreck) {
   if (!brick && !wreck && R() < 0.6) { const gt = box(g, 1.0, 0.85, 0.04, '#a8774f', gap[0] + 0.1, 0.5, fz + 0.45); gt.rotation.y = -1.2; gt.position.x += 0.4; } // a gate, left open
   box(g, 0.56, 0.95, 0.6, ['#3f5a3a', '#4a5560', '#3a4f6e'][Math.floor(R() * 3)], w / 2 - 0.2, 0.48, d / 2 + 0.9);
   box(g, 0.62, 0.06, 0.66, '#2b3b27', w / 2 - 0.2, 0.98, d / 2 + 0.9);
+  // a few bushes along the inside of the garden wall (drawn with the trees, see below); the wrecks are overgrown
+  g.userData.bushes = [[x0 + 0.7, fz - 0.7], [w / 6, fz - 0.75], [w / 2.6 + 0.5, fz - 0.7]].filter(() => wreck || R() < 0.75);
+  if (wreck) g.userData.bushes.push([-w / 4 - 1.3, d / 2 + 0.7], [x1 - 0.3, fz - 1.4]);
   // the wrecks: a tarp over the hole in the roof, and plaster off the front showing the bricks
   if (wreck) {
     const tx = w / 5, slope = Math.atan2(peak, w / 2 + 0.3);
@@ -142,11 +145,12 @@ export class Scenery {
     }
     // One merged mesh per side of the lot (not one for the whole street): the ones off screen, or outside the sun's
     // shadow box, are skipped instead of the whole neighbourhood being drawn into the shadow map every frame
-    const sides = new Map();
+    const sides = new Map(), gardenBushes = [];
     spots.forEach(([x, z, ry], i) => {
       const hs = house(R, i % 7 === 3); // every so often another wreck someone gave up on
       hs.position.set(x, 0, z); hs.rotation.y = ry;
       if (hs.userData.glass && !this.windows.includes(hs.userData.glass)) this.windows.push(hs.userData.glass);
+      hs.updateMatrixWorld(true); for (const [bx, bz] of hs.userData.bushes) gardenBushes.push(hs.localToWorld(new THREE.Vector3(bx, 0, bz))); delete hs.userData.bushes;
       delete hs.userData.glass;
       if (!sides.has(ry)) { const g = new THREE.Group(); g.userData.ink = true; sides.set(ry, g); } // (inked like the concept; kept out of the merge below)
       sides.get(ry).add(hs);
@@ -172,6 +176,20 @@ export class Scenery {
       const slice = parts[Math.floor(((Math.atan2(z, x) + Math.PI) / (Math.PI * 2)) * SLICES) % SLICES];
       slice.trunk.push(t.trunk.applyMatrix4(m4t)); slice.leaves.push(t.leaves.applyMatrix4(m4t));
     }
+    // bushes: in the neighbours' front gardens, and a few out among the trees
+    const sliceOf = (x, z) => parts[Math.floor(((Math.atan2(z, x) + Math.PI) / (Math.PI * 2)) * SLICES) % SLICES];
+    const DOTS = ['#ff7aa2', '#ffd24a', '#f4f1e6', '#b84a6a'];
+    const bushAt = (x, z, s) => {
+      const b = bushGeometry(R, ['#55863a', '#74a64a', DOTS[Math.floor(R() * DOTS.length)]]).leaves;
+      m4t.compose(new THREE.Vector3(x, 0, z), qt.setFromAxisAngle(up, R() * 6.28), new THREE.Vector3(s, s * (0.85 + R() * 0.3), s));
+      sliceOf(x, z).leaves.push(b.applyMatrix4(m4t));
+    };
+    for (const p of gardenBushes) bushAt(p.x, p.z, 0.8 + R() * 0.35);
+    for (let tries = 0, n = 0; tries < 800 && n < 45; tries++) {
+      const a = R() * Math.PI * 2, r = 20 + R() * 40, x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (blocked(x, z) || placed.some(([px, pz]) => Math.hypot(x - px, z - pz) < 1.4)) continue;
+      placed.push([x, z]); bushAt(x, z, 0.9 + R() * 0.6); n++;
+    }
     const trunkMat = mat('#ffffff', { vertexColors: true }), leafMat = mat('#ffffff', { vertexColors: true });
     const trees = new THREE.Group(); trees.userData.ink = true; // (the ink outline, like the things you can tap)
     for (const p of parts) for (const [list, m] of [[p.trunk, trunkMat], [p.leaves, leafMat]]) {
@@ -185,6 +203,18 @@ export class Scenery {
     mergeStatic(this.group, true);
 
     this.group.add(trees); // (after the merge: kept apart, with their own colours and the outline)
+
+    // Grass tufts over the ground near the lot (further out, the fog and the distance hide them anyway)
+    const tuftSpots = [];
+    for (let tries = 0; tries < 12000 && tuftSpots.length < 5000; tries++) {
+      const a = R() * Math.PI * 2, r = Math.sqrt(R()) * 55, x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if ((Math.abs(x) < HALF_W + 0.2 && Math.abs(z) < HALF_H + 0.2) || Math.abs(z - roadZ) < 3.7 || spots.some(([sx, sz]) => Math.abs(x - sx) < 4.6 && Math.abs(z - sz) < 4.2)) continue;
+      tuftSpots.push([x, z]);
+    }
+    this.tufts = noOutline(toon({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide }));
+    const tufts = new THREE.InstancedMesh(tuftGeometry(), this.tufts, tuftSpots.length), sc = new THREE.Vector3();
+    tuftSpots.forEach(([x, z], i) => { const s = 0.8 + R() * 0.8; tufts.setMatrixAt(i, m4t.compose(new THREE.Vector3(x, 0, z), qt.setFromAxisAngle(up, R() * 6.28), sc.set(s, s * (0.8 + R() * 0.5), s))); });
+    tufts.receiveShadow = true; this.group.add(tufts);
 
     // Nothing out here can be tapped or walked on
     this.group.traverse(o => { o.raycast = () => {}; });
@@ -203,6 +233,7 @@ export class Scenery {
   setSeason(t) {
     this.ground.material.color.set('#8fa556').multiply(new THREE.Color(t.grass));
     this.leaves.color.set(t.far);
+    this.tufts.color.set(t.grass);
   }
   setNight(night) {
     for (const g of this.windows) g.emissiveIntensity = night ? 0.9 : 0;

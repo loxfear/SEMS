@@ -776,7 +776,7 @@ function startVisit(force) {
   return true;
 }
 /** Where the front door is, to face it. */
-const frontDoor = () => [...world.items.values()].filter(d => d.def.opening === 'door' && !d.l).sort((a, b) => b.center.z - a.center.z)[0];
+const frontDoor = () => [...world.items.values()].filter(d => d.def.opening === 'door' && !d.def.gate && !d.l).sort((a, b) => b.center.z - a.center.z)[0];
 function visitArrived(v, g) {
   if (event?.def !== v) return;
   const d = frontDoor();
@@ -996,7 +996,7 @@ const leftHere = () => [...world.items.values()].filter(it => it.b);
 function doorstep() {
   let best = null;
   for (const d of world.items.values()) {
-    if (d.def.opening !== 'door' || d.l) continue;
+    if (d.def.opening !== 'door' || d.def.gate || d.l) continue;
     for (const [dx, dz] of [[0, 0], [0, 1], [1, 0], [-1, 0], [0, -1]]) {
       const x = d.x + dx, z = d.z + dz, far = Math.hypot(x - BUS[0], z - BUS[1]);
       if (world.onLevel(0, () => isFree(x, z)) && !world.isIndoor(x, z, 0) && (!best || far < best[2])) best = [x, z, far];

@@ -153,7 +153,8 @@ export const FURNITURE = {
   fence: { name: 'Garden fence', icon: '🪵', cat: 'retired', price: 25, use: [[0, 1], [0, -1]] },
   gardenwall: { name: 'Low brick wall', icon: '🧱', cat: 'retired', price: 45, use: [[0, 1], [0, -1]], actions: [
     sit('wallsit', 'Sit on the wall and judge passers-by', '🧐', { fun: 2, social: 1 }, { dur: 12 })], seat: { p: [0, 0.05], y: 0.18, face: 'front' } },
-  gardengate: { name: 'Garden gate', icon: '🚪', cat: 'outdoor', price: 60, block: false, use: [[0, 1], [0, -1]] },
+  // (the gate that goes in a fence is fencegate, in world.js: this free-standing one isn't in the shop any more; placed ones stay)
+  gardengate: { name: 'Garden gate', icon: '🚪', cat: 'retired', price: 60, block: false, use: [[0, 1], [0, -1]] },
   rottenfence: { name: 'Falling-down fence', icon: '🪵', cat: 'junk', junk: true, haul: 20, price: 0, fixTo: 'fence', fixCost: 10, use: [[0, 1], [0, -1]], yard: true, actions: [
     { id: 'repair', label: 'Nail it back up · 🪙10 when done', icon: '🔧', anim: 'use', dur: 8, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost: 10 }] },
   // a hole in the roof right above it (the tarp on the roof's drawn by world.js: see roofExtras), and a bucket under the drip

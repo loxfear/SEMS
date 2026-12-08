@@ -231,7 +231,7 @@ export class BuildMode {
     if (this.placing) {
       const op = CATALOG[this.placing.type].opening;
       const p = this.placing, it = p.moving && this.world.items.get(p.uid);
-      hint((it ? `${it.def.icon} ${it.name} · ` : '') + (op ? `Tap the floor next to a wall${p.moving ? '' : ` · 🪙${CATALOG[p.type].price}`}`
+      hint((it ? `${it.def.icon} ${it.name} · ` : '') + (op ? `Tap the floor next to a ${CATALOG[p.type].gate ? 'fence' : 'wall'}${p.moving ? '' : ` · 🪙${CATALOG[p.type].price}`}`
         : p.moving ? 'Tap the floor to move it' : `Tap the floor to move it · 🪙${CATALOG[p.type].price}`));
       btn('⟳ Rotate', () => this.rotatePlacing());
       btn('✓ Place', () => this.confirmPlacing(), 'go');
@@ -366,7 +366,7 @@ export class BuildMode {
   }
   confirmPlacing() {
     const p = this.placing; if (!p) return;
-    if (!p.ok) { this.toast(CATALOG[p.type].opening ? 'Doors and windows go in a wall — tap the floor right next to one' : "There's something in the way"); return; }
+    if (!p.ok) { this.toast(CATALOG[p.type].gate ? 'Gates go in a fence — tap the ground right next to one' : CATALOG[p.type].opening ? 'Doors and windows go in a wall — tap the floor right next to one' : "There's something in the way"); return; }
     const item = { uid: p.uid, type: p.type, x: p.x, z: p.z, face: p.face, l: this.level, ...(p.h ? { h: p.h } : {}) };
     if (!p.moving && !this.pay(CATALOG[p.type].price, CATALOG[p.type].name)) return;
     const def = CATALOG[p.type]; // (one at a time: buy it again from the catalogue for another)

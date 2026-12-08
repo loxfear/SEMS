@@ -267,6 +267,8 @@ export const CATALOG = {
   glassdoor: { name: 'Sliding glass door', icon: '🪟', cat: 'openings', opening: 'door', w: 2, block: false },
   tallwindow: { name: 'Floor-to-ceiling window', icon: '🪟', cat: 'openings', opening: 'window', block: false },
   roundwindow: { name: 'Porthole window', icon: '⭕', cat: 'openings', opening: 'window', block: false },
+  // goes in a fence (or low garden wall) like a door in a wall, and swings open when someone comes through
+  fencegate: { name: 'Garden gate', icon: '🚪', cat: 'outdoor', opening: 'door', gate: true, block: false, art: 'f_gardengate' },
   // Goes up one floor: you walk on at the front and come out on the floor above, behind the top step
   stairs: { name: 'Stairs', icon: '🪜', cat: 'stairs', w: 1, d: 3, stairs: true, use: [[0, 3]] },
 };
@@ -323,7 +325,7 @@ for (const [base, [name, fixLabel, extra]] of Object.entries(BROKEN)) {
     actions: [{ id: 'repair', label: `${fixLabel} · 🪙${cost} when done`, icon: '🔧', anim: 'use', dur: 14, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost }, ...(extra ? [extra] : [])],
   };
 }
-const PRICES = {ceilinglight: 40, doubledoor: 210, gnome: 45, parcel: 0, doornote: 0, firebag: 0, pot: 60, patch: 45, growlamp: 140, sprinkler: 120, bar: 180, bartaps: 350, barshelf: 160, barstool: 60, fruit: 900, dartboard: 90, karaoke: 600, pooltable: 700, pubsign: 120, mixtable: 300, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, frontdoor: 320, frenchdoors: 520, glassdoor: 600, tallwindow: 180, roundwindow: 150, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
+const PRICES = {ceilinglight: 40, doubledoor: 210, gnome: 45, parcel: 0, doornote: 0, firebag: 0, pot: 60, patch: 45, growlamp: 140, sprinkler: 120, bar: 180, bartaps: 350, barshelf: 160, barstool: 60, fruit: 900, dartboard: 90, karaoke: 600, pooltable: 700, pubsign: 120, mixtable: 300, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, frontdoor: 320, fencegate: 60, frenchdoors: 520, glassdoor: 600, tallwindow: 180, roundwindow: 150, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
 for (const [type, def] of Object.entries(CATALOG)) {
   def.price = PRICES[type] ?? def.price;
   def.price ??= 50;
@@ -1028,6 +1030,14 @@ function openingCaps(g, w = 1) {
   top.castShadow = top.receiveShadow = true; top.userData.upper = true; g.add(top);
 }
 Object.assign(BUILDERS, {
+  fencegate(g) {
+    for (const x of [-0.46, 0.46]) { box(g, 0.1, 1.05, 0.1, '#7a4f2e', x, 0.52, -0.5); box(g, 0.13, 0.04, 0.13, '#6a4226', x, 1.06, -0.5); }
+    const leaf = new THREE.Group(); leaf.position.set(-0.41, 0, -0.5); g.add(leaf);
+    hinge(leaf, l => { l.rotation.y = -1.3; }); // (swings in when someone comes through, see World.tickDoors)
+    box(leaf, 0.8, 0.06, 0.04, '#9a6a42', 0.4, 0.3, 0); box(leaf, 0.8, 0.06, 0.04, '#9a6a42', 0.4, 0.78, 0);
+    for (let i = 0; i < 5; i++) box(leaf, 0.11, 0.85, 0.03, '#a8774f', 0.08 + i * 0.16, 0.54, 0.02);
+    box(leaf, 0.06, 0.06, 0.04, '#2f3237', 0.76, 0.6, 0.04); // the latch
+  },
   door(g) {
     for (const x of [-0.46, 0.46]) vbox(g, 0.08, WALL_T + 0.06, CAP, x, -0.5, 0, DOOR_H + 0.06, TRIM);
     box(g, 1, 0.08, WALL_T + 0.06, CAP, 0, DOOR_H + 0.04, -0.5, TRIM).userData.upper = true;
@@ -1726,7 +1736,7 @@ export class World {
       const edges = openingEdges(type, x, z, face);
       return this.owns(x, z) && this.owns(x + w - 1, z + d - 1) && !acrossOpening(edges).some(e => this.hasWall(...e)) && edges.every(e => {
         const there = this.openingAt(...e);
-        return this.hasWall(...e) && !isLow(this.wallFinish(...e)) && (!there || there.uid === ignoreUid);
+        return this.hasWall(...e) && isLow(this.wallFinish(...e)) === !!def.gate && (!there || there.uid === ignoreUid); // (gates go in fences, doors and windows in walls)
       });
     }
     if (def.hung) {

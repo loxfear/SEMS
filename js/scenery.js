@@ -121,8 +121,7 @@ export class Scenery {
     this.pools = noOutline(new THREE.MeshBasicMaterial({ map: pool, transparent: true, opacity: 0, depthWrite: false }));
     const lamps = new THREE.Group(); lamps.userData.ink = true;
     for (const side of [-1, 1]) for (let x = -63 + (side > 0 ? 6 : 0); x <= 63; x += 12) {
-      if (side < 0 && Math.abs(x) < HALF_W + 1) continue; // (not in front of your own lot: it's yours to light)
-      const z = roadZ + side * 3.35, out = -side; // (they lean out over the road)
+      const z = roadZ + side * 2.45, out = -side; // (by the kerb, so the ones in front of your lot stay off it; they lean out over the road)
       box(lamps, 0.1, 3.0, 0.1, '#3a3d42', x, 1.5, z);
       box(lamps, 0.06, 0.06, 0.7, '#3a3d42', x, 3.0, z + out * 0.33);
       box(lamps, 0.34, 0.1, 0.26, '#2f3237', x, 2.95, z + out * 0.66);

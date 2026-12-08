@@ -71,6 +71,75 @@ export const EVENTS = [
     { icon: '🌯', label: 'Eat one', cost: 8, win: { text: 'Delicious! Suspiciously so.', needs: { hunger: 45, bladder: -20 }, mood: 'fed' } },
     { icon: '🏆', label: 'Eat nine', cost: 30, odds: 0.4, win: { text: "You're on the van's Wall of Men. They painted it just for you.", needs: { hunger: 100 }, mood: 'hyped' }, lose: { text: 'Seven and a half. Then all seven and a half again.', needs: { hunger: 30, hygiene: -30 }, mood: 'queasy', junk: 'puke' } },
   ] },
+  // ---- more, so the same few don't keep coming round (a lot of them for evenings and nights) ----
+  { id: 'foxes', icon: '🦊', title: 'Screaming in the garden', text: 'Two foxes are screaming in your garden. It sounds like a murder. It might be romance.', when: c => c.night, choices: [
+    { icon: '📢', label: 'Shout out the window', win: { text: 'They stopped, looked up at you, and carried on. Louder.', needs: { energy: -5, fun: 5 } } },
+    { icon: '📱', label: 'Film it', odds: 0.4, win: { text: 'A nature channel bought it. 🪙40, and they bleeped most of it.', money: 40, mood: 'lucky' }, lose: { text: 'Your phone fell out of the window. The foxes took it somewhere.', money: -30, mood: 'robbed' } },
+    { icon: '🛏️', label: 'Pillow over your head', win: { text: 'You dreamt you were a fox. It was a lot.', needs: { energy: -10 } } },
+  ] },
+  { id: 'kebab', icon: '🥙', title: 'The 2am question', text: 'The kebab shop shuts in twenty minutes. You can hear it calling your name.', when: c => c.hour >= 23 || c.hour < 3, choices: [
+    { icon: '🥙', label: 'Go', cost: 12, odds: 0.7, win: { text: 'Chilli sauce on everything, including you. Perfect.', needs: { hunger: 45, hygiene: -10 }, mood: 'fed' }, lose: { text: 'The meat had a texture. Your bathroom has a story.', needs: { hunger: 30, bladder: -30 }, mood: 'queasy', junk: 'puke' } },
+    { icon: '🍞', label: 'Make something', skill: 'cooking', odds: 0.5, win: { text: 'Toast with crisps in it. Michelin should call.', needs: { hunger: 35 }, skill: { cooking: 0.15 } }, lose: { text: 'The smoke alarm went off. So did Karen.', junk: 'stain', needs: { hunger: 10 } } },
+    { icon: '😤', label: 'Go to bed hungry', win: { text: 'Discipline! Your stomach is writing a complaint.', needs: { hunger: -10 }, mood: 'smug' } },
+  ] },
+  { id: 'terry', icon: '☎️', title: 'Is that Big Terry?', text: 'A man keeps ringing, asking for "Big Terry". You are not Big Terry. He doesn\'t believe you.', choices: [
+    { icon: '😎', label: 'Be Big Terry', odds: 0.4, win: { text: 'You agreed to "the usual". 🪙70 came through the letterbox in a sock. Don\'t ask.', money: 70, mood: 'guilty' }, lose: { text: 'The real Big Terry rang. He is not happy. He sounded close.', mood: 'haunted', needs: { energy: -10 } } },
+    { icon: '🪦', label: '"Big Terry\'s dead"', skill: 'charisma', odds: 0.5, win: { text: 'He cried. He sent flowers. You kept them.', needs: { fun: 20 } }, lose: { text: 'Big Terry answered the next call himself. "Am I?" he said.', mood: 'haunted' } },
+    { icon: '📵', label: 'Block him', win: { text: 'He rang from a different number to say "rude".', needs: { fun: 3 } } },
+  ] },
+  { id: 'wifiname', icon: '📶', title: 'A new Wi-Fi network', text: 'Someone on the street has renamed their Wi-Fi "WE CAN HEAR YOU HAVING SEX".', choices: [
+    { icon: '⌨️', label: 'Rename yours "STOP LISTENING THEN"', win: { text: 'The street group chat has been going for six hours.', needs: { fun: 15, social: 5 }, mood: 'smug' } },
+    { icon: '🚪', label: 'Knock on doors till you find them', skill: 'charisma', odds: 0.35, win: { text: 'It was Gary. Gary has apologised, with a quiche.', needs: { hunger: 20 }, mood: 'smug' }, lose: { text: 'It was Karen. She has notes. Timings, mostly.', mood: 'insulted' } },
+    { icon: '🤫', label: 'Just be quieter', win: { text: 'It said "THANK YOU" the next morning.', mood: 'guilty' } },
+  ] },
+  { id: 'seagull', icon: '🕊️', title: 'Daylight robbery', text: 'A seagull took your sandwich out of your hand. It\'s eating it on your roof, making eye contact.', when: c => !c.night, choices: [
+    { icon: '👟', label: 'Throw a shoe', skill: 'fitness', odds: 0.35, win: { text: 'Direct hit. It dropped the sandwich. You ate it anyway.', needs: { hunger: 15 }, mood: 'pumped' }, lose: { text: 'The shoe is on the roof now as well. The seagull is standing on it.', mood: 'robbed' } },
+    { icon: '🥨', label: 'Offer it crisps', win: { text: 'It accepted, and came back with friends. And left you something on the step.', needs: { fun: 10 }, junk: 'poop' } },
+    { icon: '😔', label: 'Let it go', win: { text: 'It finished, belched and flew off. You stood there with an empty hand for a while.', needs: { hunger: -10 } } },
+  ] },
+  { id: 'chirp', icon: '🔔', title: 'The chirp', text: 'A smoke alarm is chirping. Once a minute. Forever. You can\'t tell which one.', when: c => c.night, choices: [
+    { icon: '🪜', label: 'Get the ladder', skill: 'handy', odds: 0.55, win: { text: 'Found it, fixed it, and stood up there for a bit feeling powerful.', mood: 'handy', skill: { handy: 0.15 } }, lose: { text: 'You fell off the ladder into the laundry. The chirping goes on.', needs: { energy: -15 } } },
+    { icon: '🧹', label: 'Hit it with a broom', win: { text: 'Silence. Also no smoke alarm, and a dent in the ceiling.', needs: { fun: 10 } } },
+    { icon: '😩', label: 'Live with it', win: { text: 'You chirp now too. Quietly. Once a minute.', needs: { energy: -20 }, mood: 'haunted' } },
+  ] },
+  { id: 'doorcam', icon: '📹', title: 'You\'re in the group chat', text: 'Someone\'s doorbell camera caught you dancing on your own in your front garden. The street group chat has it.', choices: [
+    { icon: '💃', label: 'Own it', skill: 'charisma', odds: 0.5, win: { text: 'You posted the longer version. Standing ovation from number 4.', needs: { social: 20 }, mood: 'smug' }, lose: { text: 'Someone put music on it. The wrong music.', mood: 'insulted' } },
+    { icon: '👯', label: 'Blame your twin', skill: 'logic', odds: 0.35, win: { text: 'They bought it. You now have to keep a twin going.', mood: 'smug' }, lose: { text: 'Your mum is in the group. She replied "you haven\'t got a twin".', mood: 'guilty' } },
+    { icon: '🚪', label: 'Leave the group', win: { text: 'They made a new group without you to talk about it.', needs: { social: -10, fun: 5 } } },
+  ] },
+  { id: 'lawnlicence', icon: '✉️', title: 'Final demand', text: 'A brown envelope: "FINAL DEMAND". From a company you\'ve never heard of, for your "lawn licence".', choices: [
+    { icon: '🪙', label: 'Pay it', cost: 35, win: { text: 'They sent a certificate. Your lawn is legal now. Frame it.' } },
+    { icon: '✍️', label: 'Write back, furious', skill: 'creativity', odds: 0.5, win: { text: 'Your letter was so good they framed it, dropped the fee and sent 🪙25.', money: 25, mood: 'proud', skill: { creativity: 0.1 } }, lose: { text: 'They wrote back. It was longer, and better. You lost.', mood: 'insulted' } },
+    { icon: '🗑️', label: 'Bin it', odds: 0.6, win: { text: 'Nothing happened. It was a scam. Probably.', mood: 'smug' }, lose: { text: 'A man came and photographed your grass. 🪙60.', money: -60, mood: 'robbed' } },
+  ] },
+  { id: 'pigeon', icon: '🐦', title: 'Squatter', text: 'A pigeon has built a nest in your gutter. It hisses at you every time you leave the house.', when: c => c.season === 'spring' || c.season === 'summer', choices: [
+    { icon: '📛', label: 'Name it', win: { text: 'You called it Clive. Clive hates you. You love Clive.', needs: { social: 10, fun: 10 } } },
+    { icon: '📦', label: 'Move it to Karen\'s', odds: 0.5, win: { text: 'Lovely new home. Karen thinks it chose her. She\'s knitting it something.', mood: 'smug' }, lose: { text: 'Clive followed you back in. He lives here now. He has thoughts about the sofa.', junk: 'poop', mood: 'ick' } },
+  ] },
+  { id: 'titanic', icon: '🎤', title: 'Karaoke, somewhere', text: 'Somebody down the street is doing karaoke. It\'s "My Heart Will Go On". It\'s the fourth time.', when: c => c.night || c.hour >= 19, choices: [
+    { icon: '🎶', label: 'Sing along out of the window', skill: 'creativity', odds: 0.5, win: { text: 'A duet! The whole street came in on the key change.', needs: { fun: 25, social: 10 }, mood: 'hyped' }, lose: { text: 'You went for the high note. A dog went for it too. The dog won.', mood: 'insulted' } },
+    { icon: '🎧', label: 'Earplugs', win: { text: 'Bliss. You can still feel the key change in your teeth.', needs: { energy: 10 } } },
+    { icon: '📞', label: 'Ring the council', win: { text: 'They said it was "within reason". It went round a fifth time.', needs: { fun: -5 } } },
+  ] },
+  { id: 'cat', icon: '🐈', title: 'A cat has moved in', text: 'A cat you\'ve never seen is sitting in your kitchen like it pays the rent.', choices: [
+    { icon: '🐟', label: 'Feed it', win: { text: 'It ate, stretched and left. It\'ll be back. You belong to it now.', needs: { social: 10 } } },
+    { icon: '📸', label: 'Post it on the street group', odds: 0.5, win: { text: 'Its owner came for it, gave you 🪙30 and a very long hug.', money: 30, needs: { social: 10 } }, lose: { text: 'Three people said it was theirs. There was a fight on your lawn. You lost a plant.', mood: 'haunted' } },
+    { icon: '👋', label: 'Shoo it', win: { text: 'It looked at you like you were the one who\'d wandered in.', mood: 'insulted' } },
+  ] },
+  { id: 'parked', icon: '🚗', title: 'A car on your lawn', text: 'Someone has parked a car on your lawn. Not near it. On it.', when: c => !c.night, choices: [
+    { icon: '📝', label: 'Leave a note', skill: 'creativity', odds: 0.5, win: { text: 'It was so passive-aggressive the owner cried and paid 🪙40 for the grass.', money: 40, mood: 'smug' }, lose: { text: 'They left a note back. It was better than yours.', mood: 'insulted' } },
+    { icon: '🪙', label: 'Charge for parking', skill: 'charisma', odds: 0.4, win: { text: 'You ran a car park for an hour. 🪙60, and a man paid in sausages.', money: 60, needs: { hunger: 10 } }, lose: { text: 'They drove off. Over your foot.', needs: { energy: -10 }, mood: 'floor' } },
+    { icon: '🎈', label: 'Let the tyres down', odds: 0.5, win: { text: 'Mysterious justice. Nobody suspects a thing.', needs: { fun: 25 }, mood: 'smug' }, lose: { text: 'It was an unmarked police car. 🪙80.', money: -80, mood: 'robbed' } },
+  ] },
+  { id: 'bonk', icon: '🔨', title: 'Bonk', text: 'You can\'t sleep. Something in the attic is going "bonk". You haven\'t got an attic.', when: c => c.night, choices: [
+    { icon: '🔦', label: 'Go and look', odds: 0.5, win: { text: 'A pigeon with a walnut. It was very proud of the walnut.', needs: { fun: 10 } }, lose: { text: 'Nothing there. It\'s still bonking.', mood: 'haunted', needs: { energy: -10 } } },
+    { icon: '🔨', label: 'Bonk back', win: { text: 'You bonked the ceiling. Something bonked back, louder. You both stopped.', needs: { fun: 15 }, mood: 'haunted' } },
+    { icon: '😴', label: 'Ignore it', win: { text: 'Bonk. Bonk. Bonk. Asleep.', needs: { energy: 10 } } },
+  ] },
+  { id: 'nan', icon: '💌', title: 'A card from your nan', text: 'Your nan has sent you a birthday card. It isn\'t your birthday. There\'s 🪙20 in it and a note: "don\'t tell your mother".', choices: [
+    { icon: '🪙', label: 'Keep it quiet', win: { text: 'Your secret. Yours and Nan\'s.', money: 20, mood: 'lucky' } },
+    { icon: '📞', label: 'Ring her to say thanks', win: { text: 'Forty minutes about her hip. You love her. You want to lie down.', money: 20, needs: { social: 25, energy: -10 } } },
+  ] },
   // the seasons and the weather (see weather.js)
   { id: 'pipes', icon: '🥶', title: 'The pipes froze', text: 'Nothing comes out of the taps. Something is groaning inside the wall. Possibly the house, possibly you.', when: c => c.season === 'winter', choices: [
     { icon: '💨', label: 'Thaw them with a hairdryer', skill: 'handy', odds: 0.5, win: { text: 'Steam, a bang, then water. You are a god.', mood: 'handy', skill: { handy: 0.2 } }, lose: { text: 'The pipe split. The kitchen is now an ice rink.', junk: 'stain', needs: { hygiene: -20 } } },

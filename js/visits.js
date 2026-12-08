@@ -285,6 +285,58 @@ export const VISITS = [
       { icon: '🎭', label: 'Make it worse', win: { text: 'You added a chase, a fire and a goat. Tash is crying. It\'s the best thing she\'s ever posted.', needs: { fun: 25 }, mood: 'smug', rel: { tash: { f: 8 }, bob: { f: -4 } }, story: 'legend', then: 'leave' } },
       { icon: '👉', label: 'Blame Gary', win: { text: '"Gary? GARY did that?" The street now believes Gary did it. Gary is going to find out.', needs: { fun: 15 }, story: 'gary', rel: { gary: { f: -6 } }, then: 'leave' } },
     ], ignore: { text: 'They went round the whole street asking. Everyone has a version now. Yours is the worst one.', story: 'busted', then: 'leave' } },
+  // ---- more for evenings and nights (so it isn't always Dave in the hedge) ----
+  { id: 'noise', who: ['karen'], icon: '🧖', title: 'Karen, in a face mask', at: 'door', when: (c) => c.hour >= 22 || c.hour < 1,
+    knock: 'Karen from #7 is at the door in a dressing gown and a green face mask.',
+    text: '"Is that YOUR music? It\'s coming through my teeth."', choices: [
+      { icon: '🔉', label: 'Turn it down', win: { text: 'She thanked you. It sounded like it hurt.', rel: { f: 3 }, say: 'Thank you. Was that so hard. Don\'t answer.', then: 'leave' } },
+      { icon: '🍷', label: 'Invite her in', odds: 0.35, win: { text: 'She stayed till three and cried about her ex-husband. You\'re her best friend now, apparently.', needs: { social: 25, energy: -15 }, rel: { f: 12 }, say: 'He took the good colander.', then: 'in', ms: 90000 },
+        lose: { text: 'She inspected your skirting boards and fined you 🪙20.', money: -20, rel: { f: -3 }, say: 'Dust. Everywhere. Logged.', then: 'leave' } },
+      { icon: '🤷', label: '"What music?"', win: { text: 'She stared at you through the mask for a long time.', needs: { fun: 10 }, rel: { f: -5 }, say: 'The music that\'s... the music you... I\'ll be back.', then: 'storm' } },
+    ], ignore: { text: 'She stood there for a while. Then a note came through the letterbox: "NOISE. LOGGED."', rel: { f: -4 }, then: 'storm' } },
+
+  { id: 'sleepwalk', who: ['pickles'], icon: '🌙', title: 'Mr. Pickles, fast asleep', at: 'path', when: (c) => c.hour >= 1 && c.hour < 5,
+    knock: 'Old Mr. Pickles is standing at the end of your path in his pyjamas, fast asleep, holding a trowel.',
+    text: 'He\'s mumbling about "the good soil". His slippers are on the wrong feet.', choices: [
+      { icon: '🤝', label: 'Walk him home', win: { text: 'He woke at his own door, said "Ah, Margaret," and went in. You don\'t know who Margaret is.', rel: { f: 8 }, mood: 'saint', then: 'leave' } },
+      { icon: '❓', label: 'Ask him things', odds: 0.5, win: { text: 'Asleep, he told you where he hides his money. 🪙50 under his gnome. You monster.', money: 50, mood: 'guilty', rel: { f: -2 }, then: 'leave' },
+        lose: { text: 'He woke up mid-question and screamed. So did you. So did a fox.', mood: 'haunted', rel: { f: -1 }, say: 'WHO PUT ME HERE', then: 'leave' } },
+      { icon: '🙈', label: 'Leave him be', win: { text: 'He dug a hole in your lawn, planted his slipper and wandered off.', junk: 'hole', then: 'leave' } },
+    ], ignore: { text: 'In the morning there\'s a hole in your lawn with a slipper in it.', junk: 'hole', then: 'leave' } },
+
+  { id: 'shift', who: ['roxy'], icon: '☕', title: 'Nurse Roxy needs coffee', at: 'door', when: (c) => c.hour >= 20 && c.hour < 23,
+    knock: 'Nurse Roxy is at the door in her scrubs, car keys in her teeth.',
+    text: '"Coffee. Any coffee. I\'m on till eight and the machine at work has started making noises like a patient."', choices: [
+      { icon: '☕', label: 'Make her a flask', win: { text: 'She hugged you with one arm, already running.', rel: { f: 8 }, mood: 'saint', say: 'If you\'re ever stabbed, ask for me.', then: 'leave' } },
+      { icon: '🥄', label: 'Give her the jar of instant', win: { text: 'She ate it dry, off a spoon, on your step. Respect.', rel: { f: 4 }, needs: { fun: 10 }, say: 'Don\'t look at me. Don\'t tell anyone.', then: 'leave' } },
+      { icon: '😬', label: '"I\'ve only got decaf"', win: { text: 'She looked at you like you were a wound.', rel: { f: -4 }, say: 'Then you\'ve got nothing.', then: 'storm' } },
+    ], ignore: { text: 'She went to Gary\'s. You heard Gary say "is decaf all right?" and then a door slam.', then: 'leave' } },
+
+  { id: 'song', who: ['dave'], icon: '🎸', title: 'Dave wrote you a song', at: 'door', when: (c) => (c.night || c.hour >= 20) && c.rel('dave').f > -10,
+    knock: 'Drunk Dave is on your doorstep with a guitar he can\'t play.',
+    text: '"I wrote you a song. It\'s about you. And your bins. Mostly your bins."', choices: [
+      { icon: '🎶', label: 'Let him play it', odds: 0.5, win: { text: 'It was about your bins and it was beautiful. You cried a bit.', needs: { fun: 20, social: 15 }, rel: { f: 8 }, say: 'Verse two\'s about your recycling.', then: 'sing', ms: 60000 },
+        lose: { text: 'Eleven minutes long. It rhymed "neighbour" with "neighbour" nine times.', needs: { energy: -15 }, rel: { f: 4 }, say: 'Encore? ENCORE.', then: 'sing', ms: 60000 } },
+      { icon: '🎤', label: 'Sing the harmony', skill: 'creativity', odds: 0.4, win: { text: 'You found the harmony. The street lights flickered. Gary opened a window to clap.', mood: 'hyped', skill: { creativity: 0.15 }, rel: { f: 10 }, then: 'sing', ms: 60000 },
+        lose: { text: 'You hit a note that set off a car alarm. Dave said it was "brave".', mood: 'insulted', rel: { f: 3 }, then: 'leave' } },
+      { icon: '🪟', label: 'Close the curtains', win: { text: 'He played it to the curtains. The curtains took it well.', rel: { f: -4 }, say: 'Everyone\'s a critic. Even fabric.', then: 'leave' } },
+    ], ignore: { text: 'Dave sang it to your letterbox, twice, then wandered off humming.', then: 'leave' } },
+
+  { id: 'towel', who: ['gary'], icon: '🛁', title: 'Gary, in a towel', at: 'door', when: (c) => c.hour >= 22 || c.hour < 1,
+    knock: 'Gary is at the door in nothing but a small towel.',
+    text: '"Locked out. Long story. It involves the bins and a moth. Please don\'t look at the towel."', choices: [
+      { icon: '🛋️', label: 'Let him in', win: { text: 'He slept on your sofa. The towel did not stay on. You\'ll never sit there again.', mood: 'ick', rel: { f: 8 }, say: 'You\'re a good neighbour. Don\'t look down.', then: 'sofa', ms: 120000 } },
+      { icon: '👖', label: 'Lend him some trousers', win: { text: 'He took your best ones. You\'ll never see them again.', rel: { f: 5 }, say: 'They\'re a bit snug. I\'m keeping them.', then: 'leave' } },
+      { icon: '📸', label: 'Take a photo', win: { text: 'The street group chat has never been so active.', needs: { fun: 20 }, rel: { f: -8 }, say: 'This breaks the hedge treaty.', then: 'storm', gossip: 'photographed Gary in just a towel' } },
+    ], ignore: { text: 'Gary went round the back. You heard the cat flap. Gary is not a small man.', rel: { f: -3 }, then: 'leave' } },
+
+  { id: 'nightdig', who: ['derek'], icon: '🔦', title: 'Derek, by moonlight', at: 'door', when: (c) => c.night && c.season !== 'winter',
+    knock: 'Detector Derek is at the door with a head torch on, whispering.',
+    text: '"Night\'s when the good stuff comes up. Can I do your lawn? Half each. Don\'t tell the moon."', choices: [
+      { icon: '⛏️', label: 'Hold the torch for him', odds: 0.4, win: { text: 'A gold ring. Derek cried. 🪙50 each.', money: 50, mood: 'lucky', rel: { f: 8 }, say: 'MOON GOLD!', then: 'dig' },
+        lose: { text: 'You found a bone. You both agreed never to talk about the bone.', mood: 'haunted', rel: { f: 4 }, say: 'Chicken. Big chicken.', then: 'dig' } },
+      { icon: '🚿', label: 'Turn the hose on him', win: { text: 'He ran off beeping.', needs: { fun: 20 }, rel: { f: -8 }, say: 'I\'m telling the Romans!', then: 'storm' } },
+    ], ignore: { text: 'Derek dug three holes anyway and left a note: "SORRY, MOON WAS WRONG".', junk: 'hole', then: 'dig' } },
 ];
 
 /** What the street says about the gossip, depending on your side of the story (neighbours say it in passing). */

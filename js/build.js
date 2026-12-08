@@ -225,9 +225,8 @@ export class BuildMode {
       const op = CATALOG[this.placing.type].opening;
       const p = this.placing, it = p.moving && this.world.items.get(p.uid);
       hint((it ? `${it.def.icon} ${it.name} · ` : '') + (op ? `Tap the floor next to a wall${p.moving ? '' : ` · 🪙${CATALOG[p.type].price}`}`
-        : p.moving ? 'Tap the floor to move it, or nudge it half a tile' : `Tap the floor to move it · 🪙${CATALOG[p.type].price}`));
+        : p.moving ? 'Tap the floor to move it' : `Tap the floor to move it · 🪙${CATALOG[p.type].price}`));
       btn('⟳ Rotate', () => this.rotatePlacing());
-      if (halfMask(p.type, p.face)) for (const [a, d] of [['◀', 'L'], ['▲', 'U'], ['▼', 'D'], ['▶', 'R']]) btn(a, () => this.nudge(d), 'nudge'); // (half a tile at a time)
       btn('✓ Place', () => this.confirmPlacing(), 'go');
       // picking furniture up starts a move, so selling lives here too
       if (it) btn(it.def.junk ? `🗑 Dumpster 🪙${it.def.haul}` : `🗑 Sell 🪙${Math.round(it.def.price * REFUND)}`, () => { this.cancelPlacing(); this.selected = it.uid; this.deleteSelected(); }, 'bad');
@@ -311,18 +310,6 @@ export class BuildMode {
     p.z = tz - Math.floor((d - 1) / 2);
     p.h = 0;
     if (point) this.snapHalf(p, point.x + W / 2, point.z + H / 2);
-    this.updateGhost();
-  }
-  /** Shift what you're placing half a tile left/right/up/down the screen (whichever way the camera's looking). */
-  nudge(dir) {
-    const p = this.placing; if (!p) return;
-    const cam = this.controls.object, t = this.controls.target, fx = t.x - cam.position.x, fz = t.z - cam.position.z;
-    const [vx, vz] = { U: [fx, fz], D: [-fx, -fz], R: [-fz, fx], L: [fz, -fx] }[dir];
-    const [axis, step, bit] = Math.abs(vx) > Math.abs(vz) ? ['x', Math.sign(vx), 1] : ['z', Math.sign(vz), 2];
-    const mask = halfMask(p.type, p.face);
-    if (!(mask & bit)) { this.toast('It only slides along its wall'); return; }
-    const halves = p[axis] * 2 + (((p.h | 0) & bit) ? 1 : 0) + step;
-    p[axis] = Math.floor(halves / 2); p.h = ((p.h | 0) & ~bit) | (halves & 1 ? bit : 0);
     this.updateGhost();
   }
   /** Centre it on (cx, cz) (in tiles), to the nearest half tile where it may go half over (see halfMask). */

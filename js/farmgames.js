@@ -44,6 +44,12 @@ const seg = (a, b, c, d) => { // do the lines a-b and c-d cross?
   const s = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
   return s(a, b, c) * s(a, b, d) < 0 && s(c, d, a) * s(c, d, b) < 0;
 };
+const ptSeg = (p, a, b) => { // how far point p is from the line a-b
+  const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+};
+/** Does a swipe a-b come within r of the line c-d? (crossing it, or close enough: fingers aren't exact) */
+const near = (a, b, c, d, r) => seg(a, b, c, d) || Math.min(ptSeg(a, c, d), ptSeg(b, c, d), ptSeg(c, a, b), ptSeg(d, a, b)) < r;
 const ell = (g, x, y, rx, ry, color, rot = 0) => { g.fillStyle = color; g.beginPath(); g.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), rot, 0, 7); g.fill(); };
 const mixColor = (a, b, t) => { const p = (c) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); const A = p(a), B = p(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
 
@@ -301,7 +307,7 @@ export function mushGame(o, c) {
     down(x, y) { prev = [x, y]; px = x; py = y; },
     move(x, y) {
       if (prev && !over) {
-        for (const m of shrooms) if (!m.cut && seg(prev, [x, y], [m.x, m.y - 3], [m.x, m.y - m.h * 0.55])) {
+        for (const m of shrooms) if (!m.cut && near(prev, [x, y], [m.x, m.y - 3], [m.x, m.y - m.h * 0.55], 10)) {
           m.cut = true; o.sound('pop', 0.5); o.pop(['Snip!', 'Lovely', 'Clean cut'][got % 3], m.x, m.y - m.h - 10, GOOD);
         }
       }
@@ -836,7 +842,10 @@ export function harvestGame(o, c) {
   return {
     down(x, y) { prev = [x, y]; px = x; py = y; },
     move(x, y) {
-      if (prev && !over) for (const p of parts) if (!p.cut && seg(prev, [x, y], p.a, [(p.a[0] + p.b[0]) / 2 + (p.b[0] - p.a[0]) * 0.25, (p.a[1] + p.b[1]) / 2 + (p.b[1] - p.a[1]) * 0.25])) {
+      // (anywhere along its stalk, the bud included, from just off the main stem: a swipe right down the stem still gets them)
+      const dx = o.dx || 0, a = [prev?.[0] - dx, prev?.[1]], b = [x - dx, y]; // (where the plant's drawn, if it's sliding in)
+      if (prev && !over) for (const p of parts) if (!p.cut && (near(a, b, [p.a[0] + (p.b[0] - p.a[0]) * 0.1, p.a[1] + (p.b[1] - p.a[1]) * 0.1], p.b, 16)
+        || (p.bud && ptSeg([p.x, p.y - 20], a, b) < 22))) { // (or through the bud itself: the painted ones sit up above the tip)
         p.cut = true; p.vx = (x - prev[0]) * 4; o.sound('pop', p.bud ? 0.5 : 0.25);
         if (p.bud) o.pop(['Snip!', 'Lovely', 'Clean cut'][got % 3], p.x, p.y - 20, GOOD); // (leaves just drop: cutting everything is fine)
       }

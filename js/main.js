@@ -39,7 +39,7 @@ import { TIERS, jobGame } from './jobtiers.js';
 import { TROPHIES, trophyTitle, sanitizeTrophies, countTrophies } from './trophies.js';
 import { STEPS, sanitizeStep } from './steps.js';
 import { Pointer } from './pointer.js';
-import { CROPS, MIXERS, ADDS, EFFECTS, MAX_ADDS, MIX_MAX, DEAL_MAX, product, fxIcons, nameIdeas, useNames, sanitizeFarm, grown, thirsty, watered, RAID, DEAL_LINES, newOrder, ORDER_LINES, DAVE_AFTER, DAVE_MAX, DAVE_MS, DAVE_CUT } from './farm.js';
+import { CROPS, MIXERS, ADDS, EFFECTS, MAX_ADDS, MIX_MAX, POO_MAX, DEAL_MAX, product, fxIcons, nameIdeas, useNames, sanitizeFarm, grown, thirsty, watered, RAID, DEAL_LINES, newOrder, ORDER_LINES, DAVE_AFTER, DAVE_MAX, DAVE_MS, DAVE_CUT } from './farm.js';
 import { plantGame, harvestGame, waterGame, mixGame, seriesGame, runFarmGame } from './farmgames.js';
 import { LEAVINGS, LEFT_MAX, SNITCH, SNITCH_LINES } from './doorstep.js';
 import { pushState, enablePush, disablePush, refreshPush, notifyAway } from './push.js';
@@ -1125,7 +1125,7 @@ function tendAll(uids, id, label, icon, each, about, make) {
 }
 const reap = (it, clean) => {
   if (!it.g || grown(it.g) < 1 || room !== homeLot()) return;
-  const c = CROPS[it.g.c], n = c.n + (it.g.w >= 2 ? 1 : 0) + (clean ? 1 : 0);
+  const c = CROPS[it.g.c], n = c.n + (it.g.w >= 2 ? 1 : 0) + (it.g.p ? 1 : 0) + (clean ? 1 : 0);
   stashAdd(it.g.c, n); goalEvent('harvest', n);
   const seen = !c.legal && !world.isIndoor(it.x, it.z, it.l || 0);
   if (seen) setHeat(heat() + 8);
@@ -1133,7 +1133,7 @@ const reap = (it, clean) => {
   toast(`${c.icon} ${n} × ${c.name}${clean ? ' (a clean harvest: +1)' : ''}. ${seen ? 'Karen watched the whole thing. 🚓' : 'Tap yourself → 🎒 stash.'}`, 3500);
   saveProfile();
 };
-const harvestAbout = (it) => { const c = CROPS[it.g?.c] || CROPS.tomato; return { crop: c, n: c.n + (it.g?.w >= 2 ? 1 : 0) }; };
+const harvestAbout = (it) => { const c = CROPS[it.g?.c] || CROPS.tomato; return { crop: c, n: c.n + (it.g?.w >= 2 ? 1 : 0) + (it.g?.p ? 1 : 0) }; };
 const harvest = (uid, quick) => tend(uid, 'farmpick', 'Harvest', '🧺', 3, reap, (it) => [`🧺 Harvesting ${harvestAbout(it).crop.name.toLowerCase()}`, harvestGame, harvestAbout(it)], quick);
 const plant = (uid, k) => {
   if (me.money < CROPS[k].seed) { toast(`Seeds are 🪙${CROPS[k].seed}. You have 🪙${me.money}.`, 3000); return; }
@@ -1144,6 +1144,12 @@ const plant = (uid, k) => {
     if (clean) toast(`${CROPS[k].icon} Planted perfectly: it'll grow a bit faster.`, 3000);
   }, () => [`🌱 Planting ${CROPS[k].name.toLowerCase()}`, plantGame, { crop: CROPS[k] }]);
 };
+/** Spread a bag of the cat's finest on it: it grows a quarter faster from here, and gives one more at harvest. */
+const fertilise = (uid) => tend(uid, 'farmpoo', 'Spread the poo', '💩', 3, (it) => {
+  if (!it.g || it.g.p || grown(it.g) >= 1 || !(me.farm.poo > 0)) return;
+  me.farm.poo--; setPlant(it, { ...it.g, d: it.g.d * 0.75, p: 1 }); sound.play('slap', 0.5);
+  toast(`💩 ${CROPS[it.g.c].icon} Fertilised. It's growing faster purely to get away from the smell.`, 3500); saveProfile();
+});
 function openPlantMenu(item, x, y) {
   const mine = room === homeLot(), { uid, g } = item, pots = [...world.items.values()].filter(i => i.g);
   const dry = pots.filter(i => thirsty(i.g)), ripe = pots.filter(i => grown(i.g) >= 1);
@@ -1169,12 +1175,16 @@ function openPlantMenu(item, x, y) {
         some.filter(i => !fresh.includes(i)).forEach(i => water(i.uid, true));
       } }] : []),
       { icon: '⏩', label: `Water everything thirsty, quickly (${Math.min(6, dry.length)})`, run: () => dry.slice(0, 6).forEach(i => water(i.uid, true)) }] : []),
+    ...(mine && f < 1 && !g.p && me.farm.poo > 0 ? [{ icon: '💩', label: `Spread cat poo on it (you have ${me.farm.poo})`, note: 'grows faster, +1 at harvest', run: () => fertilise(uid) }] : []),
     ...(mine ? [{ icon: '🗑️', label: 'Pull it out', run: () => tend(uid, 'farmpull', 'Pull it out', '🗑️', 2, it => setPlant(it, null)) }] : []),
-  ], x, y, f >= 1 ? 'Ready!' : `About ${left} min to go. ${thirsty(g) ? "It's thirsty: watering speeds it up." : 'Happy and watered.'}`);
+  ], x, y, f >= 1 ? 'Ready!' : `About ${left} min to go. ${thirsty(g) ? "It's thirsty: watering speeds it up." : 'Happy and watered.'}${g.p ? ' Fertilised with love. And cat.' : ''}`);
 }
 /** "Giggleweed + Beans + Chillies" */
 const recipe = (p) => [p.crop.name, ...p.adds.map(a => ADDS[a].name)].join(' + ');
 const fxLine = (p) => p.fx.map(e => `${EFFECTS[e].icon} ${EFFECTS[e].name}`).join(' · ');
+/** How many of a mix-in you've got (grown veg is in the stash; the cat's contributions are counted apart). */
+const haveAdd = (k) => ADDS[k].poo ? me.farm.poo : me.farm.stash[k] || 0;
+const useAdd = (k) => { if (ADDS[k].poo) me.farm.poo = Math.max(0, me.farm.poo - 1); else stashAdd(k, -1); };
 const mixable = () => Object.keys(me.farm.stash).map(product).filter(p => !p.legal && p.adds.length < MAX_ADDS);
 function openMixMenu(x, y) {
   const list = mixable(), book = me.farm.book.map(product).filter(Boolean);
@@ -1185,10 +1195,10 @@ function openMixMenu(x, y) {
 }
 function openAddMenu(p, x, y) {
   const n = Math.min(MIX_MAX, me.farm.stash[p.key] || 0), known = new Set(me.farm.book);
-  const can = Object.entries(ADDS).filter(([k, a]) => !a.grown || me.farm.stash[k]);
+  const can = Object.entries(ADDS).filter(([k, a]) => !a.grown || haveAdd(k));
   openMenu(`${n} × ${p.name} and...`, can.map(([k, a]) => {
     const out = product(`${p.key}+${k}`), seen = known.has(out.key);
-    return { icon: a.icon, label: `${a.name}${a.grown ? ` (you have ${me.farm.stash[k]})` : ` · 🪙${a.cost}`}`, note: seen ? `→ ${fxIcons(out.fx)} 🪙${out.price}` : `${EFFECTS[a.fx].icon} + ?`, run: () => mix(p.key, k) };
+    return { icon: a.icon, label: `${a.name}${a.grown ? ` (you have ${haveAdd(k)})` : ` · 🪙${a.cost}`}`, note: seen ? `→ ${fxIcons(out.fx)} 🪙${out.price}` : `${EFFECTS[a.fx].icon} + ?`, run: () => mix(p.key, k) };
   }), x, y, `In it now: ${fxLine(p)}`);
 }
 function openBook(x, y) {
@@ -1214,9 +1224,9 @@ function remake(p, quick) {
   closeMenu();
   const base = p.key.split('+')[0], need = {}, cost = p.adds.reduce((n, k) => n + (ADDS[k].grown ? 0 : ADDS[k].cost), 0);
   for (const k of p.adds) if (ADDS[k].grown) need[k] = (need[k] || 0) + 1;
-  const short = Object.keys(need).find(k => (me.farm.stash[k] || 0) < need[k]);
+  const short = Object.keys(need).find(k => haveAdd(k) < need[k]);
   if (!me.farm.stash[base]) { toast(`${p.crop.icon} You need some plain ${p.crop.name.toLowerCase()} to start from. Grow some more.`, 3500); return; }
-  if (short) { toast(`${ADDS[short].icon} You need ${need[short]} × ${ADDS[short].name.toLowerCase()} for that. Grow some more.`, 3500); return; }
+  if (short) { toast(`${ADDS[short].icon} You need ${need[short]} × ${ADDS[short].name.toLowerCase()} for that. ${ADDS[short].poo ? 'Feed the cat and wait.' : 'Grow some more.'}`, 3500); return; }
   if (me.money < cost) { toast(`That recipe costs 🪙${cost} in bits. You have 🪙${me.money}.`, 3000); return; }
   const step = (i) => mix(p.adds.slice(0, i).reduce((k, a) => `${k}+${a}`, base), p.adds[i], quick, i + 1 < p.adds.length ? () => setTimeout(() => step(i + 1), 300) : null);
   step(0);
@@ -1224,7 +1234,7 @@ function remake(p, quick) {
 /** Stir `add` into everything you've got of `key`. `quick`: no doing it by hand; `then`: what to do next (making a recipe again). */
 function mix(key, add, quick, then) {
   const a = ADDS[add];
-  if (a.grown ? !me.farm.stash[add] : me.money < a.cost) { closeMenu(); toast(a.grown ? `You're out of ${a.name.toLowerCase()}. Grow some more.` : `That's 🪙${a.cost}. You have 🪙${me.money}.`, 3000); return; }
+  if (a.grown ? !haveAdd(add) : me.money < a.cost) { closeMenu(); toast(a.grown ? `You're out of ${a.name.toLowerCase()}. ${a.poo ? 'Feed the cat and wait.' : 'Grow some more.'}` : `That's 🪙${a.cost}. You have 🪙${me.money}.`, 3000); return; }
   closeMenu();
   enqueue('⚗️', 'Mix a batch', () => {
     const table = world.nearestOfType('mixtable', me.avatar.root.position, Infinity); if (!table) return;
@@ -1233,8 +1243,8 @@ function mix(key, add, quick, then) {
     const finish = (clean) => {
       if (!quick && me.action?.def === def) stopAction();
       const left = Math.min(MIX_MAX, me.farm.stash[key] || 0); if (!left) return;
-      if (a.grown ? !me.farm.stash[add] : !pay(a.cost, 'That')) return;
-      if (a.grown) stashAdd(add, -1);
+      if (a.grown ? !haveAdd(add) : !pay(a.cost, 'That')) return;
+      if (a.grown) useAdd(add);
       const out = product(`${key}+${add}`), made = left + (clean ? 1 : 0), first = !me.farm.book.includes(out.key);
       stashAdd(key, -left); stashAdd(out.key, made);
       const found = out.fx.filter(e => !me.farm.best.includes(e));
@@ -1962,8 +1972,15 @@ const LOOT = [
   [0.07, () => { me.needs.fun = clampNeed(me.needs.fun + 15); toast('Found an old porn mag from 1994. Educational. 📖', 3000); }],
   [0.02, () => addMoney(250, 'Found a winning scratch card! 🪙250 🎉')],
 ];
+/** Keep what you scooped up: it's fertiliser, or (see ADDS.poo) an ingredient. */
+function bagPoo(n, from) {
+  if (!(n > 0)) return;
+  const had = me.farm.poo || 0; me.farm.poo = Math.min(POO_MAX, had + n); saveProfile();
+  toast(`💩 Bagged ${n === 1 ? 'it' : `all ${n}`}${from === 'litter' ? '' : ' with a bag on your hand'}. You've got ${me.farm.poo} now: spread it on a plant, or stir it into something.${had ? '' : ' (Tap a pot, or the mixing table.)'}`, 4500);
+}
 function finishCleaning(item) {
   if (!world.items.has(item.uid)) return;
+  if (item.type === 'poop') bagPoo(1, 'floor');
   commitBuild({ op: 'del', uid: item.uid });
   goalEvent('cleaned');
   let r = Math.random();
@@ -2280,7 +2297,7 @@ function doObjectAction(item, def) {
   walkTo(tile[0], tile[1], () => {
     startAction(def, loc, item.center);
     if (def.fillbowl && pay(10, 'Pet food')) { toast('🥣 Bowl filled. Every animal in the house heard that.', 3000); petEffect(null, 'fill'); sharePetAct(null, 'fill'); }
-    if (def.scoop) { petEffect(null, 'scoop'); sharePetAct(null, 'scoop'); }
+    if (def.scoop) { bagPoo(petsState.litter, 'litter'); petEffect(null, 'scoop'); sharePetAct(null, 'scoop'); }
     if (def.wakeHamster) { const p = pets.get(item.uid); if (p) { petEffect(p, 'watch'); sharePetAct(p, 'watch'); } }
   }, null, loc.l || 0);
 }

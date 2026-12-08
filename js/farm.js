@@ -48,6 +48,9 @@ export const MIXERS = {
 /** Everything that can go in a mix: { name, icon, fx, color, cost (coins) | grown (one from your stash) }. */
 export const ADDS = { ...MIXERS };
 for (const [k, c] of Object.entries(CROPS)) if (c.legal) ADDS[k] = { name: c.name, icon: c.icon, fx: c.fx, color: c.fruit, grown: true };
+// What you scooped out of the litter box: free, counted apart from the stash (farm.poo), and chopped on the board like veg
+ADDS.poo = { name: 'Cat poo', icon: '💩', fx: 'stinky', color: '#6b4a2b', grown: true, poo: true };
+export const POO_MAX = 30;
 /** Adding one of these turns an effect that's already in there into another (then adds its own, if there's room). */
 export const TURNS = {
   beans: { tiny: 'floaty', chilled: 'stinky' },
@@ -62,6 +65,7 @@ export const TURNS = {
   chilli: { sleepy: 'jittery', chilled: 'spicy', lovedup: 'saucy' },
   sunflower: { saucy: 'lovedup', wobbly: 'giggly' },
   pumpkin: { fabulous: 'spooky', jittery: 'trippy' },
+  poo: { sleepy: 'trippy', giggly: 'wobbly', chilled: 'gassy' }, // (nobody knows why. Nobody wants to know)
 };
 export const MAX_ADDS = 4;  // mix-ins per product (so up to five effects)
 export const MIX_MAX = 6;   // doses per batch
@@ -135,10 +139,11 @@ export function nameIdeas(n = 3) {
  *  best: effects you've found, book: products you've made, names: { key: what you called it }, likes: { neighbour: the
  *  effect they've let slip they love }, order, dave } */
 export function sanitizeFarm(f) {
-  const out = { stash: {}, heat: 0, at: Date.now(), sold: 0, day: 0, dealt: {}, best: [], book: [], names: {}, likes: {}, order: null, dave: null };
+  const out = { stash: {}, poo: 0, heat: 0, at: Date.now(), sold: 0, day: 0, dealt: {}, best: [], book: [], names: {}, likes: {}, order: null, dave: null };
   if (!f || typeof f !== 'object') return out;
   const num = (v, max) => Math.max(0, Math.min(max, +v || 0));
   for (const [k, v] of Object.entries(f.stash || {}).slice(0, 80)) if (product(k) && v > 0) out.stash[k] = Math.floor(num(v, 999));
+  out.poo = Math.floor(num(f.poo, POO_MAX));
   out.heat = num(f.heat, 100); out.at = num(f.at, Date.now()) || Date.now(); out.sold = Math.floor(num(f.sold, 1e6)); out.day = Math.floor(num(f.day, 1e6));
   const o = f.order, d = f.dave;
   if (o && typeof o.fx === 'string' && Object.hasOwn(EFFECTS, o.fx) && typeof o.who === 'string' && o.until > Date.now()) out.order = { who: o.who.slice(0, 24), fx: o.fx, n: Math.floor(num(o.n, 4)) || 1, pay: Math.floor(num(o.pay, 3000)), until: Math.min(+o.until, Date.now() + ORDER_MS) };
@@ -151,10 +156,10 @@ export function sanitizeFarm(f) {
   return out;
 }
 
-/** A plant in a pot: { c: crop, t: planted at (ms), d: minutes it takes, w: times watered } */
+/** A plant in a pot: { c: crop, t: planted at (ms), d: minutes it takes, w: times watered, p: had cat poo spread on it } */
 export function sanitizePlant(g) {
   if (!g || typeof g !== 'object' || !Object.hasOwn(CROPS, g.c)) return null;
-  return { c: g.c, t: Math.min(Date.now() + 60000, +g.t || 0), d: Math.max(0.5, Math.min(60, +g.d || 10)), w: Math.max(0, Math.min(3, g.w | 0)) };
+  return { c: g.c, t: Math.min(Date.now() + 60000, +g.t || 0), d: Math.max(0.5, Math.min(60, +g.d || 10)), w: Math.max(0, Math.min(3, g.w | 0)), ...(g.p ? { p: 1 } : {}) };
 }
 export const grown = (g, now = Date.now()) => Math.max(0, Math.min(1, (now - g.t) / (g.d * 60000)));
 /** Thirsty once in each third of its life; every drink brings the harvest closer. */

@@ -70,6 +70,18 @@ function pot(g, wet = 0) {
 // ----- planting: dig, drop the seeds in, cover them, water -----
 // Nothing to fail: every scoop, tap and swipe moves it on. Dig = scoop and fling clods onto a pile, seeds = each one
 // snaps into a little dimple in the hole, cover = swipe the pile back in. Only the watering's judged (see doneWater).
+// The soil (the hole's colours, light to dark) and a ragged blob of it: an ellipse with a seeded wobble round its edge
+const SOIL = ['#74402a', '#52281a', '#2a120a']; // (the painted pot's soil is #52271a)
+function lumpy(g, x, y, rx, ry, color, seed, jag = 0.2, ink = null) {
+  const n = 22; g.beginPath();
+  for (let i = 0; i <= n; i++) { // (a few soft bumps round it, not spikes)
+    const a = (i % n) / n * Math.PI * 2, k = 1 + jag * (Math.sin(a * 2 + seed) * 0.45 + Math.sin(a * 3 + seed * 1.7) * 0.35 + Math.sin(a * 5 + seed * 2.3) * 0.2);
+    const px = x + Math.cos(a) * rx * k, py = y + Math.sin(a) * ry * k;
+    i ? g.lineTo(px, py) : g.moveTo(px, py);
+  }
+  g.closePath(); g.fillStyle = color; g.fill();
+  if (ink) { g.strokeStyle = ink; g.lineWidth = 2.2; g.lineJoin = 'round'; g.stroke(); }
+}
 export function plantGame(o, c) {
   const SCOOPS = 4, HX = 180, HY = 264;
   const PILE = [[96, 262], [122, 263], [146, 261], [108, 251], [134, 251], [84, 256], [121, 241], [158, 256]]; // (where the clods land)
@@ -84,10 +96,10 @@ export function plantGame(o, c) {
   o.scene('farm_grow');
   const scoop = () => { // (one scoop: two clods fly out onto the pile)
     scoops++; lift = 1; o.sound('step', 3);
-    burst(HX, HY - 4, '#5a3d2b', 8, 150);
+    burst(HX, HY - 4, SOIL[1], 8, 150);
     for (let i = 0; i < 2; i++) {
       const [tx, ty] = PILE[clods.length % PILE.length], t = 0.45 + Math.random() * 0.1;
-      clods.push({ x: HX + rnd(-10, 10), y: HY - 6, sx: HX, sy: HY - 6, tx, ty, t: -i * 0.07, dur: t, state: 'fly', r: 11 + Math.random() * 4, rot: Math.random() * 6, spin: rnd(-8, 8) });
+      clods.push({ x: HX + rnd(-10, 10), y: HY - 6, sx: HX, sy: HY - 6, tx, ty, t: -i * 0.07, dur: t, state: 'fly', r: 11 + Math.random() * 4, rot: Math.random() * 6, spin: rnd(-8, 8), seed: Math.random() * 100 });
     }
     if (scoops === 3 && Math.random() < 0.5) o.pop('🪱 ' + any(['"Oi! I live here!"', '"I was NAPPING"', '"Rude."']), HX - 20, HY - 110, INK); // (a worm, unseen, objects)
     else o.pop(['Scoop!', 'Deeper!', 'Nearly!', 'Lovely hole'][scoops - 1], HX + 50, HY - 60 - scoops * 4, GOOD);
@@ -120,7 +132,7 @@ export function plantGame(o, c) {
         if (stage === 'seed') pour -= d / 500; // (shaking it pours them quicker)
         if (stage === 'dig' && grip) { // in, then out again: one scoop
           const z = inZone(x, y);
-          if (!inHole && z) { inHole = true; dig = 0; dug = false; o.sound('tick', 0.8); burst(x, HY - 2, '#5a3d2b', 3, 60); }
+          if (!inHole && z) { inHole = true; dig = 0; dug = false; o.sound('tick', 0.8); burst(x, HY - 2, SOIL[1], 3, 60); }
           else if (inHole && !z) { inHole = false; if (!dug) scoop(); } // (pulled out before it dug one by itself)
         }
         if (stage === 'cover' && grip) {
@@ -138,16 +150,16 @@ export function plantGame(o, c) {
     },
     step(dt) {
       lift = Math.max(0, lift - dt * 4); pat = Math.max(0, pat - dt * 3);
-      if (stage === 'dig' && grip && inHole && (dig += dt) >= 1) { dig = 0; dug = true; scoop(); } // (or just hold it in the soil: a scoop a second)
+      if (stage === 'dig' && grip && inHole && (dig += dt) >= 0.5) { dig = 0; dug = true; scoop(); } // (or just hold it in the soil: a scoop every half second)
       for (const k of clods) {
         if (k.state === 'fly' || k.state === 'back') {
           k.t += dt; const t = clamp(k.t / k.dur, 0, 1), tx = k.tx, ty = k.ty;
           k.x = k.sx + (tx - k.sx) * t; k.y = k.sy + (ty - k.sy) * t - Math.sin(t * Math.PI) * (k.state === 'fly' ? 70 : 40); k.rot += k.spin * dt;
-          if (t >= 1 && k.state === 'fly') { k.state = 'pile'; k.x = tx; k.y = ty; burst(tx, ty + 4, '#6b4a33', 4, 60); o.sound('step', 1.5); }
-          else if (t >= 1) { k.state = 'gone'; burst(HX, HY - 2, '#5a3d2b', 5, 70); }
+          if (t >= 1 && k.state === 'fly') { k.state = 'pile'; k.x = tx; k.y = ty; burst(tx, ty + 4, SOIL[0], 4, 60); o.sound('step', 1.5); }
+          else if (t >= 1) { k.state = 'gone'; burst(HX, HY - 2, SOIL[1], 5, 70); }
         }
       }
-      if (stage === 'cover' && cover >= 1 && clods.every(k => k.state === 'gone')) { pat = 1; o.sound('slap', 0.7); burst(HX, HY - 2, '#6b4a33', 10, 90); o.pop('Tucked in', HX, HY - 70, GOOD); next('water', 'Hold to water it. Let go in the green'); }
+      if (stage === 'cover' && cover >= 1 && clods.every(k => k.state === 'gone')) { pat = 1; o.sound('slap', 0.7); burst(HX, HY - 2, SOIL[0], 10, 90); o.pop('Tucked in', HX, HY - 70, GOOD); next('water', 'Hold to water it. Let go in the green'); }
       if (stage === 'seed' && grip && seeds.length < 3 && (pour -= dt) <= 0) { sow(px, py); pour = 0.38; } // (while you hold it, one at a time)
       for (const sd of seeds) if (!sd.in) {
         sd.t += dt; const t = clamp(sd.t / 0.32, 0, 1), [tx, ty] = DIMPLES[sd.i];
@@ -172,22 +184,23 @@ export function plantGame(o, c) {
       backdrop(g, '#e8dcc0', () => box(g, 0, 330, W, 110, '#cdb58e', 0));
       pot(g, clamp(water * 1.4, 0, 1));
       const open = (scoops / SCOOPS) * (1 - cover);
-      if (open > 0) { // the hole: a rim of loose soil, then darker the deeper it goes
-        ell(g, HX, HY, 10 + open * 30, 4 + open * 9, '#6b4a33');
-        ell(g, HX, HY + 1, 7 + open * 26, 3 + open * 7.5, '#3a2619');
-        ell(g, HX, HY + 2, 4 + open * 18, 2 + open * 5, '#24160d');
+      if (open > 0) { // the hole: a ragged rim of loose soil, then darker the deeper it goes (the same lumps every time)
+        lumpy(g, HX, HY, 10 + open * 30, 4 + open * 9, SOIL[0], 3, 0.16);
+        lumpy(g, HX, HY + 1, 7 + open * 26, 3 + open * 7.5, SOIL[1], 7, 0.2);
+        lumpy(g, HX + 1, HY + 2, 4 + open * 18, 2 + open * 5, SOIL[2], 11, 0.24);
+        for (let i = 0; i < 9; i++) { const a = i * 2.39 + 0.5, w = 13 + open * 30; if (open * 9 > i) ell(g, HX + Math.cos(a) * w, HY + Math.sin(a) * (5 + open * 9) * 0.9, 1.6 + (i % 3), 1.2 + (i % 2), i % 2 ? SOIL[0] : SOIL[1]); } // (crumbs kicked up round it)
       }
       if (stage === 'seed') for (const [i, [x, y]] of DIMPLES.entries()) if (!seeds.some(s => s.i === i && s.in)) ell(g, x, y, 6 + Math.sin(o.t * 6 + i) * 1, 3, '#ffe68a66'); // (where they go)
       for (const gl of glows) { g.globalAlpha = 1 - gl.a / 0.6; g.strokeStyle = '#ffe68a'; g.lineWidth = 3; g.beginPath(); g.ellipse(gl.x, gl.y, 6 + gl.a * 30, 3 + gl.a * 12, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
       for (const sd of seeds) if (!(sd.in && cover > 0.5)) { ell(g, sd.x, sd.y, 5, 3.5, '#e8d6a0', 0.3); ell(g, sd.x - 1.5, sd.y - 1, 1.8, 1, '#fff8'); }
-      for (const k of clods) if (k.state !== 'gone') { // (a lumpy clod: two blobs and a lighter top)
+      for (const k of clods) if (k.state !== 'gone') { // (a crumbly lump of the same soil: ragged, inked, a lighter broken top and a few crumbs)
         g.save(); g.translate(k.x, k.y); g.rotate(k.rot);
-        g.strokeStyle = '#2a1a10'; g.lineWidth = 2.5;
-        for (const [a, b, rx, ry] of [[0, 0, 1, 0.72], [0.45, -0.25, 0.62, 0.5]]) { g.beginPath(); g.ellipse(k.r * a, k.r * b, k.r * rx, k.r * ry, 0, 0, 7); g.stroke(); } // (inked, like the art)
-        ell(g, 0, 0, k.r, k.r * 0.72, '#7a5538'); ell(g, k.r * 0.45, -k.r * 0.25, k.r * 0.62, k.r * 0.5, '#7a5538');
-        ell(g, 0.1 * k.r, 0.25 * k.r, k.r * 0.8, k.r * 0.4, '#5a3d2b'); ell(g, -k.r * 0.25, -k.r * 0.3, k.r * 0.45, k.r * 0.25, '#a07a55');
-        ell(g, k.r * 0.3, 0, 1.6, 1.6, '#3a2619'); ell(g, -k.r * 0.45, k.r * 0.1, 1.2, 1.2, '#3a2619');
+        const r = k.r, sd = k.seed, lumps = [[0, 0, 0.8], [r * 0.5, -r * 0.15, 0.6], [-r * 0.5, r * 0.05, 0.55], [r * 0.1, -r * 0.4, 0.5]]; // (a few lumps stuck together)
+        for (const [lx, ly, f] of lumps) lumpy(g, lx, ly, r * f, r * f * 0.8, '#1c0c06', sd + lx, 0.25); // (the ink: each lump a touch bigger, dark)
+        for (const [lx, ly, f] of lumps) lumpy(g, lx, ly, r * f - 2, r * f * 0.8 - 2, SOIL[1], sd + lx, 0.25);
+        for (const [lx, ly, f] of lumps) lumpy(g, lx - r * f * 0.2, ly - r * f * 0.25, r * f * 0.55, r * f * 0.35, SOIL[0], sd + ly, 0.3); // (lit tops)
         g.restore();
+        if (k.state === 'pile') for (let i = 0; i < 3; i++) ell(g, k.x + Math.cos(sd * 3 + i * 2) * r * 1.3, k.y + r * 0.6 + Math.sin(sd + i) * 2, 1.5, 1.2, SOIL[i % 2]);
       }
       for (const bt of bits) { g.globalAlpha = clamp(bt.life * 2, 0, 1); ell(g, bt.x, bt.y, bt.r, bt.r, bt.c); }
       g.globalAlpha = 1;

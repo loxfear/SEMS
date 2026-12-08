@@ -497,7 +497,7 @@ const BUSHES = { spring: ['#5a9e45', '#6db552', '#ff7aa2'], summer: ['#4f9640', 
 const rngTree = () => { let a = 7; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; };
 const GRASS = { spring: '#ffffff', summer: '#fff2c8', autumn: '#f0d9a4', winter: '#f2f6fb' };
 // grass tufts on the lawn (see _buildLevel and tufts.js), tinted for the season
-const TUFT = { spring: '#ffffff', summer: '#fff0c0', autumn: '#e8c890', winter: '#c8d4cc' };
+const TUFT = GRASS; // (the same as the lawn, so they stay its colour)
 /** Change the season the world is drawn in (the caller rebuilds the layout). */
 export function setSeasonLook(id) { if (LEAVES[id]) SEASON = id; }
 const matCache = new Map();

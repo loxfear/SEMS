@@ -35,15 +35,15 @@ function pavingTexture() {
   let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const stone = (x, y, w, h, base, k = 0.94 + rnd() * 0.1) => { g.fillStyle = `rgb(${base.map(v => Math.round(v * k)).join(',')})`; g.fillRect(x, y, w, h);
     for (let i = 0; i < w * h / 900; i++) { // (weathering: soft lighter and darker blotches)
-      const r = 4 + rnd() * 18; g.fillStyle = rnd() < 0.5 ? 'rgba(255,250,240,0.07)' : 'rgba(60,45,30,0.06)';
+      const r = 4 + rnd() * 18; g.fillStyle = rnd() < 0.5 ? 'rgba(255,240,215,0.08)' : 'rgba(150,105,60,0.09)';
       g.beginPath(); g.ellipse(x + rnd() * w, y + rnd() * h, r * 1.6, r, 0, 0, 7); g.fill();
     }
-    g.fillStyle = 'rgba(255,248,235,0.22)'; g.fillRect(x, y, w, 4); g.fillRect(x, y, 4, h); // (worn bright edges)
+    g.fillStyle = 'rgba(255,240,215,0.22)'; g.fillRect(x, y, w, 4); g.fillRect(x, y, 4, h); // (worn bright edges)
   };
-  for (let i = 0; i < N; i++) stone(i * L, 0, L, KERB, [205, 196, 181]);
+  for (let i = 0; i < N; i++) stone(i * L, 0, L, KERB, [226, 194, 154]); // (the colours of the path up to the house)
   for (let i = 0; i <= N; i++) stone(i * L - L / 2, KERB, // (half a stone over each end, the same stone: it wraps round)
-     L, c.height - KERB, [170, 160, 146], 0.94 + ((i % N) * 0.37 % 1) * 0.1);
-  const ink = (pts, w = 4) => { g.strokeStyle = 'rgba(70,52,38,0.9)'; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); };
+     L, c.height - KERB, [190, 160, 126], 0.94 + ((i % N) * 0.37 % 1) * 0.1);
+  const ink = (pts, w = 4) => { g.strokeStyle = 'rgba(110,82,60,0.9)'; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); };
   const wob = (x0, y0, x1, y1) => { const p = []; for (let t = 0; t <= 1.001; t += 0.125) p.push([x0 + (x1 - x0) * t + (t % 1 ? (rnd() - 0.5) * 2.5 : 0), y0 + (y1 - y0) * t + (t % 1 ? (rnd() - 0.5) * 2.5 : 0)]); return p; };
   for (let i = 0; i < N; i++) ink(wob(i * L, 0, i * L, KERB)); // the flags' joints
   for (let i = 0; i < N; i++) ink(wob(i * L + L / 2, KERB, i * L + L / 2, c.height), 3.5); // the kerb's
@@ -149,7 +149,7 @@ export class Scenery {
     this.group.add(road);
     // Pavements like the intro picture's: a row of big stone flags with inked joints, and a darker kerb along the road
     const flags = pavingTexture(); flags.repeat.set(320 / PAVE_M, 1);
-    const walkMats = [mat('#9a9184'), mat('#9a9184'), mat('#ffffff', { map: flags }), mat('#9a9184'), mat('#8a8276'), mat('#8a8276')]; // (+x -x top bottom +z -z)
+    const walkMats = [mat('#a88a6a'), mat('#a88a6a'), mat('#ffffff', { map: flags }), mat('#a88a6a'), mat('#9a7d5f'), mat('#9a7d5f')]; // (+x -x top bottom +z -z)
     for (const s of [-1, 1]) {
       const walk = new THREE.Mesh(new THREE.BoxGeometry(320, 0.08, 1.4), walkMats);
       walk.position.set(0, 0.02, roadZ + s * 2.9); walk.receiveShadow = true; this.group.add(walk);

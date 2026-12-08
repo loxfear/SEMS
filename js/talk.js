@@ -122,6 +122,11 @@ export const CONVOS = {
       ['What thing?', "*the thing* ...Yeah. That.", 3],
       ['You look like a normal human.', "Oh no. Oh no, that's the worst thing anyone has ever said.", -3],
       ['Your face is perfect.', "Stop. No, go on. Say it to the camera.", 9, { r: 2 }]] },
+    { say: "Be honest. Is my ring light too much? Gary said I look like a lighthouse.", re: [
+      ['You look radiant.', "RADIANT. Can you say that again, but to the camera?", 8],
+      ['Ships are turning round, Tash.', "...That's actually a great caption. I'm stealing it.", 6],
+      ['Turn it off for once.', "And then what? Just... exist? Unfiltered? Absolutely not.", 2],
+      ["I'd follow you.", "*gasps* Follow me where? On what? Say the platform.", 10, { trait: 'charmer' }]] },
   ],
   derek: [
     { say: "Mind if I sweep your front? The signal round here's suggestive.", re: [
@@ -137,6 +142,11 @@ export const CONVOS = {
       ["I'll help you dig.", "At night. Bring a spoon. Big spoon.", 9],
       ['Is it a pipe?', "...It's probably a pipe.", 3],
       ['I can keep a secret.', "I KNEW you were the right sort. You've got a quiet face.", 8, { trait: 'loner' }]] },
+    { say: "Do you know what a beep means? It means hope. Do you know what the next beep means? Another ring pull.", re: [
+      ['Why keep going?', "Because one day it won't be a ring pull. It'll be two ring pulls. Joined.", 7],
+      ["What's the best thing you've found?", "A gold tooth. Still in the man. We're friends now.", 8],
+      ['Have you tried the beach?', "The beach has rules, and a man called Clive with a bigger detector.", 5],
+      ['Can I have a go?', "*hands over the headphones, tearful* ...Nobody's ever asked.", 11, { trait: 'loner' }]] },
   ],
   joan: [
     { say: "You've got kind eyes. Lend us twenty quid till Thursday.", re: [
@@ -153,6 +163,10 @@ export const CONVOS = {
       ['That was probably Kyle.', "KYLE. I'll remember that. I'll remember it at the funeral.", 7],
       ['You can\'t just hit people.', "I'm ninety-three, darling. I can do what I like.", 2],
       ['Teach me.', "Elbows. It's all in the elbows. And the element of surprise.", 10, { trait: 'menace' }]] },
+    { say: "The bingo caller called me a cheat. I've never cheated. I've been very lucky, forty-one times in a row.", re: [
+      ['That is very lucky.', "Isn't it! God loves me. And so does the man who prints the cards.", 8],
+      ['How do you do it?', "Big handbag. Spare cards. Don't tell the vicar.", 9, { trait: 'chancer' }],
+      ['That sounds like cheating, Joan.', "Watch your mouth, or I'll watch it for you.", -2]] },
   ],
   kyle: [
     { say: "Yo! You got a charger? Phone's dead and so's the scooter. And I think my knee.", re: [
@@ -168,6 +182,11 @@ export const CONVOS = {
       ['You probably deserved it.', "I did, though. I did deserve it.", 6],
       ["That's assault, Kyle.", "That's what I said! She said 'that's life, Kyle'.", 4],
       ['Respect Nana Joan.', "I do now, bro. I do now.", 7]] },
+    { say: "My mum says I'm grounded. But I'm outside. So I'm not, am I? That's science.", re: [
+      ['That is not science.', "It is if you do it fast enough.", 3],
+      ['Go home, Kyle.', "Which one? I've got three. Mum's, Nan's, and the bus shelter.", 5],
+      ['Genius.', "THANK you. Somebody gets it. Tell my mum.", 8],
+      ['Want to hide here?', "Bruv. Bruv. You're my favourite adult.", 11, { trait: 'party' }]] },
   ],
   bob: [
     { say: "Haven't seen you at church. That's fine. He sees you. Everywhere. Even in the shower.", re: [
@@ -182,6 +201,10 @@ export const CONVOS = {
       ['Go for it, Bob.', "Right. Yes. I'll pray on it. Then I'll buy every cake.", 8],
       ['Are vicars allowed?', "Oh yes. We're allowed loads. Ask me about the wine.", 6],
       ['Practise on me.', "...Your eyes are like... a well-kept churchyard. Was that good?", 10, { trait: 'romantic', r: 2 }]] },
+    { say: "The collection plate came back with a button, a betting slip and a tooth. I think the tooth's Joan's.", re: [
+      ['Give it back to her.', "I tried. She said it's a donation. She's very generous with her teeth.", 7],
+      ['Did the betting slip win?', "...Forty quid. The Lord provides. Through the 3:15 at Kempton.", 9, { trait: 'chancer' }],
+      ['Disgusting.', "It's the house of God, not the house of hygiene.", 4]] },
   ],
   roxy: [
     { say: "I've been awake for nineteen hours. If I fall asleep standing up, just lean me on something.", re: [
@@ -196,6 +219,10 @@ export const CONVOS = {
       ['Three?', "Eleven. ELEVEN. A grown man. On a dare.", 7],
       ['Was it Dave?', "I can't say. ...It was Dave.", 9],
       ["I'm worried that's possible.", "Me too, love. Me too. Every single shift.", 8, { trait: 'worrier' }]] },
+    { say: "We had a man in tonight who'd glued himself to his car. He wasn't protesting. He was just bored.", re: [
+      ['How did you get him off?', "Patience. And a lot of butter.", 7],
+      ['Was it Dave?', "It's always Dave. But no. Dave's glued to other things.", 9],
+      ["I've done stupider.", "Don't tell me. Wait. Tell me. I need it.", 8, { trait: 'shameless' }]] },
   ],
   ted: [
     { say: "Your boiler. I could hear it from the road. It's saying goodbye.", re: [
@@ -207,6 +234,14 @@ export const CONVOS = {
       ['What sort of sink?', "A good one. Mostly. It's only got one crack and it's a nice crack.", 5],
       ['Are they finished with it?', "...They will be.", 3],
       ['I want everything.', "Now THAT'S a customer. Cash only. Don't tell my wife.", 9, { trait: 'chancer' }]] },
+    { say: "Want to know a trade secret? Most of the job is sucking your teeth. Go on. Suck your teeth.", re: [
+      ['*sucks teeth*', "Ooh. Lovely. You'll be quoting nine hundred quid in no time.", 9],
+      ['Is that why you cost so much?', "That and the biscuits. Biscuits aren't free, are they.", 5],
+      ['That is a con, Ted.', "It's a CRAFT.", 2]] },
+    { say: "My van's been clamped. I'm not cross. I'm impressed. Nobody's ever finished a job that fast.", re: [
+      ['Want a lift?', "Go on. Mind the tools. And the sink. And the other sink.", 8],
+      ['Unclamp it yourself.', "Already have. Twice. They keep coming back. Like me, on a Tuesday.", 7, { trait: 'bodger' }],
+      ['Serves you right.', "*sucks teeth* ...That's going on your bill.", -1]] },
   ],
   mags: [
     { say: "Give us your hand, love. ...Oh. Oh dear. Oh, that's a long line. That's a VERY long line.", re: [
@@ -218,6 +253,15 @@ export const CONVOS = {
       ["I wasn't going to.", "That's what they all say. Then: ducks.", 5],
       ['What sort of ducks?', "Angry ones. Wearing little hats. It means money. Or ducks.", 7],
       ["Are you making this up?", "Everything's made up, love. I just do it out loud.", 3]] },
+    { say: "Pick a card. Any card. ...Not that one. That one's for Terry.", re: [
+      ['The Tower.', "Ooh. Big change. Or your shelf's going to fall down. Both, probably.", 7],
+      ['The Lovers.', "Ooh! Who is it? It's not Terry. Is it Terry?", 9, { r: 1 }],
+      ["I'll pick Terry's.", "*gasps* ...You've just married him. Spiritually. I'll get a hat.", 8],
+      ['Do one for yourself.', "...Nobody's ever asked. *quietly* It says I'll be fine.", 11, { trait: 'charmer' }]] },
+    { say: "My crystal ball's broken. Well. It's a fishbowl. The fish was the clever bit.", re: [
+      ['Where did the fish go?', "He saw it coming. He's in a better pond.", 7],
+      ['So you were making it up?', "The fish wasn't. The fish knew things.", 4],
+      ['Get another fish.', "You can't just GET a psychic fish. You find them. Or they find you.", 6, { trait: 'moon' }]] },
   ],
   wendy: [
     { say: "Would you like to hold Baby? He's ever so friendly. Mostly.", re: [
@@ -229,6 +273,14 @@ export const CONVOS = {
       ['That will end badly.', "It'll end in a hedge. They always end in a hedge.", 6],
       ['Can I come?', "Bring a towel. And a first aid kit. And a camera.", 9],
       ["Does Karen know?", "Karen doesn't know anything. That's the fun.", 7, { trait: 'chancer' }]] },
+    { say: "Does Baby look thin to you? He only had a pork pie and the postman's glove today.", re: [
+      ['He looks perfect.', "He IS perfect. Say it louder, he likes to hear it.", 8],
+      ['Ferrets are carnivores, Wendy.', "So's the postman, and nobody worries about HIM.", 5],
+      ['Give him a vegetable.', "He'd never forgive me. He holds grudges. He's got a list.", 6, { trait: 'worrier' }]] },
+    { say: "We've been asked to leave Zumba. Baby got into the instructor's leggings.", re: [
+      ['While she was wearing them?', "Yes. She went up a dress size in seconds.", 9],
+      ['Where will you dance now?', "Your front room? Thursdays? I'll bring the music, Baby brings chaos.", 7],
+      ["That's Baby's fault.", "Don't you DARE. He was doing a move.", 2]] },
   ],
   terry: [
     { say: "Somebody's going round telling people I'm dead. I'm not, am I? I don't feel dead.", re: [
@@ -240,6 +292,14 @@ export const CONVOS = {
       ["Why a duck?", "Mags said ducks. You don't argue with Mags.", 5],
       ["It's a bit tight.", "That's the duck. The duck's snug.", 3],
       ['Teach me to knit.', "Really? Oh, Terry's got a pupil. Terry's got a PUPIL.", 12, { trait: 'romantic', r: 2 }]] },
+    { say: "I've been banned from another pub. They played Whitney. I had a moment. Several moments.", re: [
+      ['Which song?', "I Will Always Love You. All of it. Standing on a stool.", 8],
+      ["That's not banning territory.", "I took the stool home. I needed it for the ending.", 6],
+      ['Sing it now.', "*clears throat* ...No. Not out here. I'll scare the foxes.", 9, { trait: 'romantic' }]] },
+    { say: "People cross the road when they see me. Then I wave, and they cross back. It's like a dance.", re: [
+      ["You're a big lad, Terry.", "I know. Mum said I was a healthy baby. Thirteen pounds.", 6],
+      ["I'd never cross the road.", "*welling up* ...Come here. Come on. Big hug.", 11, { r: 1 }],
+      ['Wear something pink.', "I'll try it. Mags said pink brings love. And bees.", 8]] },
   ],
   postie: [
     { say: "I don't read your post. But if I did, I'd say ring your sister.", re: [
@@ -254,6 +314,10 @@ export const CONVOS = {
       ['Give it to Karen.', "Already did. She signed for it.", 7],
       ['Me! I feel lucky.', "It's an alarm clock. You won an alarm clock. Well done.", 8, { trait: 'chancer', mood: 'lucky' }],
       ['Throw it in the hedge.', "You've got the makings of a postie.", 5]] },
+    { say: "Somebody on this street gets a parcel every day. Every single day. It's always the same size and it's always warm.", re: [
+      ['Who is it?', "I'll say this: she's got a clipboard.", 8, { mood: 'smug' }],
+      ["Maybe it's bread.", "Bread doesn't growl.", 6],
+      ["Don't tell me.", "Respect. I'll tell Gary instead.", 4]] },
   ],
   brad: [
     { say: "Bro. BRO. Who are you? No wait, don't tell me. ...Steve.", re: [
@@ -268,6 +332,10 @@ export const CONVOS = {
       ['It must suspect.', "That's the saddest thing I ever heard. Hold me.", 7],
       ['Compared to what?', "...Bro. I need to lie down on the dip.", 6],
       ['Are you crying?', "It's SWEAT. From my EYES. They work out.", 5]] },
+    { say: "Bro, true story, I'm not even invited to this party. Or any party. I just follow the music.", re: [
+      ['That is genius.', "Thanks, Steve. Nineteen years, never paid for a crisp.", 8],
+      ['Leave, Brad.', "Can't, bro. I've grown attached. To you. And the dip.", 4],
+      ['Teach me your ways.', "Rule one: always carry a bag of ice. Nobody questions a man with ice.", 10, { trait: 'party' }]] },
   ],
   linda: [
     { say: "You remind me of my fourth husband. Not his face. His situation.", re: [
@@ -282,6 +350,10 @@ export const CONVOS = {
       ['Very smooth.', "It comes out! Hold my drink.", 5],
       ['I would rather not.', "That's what the customs fella said.", 1],
       ["Does it dance?", "It dances better than the one God gave me.", 8, { trait: 'party' }]] },
+    { say: "I've written a book about my husbands. My lawyer says I can't publish it till they're all dead. Three to go.", re: [
+      ["What's it called?", "'He Had It Coming, Volumes One to Five.'", 8],
+      ['Am I in it?', "Not yet, darling. There's still time.", 7, { r: 2 }],
+      ['Can I read it?', "Only in my bedroom. It's a very rare edition.", 9, { trait: 'romantic', r: 3 }]] },
   ],
   magnus: [
     { say: "You're hearing the gaps between the songs, yes? That's me. That's my work.", re: [
@@ -296,6 +368,10 @@ export const CONVOS = {
       ['What did it sound like?', "Soft at first. Then it got strong.", 7],
       ['Any left?', "The B-side. It's mostly rind.", 5],
       ["It's a fad. Vinyl was better.", "On CRACKERS, perhaps.", 3]] },
+    { say: "I sampled your doorbell. It's on my new album. It's the whole album.", re: [
+      ['I want royalties.', "Of course. In exposure. And a lanyard.", 5],
+      ['Play it to me.', "*presses doorbell, eyes closed* ...Again. Feel it.", 8],
+      ['The doorbell is flat.', "...That's why it WORKS. You understand. Collab?", 11, { trait: 'artist' }]] },
   ],
   cop: [
     { say: "I'm going to need to see some identification. For that sausage roll.", re: [
@@ -307,6 +383,14 @@ export const CONVOS = {
       ['What colour is the car?', "Car colour. It's got a hat on it as well.", 6],
       ['I saw Dave driving something.', "That was a wheelie bin. He had the right of way.", 8],
       ["You're doing great.", "Nobody's ever said that on purpose.", 7]] },
+    { say: "I'm doing a crackdown on hedges. People keep sleeping in them. Mainly the one.", re: [
+      ["Dave's harmless.", "Dave's harmless. Dave's also in MY hedge now. Since Tuesday.", 7],
+      ['Arrest the hedge.', "I tried. It's got a good lawyer. Nana Joan.", 8],
+      ['Can I help?', "Deputy. You're a deputy now. I've no badge, take this biscuit.", 10, { trait: 'glutton' }]] },
+    { say: "Between you and me, I failed the exam. Three times. They let me in because I brought a cake.", re: [
+      ['What sort of cake?', "Lemon drizzle. It was very good drizzle. That's policing.", 8],
+      ['That is terrifying.', "Isn't it! I've got a gun now. It's a water pistol. They don't know.", 6],
+      ["I'd have let you in too.", "*sniffs* ...You'd make a good sergeant.", 10, { trait: 'chancer' }]] },
   ],
   sheila: [
     { say: "You've a face like a dropped pie. Come on. Out with it.", re: [
@@ -322,6 +406,10 @@ export const CONVOS = {
       ['Any advice?', "Never marry a man who brings his own spoon.", 7],
       ['What is in the mystery shot?', "Hope, love. And whatever was at the bottom of the hoover.", 6],
       ["What's Karen's tab like?", "Come round this side. Nobody heard this from me.", 10, { trait: 'gossip' }]] },
+    { say: "Someone left a set of false teeth on the bar. Third time this month. I'm starting a collection.", re: [
+      ["They're Joan's.", "They're always Joan's. She buys a pint with them. Leaves them as a deposit.", 8],
+      ['Put them in a jar.', "They ARE in a jar. With the others. It's the pickled egg jar.", 7, { mood: 'ick' }],
+      ['Can I see?', "...You're a strange one. Stay. Have a pint.", 9, { trait: 'shameless' }]] },
   ],
 };
 

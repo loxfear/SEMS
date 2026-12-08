@@ -128,7 +128,7 @@ export class Scenery {
       box(lamps, 0.06, 0.06, 0.7, '#3a3d42', x, 3.0, z + out * 0.33);
       box(lamps, 0.34, 0.1, 0.26, '#2f3237', x, 2.95, z + out * 0.66);
       box(lamps, 0.3, 0.12, 0.22, LAMP, x, 2.86, z + out * 0.66);
-      const p = new THREE.Mesh(new THREE.PlaneGeometry(4, 3.2), this.pools); p.rotation.x = -Math.PI / 2; p.position.set(x, 0.07, z + out * 0.6); p.userData.glow = true; this.group.add(p); // (flagged: kept out of the merge)
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 5.2), this.pools); p.rotation.x = -Math.PI / 2; p.position.set(x, 0.07, z + out * 0.6); p.userData.glow = true; this.group.add(p); // (flagged: kept out of the merge)
     }
     mergeStatic(lamps, true); this.group.add(lamps);
     const dashGeo = new THREE.PlaneGeometry(1.4, 0.16), dashMat = noOutline(mat('#f1d55a'));
@@ -237,6 +237,6 @@ export class Scenery {
   }
   setNight(night) {
     for (const g of this.windows) g.emissiveIntensity = night ? 0.9 : 0;
-    LAMP.emissiveIntensity = night ? 0.9 : 0; this.pools.color.setScalar(night ? 0.85 : 0); // (black: no light at all)
+    LAMP.emissiveIntensity = night ? 0.9 : 0; this.pools.color.setScalar(night ? 0.6 : 0); // (black: no light at all)
   }
 }

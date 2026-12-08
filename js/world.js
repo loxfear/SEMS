@@ -1465,7 +1465,7 @@ const floorTopGeo = (() => {
 })();
 // Lawn tiles take their grass texture from where they are in the world, one texture every LAWN_M metres (scenery.js
 // does the same for the ground round the lot), so the pattern doesn't repeat on every tile
-export const LAWN_M = 3;
+export const LAWN_M = 6;
 function lawnUv(s) {
   lmPatch(s);
   s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>

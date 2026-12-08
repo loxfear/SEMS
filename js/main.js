@@ -4945,6 +4945,33 @@ addEventListener('keydown', (e) => {
   panKeys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('keyup', (e) => panKeys.delete(e.code));
+// More PC shortcuts, like the Sims: Page Up/Down floors, Home back to you, Tab follow/free camera, Z/X zoom,
+// F1/F2/F3 Live/Build/Map, M moves the picked piece in build mode
+addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || typing() || creatorOpen || e.repeat && !/^Key[ZX]$/.test(e.code)) return;
+  const k = e.code, go = () => e.preventDefault();
+  if (k === 'PageUp' || k === 'PageDown') {
+    go(); const up = k === 'PageUp';
+    if (build.active) { build.setLevel(build.level + (up ? 1 : -1)); return; }
+    const n = world.levels.length;
+    if (up) { if (roofView) return; if (viewLevel() >= n - 1) roofView = true; else pickedFloor = viewLevel() + 1; }
+    else if (roofView) { roofView = false; pickedFloor = n - 1; }
+    else pickedFloor = Math.max(0, viewLevel() - 1);
+    if (pickedFloor === myLevel()) pickedFloor = null;
+    localStorage.setItem('ll.roofView', roofView ? '1' : '0'); renderFloors();
+  } else if (k === 'Home') {
+    go(); const p = me.avatar.root.position, d = new THREE.Vector3(p.x - controls.target.x, 0, p.z - controls.target.z);
+    controls.target.add(d); camera.position.add(d);
+  } else if (k === 'Tab' && !build.active) {
+    go(); $('floors').querySelector('.follow')?.click();
+  } else if (k === 'KeyZ' || k === 'KeyX') {
+    const d = zoomGoal ?? camera.position.distanceTo(controls.target);
+    zoomTo(THREE.MathUtils.clamp(d * (k === 'KeyZ' ? 0.8 : 1.25), controls.minDistance, controls.maxDistance));
+  } else if (k === 'F1') { go(); if (build.active) build.exit(); $('mapPanel').hidden = true; }
+  else if (k === 'F2') { go(); $('mapPanel').hidden = true; if (!build.active) $('buildBtn').click(); }
+  else if (k === 'F3') { go(); if (build.active) build.exit(); openMap(); }
+  else if (k === 'KeyM' && build.active && build.selected) build.startMoving();
+});
 addEventListener('blur', () => panKeys.clear());
 function keyPan(dt) {
   if (!panKeys.size || typing() || creatorOpen || me.work) return;

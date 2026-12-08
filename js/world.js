@@ -429,6 +429,7 @@ export function sanitizeItem(p) {
   const out = l ? { uid, type: p.type, x, z, face: p.face, l } : { uid, type: p.type, x, z, face: p.face };
   const h = (p.h | 0) & halfMask(p.type, p.face);
   if (h) out.h = h;
+  if (typeof p.k === 'string' && paintable(CATALOG[p.type])) { const k = p.k.toLowerCase(); if (k === '' || PAINT_RE.test(k)) out.k = k; } // its colour
   if (CATALOG[p.type].grow && p.g !== undefined) out.g = sanitizePlant(p.g); // what's growing in it (null = nothing)
   const b = CATALOG[p.type].left && sanitizeLeft(p.b); // who left it on the doorstep
   if (b) out.b = b;
@@ -1348,13 +1349,51 @@ function plantModel(crop) {
   }
   return { leaves: mergeStatic(leaves), fruit: mergeStatic(fruit) };
 }
-export function buildModel(type, fin = 1) {
+export function buildModel(type, fin = 1, paint = '') {
   const g = new THREE.Group();
   pieceColor = (WALL_FINISHES[fin] || WALL_FINISHES[1]).color;
   try { BUILDERS[type]?.(g, CATALOG[type]); } finally { pieceColor = WALL_CREAM; }
+  if (paint && paintable(CATALOG[type])) repaint(g, paint);
   if (CATALOG[type].hung) g.traverse(o => { if (o.isMesh) o.userData.upper = true; }); // comes and goes with the wall it's on
   standOffWall(g, CATALOG[type]);
   return g;
+}
+/** Can you pick its colour? Furniture and things, not doors and windows (they take the wall's), trees, plants or junk. */
+export const paintable = (def) => !!def && !def.opening && !def.spin && !def.grow && !def.left && !def.junk && !def.stairs && def.cat !== 'retired';
+/** The colours on offer (muted, like the rest of the house); any other colour can be picked too. */
+export const PAINTS = ['#b8473a', '#d9823b', '#e2b84a', '#8a9a4a', '#4f7a5a', '#3f7a86', '#3d5a8a', '#6b4f8a', '#c46b8a', '#e9d9bd', '#f4f1ea', '#8a6a4a', '#5a5a60', '#2a2a2e'];
+const PAINT_RE = /^#[0-9a-f]{6}$/;
+const paintMats = new Map();
+/**
+ * Paint a model: its main colour (the one covering the most of it) becomes `hex`, and the shades of that colour
+ * (a sofa's darker arms, lighter cushions) the same shades of the new one. Wood legs, metal, glass and anything
+ * that glows keep theirs.
+ */
+function repaint(g, hex) {
+  const plain = (m) => m && !Array.isArray(m) && m.color && !m.map && !customShader(m) && !(m.transparent || m.opacity < 1) && !(m.emissive && m.emissive.getHex() !== 0);
+  const area = new Map(), bb = new THREE.Box3(), sz = new THREE.Vector3();
+  g.updateMatrixWorld(true);
+  g.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || !plain(o.material)) return;
+    bb.setFromObject(o).getSize(sz);
+    const k = o.material.color.getHex();
+    area.set(k, (area.get(k) || 0) + sz.x * sz.y + sz.y * sz.z + sz.x * sz.z);
+  });
+  if (!area.size) return;
+  const main = [...area].sort((a, b) => b[1] - a[1])[0][0];
+  const m0 = new THREE.Color(main).getHSL({}), to = new THREE.Color(hex).getHSL({}), c = new THREE.Color();
+  const near = (h) => { const d = Math.abs(h.h - m0.h); return Math.min(d, 1 - d); };
+  const family = (h) => m0.s < 0.15 ? h.s < 0.15 && Math.abs(h.l - m0.l) < 0.2 : h.s >= 0.15 && near(h) < 0.04 && Math.abs(h.s - m0.s) < 0.3;
+  const clamp = (v) => Math.min(0.97, Math.max(0.03, v));
+  g.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || !plain(o.material)) return;
+    const k = o.material.color.getHex(), h = o.material.color.getHSL({});
+    if (k !== main && !family(h)) return;
+    c.setHSL(to.h, clamp(to.s + (h.s - m0.s) * (to.s > 0.1 ? 1 : 0)), clamp(to.l + (h.l - m0.l)));
+    const key = o.material.uuid + c.getHex();
+    if (!paintMats.has(key)) { const m = o.material.clone(); m.color.copy(c); paintMats.set(key, m); }
+    o.material = paintMats.get(key);
+  });
 }
 /** Things go against the wall, not into it: whatever stands taller than a cut-down wall (or hangs on one) and reaches
  *  back past the wall's face is moved forward, just clear of it (never past the front of its own tiles). */
@@ -1586,7 +1625,7 @@ export class World {
       v: 2, rev: this.rev, meta: this.meta,
       tiles: g.tiles.map(r => r.join('')),
       walls: wallsToStrings(g.walls, W, H),
-      items: [...this.items.values()].map(({ uid, type, x, z, face, l, g, b, h }) => ({ uid, type, x, z, face, ...(h ? { h } : {}), ...(l ? { l } : {}), ...(g ? { g } : {}), ...(b ? { b } : {}) })),
+      items: [...this.items.values()].map(({ uid, type, x, z, face, l, g, b, h, k }) => ({ uid, type, x, z, face, ...(h ? { h } : {}), ...(k ? { k } : {}), ...(l ? { l } : {}), ...(g ? { g } : {}), ...(b ? { b } : {}) })),
       ...(top > 0 ? { floors: this.levels.slice(1, top + 1).map(f => ({ tiles: f.tiles.map(r => r.join('')), walls: wallsToStrings(f.walls, W, H) })) } : {}),
       ...(this.roof ? { roof: this.roof } : {}),
     };
@@ -1613,6 +1652,7 @@ export class World {
     const old = this.items.get(p.uid), was = old?.def.opening;
     if (p.g === undefined && old?.g && old.type === p.type) p.g = old.g; // moving a pot moves the plant
     if (!p.b && old?.b && old.type === p.type) p.b = old.b;
+    if (p.k === undefined && old?.k && old.type === p.type) p.k = old.k; // (moving it doesn't change its colour; k: '' does)
     if (this.items.has(p.uid)) this._removeGroup(p.uid);
     this._add(p);
     this.rebuildBlocking();
@@ -2005,7 +2045,7 @@ export class World {
       climb: [toWorld(0, def.d / 2 + 0.5), toWorld(0, def.d / 2 - 0.1), toWorld(0, -def.d / 2 + 0.1, LEVEL_H), toWorld(0, -def.d / 2 - 0.5, LEVEL_H)],
     } : null;
 
-    const g = mergeStatic(buildModel(p.type, def.opening ? this.onLevel(p.l || 0, () => this.wallFinish(...openingEdge(p.x, p.z, p.face))) || 1 : 1));
+    const g = mergeStatic(buildModel(p.type, def.opening ? this.onLevel(p.l || 0, () => this.wallFinish(...openingEdge(p.x, p.z, p.face))) || 1 : 1, p.k));
     const bb = def.opening ? null : new THREE.Box3().setFromObject(g); // (its own size, before it's turned and put in place)
     // static parts go into the floor's batch (anything flagged — TV screens, cutaway bits — stays live)
     if (!def.ceiling) g.traverse(o => {
@@ -2047,7 +2087,7 @@ export class World {
 
     const leaves = []; g.traverse(o => { if (o.userData.leaf) leaves.push(o); });
     this.items.set(p.uid, {
-      uid: p.uid, type: p.type, x: p.x, z: p.z, face: p.face, w, d, l, h,
+      uid: p.uid, type: p.type, x: p.x, z: p.z, face: p.face, w, d, l, h, k: p.k || '',
       def, name: def.name, actions: def.actions, center, useTiles, seat, seats, stairs, group: g, g: p.g || null, b: p.b || null, plant,
       door: leaves.length ? { leaves, at: toWorld(0, -0.5), t: 0 } : null,
     });

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CATALOG, CATEGORIES, FACES, FLOOR_TYPES, CHUNK, LAND_PRICE, W, H, buildModel, footprint, halfMask, tileToWorld, LEVEL_H, MAX_LEVELS, ROOF_STYLES, ROOF_COLORS, WALL_FINISHES, isLow } from './world.js';
+import { CATALOG, CATEGORIES, FACES, FLOOR_TYPES, CHUNK, LAND_PRICE, W, H, buildModel, footprint, halfMask, tileToWorld, LEVEL_H, MAX_LEVELS, ROOF_STYLES, ROOF_COLORS, WALL_FINISHES, isLow, paintable, PAINTS } from './world.js';
 
 const $ = (id) => document.getElementById(id);
 const newUid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -238,10 +238,30 @@ export class BuildMode {
       // picking furniture up starts a move, so selling lives here too
       if (it) btn(it.def.junk ? `🗑 Dumpster 🪙${it.def.haul}` : `🗑 Sell 🪙${Math.round(it.def.price * REFUND)}`, () => { this.cancelPlacing(); this.selected = it.uid; this.deleteSelected(); }, 'bad');
       btn('✕', () => this.cancelPlacing());
+    } else if (this.selected && this.painting) { // picking its colour: tap a colour and it changes straight away
+      const it = this.world.items.get(this.selected);
+      if (!it) { this.painting = false; return this.renderCtx(); }
+      hint(`🎨 ${it.name}`);
+      const row = document.createElement('div'); row.className = 'paints';
+      const swatch = (hex, label, fn) => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'swatch' + ((it.k || '') === hex ? ' sel' : ''); b.title = label;
+        if (hex) b.style.background = hex; else { b.classList.add('orig'); b.textContent = '↺'; }
+        b.addEventListener('click', fn); row.appendChild(b);
+      };
+      swatch('', 'How it came', () => this.paintSelected(''));
+      for (const hex of PAINTS) swatch(hex, hex, () => this.paintSelected(hex));
+      const pick = document.createElement('label'); pick.className = 'swatch any' + (it.k && !PAINTS.includes(it.k) ? ' sel' : ''); pick.title = 'Any colour';
+      if (it.k && !PAINTS.includes(it.k)) pick.style.background = it.k;
+      const inp = document.createElement('input'); inp.type = 'color'; inp.value = it.k || '#888888';
+      inp.addEventListener('change', () => this.paintSelected(inp.value));
+      pick.appendChild(inp); row.appendChild(pick);
+      el.appendChild(row);
+      btn('✓ Done', () => { this.painting = false; this.renderCtx(); }, 'go');
     } else if (this.selected) {
       const it = this.world.items.get(this.selected);
       hint(it ? `${it.def.icon} ${it.name}` : '');
       btn('✥ Move', () => this.startMoving());
+      if (it && paintable(it.def)) btn('🎨 Colour', () => { this.painting = true; this.renderCtx(); });
       btn('⟳ Rotate', () => this.rotateSelected());
       btn(it?.def.junk ? `🗑 Dumpster 🪙${it.def.haul}` : `🗑 Sell 🪙${it ? Math.round(it.def.price * REFUND) : 0}`, () => this.deleteSelected(), 'bad');
       btn('✕', () => this.deselect());
@@ -389,11 +409,19 @@ export class BuildMode {
   // ----- selection -----
   select(uid) {
     const it = this.world.items.get(uid); if (!it) return;
+    if (uid !== this.selected) this.painting = false;
     this.selected = uid;
     this.showFoot(it.x, it.z, it.w, it.d, SEL, it.h);
     this.renderCtx();
   }
+  /** Give the selected piece a colour ('' = back to how it came). Free: it's only paint. */
+  paintSelected(k) {
+    const it = this.world.items.get(this.selected); if (!it || (it.k || '') === k) return;
+    this.commit({ op: 'put', item: { uid: it.uid, type: it.type, x: it.x, z: it.z, face: it.face, l: it.l || 0, k, ...(it.h ? { h: it.h } : {}) } });
+    this.select(it.uid);
+  }
   deselect() {
+    this.painting = false;
     if (!this.selected) return;
     this.selected = null; this.foot.visible = false; this.renderCtx();
   }

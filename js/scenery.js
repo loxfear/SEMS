@@ -29,6 +29,7 @@ const mat = (color, extra = {}) => toon({ color, roughness: 0.9, ...extra });
  * joints and a little wear, like the intro picture.
  */
 const PAVE_M = 3.6;
+const blankTex = () => { const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1, 1); return new THREE.CanvasTexture(c); };
 function pavingTexture() {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 400;
   const g = c.getContext('2d'), Wd = c.width, KERB = 314, N = 4, L = Wd / N;
@@ -144,7 +145,9 @@ export class Scenery {
 
     // A street along the front of the lot (where the bus stops)
     const roadZ = HALF_H + 3.2;
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(320, 4.4), noOutline(mat('#5b5d63')));
+    // (its painted texture, 6 m of it, comes in below: grey until then; with a map from the start so it isn't merged away)
+    const roadMat = noOutline(mat('#5b5d63', { map: blankTex() }));
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(320, 4.4), roadMat);
     road.rotation.x = -Math.PI / 2; road.position.set(0, -0.01, roadZ); road.receiveShadow = true;
     this.group.add(road);
     // Pavements like the intro picture's: a row of big stone flags with inked joints, and a darker kerb along the road
@@ -170,6 +173,13 @@ export class Scenery {
       const p = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 5.2), this.pools); p.rotation.x = -Math.PI / 2; p.position.set(x, 0.07, z + out * 0.6); p.userData.glow = true; this.group.add(p); // (flagged: kept out of the merge)
     }
     mergeStatic(lamps, true); this.group.add(lamps);
+    // The painted road and pavement (assets/textures/road.jpg, pavement.jpg: 6 m of street each, made to match the
+    // path up to the houses): until they're here, a grey road with dashes and the pavement drawn above
+    const street = (name, then) => new THREE.TextureLoader().load(`assets/textures/${name}.jpg`, t => {
+      t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; t.repeat.set(320 / 6, 1); then(t);
+    });
+    street('road', t => { roadMat.map = t; roadMat.color.set('#ffffff'); roadMat.needsUpdate = true; dashes.visible = false; });
+    street('pavement', t => { walkMats[2].map = t; walkMats[2].needsUpdate = true; flags.dispose(); });
     const dashGeo = new THREE.PlaneGeometry(1.4, 0.16), dashMat = noOutline(mat('#f1d55a'));
     const dashes = new THREE.InstancedMesh(dashGeo, dashMat, 100);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));

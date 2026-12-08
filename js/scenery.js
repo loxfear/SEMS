@@ -3,7 +3,7 @@
 // and the same for everyone because it uses a fixed seed.
 import * as THREE from 'three';
 import { toon, noOutline } from './toon.js';
-import { W, H, mergeStatic, LAWN_M } from './world.js';
+import { W, H, mergeStatic } from './world.js';
 import { TEX, painted } from './textures.js';
 import { treeGeometry, bushGeometry } from './trees.js';
 import { tuftMesh, tuftMaterial } from './tufts.js';
@@ -101,7 +101,7 @@ export class Scenery {
     const R = rng(1337);
 
     // Endless grass (fog hides where it stops). Sits just under the lot's floor tiles.
-    const grassTex = TEX.grass.clone(); grassTex.repeat.set(320 / LAWN_M, 320 / LAWN_M); // one texture every LAWN_M metres, like the lawn on the lot
+    const grassTex = TEX.grass.clone(); grassTex.repeat.set(320, 320); // 1 texture per metre, like the lot tiles
     const ground = new THREE.Mesh(new THREE.CircleGeometry(160, 48), noOutline(mat('#8fa556', { map: grassTex })));
     this.grassTex = grassTex; this.ground = ground;
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.015; ground.receiveShadow = true;
@@ -222,7 +222,7 @@ export class Scenery {
   /** A painted grass texture arrived: use it on the ground too, untinted. */
   refreshPainted() {
     if (!painted.grass || this.grassTex.userData.painted) return;
-    const t = TEX.grass.clone(); t.repeat.set(320 / LAWN_M, 320 / LAWN_M); t.userData.painted = true;
+    const t = TEX.grass.clone(); t.repeat.set(320, 320); t.userData.painted = true;
     this.grassTex.dispose(); this.grassTex = this.ground.material.map = t;
     this.ground.material.color.set('#fbfdf0');
   }

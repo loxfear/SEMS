@@ -1463,16 +1463,6 @@ const floorTopGeo = (() => {
   g.setIndex(Array.from(g.index.array.slice(top.start, top.start + top.count))); g.clearGroups();
   return g;
 })();
-// Lawn tiles take their grass texture from where they are in the world, one texture every LAWN_M metres (scenery.js
-// does the same for the ground round the lot), so the pattern doesn't repeat on every tile
-export const LAWN_M = 6;
-function lawnUv(s) {
-  lmPatch(s);
-  s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
-  #ifdef USE_MAP
-    vMapUv = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xz / ${LAWN_M.toFixed(1)};
-  #endif`);
-}
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const hitMat = noOutline(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
 
@@ -2157,9 +2147,7 @@ export class World {
     for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (this.hasFloor(l, x, z)) { const c = tile(x, z); counts[c] = (counts[c] || 0) + 1; }
     const meshes = {};
     for (const [c, n] of Object.entries(counts)) {
-      const lawn = c === 'g' || c === 'o', fm = noOutline(toon({ map: FLOOR_TEX[c] || null, ...(lawn ? { color: GRASS[SEASON] } : {}) }));
-      if (lawn) fm.onBeforeCompile = lawnUv; // (one grass texture over every LAWN_M metres, not one per tile: less repeating)
-      const m = new THREE.InstancedMesh(l ? floorGeo : floorTopGeo, fm, n);
+      const m = new THREE.InstancedMesh(l ? floorGeo : floorTopGeo, noOutline(toon({ map: FLOOR_TEX[c] || null, ...(c === 'g' || c === 'o' ? { color: GRASS[SEASON] } : {}) })), n);
       m.receiveShadow = true; m.castShadow = l > 0; m.userData.i = 0; meshes[c] = m; grp.add(m);
     }
     const mtx = new THREE.Matrix4(), col = new THREE.Color(), q0 = new THREE.Quaternion(), slab = new THREE.Vector3(1, l ? 2 : 1, 1);

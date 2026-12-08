@@ -23,6 +23,41 @@ function rng(seed) {
 
 const mat = (color, extra = {}) => toon({ color, roughness: 0.9, ...extra });
 
+/**
+ * The pavement's top, PAVE_M metres of it (the texture repeats along the street): big stone flags 0.9 m long across
+ * most of it, and the kerb stones (darker, joints halfway along the flags') on the road side, at the bottom. Inked
+ * joints and a little wear, like the intro picture.
+ */
+const PAVE_M = 3.6;
+function pavingTexture() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 400;
+  const g = c.getContext('2d'), Wd = c.width, KERB = 314, N = 4, L = Wd / N;
+  let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const stone = (x, y, w, h, base, k = 0.94 + rnd() * 0.1) => { g.fillStyle = `rgb(${base.map(v => Math.round(v * k)).join(',')})`; g.fillRect(x, y, w, h);
+    for (let i = 0; i < w * h / 900; i++) { // (weathering: soft lighter and darker blotches)
+      const r = 4 + rnd() * 18; g.fillStyle = rnd() < 0.5 ? 'rgba(255,250,240,0.07)' : 'rgba(60,45,30,0.06)';
+      g.beginPath(); g.ellipse(x + rnd() * w, y + rnd() * h, r * 1.6, r, 0, 0, 7); g.fill();
+    }
+    g.fillStyle = 'rgba(255,248,235,0.22)'; g.fillRect(x, y, w, 4); g.fillRect(x, y, 4, h); // (worn bright edges)
+  };
+  for (let i = 0; i < N; i++) stone(i * L, 0, L, KERB, [205, 196, 181]);
+  for (let i = 0; i <= N; i++) stone(i * L - L / 2, KERB, // (half a stone over each end, the same stone: it wraps round)
+     L, c.height - KERB, [170, 160, 146], 0.94 + ((i % N) * 0.37 % 1) * 0.1);
+  const ink = (pts, w = 4) => { g.strokeStyle = 'rgba(70,52,38,0.9)'; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); };
+  const wob = (x0, y0, x1, y1) => { const p = []; for (let t = 0; t <= 1.001; t += 0.125) p.push([x0 + (x1 - x0) * t + (t % 1 ? (rnd() - 0.5) * 2.5 : 0), y0 + (y1 - y0) * t + (t % 1 ? (rnd() - 0.5) * 2.5 : 0)]); return p; };
+  for (let i = 0; i < N; i++) ink(wob(i * L, 0, i * L, KERB)); // the flags' joints
+  for (let i = 0; i < N; i++) ink(wob(i * L + L / 2, KERB, i * L + L / 2, c.height), 3.5); // the kerb's
+  ink(wob(0, KERB, Wd, KERB), 5); // flags meet the kerb
+  ink([[0, 1], [Wd, 1]], 3); ink([[0, c.height - 2], [Wd, c.height - 2]], 5); // the back edge, and the kerb's edge down to the road
+  for (let i = 0; i < 3; i++) { // a crack or two
+    let x = rnd() * Wd, y = 20 + rnd() * (KERB - 60); const p = [[x, y]];
+    for (let j = 0; j < 4; j++) { x += 14 + rnd() * 22; y += (rnd() - 0.5) * 26; p.push([x, y]); }
+    ink(p, 1.6);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8;
+  return t;
+}
+
 // every house's windows share one material, so they can all be drawn at once (and light up together at night)
 const GLASS = mat('#bfe3f2', { emissive: '#ffcf70', emissiveIntensity: 0 });
 // porch lamps and street lamps: off by day, glowing at night (see setNight)
@@ -112,9 +147,13 @@ export class Scenery {
     const road = new THREE.Mesh(new THREE.PlaneGeometry(320, 4.4), noOutline(mat('#5b5d63')));
     road.rotation.x = -Math.PI / 2; road.position.set(0, -0.01, roadZ); road.receiveShadow = true;
     this.group.add(road);
+    // Pavements like the intro picture's: a row of big stone flags with inked joints, and a darker kerb along the road
+    const flags = pavingTexture(); flags.repeat.set(320 / PAVE_M, 1);
+    const walkMats = [mat('#9a9184'), mat('#9a9184'), mat('#ffffff', { map: flags }), mat('#9a9184'), mat('#8a8276'), mat('#8a8276')]; // (+x -x top bottom +z -z)
     for (const s of [-1, 1]) {
-      const walk = new THREE.Mesh(new THREE.BoxGeometry(320, 0.08, 1.4), mat('#cfc8bb'));
+      const walk = new THREE.Mesh(new THREE.BoxGeometry(320, 0.08, 1.4), walkMats);
       walk.position.set(0, 0.02, roadZ + s * 2.9); walk.receiveShadow = true; this.group.add(walk);
+      if (s > 0) walk.rotation.y = Math.PI; // (the kerb on the road side of both)
     }
     // The pool of light under each lamp: lights up what's under it (ground × (1 + warm light)), like the light lit
     // windows spill onto the ground, instead of laying a see-through cream disc over it. Brightest under the lamp, fading softly out.

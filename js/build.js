@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { CATALOG, CATEGORIES, FACES, FLOOR_TYPES, CHUNK, LAND_PRICE, W, H, buildModel, footprint, halfMask, tileToWorld, LEVEL_H, MAX_LEVELS, ROOF_STYLES, ROOF_COLORS, WALL_FINISHES } from './world.js';
+import { CATALOG, CATEGORIES, FACES, FLOOR_TYPES, CHUNK, LAND_PRICE, W, H, buildModel, footprint, halfMask, tileToWorld, LEVEL_H, MAX_LEVELS, ROOF_STYLES, ROOF_COLORS, WALL_FINISHES, isLow } from './world.js';
 
 const $ = (id) => document.getElementById(id);
 const newUid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const TOOL_TABS = [
   { id: 'walls', label: 'Walls', icon: '🧱' },
+  { id: 'fences', label: 'Fences', icon: '🪵' }, // (garden fences and low walls: drawn like walls, see WALL_FINISHES .low)
   { id: 'floors', label: 'Floors', icon: '🖌️' },
   { id: 'land', label: 'Land', icon: '🪧' },
   { id: 'roof', label: 'Roof', icon: '🏠' },
@@ -127,6 +128,11 @@ export class BuildMode {
       el.appendChild(b);
     }
   }
+  /** The Walls or the Fences tab: both draw runs along the grid lines (fences are low wall finishes). */
+  get walling() { return this.tab === 'walls' || this.tab === 'fences'; }
+  get fencing() { return this.tab === 'fences'; }
+  /** What this tab calls the thing it builds. */
+  get wallWord() { return this.fencing ? 'fence' : 'wall'; }
   renderItems() {
     const el = $('buildItems'); el.replaceChildren();
     const modes = $('buildModes'); modes.replaceChildren(); // (the walls tab's Build / Repaint / Knock down switch)
@@ -158,8 +164,9 @@ export class BuildMode {
       });
       return;
     }
-    if (this.tab === 'walls') {
-      for (const [mode, icon, name] of [['build', '🧱', 'Build'], ['paint', '🖌️', 'Repaint'], ['erase', '⛏', 'Knock down']]) {
+    if (this.walling) {
+      if (isLow(this.wallFin) !== this.fencing) this.wallFin = this.fencing ? WALL_FINISHES.findIndex(f => f?.low) : 1; // (each tab its own finishes)
+      for (const [mode, icon, name] of [['build', this.fencing ? '🪵' : '🧱', 'Build'], ['paint', '🖌️', this.fencing ? 'Swap' : 'Repaint'], ['erase', '⛏', this.fencing ? 'Take down' : 'Knock down']]) {
         const b = document.createElement('button'); b.type = 'button';
         b.className = 'mode' + (this.wallMode === mode ? ' sel' : '');
         b.textContent = `${icon} ${name}`;
@@ -167,7 +174,7 @@ export class BuildMode {
         modes.appendChild(b);
       }
       if (this.wallMode !== 'erase') WALL_FINISHES.forEach((f, i) => { // what it's finished in
-        if (!f || f.wreck) return;
+        if (!f || f.wreck || !!f.low !== this.fencing) return;
         const b = document.createElement('button'); b.type = 'button';
         b.className = 'item' + (this.wallFin === i ? ' sel' : '');
         const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = f.color;
@@ -179,9 +186,9 @@ export class BuildMode {
       });
       const p = document.createElement('div'); p.className = 'hint';
       p.textContent = this.wallMode === 'erase'
-        ? 'Tap where to start and where to stop, then ✓ to knock it down (free). Drag to look around.'
-        : this.wallMode === 'paint' ? 'Tap where to start and where to stop, then ✓ to refinish (damp walls in old houses need doing before you can sell).'
-        : 'Tap where the wall starts and where it ends, then ✓ to build. Drag to look around.';
+        ? `Tap where to start and where to stop, then ✓ to ${this.fencing ? 'take it down' : 'knock it down'} (free). Drag to look around.`
+        : this.wallMode === 'paint' ? (this.fencing ? 'Tap where to start and where to stop, then ✓ to swap the fence for this one.' : 'Tap where to start and where to stop, then ✓ to refinish (damp walls in old houses need doing before you can sell).')
+        : `Tap where the ${this.wallWord} starts and where it ends, then ✓ to build. Drag to look around.`;
       el.appendChild(p); return;
     }
     if (this.tab === 'floors') {
@@ -243,7 +250,7 @@ export class BuildMode {
       hint(c.buyable ? `🪧 ${c.tiles.length} tiles of land` : "Pick land that touches your lot");
       if (c.buyable) btn(`✓ Buy for 🪙${c.price}`, () => this.buyLand(), 'go');
       btn('✕', () => { this.landPick = null; this.foot.visible = false; this.renderCtx(); });
-    } else if (this.tab === 'walls' && this.wallEnd) {
+    } else if (this.walling && this.wallEnd) {
       const r = this.currentRun();
       hint(r ? this.runLabel(r) : '');
       if (r) {
@@ -251,11 +258,11 @@ export class BuildMode {
         if (ok) btn(this.wallMode === 'erase' ? '✓ Knock down' : this.wallMode === 'paint' ? `✓ Repaint 🪙${this.finPrice() * r.paint}` : `✓ Build 🪙${this.wallPrice() * r.can}`, () => this.confirmWall(), this.wallMode === 'erase' ? 'bad' : 'go');
         btn('✕', () => this.endWall());
       }
-    } else if (this.tab === 'walls' && this.wallStart) {
-      hint(this.wallMode === 'erase' ? '⛏ Tap where to stop' : this.wallMode === 'paint' ? '🖌️ Tap where to stop' : '🧱 Tap where the wall ends');
+    } else if (this.walling && this.wallStart) {
+      hint(this.wallMode === 'erase' ? '⛏ Tap where to stop' : this.wallMode === 'paint' ? '🖌️ Tap where to stop' : `🧱 Tap where the ${this.wallWord} ends`);
       btn('✕', () => this.endWall());
-    } else if (this.tab === 'walls' || this.tab === 'floors' || this.tab === 'land') {
-      hint(this.tab === 'walls' ? (this.wallMode === 'erase' ? '⛏ Tap where to start knocking down' : this.wallMode === 'paint' ? '🖌️ Tap where to start repainting' : '🧱 Tap where the wall starts') : '🖌️ Paint tool');
+    } else if (this.walling || this.tab === 'floors' || this.tab === 'land') {
+      hint(this.walling ? (this.wallMode === 'erase' ? '⛏ Tap where to start knocking down' : this.wallMode === 'paint' ? '🖌️ Tap where to start repainting' : `🧱 Tap where the ${this.wallWord} starts`) : '🖌️ Paint tool');
     } else if (this.tab === 'roof') {
       hint('🏠 Pick a roof shape and colour (free). Drag to look around.');
     } else {
@@ -267,7 +274,7 @@ export class BuildMode {
   onTap(x, y) {
     const { uid, tile, point } = this.pick(x, y);
     if (this.tab === 'land' && !this.placing) { if (tile) this.pickLand(tile); return; }
-    if (this.tab === 'walls' && !this.placing) { if (point) this.wallTap(point); return; }
+    if (this.walling && !this.placing) { if (point) this.wallTap(point); return; }
     if (this.tab === 'floors' && !this.placing) { if (tile) this.paint(tile); return; }
     if (this.tab === 'roof') return;
     if (this.placing) { if (tile) this.moveGhostTo(tile, point); return; }
@@ -417,7 +424,7 @@ export class BuildMode {
     if (this.selected && !this.world.items.has(this.selected)) this.deselect();
     else if (this.selected) this.select(this.selected);
     if (this.placing) this.updateGhost();
-    if (this.tab === 'walls') this.showRun();
+    if (this.walling) this.showRun();
   }
 
   // ----- land -----
@@ -453,16 +460,17 @@ export class BuildMode {
     const segs = []; let have = 0, can = 0, paint = 0;
     for (let i = 0; i < n; i++) {
       const x = horiz ? from + i : s[0], z = horiz ? s[1] : from + i;
-      let st = this.world.hasWall(o, x, z) ? (this.wallMode === 'erase' && this.world.openingAt(o, x, z) ? 'door' : 'have')
+      const other = this.world.hasWall(o, x, z) && isLow(this.world.wallFinish(o, x, z)) !== this.fencing; // (a wall in the Fences tab, or the other way round: left alone)
+      let st = other ? 'bad' : this.world.hasWall(o, x, z) ? (this.wallMode === 'erase' && this.world.openingAt(o, x, z) ? 'door' : 'have')
         : this.world.canSetWall(o, x, z) ? 'can' : 'bad';
       if (st === 'have') have++; else if (st === 'can') can++;
-      if (this.wallMode === 'paint') {
+      if (this.wallMode === 'paint' && !other) {
         st = st === 'have' || st === 'door' ? (this.world.wallFinish(o, x, z) === this.wallFin ? 'have' : this.world.wallSides(o, x, z).some(t => this.world.owns(...t)) ? 'can' : 'bad') : null;
         if (st === 'can') paint++;
       }
       segs.push({ x, z, st });
     }
-    return { o, horiz, end, n, have, can, paint, segs, op: { op: 'walls', o, x: horiz ? from : s[0], z: horiz ? s[1] : from, n } };
+    return { o, horiz, end, n, have, can, paint, segs, op: { op: 'walls', o, x: horiz ? from : s[0], z: horiz ? s[1] : from, n, kind: this.fencing ? 'low' : 'wall' } };
   }
   finPrice() { return WALL_FINISHES[this.wallFin]?.price || 0; }
   wallPrice() { return WALL_COST + this.finPrice(); }
@@ -472,10 +480,10 @@ export class BuildMode {
   }
   runLabel(r) {
     if (!r.n) return '';
-    if (this.wallMode === 'erase') return r.have ? `⛏ ${r.have} m of wall` : 'No wall here';
+    if (this.wallMode === 'erase') return r.have ? `⛏ ${r.have} m of ${this.wallWord}` : `No ${this.wallWord} here`;
     if (this.wallMode === 'paint') return r.paint ? `🖌️ ${r.paint} m of ${WALL_FINISHES[this.wallFin].name.toLowerCase()} · 🪙${this.finPrice() * r.paint}` : 'Nothing to repaint here';
     const blocked = r.n - r.have - r.can;
-    return r.can ? `🧱 ${r.can} m · 🪙${this.wallPrice() * r.can}${blocked ? ` · ${blocked} m blocked` : ''}` : (r.have === r.n ? 'Already a wall' : "Can't build here — buy the land, and keep clear of furniture");
+    return r.can ? `🧱 ${r.can} m · 🪙${this.wallPrice() * r.can}${blocked ? ` · ${blocked} m blocked` : ''}` : (r.have === r.n ? `Already a ${this.wallWord}` : "Can't build here — buy the land, and keep clear of furniture");
   }
   /** Draw the see-through preview of the current run (and the start post). */
   showRun() {

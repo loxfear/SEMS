@@ -1422,8 +1422,8 @@ export const WALL_FINISHES = [null,
   { name: 'Black lacquer', color: '#3b3a42', price: 24 },
   { name: 'Damp and mould', color: '#9d9a72', price: 0, wreck: true },
   // garden ones: drawn with the wall tool like any wall, but low (low = their height), and nothing hangs on them
-  { name: 'Garden fence', color: '#9a6a42', price: 6, low: 0.95 },
-  { name: 'Low brick wall', color: '#a85a42', price: 12, low: 0.6 },
+  { name: 'Garden fence', color: '#9a6a42', price: 6, low: 0.95, model: 'fence' },
+  { name: 'Low brick wall', color: '#a85a42', price: 12, low: 0.6, model: 'gardenwall' },
 ];
 /** Is this finish a low garden one (a fence or a low wall)? */
 export const isLow = (fin) => !!WALL_FINISHES[fin]?.low;
@@ -2190,6 +2190,18 @@ export class World {
     for (let x = 0; x <= W; x++) for (let z = 0; z < H; z++) if (lvl.walls.v[z * (W + 1) + x] && !lvl.openings.get(`v:${x}:${z}`)) { // along each line, so runs are next to each other
       const c = tileToWorld(x, z + 0.5); parts.push({ x: c.x, z: c.z, sx: WALL_T, sz: 1 + WALL_T, o: 'v', ex: x, ez: z, fin: lvl.walls.v[z * (W + 1) + x] });
     }
+    // Fences and low garden walls: not wall boxes, the real thing (pickets, bricks) along each edge, batched
+    const low = parts.filter(p => isLow(p.fin));
+    if (low.length) {
+      const list = [];
+      for (const p of low) {
+        const m = buildModel(WALL_FINISHES[p.fin].model); m.position.set(p.x, y0, p.z); if (p.o === 'v') m.rotation.y = Math.PI / 2;
+        m.updateMatrixWorld(true); m.traverse(o => { if (o.isMesh) list.push({ o, matrix: o.matrixWorld }); });
+      }
+      const { meshes, left } = mergeMeshes(list, true);
+      for (const m of meshes) { delete m.userData.merged; m.castShadow = true; grp.add(m); }
+      for (const o of left) grp.attach(o);
+    }
     // a painted band round the edge of an upper floor's slab, so the floors read from outside
     if (l) {
       const band = [];
@@ -2296,6 +2308,7 @@ export class World {
       };
       for (let i = 0; i < parts.length;) {
         const a = parts[i], h = hs[i];
+        if (isLow(a.fin)) { i++; continue; } // (fences and low walls are models, see _buildLevel)
         let j = i + 1;
         while (j < parts.length && hs[j] === h && parts[j].o === a.o && parts[j].fin === a.fin &&
           (a.o === 'h' ? parts[j].ez === a.ez && parts[j].ex === a.ex + (j - i) : parts[j].ex === a.ex && parts[j].ez === a.ez + (j - i))) j++;
@@ -2315,7 +2328,7 @@ export class World {
         // corners, in box order -x-z, +x-z, -x+z, +x+z (start/end run along x for 'h', along z for 'v')
         const c = isH ? [s.ink[0], e.ink[0], s.ink[1], e.ink[1]] : [s.ink[0], s.ink[1], e.ink[0], e.ink[1]];
         inkAttr.setXYZW(n, ...c.map(Number));
-        if (h === WALL_FULL || isLow(a.fin)) lvl.capMesh.setMatrixAt(nc++, mtx.compose(v.set(cx, y0 + h + 0.03, cz), q, sc.set(sx + 0.06, 0.06, sz + 0.06))); // (the low ones get a top rail / coping too)
+        if (h === WALL_FULL) lvl.capMesh.setMatrixAt(nc++, mtx.compose(v.set(cx, y0 + h + 0.03, cz), q, sc.set(sx + 0.06, 0.06, sz + 0.06)));
         n++; i = j;
       }
       lvl.wallMesh.count = n; lvl.capMesh.count = nc;

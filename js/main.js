@@ -13,7 +13,7 @@ import { Neighbors, LOCALS, POSTIE } from './neighbors.js';
 import { Party, CRASHERS, COP, PARTY_COST, PARTY_MS, VERDICTS, VISIT_MOVES } from './party.js';
 import { VISITS, VISITORS, STORY_LINES, CALLS, pickVisit, sanitizeVis } from './visits.js';
 import { World, CATALOG, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, UPPER_CHARS, ACTION_ICONS, W, H, OX, OZ, BASE_H,
-  tileCenter, tileToWorld, worldToTile, LEVEL_H, MAX_LEVELS, setSeasonLook, openingEdge, WALL_FINISHES } from './world.js';
+  tileCenter, tileToWorld, worldToTile, LEVEL_H, MAX_LEVELS, setSeasonLook, openingEdge, WALL_FINISHES, isLow } from './world.js';
 import { findPath } from './path.js';
 import { Avatar, PALETTE, HAIR_STYLES, DEFAULT_LOOK, ACCESSORIES, CLOTHES, sanitizeLook } from './avatar.js';
 import { BuildMode } from './build.js';
@@ -2717,6 +2717,7 @@ function applyOpHere(op, l) {
       let changed = false; const doors = [];
       for (let i = 0; i < n; i++) {
         const x = (op.x | 0) + (o === 'h' ? i : 0), z = (op.z | 0) + (o === 'v' ? i : 0);
+        if (op.kind && world.hasWall(o, x, z) && isLow(world.wallFinish(o, x, z)) !== (op.kind === 'low')) continue; // (the Fences tab leaves walls be, and the other way round)
         if (op.paint) {
           if (!fin || !world.hasWall(o, x, z) || world.wallFinish(o, x, z) === fin || !world.wallSides(o, x, z).some(t => world.owns(...t))) continue;
           const d = world.openingAt(o, x, z), it = d && world.items.get(d.uid); if (it) doors.push(it); // (its bit of wall changes colour too)

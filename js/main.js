@@ -2832,13 +2832,20 @@ let creatorOpen = false;
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (!e.isPrimary) { if (down) down.multi = true; return; }
-  down = { x: e.clientX, y: e.clientY, t: performance.now(), multi: false };
+  down = { x: e.clientX, y: e.clientY, t: performance.now(), multi: false, button: e.button, mouse: e.pointerType === 'mouse' };
 });
 renderer.domElement.addEventListener('pointerup', (e) => {
   if (!e.isPrimary || !down) return;
-  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
-  if (!down.multi && moved < 10 && performance.now() - down.t < 500) handleTap(e.clientX, e.clientY);
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), click = !down.multi && moved < 10 && performance.now() - down.t < 500;
+  // mouse: only the left button taps; a right click (not a drag: that turns the camera) cancels in build mode, like the Sims
+  if (click && down.button === 2) { if (build.active && !creatorOpen) build.rightClick(); }
+  else if (click && down.button === 0) handleTap(e.clientX, e.clientY, down.mouse);
   down = null;
+});
+renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+// PC, build mode: what you're placing follows the mouse (a click puts it down)
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse' && !e.buttons && build.active && build.placing && !creatorOpen) build.hover(e.clientX, e.clientY);
 });
 
 function castFrom(x, y) {
@@ -2866,10 +2873,10 @@ function pick(x, y) {
 }
 
 let lastGroundTap = null;
-function handleTap(x, y) {
+function handleTap(x, y, mouse = false) {
   if (!$('menu').hidden) { closeMenu(); return; }
   if (creatorOpen || me.work) return;
-  if (build.active) { build.onTap(x, y); return; }
+  if (build.active) { build.onTap(x, y, mouse); return; }
   const targets = [...world.tapGroups, ...neighbors.roots, ...party.roots.filter(r => r.visible), ...(landlady ? [landlady.root] : []), ...(staff ? [staff.root] : []), ...(lodger ? [lodger.av.root] : []), ...allPets().filter(p => p.root.visible).map(p => p.root), me.avatar.root, ...[...remotes.values()].filter(r => r.avatar.root.visible).map(r => r.avatar.root)];
   /** What's under (x, y) that has something to do: a function opening its menu, 'decor', or null. */
   const targetAt = (px, py) => {
@@ -4771,7 +4778,7 @@ function setPlayControls(free) {
   // free: one finger moves the camera; following: one finger turns it. Two fingers pinch (and move, when free),
   // and a two-finger twist turns the view (see below).
   controls.touches = { ONE: free ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
-  controls.mouseButtons = free ? { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }
+  controls.mouseButtons = free ? { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE } // (middle drag moves it too, like the Sims)
     : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
 }
 // Two-finger twist, like a map app: turning your fingers turns the view by the same angle. (OrbitControls'

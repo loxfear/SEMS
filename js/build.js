@@ -81,7 +81,7 @@ export class BuildMode {
   applyControls() {
     const c = this.controls;
     c.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
-    c.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+    c.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE }; // (middle drag moves it too, like the Sims)
   }
   exit() {
     this.cancelPlacing(); this.deselect(); this.endWall();
@@ -291,13 +291,27 @@ export class BuildMode {
   }
 
   // ----- tapping -----
-  onTap(x, y) {
+  /** PC: the mouse moved (no button held). What's being placed follows it. */
+  hover(x, y) {
+    if (!this.placing) return;
+    const { tile, point } = this.pick(x, y); if (!tile) return;
+    const key = `${tile[0]},${tile[1]},${point ? Math.round(point.x * 2) + ',' + Math.round(point.z * 2) : ''}`;
+    if (key === this.hoverKey) return;
+    this.hoverKey = key; this.moveGhostTo(tile, point);
+  }
+  /** PC: a right click puts back what you're holding, else lets go of what's picked, else stops drawing walls. */
+  rightClick() {
+    if (this.placing) this.cancelPlacing();
+    else if (this.walling && this.wallStart) this.endWall();
+    else if (this.selected) this.deselect();
+  }
+  onTap(x, y, mouse = false) {
     const { uid, tile, point } = this.pick(x, y);
     if (this.tab === 'land' && !this.placing) { if (tile) this.pickLand(tile); return; }
     if (this.walling && !this.placing) { if (point) this.wallTap(point); return; }
     if (this.tab === 'floors' && !this.placing) { if (tile) this.paint(tile); return; }
     if (this.tab === 'roof') return;
-    if (this.placing) { if (tile) this.moveGhostTo(tile, point); return; }
+    if (this.placing) { if (tile) { this.moveGhostTo(tile, point); if (mouse) this.confirmPlacing(); } return; } // (mouse: it's already there, a click puts it down)
     if (uid) { this.select(uid); this.startMoving(); } else this.deselect(); // tapping furniture picks it up to move
   }
 

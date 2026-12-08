@@ -117,8 +117,8 @@ export class Scenery {
       walk.position.set(0, 0.02, roadZ + s * 2.9); walk.receiveShadow = true; this.group.add(walk);
     }
     // The pool of light under each lamp: lights up what's under it (ground × (1 + warm light)), like the light lit
-    // windows spill onto the ground, instead of laying a see-through cream disc over it. Flat, with a short soft edge.
-    const pool = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, '#ff7d22'); gr.addColorStop(0.7, '#ff7d22'); gr.addColorStop(1, '#000000'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
+    // windows spill onto the ground, instead of laying a see-through cream disc over it. Brightest under the lamp, fading softly out.
+    const pool = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64); [[0, 1], [0.25, 0.92], [0.5, 0.66], [0.75, 0.3], [1, 0]].forEach(([t, k]) => gr.addColorStop(t, `rgb(${255 * k},${125 * k},${34 * k})`)); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
     this.pools = noOutline(new THREE.MeshBasicMaterial({ map: pool, color: '#000000', transparent: true, depthWrite: false, toneMapped: false,
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor }));
     const lamps = new THREE.Group(); lamps.userData.ink = true;

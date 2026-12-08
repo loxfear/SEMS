@@ -386,12 +386,12 @@ export function padLayout(l) {
     const hs = [], vs = [];
     for (let line = 0; line <= H; line++) {
       let r = '';
-      for (let x = 0; x < W; x++) { const bx = x - OX, bl = line - OZ; r += bx >= 0 && bx < BASE_W && bl >= 0 && bl <= BASE_H ? (/[1-9]/.test(String(l.walls.h[bl] || '')[bx]) ? String(l.walls.h[bl])[bx] : '0') : '0'; }
+      for (let x = 0; x < W; x++) { const bx = x - OX, bl = line - OZ; r += bx >= 0 && bx < BASE_W && bl >= 0 && bl <= BASE_H ? (/[1-9a-z]/.test(String(l.walls.h[bl] || '')[bx]) ? String(l.walls.h[bl])[bx] : '0') : '0'; }
       hs.push(r);
     }
     for (let z = 0; z < H; z++) {
       let r = '';
-      for (let line = 0; line <= W; line++) { const bz = z - OZ, bl = line - OX; r += bz >= 0 && bz < BASE_H && bl >= 0 && bl <= BASE_W ? (/[1-9]/.test(String(l.walls.v[bz] || '')[bl]) ? String(l.walls.v[bz])[bl] : '0') : '0'; }
+      for (let line = 0; line <= W; line++) { const bz = z - OZ, bl = line - OX; r += bz >= 0 && bz < BASE_H && bl >= 0 && bl <= BASE_W ? (/[1-9a-z]/.test(String(l.walls.v[bz] || '')[bl]) ? String(l.walls.v[bz])[bl] : '0') : '0'; }
       vs.push(r);
     }
     walls = { h: hs, v: vs };
@@ -1409,7 +1409,7 @@ const PAINT_TINT = {
   x: ['#8f7d6c', '#7d6d5f', '#988573'], t: ['#ffffff', '#a89a8d'], p: ['#ffffff', '#f6f2ea'], w: ['#ffffff', '#f7f4fa'],
   a: ['#f6eee6', '#efe6dd'], d: ['#f2e6dc', '#ebdfd4'], r: ['#f2e6dc', '#ebdfd4'], e: ['#f4f0ec', '#ece8e3'], n: ['#f2eae2', '#e9e0d7'], b: ['#f4ece4'],
 };
-/** What a wall can be finished in: the value stored on its edge (1-9). price = per metre to paint it; wreck = only
+/** What a wall can be finished in: the value stored on its edge (1-9, then a-z). price = per metre to paint it; wreck = only
  *  turns up in run-down houses (counts as something to fix, and isn't in the build menu). */
 export const WALL_FINISHES = [null,
   { name: 'Plaster', color: '#efe2c6', price: 5 },
@@ -1421,7 +1421,12 @@ export const WALL_FINISHES = [null,
   { name: 'Marble', color: '#f4f1ea', price: 34 },
   { name: 'Black lacquer', color: '#3b3a42', price: 24 },
   { name: 'Damp and mould', color: '#9d9a72', price: 0, wreck: true },
+  // garden ones: drawn with the wall tool like any wall, but low (low = their height), and nothing hangs on them
+  { name: 'Garden fence', color: '#9a6a42', price: 6, low: 0.95 },
+  { name: 'Low brick wall', color: '#a85a42', price: 12, low: 0.6 },
 ];
+/** Is this finish a low garden one (a fence or a low wall)? */
+export const isLow = (fin) => !!WALL_FINISHES[fin]?.low;
 export const DAMP = 9;
 // Walls are full height (WALL_FULL) seen from outside; inside, the ones in the way drop to the cutaway height (WALL_H)
 const WALL_H = 0.8, WALL_T = 0.16, WALL_FULL = 2.3, DOOR_H = 1.8;
@@ -1653,10 +1658,10 @@ export class World {
     }
     return true;
   }
-  /** on: a finish (1-9, see WALL_FINISHES; true = plain plaster) or falsy to knock it down. */
+  /** on: a finish (see WALL_FINISHES; true = plain plaster) or falsy to knock it down. */
   setWall(o, x, z, on) {
     this.lightChanged(); // (rooms, windows and lamps: see updateLight)
-    const v = on ? Math.min(9, Math.max(1, on === true ? 1 : on | 0)) : 0;
+    const v = on ? Math.min(WALL_FINISHES.length - 1, Math.max(1, on === true ? 1 : on | 0)) : 0;
     if (o === 'h') this.walls.h[z * W + x] = v; else this.walls.v[z * (W + 1) + x] = v;
   }
   /** The finish of the wall on an edge (0 = no wall). */
@@ -1718,14 +1723,14 @@ export class World {
       const edges = openingEdges(type, x, z, face);
       return this.owns(x, z) && this.owns(x + w - 1, z + d - 1) && !acrossOpening(edges).some(e => this.hasWall(...e)) && edges.every(e => {
         const there = this.openingAt(...e);
-        return this.hasWall(...e) && (!there || there.uid === ignoreUid);
+        return this.hasWall(...e) && !isLow(this.wallFinish(...e)) && (!there || there.uid === ignoreUid);
       });
     }
     if (def.hung) {
       const [o, ex, ez] = openingEdge(x, z, face);
       for (let k = 0; k < (o === 'h' ? tw : td); k++) { // needs a wall all along where it hangs
         const e = o === 'h' ? ['h', ex + k, ez] : ['v', ex, ez + k];
-        if (!this.hasWall(...e) || this.openingAt(...e)) return false;
+        if (!this.hasWall(...e) || isLow(this.wallFinish(...e)) || this.openingAt(...e)) return false;
       }
       if (this.hungAt(this.lv, o, ex, ez, ignoreUid, this._hungSpan({ x, z, face, w, d, h }))) return false; // and one picture per bit of wall, not a stack of them
     }
@@ -2269,7 +2274,7 @@ export class World {
       const y0 = l * LEVEL_H;
       // Straight runs of the same height become one long box, so the outline only shows at real corners
       // and ends, not at every tile. Instances left over are squashed to nothing.
-      const parts = lvl.wallParts, hs = parts.map(p => this._wallCut(l, p.o, p.ex, p.ez) ? WALL_H : WALL_FULL);
+      const parts = lvl.wallParts, hs = parts.map(p => isLow(p.fin) ? WALL_FINISHES[p.fin].low : this._wallCut(l, p.o, p.ex, p.ez) ? WALL_H : WALL_FULL);
       let n = 0, nc = 0; // (walls cut down for the cutaway get no top trim: they just end)
       const { h: wh, v: wv } = lvl.walls, inkAttr = lvl.wallMesh.geometry.attributes.aInk;
       const hAt = (x, z) => x >= 0 && x < W && z >= 0 && z <= H && !!wh[z * W + x];
@@ -2310,7 +2315,7 @@ export class World {
         // corners, in box order -x-z, +x-z, -x+z, +x+z (start/end run along x for 'h', along z for 'v')
         const c = isH ? [s.ink[0], e.ink[0], s.ink[1], e.ink[1]] : [s.ink[0], s.ink[1], e.ink[0], e.ink[1]];
         inkAttr.setXYZW(n, ...c.map(Number));
-        if (h === WALL_FULL) lvl.capMesh.setMatrixAt(nc++, mtx.compose(v.set(cx, y0 + h + 0.03, cz), q, sc.set(sx + 0.06, 0.06, sz + 0.06)));
+        if (h === WALL_FULL || isLow(a.fin)) lvl.capMesh.setMatrixAt(nc++, mtx.compose(v.set(cx, y0 + h + 0.03, cz), q, sc.set(sx + 0.06, 0.06, sz + 0.06))); // (the low ones get a top rail / coping too)
         n++; i = j;
       }
       lvl.wallMesh.count = n; lvl.capMesh.count = nc;

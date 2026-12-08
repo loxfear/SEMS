@@ -3,8 +3,11 @@
 //   h[line * w + x]       wall along the top edge of tile (x, line): between (x, line - 1) and (x, line).  line = 0..h
 //   v[z * (w + 1) + line] wall along the left edge of tile (line, z): between (line - 1, z) and (line, z). line = 0..w
 //
-// Saved as strings of '0'-'9': h has h+1 rows of w chars, v has h rows of w+1 chars. 0 = no wall, anything else is
-// a wall in that finish (1 = plain plaster; see WALL_FINISHES in world.js).
+// Saved as strings of one character per edge: h has h+1 rows of w chars, v has h rows of w+1 chars. 0 = no wall,
+// anything else is a wall in that finish: '1'-'9', then 'a' = 10, 'b' = 11... (1 = plain plaster; see WALL_FINISHES
+// in world.js; the garden fence and low wall are 10 and 11).
+export const wallChar = (v) => v < 10 ? String(v) : String.fromCharCode(87 + Math.min(v, 35));
+export const wallValue = (c) => /[0-9]/.test(c) ? +c : /[a-z]/.test(c) ? c.charCodeAt(0) - 87 : 0;
 
 export function emptyWalls(w, h) {
   return { h: new Uint8Array((h + 1) * w), v: new Uint8Array(h * (w + 1)) };
@@ -12,8 +15,8 @@ export function emptyWalls(w, h) {
 
 export function wallsToStrings(walls, w, h) {
   const hs = [], vs = [];
-  for (let l = 0; l <= h; l++) { let r = ''; for (let x = 0; x < w; x++) r += Math.min(9, walls.h[l * w + x]); hs.push(r); }
-  for (let z = 0; z < h; z++) { let r = ''; for (let l = 0; l <= w; l++) r += Math.min(9, walls.v[z * (w + 1) + l]); vs.push(r); }
+  for (let l = 0; l <= h; l++) { let r = ''; for (let x = 0; x < w; x++) r += wallChar(walls.h[l * w + x]); hs.push(r); }
+  for (let z = 0; z < h; z++) { let r = ''; for (let l = 0; l <= w; l++) r += wallChar(walls.v[z * (w + 1) + l]); vs.push(r); }
   return { h: hs, v: vs };
 }
 
@@ -22,12 +25,12 @@ export function wallsFromStrings(s, w, h) {
   if (!s || !Array.isArray(s.h) || !Array.isArray(s.v) || s.h.length !== h + 1 || s.v.length !== h) return null;
   const out = emptyWalls(w, h);
   for (let l = 0; l <= h; l++) {
-    const r = String(s.h[l]); if (r.length !== w || /[^0-9]/.test(r)) return null;
-    for (let x = 0; x < w; x++) out.h[l * w + x] = +r[x];
+    const r = String(s.h[l]); if (r.length !== w || /[^0-9a-z]/.test(r)) return null;
+    for (let x = 0; x < w; x++) out.h[l * w + x] = wallValue(r[x]);
   }
   for (let z = 0; z < h; z++) {
-    const r = String(s.v[z]); if (r.length !== w + 1 || /[^0-9]/.test(r)) return null;
-    for (let l = 0; l <= w; l++) out.v[z * (w + 1) + l] = +r[l];
+    const r = String(s.v[z]); if (r.length !== w + 1 || /[^0-9a-z]/.test(r)) return null;
+    for (let l = 0; l <= w; l++) out.v[z * (w + 1) + l] = wallValue(r[l]);
   }
   return out;
 }

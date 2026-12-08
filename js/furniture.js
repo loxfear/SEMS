@@ -148,8 +148,10 @@ export const FURNITURE = {
   wheeliebin: { name: 'Wheelie bin', icon: '🗑️', cat: 'outdoor', price: 40, use: ROUND, actions: [
     act('binsout', 'Put the bins out (the street is watching)', '🗑️', 'use', 4, { fun: 1, social: 0.5 }),
     act('binrummage', "Rummage in it for anything good", '🍌', 'use', 5, { hunger: 3, hygiene: -5, fun: 1 })] },
-  fence: { name: 'Garden fence', icon: '🪵', cat: 'outdoor', price: 25, use: [[0, 1], [0, -1]] },
-  gardenwall: { name: 'Low brick wall', icon: '🧱', cat: 'outdoor', price: 45, use: [[0, 1], [0, -1]], actions: [
+  // (fences and low walls are drawn with the wall tool now: these two aren't in the shop any more, but the ones already
+  // out there stay, and a mended falling-down fence still turns into one)
+  fence: { name: 'Garden fence', icon: '🪵', cat: 'retired', price: 25, use: [[0, 1], [0, -1]] },
+  gardenwall: { name: 'Low brick wall', icon: '🧱', cat: 'retired', price: 45, use: [[0, 1], [0, -1]], actions: [
     sit('wallsit', 'Sit on the wall and judge passers-by', '🧐', { fun: 2, social: 1 }, { dur: 12 })], seat: { p: [0, 0.05], y: 0.18, face: 'front' } },
   gardengate: { name: 'Garden gate', icon: '🚪', cat: 'outdoor', price: 60, block: false, use: [[0, 1], [0, -1]] },
   rottenfence: { name: 'Falling-down fence', icon: '🪵', cat: 'junk', junk: true, haul: 20, price: 0, fixTo: 'fence', fixCost: 10, use: [[0, 1], [0, -1]], yard: true, actions: [

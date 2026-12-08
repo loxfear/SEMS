@@ -13,7 +13,7 @@ import { Neighbors, LOCALS, POSTIE } from './neighbors.js';
 import { Party, CRASHERS, COP, PARTY_COST, PARTY_MS, VERDICTS, VISIT_MOVES } from './party.js';
 import { VISITS, VISITORS, STORY_LINES, CALLS, pickVisit, sanitizeVis } from './visits.js';
 import { World, CATALOG, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, UPPER_CHARS, ACTION_ICONS, W, H, OX, OZ, BASE_H,
-  tileCenter, tileToWorld, worldToTile, LEVEL_H, MAX_LEVELS, setSeasonLook, openingEdge } from './world.js';
+  tileCenter, tileToWorld, worldToTile, LEVEL_H, MAX_LEVELS, setSeasonLook, openingEdge, WALL_FINISHES } from './world.js';
 import { findPath } from './path.js';
 import { Avatar, PALETTE, HAIR_STYLES, DEFAULT_LOOK, ACCESSORIES, CLOTHES, sanitizeLook } from './avatar.js';
 import { BuildMode } from './build.js';
@@ -2712,8 +2712,8 @@ function applyOpHere(op, l) {
     case 'roof': if (!world.setRoof({ s: op.s, c: op.c })) return false; break;
     case 'walls': {
       // a straight run of wall segments: 'h' along line z from x, 'v' along line x from z
-      // on = the finish (1-9, see WALL_FINISHES) or 0 to knock it down; paint = only refinish walls that are already there
-      const o = op.o === 'v' ? 'v' : 'h', n = Math.min(Math.max(op.n | 0, 1), Math.max(W, H)), fin = Math.min(9, Math.max(0, op.on | 0));
+      // on = the finish (see WALL_FINISHES) or 0 to knock it down; paint = only refinish walls that are already there
+      const o = op.o === 'v' ? 'v' : 'h', n = Math.min(Math.max(op.n | 0, 1), Math.max(W, H)), fin = Math.min(WALL_FINISHES.length - 1, Math.max(0, op.on | 0));
       let changed = false; const doors = [];
       for (let i = 0; i < n; i++) {
         const x = (op.x | 0) + (o === 'h' ? i : 0), z = (op.z | 0) + (o === 'v' ? i : 0);

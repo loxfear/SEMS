@@ -3,7 +3,7 @@
 // There are three kinds of house to buy (see TIERS): wrecks, fixer-uppers and luxury homes, each on its own
 // floor plan, each with its own run of themes.
 import { CATALOG, BASE_LAYOUT, DEFAULT_ITEMS, DEFAULT_WINDOWS, openingEdge, footprint, padLayout, LAND_PRICE, BASE_W as W, BASE_H as H, FLOOR_TYPES, WALL_FINISHES, DAMP } from './world.js';
-import { wallsFromStrings, wallsToStrings, wallBetween, emptyWalls } from './walls.js';
+import { wallsFromStrings, wallsToStrings, wallBetween, emptyWalls, wallValue } from './walls.js';
 // Every house is built on the starting lot (22x20) and then placed in the middle of the map.
 
 /** The kinds of house you can buy. */
@@ -356,7 +356,7 @@ export function houseValue(layout) {
   }
   for (const row of [...(layout.walls?.h || []), ...(layout.walls?.v || [])]) for (const c of row) {
     if (c === '0') continue;
-    v += c === String(DAMP) ? -30 : 5 + Math.round((WALL_FINISHES[+c]?.price || 0) * 0.6);
+    v += c === String(DAMP) ? -30 : 5 + Math.round((WALL_FINISHES[wallValue(c)]?.price || 0) * 0.6);
   }
   return Math.max(500, v);
 }

@@ -271,6 +271,9 @@ export const CATALOG = {
   stairs: { name: 'Stairs', icon: '🪜', cat: 'stairs', w: 1, d: 3, stairs: true, use: [[0, 3]] },
 };
 Object.assign(CATALOG, FURNITURE);
+// Everything in the shop has its own painted picture in the build menu (assets/icons/png/f_<type>.webp), not a
+// borrowed emoji (the pets have theirs already). Junk is added below, so it keeps its emoji.
+for (const [t, d] of Object.entries(CATALOG)) if (!d.art && CATEGORIES.some(c => c.id === d.cat)) d.art = 'f_' + t;
 const PRICES_EARLY = {window: 90, fridge: 300, stove: 250, ksink: 120, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, bed: 400, desk: 450};
 // ---------------------------------------------------------------------------
 // Junk and broken stuff found in run-down houses. Not for sale in build mode

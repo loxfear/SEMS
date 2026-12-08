@@ -86,19 +86,3 @@ export function bushGeometry(R = Math.random, colors = ['#4f8a3a', '#6aa84c', '#
   return { leaves: mergeGeometries(leaves), pieces };
 }
 
-/** A tuft of grass: a few thin blades fanning out from one spot, dark at the root and light at the tips. About 0.15 m tall. */
-export function tuftGeometry(base = '#6f8c3c', tip = '#b4c86a') {
-  const pos = [], col = [], b = new THREE.Color(base), t = new THREE.Color(tip), N = 8;
-  for (let i = 0; i < N; i++) {
-    const a = (i / N) * Math.PI * 2 + i * 0.7, lean = 0.04 + (i % 3) * 0.025, h = 0.11 + ((i * 37) % 5) * 0.018, w = 0.028;
-    const cx = Math.cos(a), cz = Math.sin(a), px = -cz * w, pz = cx * w; // (the blade's width runs across the way it leans)
-    pos.push(px, 0, pz, -px, 0, -pz, cx * lean, h, cz * lean);
-    b.toArray(col, col.length); b.toArray(col, col.length); t.toArray(col, col.length);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.computeVertexNormals();
-  // the blades are lit like the ground they grow from (straight up), not edge-on
-  const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
-  return g;
-}

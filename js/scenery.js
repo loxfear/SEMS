@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { toon, noOutline } from './toon.js';
 import { W, H, mergeStatic } from './world.js';
 import { TEX, painted } from './textures.js';
-import { treeGeometry, bushGeometry, tuftGeometry } from './trees.js';
+import { treeGeometry, bushGeometry } from './trees.js';
+import { tuftMesh, tuftMaterial } from './tufts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const HALF_W = W / 2, HALF_H = H / 2;
@@ -204,17 +205,15 @@ export class Scenery {
 
     this.group.add(trees); // (after the merge: kept apart, with their own colours and the outline)
 
-    // Grass tufts over the ground near the lot (further out, the fog and the distance hide them anyway)
+    // Grass tufts: a few painted ones over the ground near the lot (tufts.js)
     const tuftSpots = [];
-    for (let tries = 0; tries < 12000 && tuftSpots.length < 5000; tries++) {
-      const a = R() * Math.PI * 2, r = Math.sqrt(R()) * 55, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    for (let tries = 0; tries < 3000 && tuftSpots.length < 140; tries++) {
+      const a = R() * Math.PI * 2, r = Math.sqrt(R()) * 34, x = Math.cos(a) * r, z = Math.sin(a) * r;
       if ((Math.abs(x) < HALF_W + 0.2 && Math.abs(z) < HALF_H + 0.2) || Math.abs(z - roadZ) < 3.7 || spots.some(([sx, sz]) => Math.abs(x - sx) < 4.6 && Math.abs(z - sz) < 4.2)) continue;
-      tuftSpots.push([x, z]);
+      tuftSpots.push([x, 0, z, 0.5 + R() * 0.3, Math.floor(R() * 6)]);
     }
-    this.tufts = noOutline(toon({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide }));
-    const tufts = new THREE.InstancedMesh(tuftGeometry(), this.tufts, tuftSpots.length), sc = new THREE.Vector3();
-    tuftSpots.forEach(([x, z], i) => { const s = 0.8 + R() * 0.8; tufts.setMatrixAt(i, m4t.compose(new THREE.Vector3(x, 0, z), qt.setFromAxisAngle(up, R() * 6.28), sc.set(s, s * (0.8 + R() * 0.5), s))); });
-    tufts.receiveShadow = true; this.group.add(tufts);
+    this.tufts = tuftMaterial();
+    this.group.add(tuftMesh(tuftSpots, this.tufts));
 
     // Nothing out here can be tapped or walked on
     this.group.traverse(o => { o.raycast = () => {}; });

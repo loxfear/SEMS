@@ -210,7 +210,7 @@ export class Scenery {
     for (let tries = 0; tries < 3000 && tuftSpots.length < 140; tries++) {
       const a = R() * Math.PI * 2, r = Math.sqrt(R()) * 34, x = Math.cos(a) * r, z = Math.sin(a) * r;
       if ((Math.abs(x) < HALF_W + 0.2 && Math.abs(z) < HALF_H + 0.2) || Math.abs(z - roadZ) < 3.7 || spots.some(([sx, sz]) => Math.abs(x - sx) < 4.6 && Math.abs(z - sz) < 4.2)) continue;
-      tuftSpots.push([x, 0, z, 0.5 + R() * 0.3, Math.floor(R() * 6)]);
+      tuftSpots.push([x, 0, z, 0.6 + R() * 0.35, Math.floor(R() * 6)]);
     }
     this.tufts = tuftMaterial();
     this.group.add(tuftMesh(tuftSpots, this.tufts));

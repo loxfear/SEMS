@@ -74,13 +74,13 @@ export function plantGame(o, c) {
   const SCOOPS = 4, HX = 180, HY = 264;
   const PILE = [[96, 262], [122, 263], [146, 261], [108, 251], [134, 251], [84, 256], [121, 241], [158, 256]]; // (where the clods land)
   const DIMPLES = [[HX - 15, HY + 1], [HX, HY + 3], [HX + 15, HY + 1]];
-  let stage = 'dig', grip = false, inHole = false, pour = 0, scoops = 0, lift = 0, cover = 0, water = 0, held = false, perfect = false, wait = 0, prev = null, px = 180, py = 170, drops = [], pat = 0;
+  let stage = 'dig', grip = false, inHole = false, pour = 0, scoops = 0, lift = 0, cover = 0, water = 0, held = false, perfect = false, wait = 0, prev = null, px = 180, py = 170, drops = [], pat = 0, dig = 0, dug = false;
   const clods = [], bits = [], seeds = [], glows = [];
   const next = (st, hint) => { stage = st; grip = false; inHole = false; o.hint(hint); o.sound('ding', 0.5); }; // (the next tool waits where it is till you press again)
   const REST = [292, 168]; // (where a tool hovers till you pick it up)
   const inZone = (x, y) => ((x - HX) / 115) ** 2 + ((y - HY - 2) / 50) ** 2 < 1; // (the trowel's in the soil)
   const burst = (x, y, color, n, sp = 120) => { for (let i = 0; i < n; i++) { const a = -Math.PI * Math.random(); bits.push({ x, y, vx: Math.cos(a) * sp * (0.4 + Math.random()), vy: Math.sin(a) * sp * (0.5 + Math.random()), r: 1.5 + Math.random() * 2.5, c: color, life: 0.6 + Math.random() * 0.3 }); } };
-  o.hint('Dig a hole: push the trowel into the soil, then pull it back out');
+  o.hint('Dig a hole: hold the trowel in the soil (or push it in and pull it out)');
   o.scene('farm_grow');
   const scoop = () => { // (one scoop: two clods fly out onto the pile)
     scoops++; lift = 1; o.sound('step', 3);
@@ -110,7 +110,7 @@ export function plantGame(o, c) {
   return {
     down(x, y) {
       px = x; py = y; prev = [x, y]; grip = true;
-      if (stage === 'dig' && inZone(x, y)) { inHole = true; o.sound('tick', 0.8); }
+      if (stage === 'dig' && inZone(x, y)) { inHole = true; dig = 0; dug = false; o.sound('tick', 0.8); }
       if (stage === 'seed') pour = 0.15; // (picked up the packet: the first one falls out almost straight away)
       if (stage === 'water') held = true;
     },
@@ -120,8 +120,8 @@ export function plantGame(o, c) {
         if (stage === 'seed') pour -= d / 500; // (shaking it pours them quicker)
         if (stage === 'dig' && grip) { // in, then out again: one scoop
           const z = inZone(x, y);
-          if (!inHole && z) { inHole = true; o.sound('tick', 0.8); burst(x, HY - 2, '#5a3d2b', 3, 60); }
-          else if (inHole && !z) { inHole = false; scoop(); }
+          if (!inHole && z) { inHole = true; dig = 0; dug = false; o.sound('tick', 0.8); burst(x, HY - 2, '#5a3d2b', 3, 60); }
+          else if (inHole && !z) { inHole = false; if (!dug) scoop(); } // (pulled out before it dug one by itself)
         }
         if (stage === 'cover' && grip) {
           cover += d / 420;
@@ -133,11 +133,12 @@ export function plantGame(o, c) {
       px = x; py = y;
     },
     up() {
-      if (stage === 'dig' && grip && inHole) scoop(); // (lifting it straight out counts too)
+      if (stage === 'dig' && grip && inHole && !dug) scoop(); // (lifting it straight out counts too)
       prev = null; grip = false; inHole = false; if (stage === 'water' && held) doneWater();
     },
     step(dt) {
       lift = Math.max(0, lift - dt * 4); pat = Math.max(0, pat - dt * 3);
+      if (stage === 'dig' && grip && inHole && (dig += dt) >= 1) { dig = 0; dug = true; scoop(); } // (or just hold it in the soil: a scoop a second)
       for (const k of clods) {
         if (k.state === 'fly' || k.state === 'back') {
           k.t += dt; const t = clamp(k.t / k.dur, 0, 1), tx = k.tx, ty = k.ty;

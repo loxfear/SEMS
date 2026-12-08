@@ -213,7 +213,8 @@ export class Scenery {
       if ((Math.abs(x) < HALF_W + 0.2 && Math.abs(z) < HALF_H + 0.2) || Math.abs(z - roadZ) < 3.7 || spots.some(([sx, sz]) => Math.abs(x - sx) < 4.6 && Math.abs(z - sz) < 4.2)) continue;
       tuftSpots.push([x, 0, z, 0.4 + R() * 0.2, Math.floor(R() * 4)]);
     }
-    this.tufts = tuftMaterial();
+    // coloured by the ground under each one (the ground's uv: x + 160 across, 160 - z down, one texture a metre)
+    this.tufts = tuftMaterial(ground.material.color, { map: grassTex, scale: [1, -1], offset: [160, 160] });
     this.group.add(tuftMesh(tuftSpots, this.tufts));
 
     // Nothing out here can be tapped or walked on
@@ -226,6 +227,7 @@ export class Scenery {
     const t = TEX.grass.clone(); t.repeat.set(320, 320); t.userData.painted = true;
     this.grassTex.dispose(); this.grassTex = this.ground.material.map = t;
     this.ground.material.color.set('#fbfdf0');
+    this.tufts.userData.setGround({ map: t, scale: [1, -1], offset: [160, 160] }); this.tufts.color.copy(this.ground.material.color);
   }
 
   /** Neighbors turn their lights on at night. */
@@ -233,7 +235,7 @@ export class Scenery {
   setSeason(t) {
     this.ground.material.color.set('#8fa556').multiply(new THREE.Color(t.grass));
     this.leaves.color.set(t.far);
-    this.tufts.color.set(t.grass);
+    this.tufts.color.copy(this.ground.material.color); // (the same as the ground under them)
   }
   setNight(night) {
     for (const g of this.windows) g.emissiveIntensity = night ? 0.9 : 0;

@@ -40,7 +40,7 @@
   "js/pointer.js": "46d659dbd3",
   "js/pub.js": "d989bef36e",
   "js/push.js": "7efbab257d",
-  "js/scenery.js": "20367ab48a",
+  "js/scenery.js": "dab30c68b3",
   "js/shifts.js": "33cb9556d9",
   "js/showhome.js": "44e21367ad",
   "js/sky.js": "d85c1e571e",
@@ -52,12 +52,12 @@
   "js/traits.js": "cb3be590ed",
   "js/trees.js": "d0606e6fa1",
   "js/trophies.js": "467c63522a",
-  "js/tufts.js": "6e5ee2abb5",
+  "js/tufts.js": "8244311c08",
   "js/viewport.js": "e095545e75",
   "js/visits.js": "f4b5301ca2",
   "js/walls.js": "ca93fcfdbb",
   "js/weather.js": "d09f3c27bd",
-  "js/world.js": "94271762f5",
+  "js/world.js": "89d1ef35a1",
   "assets/models/body.glb": "1ffa3cddf9",
   "assets/textures/carpet.jpg": "1e745a020f",
   "assets/textures/cherry.jpg": "c2872f1f67",
@@ -71,5 +71,5 @@
   "assets/textures/wall.jpg": "fb29828d21",
   "assets/textures/walnut.jpg": "50f16c5c71",
   "assets/textures/wood.jpg": "697d18e0c3",
-  "assets/textures/tufts.webp": "fba37c072c"
+  "assets/textures/tufts.webp": "7e91e81a96"
 }

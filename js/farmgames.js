@@ -71,7 +71,7 @@ function pot(g, wet = 0) {
 // Nothing to fail: every scoop, tap and swipe moves it on. Dig = scoop and fling clods onto a pile, seeds = each one
 // snaps into a little dimple in the hole, cover = swipe the pile back in. Only the watering's judged (see doneWater).
 // The soil (the hole's colours, light to dark) and a ragged blob of it: an ellipse with a seeded wobble round its edge
-const SOIL = ['#74402a', '#52281a', '#2a120a']; // (the painted pot's soil is #52271a)
+const SOIL = ['#5d2b1b', '#3f1d12', '#2b140d', '#522618']; // (the painted pot's soil is #522618: these are it lighter and darker, the same hue and saturation)
 function lumpy(g, x, y, rx, ry, color, seed, jag = 0.2, ink = null) {
   const n = 22; g.beginPath();
   for (let i = 0; i <= n; i++) { // (a few soft bumps round it, not spikes)
@@ -188,7 +188,7 @@ export function plantGame(o, c) {
         lumpy(g, HX, HY, 10 + open * 30, 4 + open * 9, SOIL[0], 3, 0.16);
         lumpy(g, HX, HY + 1, 7 + open * 26, 3 + open * 7.5, SOIL[1], 7, 0.2);
         lumpy(g, HX + 1, HY + 2, 4 + open * 18, 2 + open * 5, SOIL[2], 11, 0.24);
-        for (let i = 0; i < 9; i++) { const a = i * 2.39 + 0.5, w = 13 + open * 30; if (open * 9 > i) ell(g, HX + Math.cos(a) * w, HY + Math.sin(a) * (5 + open * 9) * 0.9, 1.6 + (i % 3), 1.2 + (i % 2), i % 2 ? SOIL[0] : SOIL[1]); } // (crumbs kicked up round it)
+        for (let i = 0; i < 9; i++) { const a = i * 2.39 + 0.5, w = 13 + open * 30; if (open * 9 > i) ell(g, HX + Math.cos(a) * w, HY + Math.sin(a) * (5 + open * 9) * 0.9, 1.6 + (i % 3), 1.2 + (i % 2), SOIL[0]); } // (crumbs kicked up round it)
       }
       if (stage === 'seed') for (const [i, [x, y]] of DIMPLES.entries()) if (!seeds.some(s => s.i === i && s.in)) ell(g, x, y, 6 + Math.sin(o.t * 6 + i) * 1, 3, '#ffe68a66'); // (where they go)
       for (const gl of glows) { g.globalAlpha = 1 - gl.a / 0.6; g.strokeStyle = '#ffe68a'; g.lineWidth = 3; g.beginPath(); g.ellipse(gl.x, gl.y, 6 + gl.a * 30, 3 + gl.a * 12, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
@@ -196,11 +196,11 @@ export function plantGame(o, c) {
       for (const k of clods) if (k.state !== 'gone') { // (a crumbly lump of the same soil: ragged, inked, a lighter broken top and a few crumbs)
         g.save(); g.translate(k.x, k.y); g.rotate(k.rot);
         const r = k.r, sd = k.seed, lumps = [[0, 0, 0.8], [r * 0.5, -r * 0.15, 0.6], [-r * 0.5, r * 0.05, 0.55], [r * 0.1, -r * 0.4, 0.5]]; // (a few lumps stuck together)
-        for (const [lx, ly, f] of lumps) lumpy(g, lx, ly, r * f, r * f * 0.8, '#1c0c06', sd + lx, 0.25); // (the ink: each lump a touch bigger, dark)
-        for (const [lx, ly, f] of lumps) lumpy(g, lx, ly, r * f - 2, r * f * 0.8 - 2, SOIL[1], sd + lx, 0.25);
-        for (const [lx, ly, f] of lumps) lumpy(g, lx - r * f * 0.2, ly - r * f * 0.25, r * f * 0.55, r * f * 0.35, SOIL[0], sd + ly, 0.3); // (lit tops)
+        for (const [lx, ly, f] of lumps) lumpy(g, lx, ly + 2.5, r * f, r * f * 0.8, SOIL[1], sd + lx, 0.22); // (a darker underside, so it stands out from the soil it sits on)
+        for (const [lx, ly, f] of lumps) lumpy(g, lx, ly, r * f, r * f * 0.8, SOIL[3], sd + lx, 0.22); // (flat, the soil's own colour)
+        lumpy(g, -r * 0.1, -r * 0.3, r * 0.5, r * 0.25, SOIL[0], sd, 0.2); // (and a little lighter on top)
         g.restore();
-        if (k.state === 'pile') for (let i = 0; i < 3; i++) ell(g, k.x + Math.cos(sd * 3 + i * 2) * r * 1.3, k.y + r * 0.6 + Math.sin(sd + i) * 2, 1.5, 1.2, SOIL[i % 2]);
+        if (k.state === 'pile') for (let i = 0; i < 2; i++) ell(g, k.x + Math.cos(sd * 3 + i * 2) * r * 1.3, k.y + r * 0.6 + Math.sin(sd + i) * 2, 1.5, 1.2, SOIL[3]);
       }
       for (const bt of bits) { g.globalAlpha = clamp(bt.life * 2, 0, 1); ell(g, bt.x, bt.y, bt.r, bt.r, bt.c); }
       g.globalAlpha = 1;

@@ -158,6 +158,16 @@ const loadBody = () => new GLTFLoader().loadAsync('assets/models/body.glb');
 }).catch(() => { /* no model: keep the built-in body */ });
 const BONE_FOR = { spine: 'torso', head: 'head', legL: 'legL', legR: 'legR', armL: 'armL', armR: 'armR', forearmL: 'foreL', forearmR: 'foreR', shinL: 'shinL', shinR: 'shinR' };
 const _q = new THREE.Quaternion();
+// The telly-style pixelated blur over the naughty bits while someone's in the shower (see setBare): one texture for everyone
+let CENSOR = null;
+function censorMat() {
+  if (CENSOR) return CENSOR;
+  const c = document.createElement('canvas'); c.width = c.height = 6; const g = c.getContext('2d');
+  const tones = ['#e8b89a', '#d9a283', '#f0c8ac', '#c98f72', '#f3d4be', '#b97c62'];
+  for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) { g.fillStyle = tones[(x * 7 + y * 13 + x * y) % tones.length]; g.fillRect(x, y, 1, 1); }
+  const tex = new THREE.CanvasTexture(c); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.colorSpace = THREE.SRGBColorSpace;
+  return (CENSOR = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+}
 
 export class Avatar {
   constructor(id, name, look, isMe = false) {
@@ -375,7 +385,7 @@ export class Avatar {
   paintBody() {
     if (!this.bodyMeshes?.length || !this.look) return;
     // which of the hand-made clothes are on (see OUTFIT_KIT): the rest of the body's triangles are left out
-    const L = this.look, has = (n) => n && BODY_PARTS.some(p => p.piece === n);
+    const L = this.look, bare = this.bare, has = (n) => !bare && n && BODY_PARTS.some(p => p.piece === n); // (bare: in the shower, see setBare)
     const top = has(OUTFIT_KIT.top[L.top]) ? OUTFIT_KIT.top[L.top] : null, bottom = has(OUTFIT_KIT.bottom[L.bottom]) ? OUTFIT_KIT.bottom[L.bottom] : null;
     const shoes = has(OUTFIT_KIT.shoes[L.shoes]) ? OUTFIT_KIT.shoes[L.shoes] : null, over = top && CLOTHES.top[L.top].open;
     const shown = (p) => p.piece ? p.piece === top || p.piece === bottom || p.piece === shoes
@@ -383,12 +393,13 @@ export class Avatar {
     const key = [top, bottom, shoes].join();
     const cols = { Skin: this.m.skin.color, Pants: this.m.pants.color, Shoes: this.m.shoe.color, Eye: EYE_WHITE.color, Iris: this.m.dark.color,
       Sole: new THREE.Color('#2b2420'), ShirtTrim: this.m.shirt.color.clone().multiplyScalar(0.72), PantsTrim: this.m.pants.color.clone().multiplyScalar(0.8) };
+    if (bare) for (const k of ['Pants', 'Shoes', 'Sole', 'ShirtTrim', 'PantsTrim']) cols[k] = this.m.skin.color;
     for (const m of this.bodyMeshes) {
       const { color } = m.geometry.attributes;
       for (const p of BODY_PARTS) {
         if (!shown(p)) continue;
         // the body's own Shirt is the undershirt under an open top
-        const c = p.name === 'Shirt' ? (p.piece || !over ? this.m.shirt : this.m.inner).color : cols[p.name] || kitMat(p.name).color;
+        const c = p.name === 'Shirt' ? (bare ? this.m.skin : p.piece || !over ? this.m.shirt : this.m.inner).color : cols[p.name] || kitMat(p.name).color;
         for (let i = p.from; i < p.from + p.n; i++) color.setXYZ(i, c.r, c.g, c.b);
       }
       color.needsUpdate = true;
@@ -404,6 +415,25 @@ export class Avatar {
       m.geometry.setIndex(OUTFIT_INDEX.get(key));
     }
     this.handClothes = { top, bottom, shoes };
+  }
+
+  /** Out of their clothes (in the shower) or back in them. Skin where the clothes were, and a pixelated blur, like on telly. */
+  setBare(on) {
+    this.bare = on;
+    this.paintBody();
+    for (const g of [this.clothes, ...this.legWear, ...this.armWear]) g.visible = !on;
+    if (this.kit) this.kit.hats.forEach((h, i) => h && (h.visible = !on && i === this.look.hat)); // (hat off too)
+    if (on && !this.censor) {
+      this.censor = new THREE.Group(); this.torso.add(this.censor);
+      const blur = (w, h, y, z, back) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), censorMat()); m.position.set(0, y, z); if (back) m.rotation.y = Math.PI; this.censor.add(m); return m; };
+      const [, d] = this.torsoAt(0.66);
+      blur(0.18, 0.12, -0.035, d + 0.04); blur(0.19, 0.12, -0.03, -d - 0.05, true); // (front and back)
+      this.censorChest = blur(0.2, 0.08, 0.36, 0.1);
+    }
+    if (this.censor) {
+      this.censor.visible = on;
+      if (on) { const [, d] = this.torsoAt(0.95); this.censorChest.visible = this.look.form === 1; this.censorChest.position.z = d + 0.045; }
+    }
   }
 
   /** Body shape from the look: male/female form, build, height. */
@@ -668,6 +698,7 @@ export class Avatar {
   update(dt) {
     this.t += dt;
     const t = this.t;
+    if ((this.anim === 'shower') !== !!this.bare) this.setBare(this.anim === 'shower'); // (nobody showers in their clothes)
 
     // Movement
     if (this.path.length) {

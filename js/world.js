@@ -2196,6 +2196,8 @@ export class World {
       const list = [];
       for (const p of low) {
         const m = buildModel(WALL_FINISHES[p.fin].model); m.position.set(p.x, y0, p.z); if (p.o === 'v') m.rotation.y = Math.PI / 2;
+        let h = (p.ex * 73856093) ^ (p.ez * 19349663) ^ (p.o === 'v' ? 83492791 : 0); // each plank leans a little, the same way every time
+        m.traverse(o => { if (o.userData.plank) { h = (h * 1103515245 + 12345) & 0x7fffffff; o.rotation.z = (h / 0x7fffffff - 0.5) * 0.12; } });
         m.updateMatrixWorld(true); m.traverse(o => { if (o.isMesh) list.push({ o, matrix: o.matrixWorld }); });
       }
       const { meshes, left } = mergeMeshes(list, true);

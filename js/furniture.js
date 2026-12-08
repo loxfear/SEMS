@@ -552,7 +552,7 @@ export function furnitureModels({ box, cyl, blob, mat }) {
     },
     fence(g) {
       box(g, 1.0, 0.06, 0.04, '#7a4f2e', 0, 0.3, -0.03); box(g, 1.0, 0.06, 0.04, '#7a4f2e', 0, 0.78, -0.03);
-      for (let i = 0; i < 6; i++) box(g, 0.13, 0.98 + (i % 2) * 0.04, 0.03, i % 3 ? '#9a6a42' : '#8a5c38', -0.42 + i * 0.168, 0.5, 0);
+      for (let i = 0; i < 6; i++) box(g, 0.112, 0.98 + (i % 2) * 0.04, 0.03, i % 3 ? '#9a6a42' : '#8a5c38', -0.42 + i * 0.168, 0.5, 0).userData.plank = true; // (fences drawn with the Fences tab lean each plank a little, see _buildLevel)
     },
     rottenfence(g) {
       box(g, 1.0, 0.06, 0.04, '#5e4b3a', 0, 0.3, -0.03).rotation.z = 0.12;

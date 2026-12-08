@@ -197,6 +197,50 @@ export const CONVOS = {
       ['Was it Dave?', "I can't say. ...It was Dave.", 9],
       ["I'm worried that's possible.", "Me too, love. Me too. Every single shift.", 8, { trait: 'worrier' }]] },
   ],
+  ted: [
+    { say: "Your boiler. I could hear it from the road. It's saying goodbye.", re: [
+      ['Can you fix it?', "Course I can. Tuesday. Probably. Have you got biscuits?", 6],
+      ["It's always done that.", "So's my knee. Doesn't mean it's good news.", 3],
+      ["How much?", "*sucks teeth for eleven seconds* ...How much have you got?", 2],
+      ["I'll do it myself.", "Respect. Ring me when it's on fire. Mates' rates.", 8, { trait: 'bodger' }]] },
+    { say: "I've got a van full of stuff I took out of other people's houses. Want a sink?", re: [
+      ['What sort of sink?', "A good one. Mostly. It's only got one crack and it's a nice crack.", 5],
+      ['Are they finished with it?', "...They will be.", 3],
+      ['I want everything.', "Now THAT'S a customer. Cash only. Don't tell my wife.", 9, { trait: 'chancer' }]] },
+  ],
+  mags: [
+    { say: "Give us your hand, love. ...Oh. Oh dear. Oh, that's a long line. That's a VERY long line.", re: [
+      ['Is that good?', "Depends. Do you like surprises? Wet ones?", 6],
+      ['What does it mean?', "You're going to live forever, or you've got biro on your hand.", 4],
+      ['Read the other one.', "Ooh. A tall dark stranger. ...It's Terry. Sorry.", 8],
+      ['The moon told me you\'d say that.', "...You've got the gift. I KNEW you had the gift.", 11, { trait: 'moon' }]] },
+    { say: "I had a dream about your house. It was full of ducks. Don't buy any ducks.", re: [
+      ["I wasn't going to.", "That's what they all say. Then: ducks.", 5],
+      ['What sort of ducks?', "Angry ones. Wearing little hats. It means money. Or ducks.", 7],
+      ["Are you making this up?", "Everything's made up, love. I just do it out loud.", 3]] },
+  ],
+  wendy: [
+    { say: "Would you like to hold Baby? He's ever so friendly. Mostly.", re: [
+      ['Go on then.', "Ah! He likes you! That's his happy bite.", 8],
+      ["That's a ferret, Wendy.", "He's a BABY. A hairy, bitey baby. Like all of them.", 3],
+      ["What does he eat?", "Anything. Anything at all. Have you still got all your keys?", 5],
+      ["Babies are the worst.", "*gasps* ...You're right. He bit the vicar yesterday.", 6, { trait: 'worrier' }]] },
+    { say: "Baby's got a playdate with Karen's cat. I'm not sure the cat knows.", re: [
+      ['That will end badly.', "It'll end in a hedge. They always end in a hedge.", 6],
+      ['Can I come?', "Bring a towel. And a first aid kit. And a camera.", 9],
+      ["Does Karen know?", "Karen doesn't know anything. That's the fun.", 7, { trait: 'chancer' }]] },
+  ],
+  terry: [
+    { say: "Somebody's going round telling people I'm dead. I'm not, am I? I don't feel dead.", re: [
+      ['You look very alive, Terry.', "Thanks. I moisturise. Nobody believes me.", 8],
+      ["That... might have been me.", "*long silence* ...I'm not cross. I'm a bit sad. Want a scone?", 4],
+      ["Who'd say that?", "Exactly. Who would. I'll find them. Then I'll bake for them till they feel bad.", 6]] },
+    { say: "I've knitted the whole street a jumper each. Yours has got a duck on it. Mags said ducks.", re: [
+      ["I love it.", "*welling up* ...Nobody ever says that. Come here.", 10, { r: 1 }],
+      ["Why a duck?", "Mags said ducks. You don't argue with Mags.", 5],
+      ["It's a bit tight.", "That's the duck. The duck's snug.", 3],
+      ['Teach me to knit.', "Really? Oh, Terry's got a pupil. Terry's got a PUPIL.", 12, { trait: 'romantic', r: 2 }]] },
+  ],
   postie: [
     { say: "I don't read your post. But if I did, I'd say ring your sister.", re: [
       ['I have a sister?', "You've got two. One's got lovely handwriting.", 5],
@@ -386,6 +430,13 @@ export const CHATS = [
   { who: ['roxy', 'dave'], say: ["Dave. How many grapes is it today?", "None! ...In the nose.", "Right. Don't tell me. I'm off duty."] },
   { who: ['derek', 'gary'], say: ["Can I sweep your lawn?", "If you leave one hole, Derek, ONE HOLE—", "It'll be one hole. A big one."] },
   { who: ['kyle', 'jen'], say: ["Race you!", "You're on a SCOOTER, Kyle.", "...Race you though?"] },
+  { who: ['ted', 'gary'], say: ["Who did your lawn, Gary?", "I did.", "*sucks teeth* ...Right. Right. I'm not saying anything."] },
+  { who: ['mags', 'terry'], say: ["I see a tall, dark stranger in your future, Terry.", "That's my reflection, Mags.", "...Then I see a lot of you."] },
+  { who: ['terry', 'mags'], say: ["Mags. Will I ever find love?", "Yes, Terry.", "When?", "Thursday. Bring scones."] },
+  { who: ['wendy', 'karen'], say: ["Say hello to Baby, Karen!", "That is a FERRET.", "He can hear you, Karen."] },
+  { who: ['ted', 'derek'], say: ["Found anything good, Derek?", "Your spirit level. From 1998.", "That's where it went!"] },
+  { who: ['wendy', 'roxy'], say: ["Roxy, is it normal for Baby to eat a whole sock?", "Is Baby a baby or a ferret today?", "...Ferret.", "Then yes."] },
+  { who: ['terry', 'dave'], say: ["Dave. You're in my hedge again.", "Terry. I love you, man.", "I know, Dave. Come on. Up you get."] },
   { say: ["Do you come here often?", "I live here.", "Do you?", "...No."] },
   { say: ["My doctor says I've got to cut down.", "On what?", "She just pointed at all of me."] },
   { say: ["Whose baby is that?", "That's a ham.", "It's got your nose."] },

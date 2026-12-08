@@ -337,6 +337,44 @@ export const VISITS = [
         lose: { text: 'You found a bone. You both agreed never to talk about the bone.', mood: 'haunted', rel: { f: 4 }, say: 'Chicken. Big chicken.', then: 'dig' } },
       { icon: '🚿', label: 'Turn the hose on him', win: { text: 'He ran off beeping.', needs: { fun: 20 }, rel: { f: -8 }, say: 'I\'m telling the Romans!', then: 'storm' } },
     ], ignore: { text: 'Derek dug three holes anyway and left a note: "SORRY, MOON WAS WRONG".', junk: 'hole', then: 'dig' } },
+  // ---- the newer lot: Ted, Mags, Wendy and Big Terry ----
+  { id: 'quote', who: ['ted'], icon: '🔧', title: 'Ted has seen your gutter', at: 'door', when: (c) => day(c) && c.hour < 15,
+    knock: 'Tradesman Ted is at the door, sucking his teeth at your house.',
+    text: '"Saw your gutter from the road. That\'s a job, that is. I could do it now, cash, no questions. Well, one question: biscuits?"', choices: [
+      { icon: '🪙', label: 'Hire him', cost: 80, odds: 0.5, win: { text: 'He fixed the gutter. And the fence. And somehow your tax return.', mood: 'handy', rel: { f: 6 }, say: "Lovely job. Ring me when the next thing breaks. It will.", then: 'leave' },
+        lose: { text: 'He took the money, ate your biscuits and said "back Tuesday". It is never Tuesday.', mood: 'robbed', rel: { f: -2 }, say: 'Tuesday! Definitely Tuesday.', then: 'fridge', ms: 60000 } },
+      { icon: '🤝', label: 'Haggle', skill: 'charisma', odds: 0.4, win: { text: 'Done for 🪙30 and a bacon sandwich. He even swept up.', money: -30, mood: 'handy', rel: { f: 4 }, say: "You drive a hard bargain. Softer than my last one.", then: 'leave' },
+        lose: { text: 'He doubled the price for "attitude" and you paid it, somehow.', money: -60, mood: 'robbed', say: "Attitude's extra. Says so on the van.", then: 'leave' } },
+      { icon: '🙅', label: 'No thanks', win: { text: 'He shook his head very slowly all the way to his van.', rel: { f: -2 }, say: 'Your funeral. Literally, if that gutter goes.', then: 'leave' } },
+    ], ignore: { text: 'Ted left a quote through the door for 🪙900. Under "work done" it says "looked at it".', then: 'leave' } },
+
+  { id: 'reading', who: ['mags'], icon: '🔮', title: 'Mystic Mags is at the door', at: 'door', when: (c) => c.hour >= 17 || c.hour < 1,
+    knock: 'Mystic Mags is on your step with a crystal ball and a card machine.',
+    text: '"I was passing and the ball went cloudy. It only goes cloudy for interesting people. Or damp. Reading? Fifteen. I take contactless."', choices: [
+      { icon: '🔮', label: 'Get a reading', cost: 15, odds: 0.5, win: { text: 'She said you\'d come into money. Ten minutes after she sat down, you found 🪙50 down the sofa.', money: 50, mood: 'lucky', rel: { f: 6 }, say: 'Told you. The ball is never wrong. Except about Terry.', then: 'in', ms: 60000 },
+        lose: { text: 'She looked into the ball, went white, gave you a refund and a long hug.', money: 15, mood: 'haunted', rel: { f: 4 }, say: "Just... be careful on Thursdays. And near ducks.", then: 'leave' } },
+      { icon: '✋', label: 'Read HER palm', skill: 'creativity', odds: 0.4, win: { text: 'You said "a tall, dark stranger". She went bright red. Big Terry is very tall.', mood: 'smug', rel: { f: 10 }, say: 'You\'ve got the gift. Don\'t tell anyone. Specially not Terry.', then: 'leave' },
+        lose: { text: 'You said she\'d fall off something. She fell off your step.', rel: { f: -4 }, say: "I SAW that coming. I didn't think you'd see it too.", then: 'storm' } },
+      { icon: '🚪', label: 'No thanks', win: { text: '"I knew you\'d say that," she said, and left.', then: 'leave' } },
+    ], ignore: { text: 'A card came through the door: "I KNEW YOU WOULDN\'T ANSWER. — M".', then: 'leave' } },
+
+  { id: 'babysit', who: ['wendy'], icon: '🍼', title: 'Wendy needs a babysitter', at: 'door', when: (c) => day(c) && c.hour < 18,
+    knock: 'Wendy is at the door, rocking her pram.',
+    text: '"Could you mind Baby for an hour? I\'ve got Zumba. He\'s no trouble. He\'s a bit of trouble. He\'s a ferret."', choices: [
+      { icon: '🍼', label: 'Mind Baby', odds: 0.5, win: { text: 'Baby slept in your sock drawer the whole time. Wendy gave you 🪙25 and a look of deep trust.', money: 25, rel: { f: 8 }, say: "He likes you! He only bit you once!", then: 'leave' },
+        lose: { text: 'Baby got out. Baby ate a cable. Baby is fine. Your telly is not.', junk: 'stain', mood: 'haunted', rel: { f: 4 }, say: "He's never done that before. He's done that loads.", then: 'leave' } },
+      { icon: '👀', label: 'Look in the pram', win: { text: 'A ferret in a bonnet. It looked back at you. You both understood something.', needs: { fun: 15 }, rel: { f: 2 }, then: 'leave' } },
+      { icon: '🙅', label: 'Say no', win: { text: 'Baby hissed at you as the pram went past.', rel: { f: -4 }, say: 'Baby will remember this.', then: 'storm' } },
+    ], ignore: { text: 'Wendy left Baby on your step with a note: "BACK AT 4". The pram is empty now. Baby is somewhere in your house.', junk: 'poop', then: 'leave' } },
+
+  { id: 'scones', who: ['terry'], icon: '🧁', title: 'Big Terry, with scones', at: 'door', when: (c) => c.night || c.hour >= 20,
+    knock: 'Big Terry is at the door. He is enormous. He is holding a tray of scones.',
+    text: '"Evening. Someone\'s been telling people I\'m dead. Just popping round to say I\'m not. Scone?"', choices: [
+      { icon: '🧁', label: 'Take a scone', win: { text: 'Best scone of your life. He watched you eat it, very pleased.', needs: { hunger: 20 }, rel: { f: 6 }, say: "Jam first. I'm not an animal.", then: 'leave' } },
+      { icon: '☕', label: 'Invite him in for tea', odds: 0.7, win: { text: 'He stayed for tea, knitted you half a scarf and told you about his feelings. Best night in ages.', needs: { social: 30 }, rel: { f: 12 }, say: "This is nice. This is really nice. Can I come again?", then: 'in', ms: 100000 },
+        lose: { text: 'He sat in your armchair and it gave way. He cried. You hugged. It\'s fine.', mood: 'ick', rel: { f: 8 }, say: "I'll buy you a new one. A strong one.", then: 'in', ms: 60000 } },
+      { icon: '🙈', label: 'Pretend you\'re out', win: { text: 'He left the scones on the step with a note: "I know you\'re in. Enjoy x"', needs: { hunger: 10 }, rel: { f: -3 }, then: 'leave' } },
+    ], ignore: { text: 'Big Terry left the scones on the step with a note: "I know you\'re in. Enjoy x"', needs: { hunger: 10 }, then: 'leave' } },
 ];
 
 /** What the street says about the gossip, depending on your side of the story (neighbours say it in passing). */

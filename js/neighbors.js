@@ -45,6 +45,18 @@ export const LOCALS = [
   { id: 'roxy', traits: ['night', 'worrier'], name: 'Nurse Roxy', gait: 'walk', speed: 1.7, hours: [21, 6],
     look: { skin: 4, hair: 4, shirt: 0, pants: 2, style: 4, form: 1, top: 0, shoes: 0, height: 0 },
     lines: ["Twelve-hour shift. Don't talk to me about bodily fluids. I'll talk to YOU about them.", "Is that a rash? Don't show me. I'm off duty.", "I've seen things go into people you would not believe.", 'Wash your hands. I can tell. I can ALWAYS tell.', "Coffee. I need coffee. Or a defibrillator. Either.", "If you're going to do something stupid, do it before seven. I'm on till seven.", 'Your colour looks off. Eat a vegetable. Any of them.'] },
+  { id: 'ted', traits: ['bodger', 'chancer'], name: 'Tradesman Ted', gait: 'walk', speed: 1.1, hours: [7, 15],
+    look: { skin: 2, hair: 1, shirt: 5, pants: 1, style: 5, hat: 1, build: 2, top: 3, shoes: 1 },
+    lines: ["That's a job, that is. That's a BIG job.", "Who did your guttering? Was it a child?", "I'll be back Tuesday. Don't ask which Tuesday.", 'Six sugars. And a biscuit. And another biscuit.', "Cash is fine. Cash is lovely. Cash is the only thing.", "I could have that roof off by lunch. On is another day.", "*Sucks teeth* ...Ooh. Ooh, that's not good."] },
+  { id: 'mags', traits: ['moon', 'charmer'], name: 'Mystic Mags', gait: 'walk', speed: 0.8, hours: [17, 1],
+    look: { skin: 1, hair: 7, shirt: 6, pants: 3, style: 1, form: 1, earrings: 1, top: 1, inner: 5 },
+    lines: ['I sense a great change coming. Or a bus.', "Your aura's lovely. Your gutters aren't.", "The cards say you'll meet a tall stranger. It's Terry. It's always Terry.", "Mercury's in retrograde, love. Don't buy a toaster.", "I knew you'd say that. I didn't hear it, but I knew.", 'Cross my palm with silver. Or a fiver. Or a biscuit.', "I saw your future once. I've been nice to you ever since."] },
+  { id: 'wendy', traits: ['worrier', 'chancer'], name: 'Wendy (and the pram)', gait: 'walk', speed: 0.9, hours: [10, 18],
+    look: { skin: 3, hair: 2, shirt: 0, pants: 2, style: 4, form: 1, top: 4, height: -1 },
+    lines: ["Shh, Baby's sleeping. Don't look in the pram.", "Baby's had a big lunch. Baby had a pigeon.", "He's not a ferret. He's a VERY hairy baby.", "Has anyone seen my keys? Baby likes keys.", "Baby bit the postman. The postman was asking for it.", "We're off to Zumba. Baby loves Zumba.", "Coo! Coo coo! ...He's ignoring me again."] },
+  { id: 'terry', traits: ['loner', 'romantic'], name: 'Big Terry', gait: 'walk', speed: 0.8, hours: [20, 2],
+    look: { skin: 4, hair: 0, shirt: 4, pants: 2, style: 5, build: 2, height: 2, glasses: 1, top: 2, shoes: 1 },
+    lines: ["Evening. Don't worry, I'm much softer than I look.", "People keep ringing me for 'the usual'. The usual's a scone.", "I'm doing a cardigan. Want to feel the wool?", "I've been banned from two pubs. For crying at the jukebox.", 'Lovely night. Lovely, lovely night.', "Mags says I'll meet someone. I've met loads of people. Nobody stays.", "If anyone gives you trouble, mention my name. They'll go very quiet."] },
 ];
 /** The postie brings the mail to your mailbox once a game day, mid-morning. */
 export const POSTIE = { id: 'postie', traits: ['gossip', 'worrier'], name: 'The Postie', gait: 'walk', speed: 1.6, look: { skin: 2, hair: 1, shirt: 7, pants: 1, style: 0, hat: 1, top: 0 },

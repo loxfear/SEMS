@@ -140,6 +140,25 @@ export const EVENTS = [
     { icon: '🪙', label: 'Keep it quiet', win: { text: 'Your secret. Yours and Nan\'s.', money: 20, mood: 'lucky' } },
     { icon: '📞', label: 'Ring her to say thanks', win: { text: 'Forty minutes about her hip. You love her. You want to lie down.', money: 20, needs: { social: 25, energy: -10 } } },
   ] },
+  // ---- the newer neighbours, off-stage ----
+  { id: 'tedvan', icon: '🚐', title: "Ted's van", text: "Tradesman Ted's van is parked across your path. Ted is nowhere. The van is playing Phil Collins, loudly.", when: c => !c.night, choices: [
+    { icon: '🎶', label: 'Sing along', win: { text: 'You did the drum fill on the bonnet. A small crowd clapped.', needs: { fun: 20 } } },
+    { icon: '🔧', label: 'Have a look in the back', odds: 0.5, win: { text: 'Your own missing hedge trimmer, from 2021. You took it back.', mood: 'smug' }, lose: { text: 'Ted came back while you were in the van. You\'ve agreed to buy a sink.', money: -40, mood: 'robbed' } },
+  ] },
+  { id: 'thursday', icon: '🔮', title: 'A warning', text: 'A note through the door in purple ink: "BEWARE THE THURSDAY. — Mags". You check. It\'s Thursday.', choices: [
+    { icon: '🛏️', label: 'Stay in bed', win: { text: 'Nothing happened. Mags says that\'s because you listened.', needs: { energy: 15 } } },
+    { icon: '🚶', label: 'Go out anyway', odds: 0.5, win: { text: 'You found 🪙30 in a puddle. Mags says that was the Thursday.', money: 30, mood: 'lucky' }, lose: { text: 'A pigeon got you. Twice. Mags texted "told you".', needs: { hygiene: -20 }, mood: 'ick' } },
+  ] },
+  { id: 'ferret', icon: '🦦', title: 'Baby is in your kitchen', text: "Wendy's ferret, Baby, is in your kitchen. It has your keys and it isn't giving them back.", choices: [
+    { icon: '🏃', label: 'Chase it', skill: 'fitness', odds: 0.4, win: { text: 'Got it! Keys back. Baby respects you now.', skill: { fitness: 0.1 }, mood: 'pumped' }, lose: { text: 'Baby went under the fridge. The keys live there now.', needs: { energy: -15 }, mood: 'robbed' } },
+    { icon: '🌭', label: 'Swap it a sausage', win: { text: 'Fair trade. Baby is a businessman.', needs: { hunger: -5 } } },
+    { icon: '📞', label: 'Ring Wendy', win: { text: 'She came round in her dressing gown and called it "Mummy\'s little criminal".', needs: { social: 10 } } },
+  ] },
+  { id: 'knitting', icon: '🧶', title: "Terry's knitting circle", text: 'Big Terry has added you to a group chat called "TERRY\'S KNITTING CIRCLE". There are 46 new messages. They are all photos of scarves.', choices: [
+    { icon: '🧣', label: 'Post your own knitting', skill: 'creativity', odds: 0.4, win: { text: 'Terry replied with nine heart emojis and a voice note of him crying.', mood: 'proud', needs: { social: 15 } }, lose: { text: 'Terry said "that\'s a sock with ambition". Gently. It still hurt.', mood: 'insulted' } },
+    { icon: '👍', label: 'Like every scarf', win: { text: 'Took you forty minutes. Terry has never been happier.', needs: { social: 10, energy: -5 } } },
+    { icon: '🔕', label: 'Mute it', win: { text: 'You can feel Terry knowing.', needs: { social: -5 } } },
+  ] },
   // the seasons and the weather (see weather.js)
   { id: 'pipes', icon: '🥶', title: 'The pipes froze', text: 'Nothing comes out of the taps. Something is groaning inside the wall. Possibly the house, possibly you.', when: c => c.season === 'winter', choices: [
     { icon: '💨', label: 'Thaw them with a hairdryer', skill: 'handy', odds: 0.5, win: { text: 'Steam, a bang, then water. You are a god.', mood: 'handy', skill: { handy: 0.2 } }, lose: { text: 'The pipe split. The kitchen is now an ice rink.', junk: 'stain', needs: { hygiene: -20 } } },

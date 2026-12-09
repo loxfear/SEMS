@@ -1071,7 +1071,7 @@ Object.assign(BUILDERS, {
   },
   window(g) { windowModel(g, 0.85, 1.75); },
   stairs(g) {
-    // 12 steps rising toward the back (-z) by one floor, a stringer each side and a handrail on one
+    // 12 steps rising toward the back (-z) by one floor and a stringer each side
     const n = 12, run = 3 / n, rise = LEVEL_H / n;
     for (let i = 0; i < n; i++) {
       const top = (i + 1) * rise;
@@ -1082,9 +1082,7 @@ Object.assign(BUILDERS, {
       const s = box(g, 0.06, 0.3, Math.hypot(3, LEVEL_H), DARKWOOD, x, LEVEL_H / 2 - 0.1, 0);
       s.rotation.x = Math.atan2(LEVEL_H, 3);
     }
-    const rail = box(g, 0.05, 0.05, Math.hypot(3, LEVEL_H), WOOD, 0.45, LEVEL_H / 2 + 0.85, 0);
-    rail.rotation.x = Math.atan2(LEVEL_H, 3);
-    for (let i = 0; i <= 4; i++) { const z = 1.5 - i * 0.75, y = (i * 0.75) / 3 * LEVEL_H; box(g, 0.04, 0.85, 0.04, WOOD, 0.45, y + 0.42, z); }
+    // (the handrails depend on the walls beside it: see World._stairRails)
   },
   bigwindow(g) { windowModel(g, 0.3, 1.85); },
   tallwindow(g) { windowModel(g, 0.08, 2.12); },
@@ -2252,6 +2250,36 @@ export class World {
     });
   }
 
+  /** Handrails for the stairs on floor l, made to fit what's beside them: a banister with balusters along each open
+   *  side, and nothing against a wall (it would stick through it, or float over it when the walls are cut down). */
+  _stairRails(l, grp) {
+    const lvl = this.levels[l], parts = [];
+    const pitch = Math.atan2(LEVEL_H, 3), len = Math.hypot(3, LEVEL_H);
+    for (const it of this.items.values()) {
+      if (!it.def.stairs || (it.l || 0) !== l || !it.group) continue;
+      const yaw = it.group.rotation.y, c = Math.cos(yaw), sn = Math.sin(yaw), cx = it.center.x, cz = it.center.z;
+      const toWorld = (lx, lz) => [cx + lx * c + lz * sn, cz - lx * sn + lz * c];
+      const tileOf = (lx, lz) => { const [wx, wz] = toWorld(lx, lz); return [Math.floor(wx + W / 2), Math.floor(wz + H / 2)]; };
+      // is there a wall along this side (sd = -1 / +1 in the stairs' own x)? Most of its three tiles have to have one
+      const walled = (sd) => [1, 0, -1].filter(lz => wallBetween(lvl.walls, W, H, ...tileOf(sd * 0.25, lz), ...tileOf(sd * 0.75, lz))).length >= 2;
+      const sides = [-1, 1].map(sd => ({ sd, wall: walled(sd) })), mine = [];
+      const open = sides.filter(x => !x.wall);
+      const hy = (lz) => (1.5 - lz) / 3 * LEVEL_H; // the height of the steps at lz
+      for (const { sd } of open) { // banister: a sloping rail on posts, from the bottom step to the top
+        const lx = sd * 0.45;
+        mine.push({ p: [lx, LEVEL_H / 2 + 0.88, 0], s: [0.06, 0.06, len], pitch });
+        for (let i = 0; i <= 6; i++) { const lz = 1.5 - i * 0.5; mine.push({ p: [lx, hy(lz) + 0.44, lz], s: [i % 6 ? 0.035 : 0.06, 0.88, i % 6 ? 0.035 : 0.06] }); }
+      }
+      for (const pt of mine) {
+        const [wx, wz] = toWorld(pt.p[0], pt.p[2]);
+        parts.push({ pos: new THREE.Vector3(wx, l * LEVEL_H + pt.p[1], wz), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(pt.pitch || 0, yaw, 0, 'YXZ')), s: new THREE.Vector3(...pt.s) });
+      }
+    }
+    if (!parts.length) return;
+    const m = new THREE.InstancedMesh(unitBox, toon({ color: WOOD }), parts.length), mtx = new THREE.Matrix4();
+    parts.forEach((pt, i) => m.setMatrixAt(i, mtx.compose(pt.pos, pt.q, pt.s)));
+    m.castShadow = true; grp.add(m);
+  }
   rebuildTiles() {
     for (let l = 0; l < this.levels.length; l++) this._buildLevel(l);
     this._drawWalls();
@@ -2369,6 +2397,7 @@ export class World {
         rm.castShadow = true; grp.add(rm);
       }
     }
+    this._stairRails(l, grp);
     lvl.wallMesh = lvl.capMesh = null;
     // the doors and windows in walls: they get the same wall-top trim as the wall either side (see _drawWalls)
     lvl.openCaps = [...lvl.openings.keys()].map(k => k.split(':')).map(([o, x, z]) => [o, +x, +z])

@@ -4592,7 +4592,31 @@ function tellOnArrival() {
   }).catch(() => {});
 }
 
+// ----- visits: who played and for how long (the `visits` table; just your pid, name, phone or not and the version) -----
+// A ping a minute while the game is on screen; away for more than 5 minutes and coming back starts a new visit.
+let visitId = null, visitLast = 0, visitTimer = 0;
+function visitPing(leaving = false) {
+  if (location.hostname === 'localhost' || (document.hidden && !leaving)) return;
+  if (!visitId || Date.now() - visitLast > 5 * 60000) visitId = crypto.randomUUID?.() || ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, c => (c ^ Math.random() * 16 >> c / 4).toString(16));
+  visitLast = Date.now();
+  let ver = '?'; try { ver = (JSON.parse(localStorage.getItem('ll.files') || '{}')['js/main.js'] || '?').slice(0, 40); } catch { /* private mode */ }
+  fetch(`${SUPABASE_URL}/rest/v1/rpc/visit_ping`, {
+    method: 'POST', keepalive: true,
+    headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ v: visitId, p: me.pid, n: me.name || '', mob: matchMedia('(pointer: coarse)').matches, ver }),
+  }).catch(() => {});
+}
+function startVisits() {
+  if (visitTimer) return;
+  visitPing(); visitTimer = setInterval(visitPing, 60000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { visitPing(); return; }
+    if (visitId && Date.now() - visitLast > 15000) visitPing(true); // (the last stretch before you left counts too)
+  });
+}
+
 function startNetwork() {
+  startVisits();
   net.joinTown({
     url: SUPABASE_URL, key: SUPABASE_KEY, id: myId,
     me: () => ({ pid: me.pid, name: me.name, room }),

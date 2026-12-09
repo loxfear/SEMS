@@ -2544,12 +2544,29 @@ export class World {
   _buildRoofs() {
     for (const m of this.roofGroup.children) m.geometry?.dispose(); // (the chimney and tarps go in roofExtras)
     this.roofGroup.clear();
+    // Which tiles each storey takes up: its floor (a stairwell's hole too: go by the floor tiles, holes and all), and
+    // upstairs also whatever its walls close in over the storey below, floor or not (a double-height room, or walls
+    // put up before the floor): the roof goes on top of those walls, not down at the lower storey's height inside them
+    const part = this.levels.map((lvl, l) => {
+      const t = new Uint8Array(W * H);
+      for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (INDOOR.has(lvl.tiles[z]?.[x]) || (l > 0 && lvl.tiles[z]?.[x] !== undefined && lvl.tiles[z][x] !== '.')) t[z * W + x] = 1;
+      return t;
+    });
+    for (let l = 1; l < this.levels.length; l++) this.onLevel(l, () => {
+      const out = new Uint8Array(W * H), q = []; // (reached from the edge of the lot without crossing a wall on this floor)
+      const go = (x, z) => { if (x < 0 || z < 0 || x >= W || z >= H || out[z * W + x]) return; out[z * W + x] = 1; q.push(x, z); };
+      for (let x = 0; x < W; x++) { go(x, 0); go(x, H - 1); } for (let z = 0; z < H; z++) { go(0, z); go(W - 1, z); }
+      while (q.length) {
+        const z = q.pop(), x = q.pop();
+        if (!this.hasWall('v', x + 1, z)) go(x + 1, z); if (!this.hasWall('v', x, z)) go(x - 1, z);
+        if (!this.hasWall('h', x, z + 1)) go(x, z + 1); if (!this.hasWall('h', x, z)) go(x, z - 1);
+      }
+      for (let i = 0; i < W * H; i++) if (!out[i] && part[l - 1][i]) part[l][i] = 1;
+    });
     this.levels.forEach((_, l) => {
-      const above = this.levels[l + 1];
-      // (a stairwell is still under the roof: go by the floor tiles, holes and all)
-      const indoor = (x, z) => INDOOR.has(this.levels[l].tiles[z]?.[x]);
-      const floored = (x, z) => !!above && above.tiles[z]?.[x] !== '.' && above.tiles[z]?.[x] !== undefined;
-      this._buildRoof(l, (x, z) => indoor(x, z) && !floored(x, z), (x, z) => indoor(x, z) && floored(x, z));
+      const here = (x, z) => x >= 0 && z >= 0 && x < W && z < H && !!part[l][z * W + x];
+      const over = (x, z) => !!part[l + 1] && x >= 0 && z >= 0 && x < W && z < H && !!part[l + 1][z * W + x];
+      this._buildRoof(l, (x, z) => here(x, z) && !over(x, z), (x, z) => here(x, z) && over(x, z));
     });
     this._roofExtras();
     this._shadowHouse();

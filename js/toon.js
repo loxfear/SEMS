@@ -57,7 +57,7 @@ export function panelled(color, ink = 'xz', corners = false) {
         ${corners ? CORNER_INK : `${ink.includes('x') ? 'if (vAx.x < 0.5) e = min(e, (vHalf.x - abs(vEdge.x)) / max(fwidth(vEdge.x), 1e-5));' : ''}
         ${ink.includes('y') ? 'if (vAx.y < 0.5) e = min(e, (vHalf.y - abs(vEdge.y)) / max(fwidth(vEdge.y), 1e-5));' : ''}
         ${ink.includes('z') ? 'if (vAx.z < 0.5) e = min(e, (vHalf.z - abs(vEdge.z)) / max(fwidth(vEdge.z), 1e-5));' : ''}`}
-        diffuseColor.rgb = mix(vec3(0.04, 0.02, 0.009), diffuseColor.rgb, smoothstep(1.2, 2.2, e));`);
+        diffuseColor.rgb = mix(vec3(0.0), diffuseColor.rgb, smoothstep(1.2, 2.2, e));`);
   };
   m.customProgramCacheKey = () => 'panelled' + ink + corners;
   return m;

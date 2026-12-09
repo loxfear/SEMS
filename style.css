@@ -29,6 +29,7 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd3ee; color: var(--ink);
   font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overscroll-behavior: none; }
+html:has(#loading), html:has(#loading) body { background: #4f1230; } /* (the start screen's purple behind it, up to the top edge: no blue flash before it's drawn) */
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 [hidden] { display: none !important; }
@@ -42,7 +43,7 @@ button { cursor: pointer; }
 .labels * { pointer-events: none; }
 #parked { position: fixed; inset: 0; z-index: 9999; border: 0; background: rgba(20, 22, 30, .88); color: #fff; font: inherit; font-size: 18px; font-weight: 700; line-height: 1.6; white-space: pre-line; }
 /* The start screen: the street at dusk, the title over the sky, a loading bar on the road */
-#loading { position: fixed; inset: 0; z-index: 10000; background: #50162f url(assets/splash/street.webp) center 58% / cover no-repeat;
+#loading { position: fixed; inset: 0; z-index: 10000; background: #4f1230 url(assets/splash/street.webp) center 58% / cover no-repeat;
   display: flex; flex-direction: column; align-items: center; justify-content: space-between; transition: opacity .6s ease;
   padding: calc(env(safe-area-inset-top) + 4vh) 24px calc(env(safe-area-inset-bottom) + 5vh); box-sizing: border-box;
   -webkit-user-select: none; user-select: none; }

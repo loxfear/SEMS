@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="rating" content="adult">
-  <meta name="theme-color" content="#7cc4e8">
+  <meta name="theme-color" content="#4f1230"> <!-- (the start screen's purple: back to the sky's blue once it's gone, see __splash) -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -46,7 +46,7 @@
       done() {
         if (over) return; over = true;
         clearInterval(tick); clearInterval(rot); fill.style.width = '100%';
-        setTimeout(() => { el.classList.add('done'); setTimeout(() => el.remove(), 700); }, 350);
+        setTimeout(() => { el.classList.add('done'); document.querySelector('meta[name=theme-color]').content = '#7cc4e8'; setTimeout(() => el.remove(), 700); }, 350);
       },
       fail(msg) { // (the game can't start at all: stay up and say why)
         over = true; clearInterval(tick); clearInterval(rot);

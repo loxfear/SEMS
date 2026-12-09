@@ -62,6 +62,23 @@ export class Sky {
     scene.add(this.stars);
   }
 
+  /**
+   * Move the sun's shadow box over `focus` (what the camera's looking at): every frame, so the shadows at the far
+   * edge of the view are there as you pan, not a quarter of a second later. Kept on whole shadow-map pixels in the
+   * light's view, or wall shadows shimmer and swim along their edges as the camera moves.
+   */
+  follow(focus) {
+    if (!_off.lengthSq()) return; // (no sun yet: update hasn't run)
+    const cam = this.sun.shadow.camera, texel = (cam.right - cam.left) / this.sun.shadow.mapSize.x;
+    _d.copy(_off).normalize(); _r.crossVectors(_UP, _d).normalize(); _u.crossVectors(_d, _r);
+    _f.set(focus.x, 0, focus.z);
+    const fr = Math.round(_f.dot(_r) / texel) * texel, fu = Math.round(_f.dot(_u) / texel) * texel, fd = _f.dot(_d);
+    _f.copy(_r).multiplyScalar(fr).addScaledVector(_u, fu).addScaledVector(_d, fd);
+    this.sun.target.position.copy(_f);
+    this.sun.position.copy(_f).add(_off);
+    this.sun.target.updateMatrixWorld();
+  }
+
   update(hour, focus) {
     let a = KEYS[0], b = KEYS[1];
     for (let i = 0; i < KEYS.length - 1; i++) if (hour >= KEYS[i].h && hour <= KEYS[i + 1].h) { a = KEYS[i]; b = KEYS[i + 1]; break; }
@@ -79,16 +96,7 @@ export class Sky {
     ang = Math.round(ang / SUN_STEP) * SUN_STEP; // in small steps: a sun creeping every frame makes shadow edges crawl
     const y = Math.max(0.55, Math.sin(ang)); // never too low: flat ground would go dark
     _off.set(Math.cos(ang) * 14, y * 18, 7);
-    // Keep the shadow map's pixels fixed on the ground as the camera moves (snap to whole shadow texels in the
-    // light's view), or wall shadows shimmer and swim along their edges.
-    const cam = this.sun.shadow.camera, texel = (cam.right - cam.left) / this.sun.shadow.mapSize.x;
-    _d.copy(_off).normalize(); _r.crossVectors(_UP, _d).normalize(); _u.crossVectors(_d, _r);
-    _f.set(focus.x, 0, focus.z);
-    const fr = Math.round(_f.dot(_r) / texel) * texel, fu = Math.round(_f.dot(_u) / texel) * texel, fd = _f.dot(_d);
-    _f.copy(_r).multiplyScalar(fr).addScaledVector(_u, fu).addScaledVector(_d, fd);
-    this.sun.target.position.copy(_f);
-    this.sun.position.copy(_f).add(_off);
-    this.sun.target.updateMatrixWorld();
+    this.follow(focus);
 
     const night = nightFactor(hour);
     this.starMat.opacity = night * 0.9;

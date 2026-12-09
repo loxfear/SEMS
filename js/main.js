@@ -5109,6 +5109,7 @@ function frame(now = performance.now()) {
 
   if (weather.update(dt, controls.target, indoorAt) === 'flash') setTimeout(() => sound.play('thunder', 0.8), 400 + Math.random() * 1500);
   updateCamera(dt);
+  sky.follow(controls.target); // (the sun's shadow box: every frame, the rest of the sky 4 times a second)
   // The floor buttons pick the view: roof on (the whole house), or one floor cut away, with the floors above
   // it hidden and the walls in the way dropped. Build mode cuts away the floor being built (not on the roof tab).
   if (myLevel() !== lastMyLevel) { lastMyLevel = myLevel(); pickedFloor = null; } // took the stairs: the view comes along

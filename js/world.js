@@ -1522,7 +1522,7 @@ function roofMaterial() {
   };
   return m;
 }
-const FLOOR_SHADE = 0.6; // how dark the soft shadows on indoor floors get (see _floorShade)
+const FLOOR_SHADE = 0.3; // how dark the soft shadows on indoor floors get (see _floorShade)
 const INDOOR = new Set(['f', 't', 'w', 'x', 'l', 'c', 'k', 'h', 'm', 'a', 'd', 'r', 'e', 'n', 'b']); // floors get a roof; grass, paths and unowned land don't
 const floorGeo = new THREE.BoxGeometry(1, 0.1, 1);
 // Ground-floor tiles only ever show their top (the sides sit against the next tile or the ground): just that face,
@@ -1936,8 +1936,8 @@ export class World {
       if (x < W && this.hasWall('h', x, z) && this.openingAt('h', x, z)?.kind !== 'door') fill(x - W / 2, z - H / 2 - T, x + 1 - W / 2, z - H / 2 + T, 1);
       if (z < H && this.hasWall('v', x, z) && this.openingAt('v', x, z)?.kind !== 'door') fill(x - W / 2 - T, z - H / 2, x - W / 2 + T, z + 1 - H / 2, 1);
     }
-    // blurred (two box blurs each way, about a gaussian), spreading about half a metre past each piece
-    const r = 4, n = 2 * r + 1;
+    // blurred (two box blurs each way, about a gaussian), spreading about a quarter of a metre past each piece
+    const r = 2, n = 2 * r + 1;
     const blur = (src, dst, len, lines, step, stride) => {
       for (let a = 0; a < lines; a++) {
         const b = a * stride; let acc = 0;

@@ -1522,6 +1522,7 @@ function roofMaterial() {
   };
   return m;
 }
+const FLOOR_SHADE = 0.6; // how dark the soft shadows on indoor floors get (see _floorShade)
 const INDOOR = new Set(['f', 't', 'w', 'x', 'l', 'c', 'k', 'h', 'm', 'a', 'd', 'r', 'e', 'n', 'b']); // floors get a roof; grass, paths and unowned land don't
 const floorGeo = new THREE.BoxGeometry(1, 0.1, 1);
 // Ground-floor tiles only ever show their top (the sides sit against the next tile or the ground): just that face,
@@ -1904,6 +1905,56 @@ export class World {
     this._sunPatches(sunDir);
     this.lmIdxTex.needsUpdate = true;
   }
+  /**
+   * Soft shadows on the floors indoors, as if lit from straight above: under and around each piece of furniture
+   * and along the foot of the walls. Into the light map's 4th channel (lmPatch darkens surfaces at floor height by
+   * it). Indoors the sun's own shadows hardly show (no sun under a roof), so furniture there isn't drawn into the
+   * shadow map at all (see _rebatch); this is worked out once when the house changes, and costs nothing per frame.
+   */
+  _floorShade(l, room, out) {
+    const R = LM_RES, TW = W * R, TH = H * R, y0 = l * LEVEL_H, occ = new Float32Array(TW * TH), tmp = new Float32Array(TW * TH);
+    const fill = (x0, z0, x1, z1, v) => { // a world-space rectangle, v = how dark
+      const i0 = Math.max(0, Math.floor((x0 + W / 2) * R)), i1 = Math.min(TW, Math.ceil((x1 + W / 2) * R));
+      const j0 = Math.max(0, Math.floor((z0 + H / 2) * R)), j1 = Math.min(TH, Math.ceil((z1 + H / 2) * R));
+      for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) { const k = j * TW + i; if (v > occ[k]) occ[k] = v; }
+    };
+    const box = new THREE.Box3();
+    for (const it of this.items.values()) {
+      if ((it.l || 0) !== l || it.def.opening || it.def.hung || it.def.ceiling || it.group.userData.moving || !this.isIndoor(it.x, it.z, l)) continue;
+      it.group.updateMatrixWorld(true);
+      it.group.traverse(o => {
+        if (!o.isMesh || !o.geometry?.attributes.position || (!o.visible && !o.userData.batch)) return; // (not tap boxes)
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        box.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+        const lo = box.min.y - y0, hi = box.max.y - y0;
+        if (hi < 0.06 || lo > 1.6) return; // (rugs and stains flat on the floor; things up high)
+        fill(box.min.x, box.min.z, box.max.x, box.max.z, lo < 0.4 ? 1 : 0.55); // (up off the floor, like a table top: lighter)
+      });
+    }
+    const T = 0.1; // (a wall's half thickness, and a bit)
+    for (let z = 0; z <= H; z++) for (let x = 0; x <= W; x++) {
+      if (x < W && this.hasWall('h', x, z) && this.openingAt('h', x, z)?.kind !== 'door') fill(x - W / 2, z - H / 2 - T, x + 1 - W / 2, z - H / 2 + T, 1);
+      if (z < H && this.hasWall('v', x, z) && this.openingAt('v', x, z)?.kind !== 'door') fill(x - W / 2 - T, z - H / 2, x - W / 2 + T, z + 1 - H / 2, 1);
+    }
+    // blurred (two box blurs each way, about a gaussian), spreading about half a metre past each piece
+    const r = 4, n = 2 * r + 1;
+    const blur = (src, dst, len, lines, step, stride) => {
+      for (let a = 0; a < lines; a++) {
+        const b = a * stride; let acc = 0;
+        for (let k = 0; k < r; k++) acc += src[b + k * step];
+        for (let k = 0; k < len; k++) {
+          if (k + r < len) acc += src[b + (k + r) * step];
+          dst[b + k * step] = acc / n;
+          if (k - r >= 0) acc -= src[b + (k - r) * step];
+        }
+      }
+    };
+    for (let p = 0; p < 2; p++) { blur(occ, tmp, TW, TH, 1, TW); blur(tmp, occ, TH, TW, TW, 1); }
+    for (let j = 0; j < TH; j++) for (let i = 0; i < TW; i++) {
+      if (room[Math.floor(j / R) * W + Math.floor(i / R)] < 0) continue; // (outdoors: the sun's own shadows)
+      out[((l * TH + j) * TW + i) * 4 + 3] = Math.round(255 * (1 - FLOOR_SHADE * Math.min(1, occ[j * TW + i] * 2.5)));
+    }
+  }
   /** Something about the house changed: work the rooms out again next time. */
   lightChanged() { this.lightRev = (this.lightRev || 0) + 1; }
   _lightRooms(allLit) {
@@ -1971,6 +2022,7 @@ export class World {
           if (ahead > 0 && d < 1.8 && room[Math.floor(j / LM_RES) * W + Math.floor(i / LM_RES)] < 0) glowAt(l, i, j, 150 * (1 - d / 1.8));
         }
       }
+      if (lvl) this.onLevel(l, () => this._floorShade(l, room, out));
       this.lmRooms[l] = { room, rooms };
     }
     this.lmStatic = out;
@@ -2160,10 +2212,9 @@ export class World {
     for (const it of this.items.values()) {
       const moving = it.group.userData.moving, l = it.l || 0, ink = it.group.userData.ink ? 1 : 0;
       it.group.updateMatrixWorld(true);
-      // Indoors, only the big pieces throw a sun shadow: small things (a kettle, a plant, a picture) aren't worth
-      // drawing the shadow map for (each shadow-caster is drawn again into it, every frame)
-      if (it.small === undefined) { const b = new THREE.Box3().setFromObject(it.group), v = b.getSize(new THREE.Vector3()); it.small = !!it.def?.hung || Math.max(v.x, v.y, v.z) < 0.6; }
-      const shade = !(it.small && this.isIndoor(it.x, it.z, l));
+      // Indoors, furniture throws no sun shadow (the sun hardly gets in under the roof: soft shadows from above are
+      // drawn into the light map instead, see _floorShade), so it isn't drawn into the shadow map every frame
+      const shade = !this.isIndoor(it.x, it.z, l) || !!it.def.opening;
       it.group.traverse(o => {
         if (!o.userData.batch) return;
         if (o.__cast === undefined) o.__cast = o.castShadow; // (as made: moved back outdoors, it casts again)

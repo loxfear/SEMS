@@ -98,6 +98,10 @@ export function lmPatch(s, glass = false) {
         float aa = min(fwidth(beam) * 0.75, 0.05) + 0.002;
         float sunPatch = smoothstep(-aa, aa, beam);
         lmV.r = lmV.g < 0.995 ? mix(0.11, 1.0, sunPatch) : lmV.r;
+        // soft shadows from above on the floors indoors (4th channel: see World._floorShade): on the floor itself only,
+        // not on rugs lying on it (a centimetre up) or anything else
+        float lmUp = vLmW.y - max(floor(vLmW.y / uLmDims.w + 0.05), 0.0) * uLmDims.w;
+        lmV.rgb *= mix(lmV.a, 1.0, step(0.004, abs(lmUp)));
       }
 #include <lights_fragment_begin>`);
   // Glass glows with the lit room on the far side of it from you (not the light spilling outside), and isn't lit up

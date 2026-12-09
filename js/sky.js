@@ -40,10 +40,10 @@ const KEYS = [
   [24, '#121c3c', '#8ea4ff', 0.75, 0.5],
 ].map(([h, sky, sun, si, hi]) => ({ h, sky: new THREE.Color(sky), sun: new THREE.Color(sun), si, hi }));
 
-// The sun's shadows fade out over the last ~2.5 m of the shadow box instead of stopping at a hard line at its edge
+// The sun's shadows fade out over the last 3.5 m of the shadow box (about half a neighbour's house) instead of stopping at a hard line at its edge
 // (the box follows the camera, so that line slid across the ground as you panned). Patched into three's shadow
 // lookup before anything compiles; only the first copy of that line is the sun's kind (the second: point lights).
-const SHADOW_FADE = 0.08; // (of the box's width: 30 m)
+const SHADOW_FADE = 3.5 / 30; // (the box is 30 m wide)
 THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(
   'return mix( 1.0, shadow, shadowIntensity );',
   `vec2 edge = min( shadowCoord.xy, 1.0 - shadowCoord.xy );

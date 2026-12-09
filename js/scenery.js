@@ -186,13 +186,14 @@ export class Scenery {
     for (let i = 0; i < 100; i++) dashes.setMatrixAt(i, m4.compose(new THREE.Vector3(-150 + i * 3, -0.005, roadZ), q, new THREE.Vector3(1, 1, 1)));
     this.group.add(dashes);
 
-    // Neighbors' houses: across the street, behind the lot and on both sides
+    // Neighbors' houses: across the street, behind the lot and on both sides, all facing your lot (a house's front, its
+    // door, windows and garden, is its +z: turned by ry it faces (sin ry, cos ry))
     const spots = [];
-    for (let x = -46; x <= 46; x += 11) spots.push([x + (R() - 0.5) * 2, roadZ + 9, 0]);           // across the street, facing us
-    for (let x = -42; x <= 42; x += 12) spots.push([x + (R() - 0.5) * 3, -HALF_H - 8, Math.PI]);    // behind
+    for (let x = -46; x <= 46; x += 11) spots.push([x + (R() - 0.5) * 2, roadZ + 10, Math.PI]);    // across the street (its garden wall clear of the pavement)
+    for (let x = -42; x <= 42; x += 12) spots.push([x + (R() - 0.5) * 3, -HALF_H - 8, 0]);          // behind
     for (let z = -HALF_H + 2; z <= HALF_H - 7; z += 11) { // (the last one stays clear of the pavement: they're up to 8 m wide)
-      spots.push([-HALF_W - 8, z + (R() - 0.5) * 2, -Math.PI / 2]);                                 // left
-      spots.push([HALF_W + 8, z + (R() - 0.5) * 2, Math.PI / 2]);                                   // right
+      spots.push([-HALF_W - 8, z + (R() - 0.5) * 2, Math.PI / 2]);                                  // left
+      spots.push([HALF_W + 8, z + (R() - 0.5) * 2, -Math.PI / 2]);                                  // right
     }
     // One merged mesh per side of the lot (not one for the whole street): the ones off screen, or outside the sun's
     // shadow box, are skipped instead of the whole neighbourhood being drawn into the shadow map every frame

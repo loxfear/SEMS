@@ -9,10 +9,12 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
+import { OutlineEffect } from './outline.js'; // (three's, changed: see there)
 
-// Thin dark-brown ink lines, like the concept art (colour is linear: ≈ #3a2618).
-const OUTLINE = { defaultThickness: 0.0045, defaultColor: [0.04, 0.02, 0.009], defaultAlpha: 1 };
+// Thin dark-brown ink lines, like the concept art (colour is linear: ≈ #3a2618). They're 2.7 cm wide in the world (a
+// touch lighter than they were on screen at a 10 m zoom), so they keep their weight against what they outline as you
+// zoom; but never thinner than 0.135% of the screen's height (things far off keep a line) or fatter than 0.45% (right up close).
+const OUTLINE = { defaultThickness: 0.027, minThickness: 0.0027, maxThickness: 0.009, defaultColor: [0.04, 0.02, 0.009], defaultAlpha: 1 };
 
 /** The scene render, but drawn through the OutlineEffect so the ink lines land in the composer. */
 class OutlinedRenderPass extends RenderPass {

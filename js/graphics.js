@@ -8,6 +8,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
 
 // Thin dark-brown ink lines, like the concept art (colour is linear: ≈ #3a2618).
@@ -92,9 +93,10 @@ export class Graphics {
   build() {
     const w = vw(), h = vh();
     // the scene's depth is kept so ambient occlusion can work from it (instead of drawing everything again)
-    // Edge smoothing (4x multisampling) was about two thirds of a phone's frame. Phones skip it: their pixels are
-    // small enough (and the ink outlines cover enough) that the jaggies hardly show.
-    const target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: PHONE ? 0 : 4, depthTexture: new THREE.DepthTexture(w, h) });
+    // Edge smoothing: 4x multisampling was two thirds of a phone's frame, and on a PC (with the outlines drawn too)
+    // more than half of it (9 of 15 ms at 1600x900). SMAA, a pass over the finished picture, looks nearly the same
+    // for about 1.5 ms. Phones skip it: their pixels are small enough (and the ink outlines cover enough).
+    const target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 0, depthTexture: new THREE.DepthTexture(w, h) });
     const c = new EffectComposer(this.renderer, target);
     c.addPass(new OutlinedRenderPass(this.scene, this.camera, this.outline));
     const ao = new GTAOPass(this.scene, this.camera, w, h, { depthTexture: c.renderTarget1.depthTexture });
@@ -105,6 +107,7 @@ export class Graphics {
     ao.setSize = (sw, sh) => setSize(Math.max(1, Math.round(sw / 2)), Math.max(1, Math.round(sh / 2))); // half resolution: soft anyway
     this.ao = ao;
     c.addPass(ao);
+    if (!PHONE) c.addPass(new SMAAPass());
     c.addPass(gradedOutput());
     this.composer = c;
   }

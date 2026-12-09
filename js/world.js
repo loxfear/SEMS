@@ -1178,18 +1178,7 @@ BUILDERS.rug_blue = BUILDERS.rug;
 BUILDERS.rug_lilac = BUILDERS.rug;
 
 export const CEILING_LAYER = 1;
-export const SHADOW_LAYER = 3; // seen only while the sun's shadow map is drawn (see main.js)
-/**
- * Hide from view but keep throwing a shadow: the roof, the floors above the one you're looking at, and the walls cut
- * down for the cutaway, so the house's shadow on the garden stays the whole house's whatever you look into.
- */
-function shadowOnly(obj, on) {
-  obj.visible = true;
-  obj.traverse(o => {
-    if (on) { if (o.userData.lmask === undefined) o.userData.lmask = o.layers.mask; o.layers.mask = 1 << SHADOW_LAYER; }
-    else if (o.userData.lmask !== undefined) { o.layers.mask = o.userData.lmask; delete o.userData.lmask; }
-  });
-}
+export const SHADOW_LAYER = 3; // seen only while the sun's shadow map is drawn (see main.js, and World._shadowHouse)
 /** Does this piece get the ink outline? Only what you can tap and do something with (like in the concept art):
  *  decor (rugs, plants, doors, windows) stays soft. Trees are inked too (def.ink), as in the concept. */
 export const inked = (def, p) => !!(def.ink || def.actions?.length || p?.b);
@@ -2147,7 +2136,8 @@ export class World {
     g.add(hit);
     g.userData.objId = p.uid;
     g.userData.ink = inked(def, p); // (only things you can tap get the ink outline)
-    if (def.ceiling) g.traverse(o => o.layers.set(CEILING_LAYER)); // (only the camera in build mode sees this layer)
+    if (def.ceiling) g.traverse(o => o.layers.set(CEILING_LAYER));
+    if (def.opening) g.traverse(o => { o.castShadow = false; }); // (the shadow house's wall is whole there: see _shadowHouse) // (only the camera in build mode sees this layer)
     let plant = null;
     if (p.g) { // (added after the batching above: plants grow, so they draw themselves)
       const { leaves, fruit } = plantModel(p.g.c);
@@ -2167,7 +2157,7 @@ export class World {
       door: leaves.length ? { leaves, at: toWorld(0, -0.5), t: 0 } : null,
     });
     if (p.g) this.growPlants();
-    shadowOnly(g, this.view.cut && l > this.view.level);
+    g.visible = !this.view.cut || l <= this.view.level;
     this.rebatch();
   }
   /**
@@ -2216,7 +2206,7 @@ export class World {
   }
   _rebatch() {
     const leaks = [...this.items.values()].filter(it => it.def.leak).map(it => it.uid + it.x + ',' + it.z).join();
-    if (leaks !== this.leakKey) { this.leakKey = leaks; this._roofExtras(); } // (a tarp over each leak: see roofExtras)
+    if (leaks !== this.leakKey) { this.leakKey = leaks; this._roofExtras(); this._shadowHouse(); } // (a tarp over each leak: see roofExtras)
     this.lightChanged(); // (rooms, windows and lamps: see updateLight)
     for (const b of this.batches) { this.scene.remove(b); b.traverse(o => o.geometry?.dispose()); }
     this.batches = [];
@@ -2226,7 +2216,7 @@ export class World {
       it.group.updateMatrixWorld(true);
       // Indoors, furniture throws no sun shadow (the sun hardly gets in under the roof: soft shadows from above are
       // drawn into the light map instead, see _floorShade), so it isn't drawn into the shadow map every frame
-      const shade = !this.isIndoor(it.x, it.z, l) || !!it.def.opening;
+      const shade = !this.isIndoor(it.x, it.z, l); // (doors and windows never: see _shadowHouse)
       it.group.traverse(o => {
         if (!o.userData.batch) return;
         if (o.__cast === undefined) o.__cast = o.castShadow; // (as made: moved back outdoors, it casts again)
@@ -2280,7 +2270,7 @@ export class World {
     const meshes = {};
     for (const [c, n] of Object.entries(counts)) {
       const m = new THREE.InstancedMesh(l ? floorGeo : floorTopGeo, noOutline(toon({ map: FLOOR_TEX[c] || null, ...(c === 'g' || c === 'o' ? { color: GRASS[SEASON] } : {}) })), n);
-      m.receiveShadow = true; m.castShadow = l > 0; m.userData.i = 0; meshes[c] = m; grp.add(m);
+      m.receiveShadow = true; m.userData.i = 0; meshes[c] = m; grp.add(m); // (upper floors' shadow: see _shadowHouse)
     }
     const mtx = new THREE.Matrix4(), col = new THREE.Color(), q0 = new THREE.Quaternion(), slab = new THREE.Vector3(1, l ? 2 : 1, 1);
     for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
@@ -2356,7 +2346,7 @@ export class World {
       if (band.length) {
         const bm = new THREE.InstancedMesh(unitBox, toon({ color: '#b5743f' }), band.length);
         band.forEach(([bx, bz, sx, sz], i) => bm.setMatrixAt(i, mtx.compose(new THREE.Vector3(bx, y0 - 0.11, bz), q0, new THREE.Vector3(sx, 0.24, sz))));
-        bm.castShadow = true; grp.add(bm);
+        grp.add(bm);
       }
       // a railing along every edge of this floor that has no wall and a drop on the other side (balconies, landings)
       const rails = [];
@@ -2390,12 +2380,8 @@ export class World {
       // (the trim's boxes meet end to end, over doors and windows too: smoothed outline normals made a tick at each join)
       const capMat = toon({ color: '#b5743f' }); capMat.userData.outlineParameters = { smooth: false };
       lvl.capMesh = new THREE.InstancedMesh(unitBox, capMat, parts.length + lvl.openCaps.length);
-      lvl.wallMesh.castShadow = lvl.wallMesh.receiveShadow = true;
-      // the walls cut down for the cutaway, at full height, seen only by the sun (see shadowOnly)
-      lvl.wallShadow = new THREE.InstancedMesh(unitBox, new THREE.MeshBasicMaterial(), parts.length + lvl.openCaps.length);
-      lvl.wallShadow.count = 0; lvl.wallShadow.castShadow = true; lvl.wallShadow.frustumCulled = false; lvl.wallShadow.raycast = () => {};
-      lvl.wallShadow.layers.set(SHADOW_LAYER);
-      grp.add(lvl.wallMesh, lvl.capMesh, lvl.wallShadow);
+      lvl.wallMesh.receiveShadow = true; // (the house's shadow comes from _shadowHouse)
+      grp.add(lvl.wallMesh, lvl.capMesh);
     }
   }
 
@@ -2427,13 +2413,11 @@ export class World {
   }
   _drawWalls() {
     const view = this.view;
-    shadowOnly(this.roofGroup, view.cut);
+    this.roofGroup.visible = !view.cut;
     const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), finCol = new THREE.Color();
     this.levels.forEach((lvl, l) => {
-      shadowOnly(lvl.group, view.cut && l > view.level);
+      lvl.group.visible = !view.cut || l <= view.level;
       if (!lvl.wallMesh) return;
-      let ns = 0; // (full-height stand-ins for the walls cut down, for the shadow)
-      const full = (x, z, sx, sz) => lvl.wallShadow.setMatrixAt(ns++, mtx.compose(v.set(x, y0 + WALL_FULL / 2, z), q, sc.set(sx, WALL_FULL, sz)));
       const y0 = l * LEVEL_H;
       // Straight runs of the same height become one long box, so the outline only shows at real corners
       // and ends, not at every tile. Instances left over are squashed to nothing.
@@ -2474,7 +2458,6 @@ export class World {
         const sx = isH ? run : WALL_T, sz = isH ? WALL_T : run;
         // x-runs stand 1mm taller, so where two cut-down walls cross, one top is on top (no flicker)
         const ht = h + (isH && h !== WALL_FULL ? 0.001 : 0);
-        if (h === WALL_H) full(cx, cz, sx, sz);
         lvl.wallMesh.setMatrixAt(n, mtx.compose(v.set(cx, y0 + ht / 2, cz), q, sc.set(sx, ht, sz)));
         lvl.wallMesh.setColorAt(n, finCol.set((WALL_FINISHES[a.fin] || WALL_FINISHES[1]).color));
         // corners, in box order -x-z, +x-z, -x+z, +x+z (start/end run along x for 'h', along z for 'v')
@@ -2485,22 +2468,22 @@ export class World {
       }
       for (const [o, x, z] of lvl.openCaps) { // (over doors and windows, unless their wall's cut down)
         const c = o === 'h' ? tileToWorld(x + 0.5, z) : tileToWorld(x, z + 0.5), len = 1 + WALL_T + 0.06, th = WALL_T + 0.06;
-        if (this._wallCut(l, o, x, z)) { full(c.x, c.z, o === 'h' ? 1 : WALL_T, o === 'h' ? WALL_T : 1); continue; }
+        if (this._wallCut(l, o, x, z)) continue;
         lvl.capMesh.setMatrixAt(nc++, mtx.compose(v.set(c.x, y0 + WALL_FULL + 0.03, c.z), q, sc.set(o === 'h' ? len : th, 0.06, o === 'h' ? th : len)));
       }
-      lvl.wallMesh.count = n; lvl.capMesh.count = nc; lvl.wallShadow.count = ns; lvl.wallShadow.instanceMatrix.needsUpdate = true;
+      lvl.wallMesh.count = n; lvl.capMesh.count = nc; 
       lvl.wallMesh.instanceMatrix.needsUpdate = lvl.capMesh.instanceMatrix.needsUpdate = inkAttr.needsUpdate = true;
       if (lvl.wallMesh.instanceColor) lvl.wallMesh.instanceColor.needsUpdate = true;
       lvl.wallMesh.computeBoundingSphere(); lvl.capMesh.computeBoundingSphere();
     });
-    this.batches.forEach((g, l) => shadowOnly(g, view.cut && l > view.level));
+    this.batches.forEach((g, l) => { g.visible = !view.cut || l <= view.level; });
     // Doors and windows: the bits above the cutaway line show when the wall's up, the trim at the cut line
     // when it's down. Whichever are showing get batched like the furniture (rebuilt only when the view changes).
     for (const g of this.openBatches || []) { this.scene.remove(g); g.traverse(o => o.geometry?.dispose()); }
     const perLevel = [];
     for (const it of this.items.values()) {
       const l = it.l || 0, moving = it.group.userData.moving;
-      if (moving) it.group.visible = false; else shadowOnly(it.group, view.cut && l > view.level);
+      it.group.visible = moving ? false : !view.cut || l <= view.level;
       if (!it.def.opening && !it.def.hung) continue;
       const cut = !(it.def.hung && view.hung) && (it.def.opening ? openingEdges(it.type, it.x, it.z, it.face) : [openingEdge(it.x, it.z, it.face)]).some(e => this._wallCut(l, ...e));
       it.group.updateMatrixWorld(true);
@@ -2519,10 +2502,42 @@ export class World {
         for (const m of meshes) { delete m.userData.merged; m.raycast = () => {}; g.add(m); }
         for (const o of left) o.visible = true;
       }
-      shadowOnly(g, view.cut && l > view.level);
+      g.visible = !view.cut || l <= view.level;
       this.scene.add(g);
       return g;
     });
+  }
+
+  /**
+   * The house's shadow comes from one plain mesh of all of it, never seen by the camera: every wall at full height
+   * (whole over doors and windows), the upper floors' slabs and the roof with its chimney. The walls, floors and roof
+   * you see throw none, so the shadow on the garden is the whole house's whatever you look into (the cutaway hides
+   * the roof and floors above and cuts walls down), and the sun draws the house in one go instead of dozens.
+   */
+  _shadowHouse() {
+    if (this.shadowMesh) { this.shadowMesh.geometry.dispose(); this.shadowMesh.removeFromParent(); }
+    const out = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+    const box = unitBox.toNonIndexed().attributes.position, v = new THREE.Vector3();
+    const addGeo = (pos, mtx) => { for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mtx); out.push(v.x, v.y, v.z); } };
+    const addBox = (x, y, z, sx, sy, sz) => addGeo(box, m.compose(p.set(x, y, z), q, sc.set(sx, sy, sz)));
+    this.levels.forEach((lvl, l) => {
+      const y0 = l * LEVEL_H;
+      for (const w of lvl.wallParts || []) if (!isLow(w.fin)) addBox(w.x, y0 + WALL_FULL / 2, w.z, w.sx, WALL_FULL, w.sz);
+      for (const [o, x, z] of lvl.openCaps || []) { const c = o === 'h' ? tileToWorld(x + 0.5, z) : tileToWorld(x, z + 0.5); addBox(c.x, y0 + WALL_FULL / 2, c.z, o === 'h' ? 1 + WALL_T : WALL_T, WALL_FULL, o === 'h' ? WALL_T : 1 + WALL_T); }
+      if (l) for (let z = 0; z < H; z++) { // the slab, a row of floor at a time
+        for (let x = 0; x < W;) {
+          if (!this.hasFloor(l, x, z)) { x++; continue; }
+          let e = x; while (e < W && this.hasFloor(l, e, z)) e++;
+          const c = tileToWorld((x + e) / 2, z + 0.5); addBox(c.x, y0 - 0.1, c.z, e - x, 0.2, 1); x = e;
+        }
+      }
+    });
+    this.roofGroup.updateMatrixWorld(true);
+    this.roofGroup.traverse(o => { if (o.isMesh && o.geometry.attributes.position) addGeo(o.geometry.index ? o.geometry.toNonIndexed().attributes.position : o.geometry.attributes.position, o.matrixWorld); });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3)); g.computeBoundingSphere();
+    const mesh = this.shadowMesh = new THREE.Mesh(g, this.shadowMat ||= new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    mesh.castShadow = true; mesh.raycast = () => {}; mesh.layers.set(SHADOW_LAYER); mesh.matrixAutoUpdate = false;
+    this.scene.add(mesh);
   }
 
   /** Roofs: on every floor, over the indoor tiles that don't have another floor above them. */
@@ -2537,7 +2552,7 @@ export class World {
       this._buildRoof(l, (x, z) => indoor(x, z) && !floored(x, z), (x, z) => indoor(x, z) && floored(x, z));
     });
     this._roofExtras();
-    shadowOnly(this.roofGroup, this.view.cut); // (the new pieces too)
+    this._shadowHouse();
   }
   /** What sits on the roof: a chimney with a TV aerial up at the top, and over each leaky roof (see FURNITURE.roofleak)
    *  a tarp tied down over the hole, with moss round it. Found by dropping a line onto the roof from the sky. */
@@ -2555,7 +2570,7 @@ export class World {
       const n = h.face.normal.clone(); if (n.y < 0) n.negate();
       return { p: h.point, n };
     };
-    const ink = (geo, color, opts) => { const m = new THREE.Mesh(geo, mat(color, opts)); m.castShadow = true; m.raycast = () => {}; g.add(m); return m; };
+    const ink = (geo, color, opts) => { const m = new THREE.Mesh(geo, mat(color, opts)); m.raycast = () => {}; g.add(m); return m; };
     // the chimney, at the highest point (not on a flat roof)
     if (this.roof?.s !== 'flat') {
       // (the highest corners of the roof are along the ridge: the one nearest the middle of them)
@@ -2692,7 +2707,7 @@ export class World {
       const gg = new THREE.BufferGeometry();
       gg.setAttribute('position', new THREE.Float32BufferAttribute(gab, 3)); gg.computeVertexNormals();
       const gm = new THREE.Mesh(gg, this.gableMat ||= noOutline(toon({ color: WALL_CREAM, side: THREE.DoubleSide })));
-      gm.castShadow = gm.receiveShadow = true; gm.raycast = () => {};
+      gm.receiveShadow = true; gm.raycast = () => {};
       this.roofGroup.add(gm);
     }
     const geo = new THREE.BufferGeometry();
@@ -2708,7 +2723,7 @@ export class World {
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
     const roof = new THREE.Mesh(geo, style === 'flat' ? (this.flatRoofMat ||= toon({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide })) : (this.roofMat ||= roofMaterial()));
-    roof.castShadow = true; roof.receiveShadow = true; roof.raycast = () => {};
+    roof.receiveShadow = true; roof.raycast = () => {};
     this.roofGroup.add(roof);
   }
 }

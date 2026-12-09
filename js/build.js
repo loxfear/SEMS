@@ -236,7 +236,9 @@ export class BuildMode {
       { // the pipette: tap a floor in the house to pick that one
         const b = document.createElement('button'); b.type = 'button';
         b.className = 'item' + (this.pipette ? ' sel' : '');
-        const ic = document.createElement('span'); ic.className = 'big'; ic.textContent = '💧';
+        const ic = document.createElement('span'); ic.className = 'big';
+        const img = document.createElement('img'); img.className = 'ico'; img.alt = ''; img.draggable = false; img.decoding = 'async';
+        img.src = 'assets/icons/png/eyedropper.webp'; img.onerror = () => ic.replaceChildren('💧'); ic.append(img);
         const lb = document.createElement('span'); lb.textContent = 'Copy a floor';
         b.append(ic, lb);
         b.addEventListener('click', () => { this.pipette = !this.pipette; this.renderItems(); this.renderCtx(); });
@@ -335,7 +337,7 @@ export class BuildMode {
       hint(this.wallMode === 'erase' ? '⛏ Tap where to stop' : this.wallMode === 'paint' ? '🖌️ Tap where to stop' : `🧱 Tap where the ${this.wallWord} ends`);
       btn('✕', () => this.endWall());
     } else if (this.tab === 'floors' && this.pipette) {
-      hint('💧 Tap a floor to copy it');
+      hint('Tap a floor to copy it');
       btn('✕', () => { this.pipette = false; this.renderItems(); this.renderCtx(); });
     } else if (this.walling || this.tab === 'floors' || this.tab === 'land') {
       hint(this.walling ? (this.wallMode === 'erase' ? '⛏ Tap where to start knocking down' : this.wallMode === 'paint' ? '🖌️ Tap where to start repainting' : `🧱 Tap where the ${this.wallWord} starts`) : '🖌️ Paint tool');
@@ -659,7 +661,7 @@ export class BuildMode {
       const c = l < this.world.levels.length ? this.world.levels[l].tiles[z]?.[x] : '.', t = this.floorTypes()[c];
       if (!t) { this.toast("There's no floor to copy there", 2000); return; }
       this.floorType = c; this.pipette = false; this.renderItems(); this.renderCtx();
-      this.toast(`💧 ${t.name}: tap to lay it`, 2000); return;
+      this.toast(`Copied ${t.name}: tap to lay it`, 2000); return;
     }
     if (!this.world.owns(x, z)) { this.toast("You don't own this land — buy it in 🪧 Land"); return; }
     const c = l < this.world.levels.length ? this.world.levels[l].tiles[z]?.[x] : '.';

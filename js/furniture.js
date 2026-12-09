@@ -42,7 +42,7 @@ export const FURNITURE = {
   fireplace: { name: 'Fireplace', icon: '🔥', cat: 'living', price: 480, w: 2, light: 0.7, use: WIDE, actions: [
     act('fire', 'Stare into the flames', '🔥', 'idle', 12, { fun: 3, energy: 1 }),
     act('burnmail', 'Burn the junk mail', '📨', 'use', 5, { fun: 5 })] },
-  aquarium: { name: 'Aquarium', icon: '🐠', cat: 'living', price: 320, w: 2, use: WIDE, actions: [
+  aquarium: { name: 'Aquarium', icon: '🐠', cat: 'pets', price: 320, w: 2, use: WIDE, actions: [
     act('fish', 'Tell the fish your secrets', '🐟', 'chat', 10, { social: 4, fun: 2 })] },
   sidetable: { name: 'Side table and lamp', icon: '🛎️', cat: 'living', price: 75, light: 1.05 },
   mediaunit: { name: 'Sideboard', icon: '🗄️', cat: 'living', price: 160, w: 2, use: WIDE },

@@ -100,9 +100,8 @@ export const CATEGORIES = [
   { id: 'bath', label: 'Bathroom', icon: '🛁' },
   { id: 'living', label: 'Living', icon: '🛋️' },
   { id: 'bedroom', label: 'Bedroom', icon: '🛏️' },
-  { id: 'hobby', label: 'Hobbies', icon: '🎨' },
+  { id: 'hobby', label: 'Games & bar', icon: '🎱' },
   { id: 'farm', label: 'Growing', icon: '🌱' },
-  { id: 'pub', label: 'Pub', icon: '🍺' },
   { id: 'decor', label: 'Decor', icon: '🪴' },
   { id: 'pets', label: 'Pets', icon: '🐾' },
   { id: 'outdoor', label: 'Outdoor', icon: '🌳' },
@@ -167,7 +166,7 @@ export const CATALOG = {
     { id: 'party', label: 'Throw a house party · 🪙100', icon: '🎉', party: true },
     { id: 'twerk', label: 'Twerk', icon: '🍑', anim: 'twerk', dur: 10, gain: { fun: 7, energy: -1.2 }, skill: { fitness: 0.04 } },
   ] },
-  floorlamp: { name: 'Floor lamp', icon: '💡', cat: 'living', light: 1.45 },
+  floorlamp: { name: 'Floor lamp', icon: '💡', cat: 'decor', light: 1.45 },
   // Lights the room it's in at night. Only drawn (and tappable) while building, so it doesn't hang in your face.
   ceilinglight: { name: 'Ceiling light', icon: '💡', cat: 'decor', light: 2.1, ceiling: true, block: false },
   bed: { name: 'Bed', icon: '🛏️', cat: 'bedroom', w: 2, d: 2,
@@ -176,7 +175,7 @@ export const CATALOG = {
     { id: 'nap', label: 'Power nap', icon: '💤', anim: 'sleep', seat: true, dur: 10, gain: { energy: 5 } },
   ] },
   nightstand: { name: 'Nightstand', icon: '🕯️', cat: 'bedroom', light: 0.85 },
-  desk: { name: 'Computer desk', icon: '💻', cat: 'bedroom', seat: { p: [0, 1], y: 0, face: 'back' }, actions: [
+  desk: { name: 'Computer desk', icon: '💻', cat: 'living', seat: { p: [0, 1], y: 0, face: 'back' }, actions: [
     { id: 'games', label: 'Rage at video games', icon: '🎮', anim: 'sitwork', seat: true, dur: 15, gain: { fun: 6, energy: -0.5 } },
     { id: 'freelance', label: 'Freelance coding (soul-crushing)', icon: '⌨️', anim: 'sitwork', seat: true, dur: 20, gain: { energy: -1.2, fun: -0.5 }, skill: { logic: 0.06 }, earn: { base: 0.8, per: 0.4, skill: 'logic' } },
     { id: 'findjob', label: 'Look for a job', icon: '💼', anim: 'sitwork', seat: true, dur: 0, jobs: true },
@@ -188,7 +187,7 @@ export const CATALOG = {
   ] },
   plant: { name: 'Plant', icon: '🪴', cat: 'decor' },
   rug: { name: 'Big rug', icon: '🟧', cat: 'decor', w: 2, d: 3, block: false, color: '#d98c5f' },
-  rug_blue: { name: 'Bath mat', icon: '🟦', cat: 'decor', w: 2, d: 1, block: false, color: '#8fc1d4' },
+  rug_blue: { name: 'Bath mat', icon: '🟦', cat: 'bath', w: 2, d: 1, block: false, color: '#8fc1d4' },
   rug_lilac: { name: 'Square rug', icon: '🟪', cat: 'decor', w: 2, d: 2, block: false, color: '#b9a3d9' },
   tree: { name: 'Tree', icon: '🌳', cat: 'outdoor', ink: true, spin: true }, // (inked like the concept's trees, though there's nothing to do with it)
   bush: { name: 'Bush', icon: '🌿', cat: 'outdoor', actions: [
@@ -201,20 +200,20 @@ export const CATALOG = {
   sprinkler: { name: 'Sprinkler (waters nearby pots)', icon: '🚿', cat: 'farm' },
   mixtable: { name: 'Mixing table', icon: '⚗️', cat: 'farm', actions: [{ id: 'mix', label: 'Mix something', icon: '⚗️', menu: true }] },
   // Pub things (the ones with menus are handled in main.js; see pub.js)
-  bar: { name: 'Bar', icon: '🍻', cat: 'pub', row: true, use: [[0, 1], [1, 1], [-1, 1], [2, 1], [-2, 1]], actions: [{ id: 'pubdrink', label: 'See what they have', icon: '🍺' }] },
-  bartaps: { name: 'Beer taps', icon: '🍺', cat: 'pub', row: true, light: 2.1, use: [[0, 1], [1, 1], [-1, 1], [2, 1], [-2, 1]], actions: [{ id: 'pubdrink', label: 'See what they have', icon: '🍺' }] },
-  barshelf: { name: 'Bottle shelf', icon: '🍾', cat: 'pub', row: true },
-  barstool: { name: 'Bar stool', icon: '🪑', cat: 'pub', use: SIT_AROUND, seat: { p: [0, 0], y: 0.22, face: 'front' }, actions: [
+  bar: { name: 'Bar', icon: '🍻', cat: 'hobby', row: true, use: [[0, 1], [1, 1], [-1, 1], [2, 1], [-2, 1]], actions: [{ id: 'pubdrink', label: 'See what they have', icon: '🍺' }] },
+  bartaps: { name: 'Beer taps', icon: '🍺', cat: 'hobby', row: true, light: 2.1, use: [[0, 1], [1, 1], [-1, 1], [2, 1], [-2, 1]], actions: [{ id: 'pubdrink', label: 'See what they have', icon: '🍺' }] },
+  barshelf: { name: 'Bottle shelf', icon: '🍾', cat: 'hobby', row: true },
+  barstool: { name: 'Bar stool', icon: '🪑', cat: 'hobby', use: SIT_AROUND, seat: { p: [0, 0], y: 0.22, face: 'front' }, actions: [
     { id: 'stool', label: 'Stare into your drink', icon: '🥲', anim: 'sit', seat: true, dur: 12, gain: { fun: 2, energy: 1 } },
   ] },
-  fruit: { name: 'Fruit machine', icon: '🎰', cat: 'pub', actions: [{ id: 'pubfruit', label: 'Have a flutter', icon: '🎰' }] },
-  dartboard: { name: 'Dartboard', icon: '🎯', cat: 'pub', hung: true, block: false, use: [[0, 2], [0, 1]], actions: [{ id: 'pubdarts', label: 'Throw some darts', icon: '🎯' }] },
-  karaoke: { name: 'Karaoke machine', icon: '🎤', cat: 'pub', actions: [{ id: 'pubsing', label: 'Sing something', icon: '🎤' }] },
-  pooltable: { name: 'Pool table', icon: '🎱', cat: 'pub', w: 3, d: 2, use: [[1, 2], [0, 2], [2, 2], [1, -1], [0, -1], [2, -1], [-1, 0], [3, 0]], actions: [
+  fruit: { name: 'Fruit machine', icon: '🎰', cat: 'hobby', actions: [{ id: 'pubfruit', label: 'Have a flutter', icon: '🎰' }] },
+  dartboard: { name: 'Dartboard', icon: '🎯', cat: 'hobby', hung: true, block: false, use: [[0, 2], [0, 1]], actions: [{ id: 'pubdarts', label: 'Throw some darts', icon: '🎯' }] },
+  karaoke: { name: 'Karaoke machine', icon: '🎤', cat: 'hobby', actions: [{ id: 'pubsing', label: 'Sing something', icon: '🎤' }] },
+  pooltable: { name: 'Pool table', icon: '🎱', cat: 'hobby', w: 3, d: 2, use: [[1, 2], [0, 2], [2, 2], [1, -1], [0, -1], [2, -1], [-1, 0], [3, 0]], actions: [
     { id: 'pool', label: 'Play pool (badly)', icon: '🎱', anim: 'use', dur: 14, gain: { fun: 5, social: 1 }, skill: { logic: 0.05 } },
     { id: 'poolnap', label: 'Lean on the cue and look dangerous', icon: '😎', anim: 'idle', dur: 8, gain: { fun: 2 }, skill: { charisma: 0.05 } },
   ] },
-  pubsign: { name: 'Pub sign', icon: '🦡', cat: 'pub' },
+  pubsign: { name: 'Pub sign', icon: '🦡', cat: 'hobby' },
   bench: { name: 'Bench', icon: '🪵', cat: 'outdoor', w: 2, use: [[0, 1], [1, 1]], seat: { p: [0, -0.05], y: 0, face: 'front', xs: [-0.45, 0.45] }, actions: [
     { id: 'sun', label: 'Sit and judge people', icon: '☀️', anim: 'sit', seat: true, dur: 12, gain: { fun: 2, energy: 1 } },
   ] },
@@ -268,7 +267,7 @@ export const CATALOG = {
   tallwindow: { name: 'Floor-to-ceiling window', icon: '🪟', cat: 'openings', opening: 'window', block: false },
   roundwindow: { name: 'Porthole window', icon: '⭕', cat: 'openings', opening: 'window', block: false },
   // goes in a fence (or low garden wall) like a door in a wall, and swings open when someone comes through
-  fencegate: { name: 'Garden gate', icon: '🚪', cat: 'outdoor', opening: 'door', gate: true, block: false, art: 'f_gardengate' },
+  fencegate: { name: 'Garden gate', icon: '🚪', cat: 'fences', opening: 'door', gate: true, block: false, art: 'f_gardengate' },
   // Goes up one floor: you walk on at the front and come out on the floor above, behind the top step
   stairs: { name: 'Stairs', icon: '🪜', cat: 'stairs', w: 1, d: 3, stairs: true, use: [[0, 3]] },
 };

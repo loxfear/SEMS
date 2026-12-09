@@ -10,6 +10,15 @@ const TOOL_TABS = [
   { id: 'land', label: 'Land', icon: '🪧' },
   { id: 'roof', label: 'Roof', icon: '🏠' },
 ];
+/** The four sections along the top of the build menu, each with its own row of tabs (CATEGORIES and TOOL_TABS by id). */
+const SECTIONS = [
+  { id: 'house', label: 'House', icon: '🏠', tabs: ['walls', 'floors', 'openings', 'stairs', 'roof', 'land'] },
+  { id: 'rooms', label: 'Rooms', icon: '🛋️', tabs: ['kitchen', 'bath', 'living', 'bedroom', 'decor'] },
+  { id: 'fun', label: 'Fun', icon: '🎉', tabs: ['hobby', 'pets'] },
+  { id: 'garden', label: 'Garden', icon: '🌳', tabs: ['outdoor', 'farm', 'fences'] },
+];
+const TAB_DEFS = Object.fromEntries([...CATEGORIES, ...TOOL_TABS].map(t => [t.id, t]));
+const sectionOf = (tab) => SECTIONS.find(s => s.tabs.includes(tab)) || SECTIONS[1];
 const GOOD = '#5cc46a', BAD = '#e5533d', SEL = '#f3b33d';
 export const WALL_COST = 20, FLOOR_COST = 5, REFUND = 0.5;
 
@@ -21,7 +30,9 @@ export class BuildMode {
   constructor({ world, scene, controls, pick, commit, toast, centerTile, pay }) {
     Object.assign(this, { world, scene, controls, pick, commit, toast, centerTile, pay });
     this.active = false;
-    this.tab = 'living';
+    let saved = null; try { saved = localStorage.getItem('ll.buildTab'); } catch { /* private mode */ }
+    this.tab = TAB_DEFS[saved] ? saved : 'living'; // (opens where you left off)
+    this.lastTab = { [sectionOf(this.tab).id]: this.tab }; // the tab you were on in each section
     this.floorType = 'f';
     this.placing = null;   // { type, x, z, face, uid, moving }
     this.selected = null;  // uid
@@ -123,14 +134,30 @@ export class BuildMode {
     const lab = document.createElement('span'); lab.className = 'floor-label'; lab.textContent = this.level ? `Floor ${this.level + 1}` : 'Ground';
     fl.append(mk('▼', -1, this.level > 0), lab, mk('▲', 1, this.level < MAX_LEVELS - 1));
     $('buildFloor').replaceChildren(fl); // (its own pill, floating above the panel)
-    for (const t of [...CATEGORIES, ...TOOL_TABS]) {
-      if (t.id === 'land' && this.level) continue; // land is bought from the ground
+    const sec = sectionOf(this.tab), secs = $('buildSections'); secs.replaceChildren();
+    for (const s of SECTIONS) {
+      const b = document.createElement('button'); b.type = 'button';
+      b.className = 'sec' + (s === sec ? ' sel' : '');
+      b.textContent = `${s.icon} ${s.label}`;
+      b.addEventListener('click', () => { if (s !== sec) this.openTab(this.lastTab[s.id] || s.tabs[0]); });
+      secs.appendChild(b);
+    }
+    for (const id of sec.tabs) {
+      if (id === 'land' && this.level) continue; // land is bought from the ground
+      const t = TAB_DEFS[id];
       const b = document.createElement('button'); b.type = 'button';
       b.className = 'tab' + (this.tab === t.id ? ' sel' : '');
       b.textContent = `${t.icon} ${t.label}`;
-      b.addEventListener('click', () => { this.tab = t.id; this.landPick = null; this.foot.visible = false; this.endWall(); this.cancelPlacing(); this.deselect(); this.applyControls(); this.renderTabs(); this.renderItems(); this.renderCtx(); });
+      b.addEventListener('click', () => this.openTab(t.id));
       el.appendChild(b);
     }
+    el.querySelector('.sel')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  openTab(id) {
+    this.tab = id; this.lastTab[sectionOf(id).id] = id;
+    try { localStorage.setItem('ll.buildTab', id); } catch { /* private mode */ }
+    this.landPick = null; this.foot.visible = false; this.endWall(); this.cancelPlacing(); this.deselect(); this.applyControls(); this.renderTabs(); this.renderItems(); this.renderCtx();
+    $('buildItems').scrollLeft = 0;
   }
   /** The Walls or the Fences tab: both draw runs along the grid lines (fences are low wall finishes). */
   get walling() { return this.tab === 'walls' || this.tab === 'fences'; }
@@ -188,6 +215,7 @@ export class BuildMode {
         b.addEventListener('click', () => { this.wallFin = i; this.showRun(); this.renderItems(); this.renderCtx(); });
         el.appendChild(b);
       });
+      if (this.fencing && this.wallMode === 'build') this.catalogItems('fences', el); // (the garden gate)
       const p = document.createElement('div'); p.className = 'hint';
       p.textContent = this.wallMode === 'erase'
         ? `Tap where to start and where to stop, then ✓ to ${this.fencing ? 'take it down' : 'knock it down'} (free). Drag to look around.`
@@ -210,8 +238,12 @@ export class BuildMode {
       }
       return;
     }
+    this.catalogItems(this.tab, el);
+  }
+  /** The furniture of this category, as buttons to buy and place. */
+  catalogItems(cat, el) {
     for (const [type, def] of Object.entries(CATALOG)) {
-      if (def.cat !== this.tab) continue;
+      if (def.cat !== cat) continue;
       const b = document.createElement('button'); b.type = 'button'; b.className = 'item';
       const ic = document.createElement('span'); ic.className = 'big';
       if (def.art) { // its own painted picture (assets/icons/png), not the emoji's

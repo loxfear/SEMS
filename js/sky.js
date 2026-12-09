@@ -49,7 +49,7 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
   `vec2 edge = min( shadowCoord.xy, 1.0 - shadowCoord.xy );
 		float k = shadowIntensity * smoothstep( 0.0, ${SHADOW_FADE.toFixed(3)}, min( edge.x, edge.y ) );
 		#ifdef LM_SHADOW
-		k *= lmShadowK; // (indoors, only in the sun coming through a window: see lmPatch)
+		k *= lmShadowK; // (none indoors: see lmPatch)
 		#endif
 		return mix( 1.0, shadow, k );`);
 const SUN_STEP = Math.PI / 180; // the sun moves 1° at a time (about every 4 real seconds)

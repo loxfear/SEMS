@@ -100,9 +100,10 @@ export function lmPatch(s, glass = false) {
         float aa = min(fwidth(beam) * 0.75, 0.05) + 0.002;
         float sunPatch = smoothstep(-aa, aa, beam);
         lmV.r = lmV.g < 0.995 ? mix(0.11, 1.0, sunPatch) : lmV.r;
-        // the sun's shadows indoors only within those patches: the faint bounce elsewhere isn't shaded by the walls
-        // (or a room went darker whenever the walls in front of the camera stood up, and lighter when they dropped)
-        lmShadowK = lmV.g < 0.995 ? sunPatch : 1.0;
+        // no shadow map indoors: the patches above already have the window's shape, and it only added streaky bits
+        // of window frame and wall inside them, and darkened the faint bounce wherever full-height walls stood
+        // between the room and the sun (a room went darker whenever the walls in front of the camera stood up)
+        lmShadowK = lmV.g < 0.995 ? 0.0 : 1.0;
         // soft shadows from above on the floors indoors (4th channel: see World._floorShade): on the floor itself only,
         // not on rugs lying on it (a centimetre up) or anything else
         float lmUp = vLmW.y - max(floor(vLmW.y / uLmDims.w + 0.05), 0.0) * uLmDims.w;

@@ -71,17 +71,11 @@ const ROOFS = ['#a8524a', '#5d6a7a', '#7a5a46', '#3f5d4a', '#8c6d9e'];
 // of it, a fence GARDEN behind, and a wall shared with the next house halfway between them (see gardenWalls).
 const GARDEN = 5.6;
 const BRICK = '#a85a42', COPING = '#c9b8a0';
-/** A straight run of garden wall from (x0, z0) to (x1, z1), in g's frame: brick, picket fence (wreck: lopsided) or
- *  close-boarded fence. */
+/** A straight run of garden wall from (x0, z0) to (x1, z1), in g's frame: low brick wall or picket fence (wreck: lopsided). */
 function wallRun(g, R, x0, z0, x1, z1, kind) {
   const len = Math.hypot(x1 - x0, z1 - z0); if (len < 0.05) return;
   const s = new THREE.Group(); s.position.set(x0, 0, z0); s.rotation.y = -Math.atan2(z1 - z0, x1 - x0); g.add(s);
   if (kind === 'brick') { box(s, len, 0.55, 0.28, BRICK, len / 2, 0.28, 0); box(s, len + 0.04, 0.06, 0.34, COPING, len / 2, 0.58, 0); return; }
-  if (kind === 'board') { // (between the gardens and along the back: a plain close-boarded fence with posts)
-    box(s, len, 1.05, 0.05, '#8a6646', len / 2, 0.55, 0);
-    for (let i = 0, n = Math.max(1, Math.round(len / 2)); i <= n; i++) box(s, 0.1, 1.15, 0.1, '#6b4a30', len * i / n, 0.58, 0);
-    return;
-  }
   const wreck = kind === 'wreck';
   box(s, len, 0.06, 0.04, wreck ? '#5e4b3a' : '#7a4f2e', len / 2, 0.72, -0.03);
   for (let x = 0.08; x < len - 0.05; x += 0.2) { const p = box(s, 0.13, 0.95, 0.03, wreck ? '#6e5a46' : '#9a6a42', x, 0.47, 0); if (wreck) p.rotation.z = (R() - 0.5) * 0.7; }
@@ -97,8 +91,8 @@ function gardenGate(g, R, x0, x1, z, kind) {
 }
 /**
  * The garden walls of a row of houses (all turned `ry`, standing along one line): one front wall along the whole row,
- * each stretch in its house's style with a gate in front of the door; a fence shared with the next house halfway
- * between them, one at each end, and one along the back. `from`/`to` (world points on the row's line) cut the row
+ * each stretch in its house's style with a gate in front of the door; a wall shared with the next house halfway
+ * between them, one at each end, and one along the back, in the same styles. `from`/`to` (world points on the row's line) cut the row
  * short where it meets another one's garden; there's no end fence there (that one's wall is it).
  */
 function gardenWalls(R, row, ry, from = null, to = null) {
@@ -118,8 +112,14 @@ function gardenWalls(R, row, ry, from = null, to = null) {
     wallRun(g, R, b[i], GARDEN, g0, GARDEN, h.kind); wallRun(g, R, g1, GARDEN, b[i + 1], GARDEN, h.kind);
     gardenGate(g, R, g0, g1, GARDEN, h.kind);
   });
-  b.forEach((x, i) => { if (!(i === 0 && cutLo) && !(i === b.length - 1 && cutHi)) wallRun(g, R, x, GARDEN - 0.15, x, -GARDEN, 'board'); }); // (the side fences stop at the front wall)
-  wallRun(g, R, b[0], -GARDEN, b[b.length - 1], -GARDEN, 'board');
+  // between two gardens: a wreck's lopsided fence if either is one, else a low brick wall if either has one, else a picket fence
+  const shared = (a, c) => [a, c].includes('wreck') ? 'wreck' : [a, c].includes('brick') ? 'brick' : 'picket';
+  b.forEach((x, i) => {
+    if ((i === 0 && cutLo) || (i === b.length - 1 && cutHi)) return;
+    const kind = shared(hs[Math.max(0, i - 1)].kind, hs[Math.min(hs.length - 1, i)].kind);
+    wallRun(g, R, x, GARDEN - 0.15, x, -GARDEN, kind); // (stops at the front wall)
+  });
+  hs.forEach((h, i) => wallRun(g, R, b[i], -GARDEN, b[i + 1], -GARDEN, h.kind)); // and along the back, in each garden's own
   return g;
 }
 

@@ -12,8 +12,8 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutlineEffect } from './outline.js'; // (three's, changed: see there)
 import { INK, INK_COLOR } from './toon.js';
 
-// Thin dark-brown ink lines, the colour of the grass tufts' (the walls' painted-on edges in toon.js match them: see INK). The same width on screen at every
-// zoom: 0.24% of the screen's height (about 1.5 pixels on a 1200-pixel-high screen). (outline.js can also make them a
+// Thin dark-brown ink lines: the grass tufts' brown, darkened (INK_COLOR). The walls' painted-on edges in toon.js
+// match them (see INK). The same width on screen at every zoom: 0.24% of the screen's height (about 1.5 pixels on a 1200-pixel-high screen). (outline.js can also make them a
 // width in the world, between a least and a most on screen; pinning both to one width holds them steady.)
 const OUTLINE = { defaultThickness: 0.015, minThickness: 0.0024, maxThickness: 0.0024, defaultColor: INK_COLOR, defaultAlpha: 1 };
 

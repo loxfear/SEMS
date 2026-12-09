@@ -484,6 +484,7 @@ export function sanitizeLayout(l) {
     theme: String(m.theme || '').slice(0, 20), seed: String(m.seed || '').slice(0, 40),
     flips: Math.max(0, m.flips | 0), bought: Math.max(0, Math.round(+m.bought || 0)),
     ...(['wreck', 'fixer', 'luxury'].includes(m.tier) ? { tier: m.tier } : {}),
+    ...((m.plan | 0) > 0 && (m.plan | 0) < 10 ? { plan: m.plan | 0 } : {}), // (which starter house: see flip.js STARTERS)
     ...(m.tenant && typeof m.tenant === 'object' ? { tenant: { id: String(m.tenant.id || '').replace(/[^a-z]/g, '').slice(0, 12), rent: Math.max(0, Math.min(500, m.tenant.rent | 0)) } } : {}), // (a lodger: see places.js)
   } : null;
   const floors = sanitizeFloors(l.floors), roof = sanitizeRoof(l.roof);

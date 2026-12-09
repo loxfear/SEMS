@@ -2730,7 +2730,7 @@ function applyOpHere(op, l) {
       for (const it of new Set(doors)) world.putItem({ uid: it.uid, type: it.type, x: it.x, z: it.z, face: it.face, ...(it.l ? { l: it.l } : {}) });
       break;
     }
-    case 'reset': world.setLayout(world.meta ? generateHouse(world.meta.seed || room, world.meta.flips || 0, world.meta.tier) : defaultLayout()); break;
+    case 'reset': world.setLayout(world.meta ? generateHouse(world.meta.seed || room, world.meta.flips || 0, world.meta.tier, world.meta.plan || 0) : defaultLayout()); break;
     default: return false;
   }
   return true;

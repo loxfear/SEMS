@@ -188,20 +188,127 @@ const VILLA = {
 
 /** The old starting house, as a plan. */
 const STARTER = { tiles: BASE_LAYOUT.tiles, walls: BASE_LAYOUT.walls, entry: [6, H - 1], inside: [3, 19, 3, 15], yard: [16, 19], items: DEFAULT_ITEMS, openings: DEFAULT_WINDOWS };
+
+// More starter houses (wrecks), so the street isn't all one bungalow. Same rough size and furniture as the old one.
+/** A long, low bungalow: kitchen and living room knocked through, a bathroom off the hall, a bedroom and a box room
+ *  you get to through it. */
+const BUNGALOW = {
+  ...planFrom({
+    rooms: [
+      [1, 4, 6, 4, 'l', 1],   // kitchen
+      [7, 4, 4, 4, 't', 1],   // bathroom
+      [11, 4, 6, 9, 'w', 6],  // bedroom
+      [17, 4, 4, 9, 'w', 4],  // box room (through the bedroom)
+      [1, 8, 6, 5, 'f', 3],   // living room
+      [7, 8, 4, 5, 'f', 1],   // hall
+    ],
+    open: span('h', 2, 8, 3), path: column(8, 13, 19), outside: 2,
+  }),
+  entry: [8, H - 1], inside: [2, 20, 5, 12], yard: [14, 19],
+  items: [
+    ['fridge', 1, 4, 'S'], ['counter', 2, 4, 'S'], ['stove', 3, 4, 'S'], ['ksink', 4, 4, 'S'], ['counter', 5, 4, 'S'], ['microwave', 6, 4, 'S'],
+    ['table', 3, 6, 'S'], ['chair', 3, 5, 'S'], ['chair', 4, 5, 'S'], ['chair', 4, 7, 'N'], ['pedalbin', 6, 7, 'W'],
+    ['tv', 1, 9, 'E'], ['sofa', 5, 9, 'W'], ['rug', 2, 9, 'S'], ['coffeetable', 3, 10, 'S'], ['bookshelf', 6, 12, 'N'], ['plant', 1, 12, 'N'], ['floorlamp', 1, 8, 'E'],
+    ['shower', 7, 4, 'S'], ['toilet', 10, 4, 'S'], ['bsink', 10, 6, 'W'], ['rug_blue', 8, 6, 'S'], ['hamper', 7, 7, 'E'],
+    ['plant', 10, 12, 'N'],
+    ['bed', 13, 4, 'S'], ['nightstand', 12, 4, 'S'], ['nightstand', 15, 4, 'S'], ['wardrobe', 11, 4, 'S'], ['dresser', 16, 12, 'N'], ['desk', 16, 6, 'W'], ['rug_lilac', 13, 8, 'S'],
+    ['singlebed', 19, 4, 'S'], ['nightstand', 20, 4, 'S'], ['desk', 20, 10, 'W'], ['easel', 17, 12, 'N'],
+    ['mailbox', 9, 16, 'E'], ['bench', 14, 15, 'S'], ['bbq', 3, 15, 'S'],
+    ['tree', 0, 1, 'S'], ['tree', 21, 1, 'S'], ['tree', 0, 17, 'S'], ['tree', 21, 17, 'S'], ['tree', 15, 18, 'S'], ['tree', 4, 18, 'S'],
+    ['bush', 5, 14, 'S'], ['bush', 12, 14, 'S'], ['bush', 18, 14, 'S'],
+  ],
+  openings: [
+    ['frontdoor', 8, 12, 'N'], ['door', 8, 8, 'S'], ['door', 7, 10, 'E'], ['door', 10, 10, 'W'], ['door', 17, 8, 'E'],
+    ['window', 3, 4, 'S'], ['window', 5, 4, 'S'], ['window', 1, 6, 'E'], ['bigwindow', 1, 10, 'E'], ['bigwindow', 3, 12, 'N'], ['window', 5, 12, 'N'],
+    ['window', 9, 4, 'S'], ['window', 13, 4, 'S'], ['window', 13, 12, 'N'], ['window', 15, 12, 'N'], ['window', 20, 7, 'W'], ['window', 18, 12, 'N'],
+  ],
+};
+/** An L-shaped cottage round a little courtyard: a big living room, kitchen-diner, the bathroom through the kitchen,
+ *  a bedroom down the wing, and the front door in the corner. */
+const COTTAGE = {
+  ...planFrom({
+    rooms: [
+      [2, 2, 8, 7, 'f', 3],   // living room
+      [10, 2, 6, 5, 'l', 1],  // kitchen
+      [16, 2, 4, 5, 't', 1],  // bathroom (through the kitchen)
+      [10, 7, 4, 4, 'f', 1],  // hall
+      [14, 7, 6, 7, 'w', 6],  // bedroom
+    ],
+    path: column(11, 11, 19), outside: 2,
+  }),
+  entry: [11, H - 1], inside: [3, 19, 3, 13], yard: [15, 19],
+  items: [
+    ['tv', 2, 4, 'E'], ['sofa', 6, 3, 'W'], ['rug', 3, 3, 'S'], ['coffeetable', 4, 4, 'S'], ['armchair', 4, 7, 'N'], ['bookshelf', 9, 2, 'S'], ['floorlamp', 2, 2, 'S'],
+    ['plant', 8, 8, 'N'], ['stereo', 2, 8, 'N'],
+    ['fridge', 10, 2, 'S'], ['counter', 11, 2, 'S'], ['stove', 12, 2, 'S'], ['ksink', 13, 2, 'S'], ['counter', 14, 2, 'S'], ['coffeemaker', 15, 2, 'S'],
+    ['table', 12, 4, 'S'], ['chair', 12, 5, 'N'], ['chair', 13, 5, 'N'], ['chair', 12, 3, 'S'], ['pedalbin', 10, 6, 'E'],
+    ['shower', 16, 2, 'S'], ['toilet', 19, 2, 'S'], ['bsink', 19, 5, 'W'], ['rug_blue', 17, 4, 'S'], ['hamper', 16, 6, 'E'],
+    ['plant', 13, 7, 'S'],
+    ['bed', 18, 9, 'W'], ['nightstand', 19, 8, 'W'], ['nightstand', 19, 11, 'W'], ['wardrobe', 14, 13, 'N'], ['dresser', 15, 13, 'N'], ['desk', 17, 7, 'S'], ['rug_lilac', 15, 10, 'S'],
+    ['mailbox', 12, 15, 'E'], ['bench', 4, 11, 'S'], ['bbq', 7, 11, 'S'],
+    ['tree', 0, 0, 'S'], ['tree', 21, 0, 'S'], ['tree', 0, 16, 'S'], ['tree', 21, 17, 'S'], ['tree', 3, 18, 'S'], ['tree', 18, 18, 'S'],
+    ['bush', 2, 10, 'S'], ['bush', 9, 12, 'S'], ['bush', 16, 15, 'S'],
+  ],
+  openings: [
+    ['frontdoor', 11, 10, 'N'], ['door', 10, 8, 'E'], ['door', 11, 7, 'S'], ['door', 13, 9, 'W'], ['door', 15, 4, 'W'],
+    ['window', 4, 2, 'S'], ['window', 7, 2, 'S'], ['bigwindow', 2, 5, 'E'], ['bigwindow', 4, 8, 'N'], ['window', 7, 8, 'N'],
+    ['window', 12, 2, 'S'], ['window', 14, 2, 'S'], ['window', 18, 2, 'S'], ['window', 19, 4, 'W'],
+    ['window', 19, 10, 'W'], ['window', 16, 13, 'N'], ['window', 18, 13, 'N'],
+  ],
+};
+/** A narrow house that goes a long way back: living room at the front, the kitchen behind it, a bathroom off a bit
+ *  of corridor, and the bedroom right at the back through the kitchen. */
+const NARROW = {
+  ...planFrom({
+    rooms: [
+      [6, 1, 10, 4, 'w', 6],  // bedroom (at the back)
+      [6, 5, 6, 5, 'l', 1],   // kitchen
+      [12, 5, 4, 3, 't', 1],  // bathroom
+      [12, 8, 4, 2, 'f', 1],  // corridor
+      [6, 10, 10, 6, 'f', 3], // living room (at the front)
+    ],
+    open: span('h', 7, 10, 3), path: column(10, 16, 19), outside: 2,
+  }),
+  entry: [10, H - 1], inside: [7, 15, 2, 15], yard: [16, 19],
+  items: [
+    ['bed', 10, 1, 'S'], ['nightstand', 9, 1, 'S'], ['nightstand', 12, 1, 'S'], ['wardrobe', 15, 1, 'W'], ['dresser', 6, 4, 'E'], ['desk', 14, 4, 'N'], ['rug_lilac', 10, 3, 'S'],
+    ['fridge', 6, 5, 'S'], ['counter', 7, 5, 'S'], ['counter', 9, 5, 'S'], ['stove', 10, 5, 'S'], ['ksink', 11, 5, 'S'],
+    ['table', 8, 7, 'S'], ['chair', 8, 8, 'N'], ['chair', 9, 8, 'N'], ['chair', 9, 6, 'S'], ['pedalbin', 6, 9, 'E'],
+    ['shower', 12, 5, 'S'], ['toilet', 15, 5, 'S'], ['bsink', 15, 7, 'W'],
+    ['plant', 15, 8, 'W'],
+    ['tv', 6, 13, 'E'], ['sofa', 9, 12, 'W'], ['rug', 7, 12, 'S'], ['coffeetable', 7, 13, 'S'], ['armchair', 12, 13, 'W'], ['bookshelf', 15, 14, 'W'], ['floorlamp', 15, 11, 'W'],
+    ['plant', 6, 15, 'N'], ['stereo', 12, 15, 'N'],
+    ['mailbox', 11, 17, 'E'], ['bench', 2, 13, 'S'], ['bbq', 18, 6, 'S'],
+    ['tree', 2, 2, 'S'], ['tree', 19, 2, 'S'], ['tree', 2, 9, 'S'], ['tree', 19, 10, 'S'], ['tree', 2, 17, 'S'], ['tree', 19, 17, 'S'],
+    ['bush', 7, 17, 'S'], ['bush', 13, 17, 'S'], ['bush', 17, 13, 'S'],
+  ],
+  openings: [
+    ['frontdoor', 10, 15, 'N'], ['door', 8, 5, 'S'], ['door', 13, 9, 'N'], ['door', 13, 8, 'S'], ['door', 12, 9, 'E'],
+    ['bigwindow', 7, 15, 'N'], ['bigwindow', 13, 15, 'N'], ['window', 6, 12, 'E'], ['window', 15, 12, 'W'],
+    ['window', 6, 7, 'E'], ['window', 15, 6, 'W'],
+    ['window', 8, 1, 'S'], ['window', 13, 1, 'S'], ['window', 6, 2, 'E'], ['window', 15, 3, 'W'],
+  ],
+};
+/** The starter houses (wrecks), by number (layout.meta.plan): 0, the old one, for every house made before the others. */
+const STARTERS = [STARTER, BUNGALOW, COTTAGE, NARROW];
 const PLANS = { wreck: STARTER, fixer: SEMI, luxury: VILLA };
 
 /**
  * A house for this lot. tier: 'wreck' | 'fixer' | 'luxury' (none = how houses were made before there were
- * tiers, so old houses still come out the same when they're started over).
+ * tiers, so old houses still come out the same when they're started over). plan: which of the starter houses a
+ * wreck is (see STARTERS); left out, a new house picks one by its lot code. (Starting a house over passes the one
+ * it had: 0, the old starter, for houses from before there were others.)
  */
-export function generateHouse(code, flips = 0, tier) {
+export function generateHouse(code, flips = 0, tier, plan) {
   if (!tier) return generateWreck(code, flips);
   const seed = tier === 'wreck' ? `${code}:${flips}` : `${code}:${flips}:${tier}`;
   const R = rng(seed);
   const keys = tier === 'wreck' ? WRECKS : themesOf(tier);
   const themeId = keys[Math.floor(R() * keys.length)];
-  const layout = buildHouse(R, THEMES[themeId], PLANS[tier], code, flips, themeId);
+  if (tier === 'wreck' && !(plan >= 0 && plan < STARTERS.length)) plan = Math.floor(rng(seed + ':plan')() * STARTERS.length);
+  const layout = buildHouse(R, THEMES[themeId], tier === 'wreck' ? STARTERS[plan] : PLANS[tier], code, flips, themeId);
   layout.meta.tier = tier;
+  if (tier === 'wreck' && plan) layout.meta.plan = plan;
   if (tier !== 'luxury') extraWear(rng(seed + ':wear'), THEMES[themeId], layout);
   layout.meta.bought = houseValue(layout);
   return layout;

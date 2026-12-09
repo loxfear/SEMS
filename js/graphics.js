@@ -49,9 +49,10 @@ function gradedOutput() {
 }
 
 const KEY = 'littlelives.gfx';
-const MODES = ['auto', 'high', 'low'];
+const MODES = ['auto', 'high', 'medium', 'low'];
 // Quality tiers: 2 = high (ambient occlusion), 1 = medium (everything but AO), 0 = low (no post effects, softer)
 const TIER_NAMES = ['low', 'medium', 'high'];
+const FIXED = { low: 0, medium: 1, high: 2 }; // (auto: picks its own)
 // Phones start at medium: AO over a phone's 3x-density screen costs more than everything else put together
 const PHONE = matchMedia('(pointer: coarse)').matches;
 const START_TIER = PHONE ? 1 : 2;
@@ -63,7 +64,7 @@ export class Graphics {
   constructor(renderer, scene, camera, sun, onDrop) {
     Object.assign(this, { renderer, scene, camera, sun, onDrop });
     this.mode = MODES.includes(localStorage.getItem(KEY)) ? localStorage.getItem(KEY) : 'auto';
-    this.tier = this.mode === 'low' ? 0 : this.mode === 'high' ? 2 : START_TIER;
+    this.tier = FIXED[this.mode] ?? START_TIER;
     this.composer = null;
     const f = localStorage.getItem(FPS_KEY);
     this.fps = f === null ? 0 : +f || 0; // 0 = as fast as the screen goes (the default: the saver is opt-in)
@@ -73,12 +74,12 @@ export class Graphics {
   }
   get high() { return this.tier > 0; }
 
-  get label() { return { auto: `Auto (${TIER_NAMES[this.tier]})`, high: 'High', low: 'Low' }[this.mode]; }
+  get label() { return { auto: `Auto (${TIER_NAMES[this.tier]})`, high: 'High', medium: 'Medium', low: 'Low' }[this.mode]; }
 
   cycle() {
     this.mode = MODES[(MODES.indexOf(this.mode) + 1) % MODES.length];
     try { localStorage.setItem(KEY, this.mode); } catch { /* ignore */ }
-    this.tier = this.mode === 'low' ? 0 : this.mode === 'high' ? 2 : START_TIER;
+    this.tier = FIXED[this.mode] ?? START_TIER;
     this.resetCheck();
     this.apply();
   }

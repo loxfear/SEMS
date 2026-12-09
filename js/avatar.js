@@ -325,7 +325,7 @@ export class Avatar {
     for (const o of this.oldBody) o.visible = false;
     this.body = body;
     if (BODY_HEAD) this.fitModel();
-    this.applyShape(); this.paintBody();
+    this.applyShape(); this.paintBody(); this.shadowFromBody();
   }
   /** The newer body has its own head with big tired eyes (and longer arms): drop the drawn head and eyes, and move
    *  the joints, mouth, brows, hair and hats onto it. Numbers measured off the model (tools/blender/make_character_fbx.py). */
@@ -509,6 +509,13 @@ export class Avatar {
     this.skull.clear();
     const onHead = [...this.headParts, ...this.hairGroup.children, ...this.gear.children]; if (onHead.length) this.skull.add(...onHead);
     for (const g of [this.skull, this.clothes, ...this.legWear, ...this.armWear]) fuse(g);
+    this.shadowFromBody();
+  }
+  /** Only the body throws a sun shadow: hair, hats, glasses and clothes details don't change its shape much from
+   *  up here, and each one is drawn again into the shadow map every frame. (Before the body loads, all of it does.) */
+  shadowFromBody() {
+    if (!this.body) return;
+    this.root.traverse(o => { if (o.isMesh) o.castShadow = this.bodyMeshes.includes(o); });
   }
 
   /** Rough size of the torso at a height (world y), for this body shape: [half width, front depth]. Mirrors make_character.py. */

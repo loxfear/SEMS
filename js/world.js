@@ -120,16 +120,16 @@ export const CATALOG = {
     { id: 'snack', label: 'Raid the fridge', icon: '🥪', anim: 'use', dur: 5, gain: { hunger: 6 } },
     { id: 'beer', label: 'Crack open a cold one', icon: '🍺', anim: 'use', dur: 5, gain: { hunger: 1, fun: 3, bladder: -4 } },
   ] },
-  stove: { name: 'Stove', icon: '🔥', cat: 'kitchen', actions: [
+  stove: { name: 'Stove', icon: '🔥', cat: 'kitchen', row: true, actions: [
     { id: 'cook', label: 'Cook something (probably edible)', icon: '🍳', anim: 'use', dur: 12, gain: { hunger: 7, fun: 1 }, skill: { cooking: 0.08 } },
   ] },
-  counter: { name: 'Counter', icon: '🟫', cat: 'kitchen', actions: [
+  counter: { name: 'Counter', icon: '🟫', cat: 'kitchen', row: true, actions: [
     { id: 'coffee', label: 'Make instant coffee (sad)', icon: '☕', anim: 'use', dur: 6, gain: { energy: 1.5 }, mug: true },
   ] },
   coffeemaker: { name: 'Coffee machine', icon: '☕', cat: 'kitchen', actions: [
     { id: 'coffee', label: "Make real coffee (it's not a personality, it's survival)", icon: '☕', anim: 'use', dur: 8, gain: { energy: 2.5, fun: 0.5 }, mug: true },
   ] },
-  ksink: { name: 'Kitchen sink', icon: '🚰', cat: 'kitchen' },
+  ksink: { name: 'Kitchen sink', icon: '🚰', cat: 'kitchen', row: true },
   table: { name: 'Dining table', icon: '🍽️', cat: 'kitchen', w: 2 },
   chair: { name: 'Chair', icon: '🪑', cat: 'kitchen', use: SIT_AROUND, seat: { p: [0, 0], y: 0, face: 'front' }, actions: [
     { id: 'chair_sit', label: 'Sit and stare into space', icon: '🪑', anim: 'sit', seat: true, dur: 10, gain: { energy: 1 } },
@@ -201,9 +201,9 @@ export const CATALOG = {
   sprinkler: { name: 'Sprinkler (waters nearby pots)', icon: '🚿', cat: 'farm' },
   mixtable: { name: 'Mixing table', icon: '⚗️', cat: 'farm', actions: [{ id: 'mix', label: 'Mix something', icon: '⚗️', menu: true }] },
   // Pub things (the ones with menus are handled in main.js; see pub.js)
-  bar: { name: 'Bar', icon: '🍻', cat: 'pub', use: [[0, 1], [1, 1], [-1, 1], [2, 1], [-2, 1]], actions: [{ id: 'pubdrink', label: 'See what they have', icon: '🍺' }] },
-  bartaps: { name: 'Beer taps', icon: '🍺', cat: 'pub', light: 2.1, use: [[0, 1], [1, 1], [-1, 1], [2, 1], [-2, 1]], actions: [{ id: 'pubdrink', label: 'See what they have', icon: '🍺' }] },
-  barshelf: { name: 'Bottle shelf', icon: '🍾', cat: 'pub' },
+  bar: { name: 'Bar', icon: '🍻', cat: 'pub', row: true, use: [[0, 1], [1, 1], [-1, 1], [2, 1], [-2, 1]], actions: [{ id: 'pubdrink', label: 'See what they have', icon: '🍺' }] },
+  bartaps: { name: 'Beer taps', icon: '🍺', cat: 'pub', row: true, light: 2.1, use: [[0, 1], [1, 1], [-1, 1], [2, 1], [-2, 1]], actions: [{ id: 'pubdrink', label: 'See what they have', icon: '🍺' }] },
+  barshelf: { name: 'Bottle shelf', icon: '🍾', cat: 'pub', row: true },
   barstool: { name: 'Bar stool', icon: '🪑', cat: 'pub', use: SIT_AROUND, seat: { p: [0, 0], y: 0.22, face: 'front' }, actions: [
     { id: 'stool', label: 'Stare into your drink', icon: '🥲', anim: 'sit', seat: true, dur: 12, gain: { fun: 2, energy: 1 } },
   ] },
@@ -1350,7 +1350,24 @@ export function buildModel(type, fin = 1, paint = '') {
   if (paint && paintable(CATALOG[type])) repaint(g, paint);
   if (CATALOG[type].hung) g.traverse(o => { if (o.isMesh) o.userData.upper = true; }); // comes and goes with the wall it's on
   standOffWall(g, CATALOG[type]);
+  if (CATALOG[type].row) g.traverse(o => { if (o.isMesh && !Array.isArray(o.material)) o.material = rowMat(o.material); });
   return g;
+}
+/**
+ * Things made to stand in a row (counters, the bar): their outline isn't smoothed round the corners. Smoothed, each
+ * one's end pushed its line up past the top of the next, a line across the worktop at every join; unsmoothed, the
+ * row reads as one worktop (see outline.js).
+ */
+const rowMats = new Map();
+function rowMat(m) {
+  if (m.userData.outlineParameters?.smooth === false || m.userData.outlineParameters?.visible === false) return m;
+  if (!rowMats.has(m)) {
+    const c = m.clone();
+    if (Object.hasOwn(m, 'onBeforeCompile')) { c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; }
+    c.userData.outlineParameters = { ...m.userData.outlineParameters, smooth: false };
+    rowMats.set(m, c);
+  }
+  return rowMats.get(m);
 }
 /** Can you pick its colour? Furniture and things, not doors and windows (they take the wall's), trees, plants or junk. */
 export const paintable = (def) => !!def && !def.opening && !def.spin && !def.grow && !def.left && !def.junk && !def.stairs && def.cat !== 'retired';
@@ -2307,7 +2324,9 @@ export class World {
       const geo = unitBox.clone(); // (its own copy: it carries which corners of each run get ink)
       geo.setAttribute('aInk', new THREE.InstancedBufferAttribute(new Float32Array(parts.length * 4), 4));
       lvl.wallMesh = new THREE.InstancedMesh(geo, panelled('#ffffff', 'xz', true), parts.length); // (coloured per run: its finish)
-      lvl.capMesh = new THREE.InstancedMesh(unitBox, toon({ color: '#b5743f' }), parts.length + lvl.openCaps.length);
+      // (the trim's boxes meet end to end, over doors and windows too: smoothed outline normals made a tick at each join)
+      const capMat = toon({ color: '#b5743f' }); capMat.userData.outlineParameters = { smooth: false };
+      lvl.capMesh = new THREE.InstancedMesh(unitBox, capMat, parts.length + lvl.openCaps.length);
       lvl.wallMesh.castShadow = lvl.wallMesh.receiveShadow = true;
       grp.add(lvl.wallMesh, lvl.capMesh);
     }

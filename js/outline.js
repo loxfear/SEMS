@@ -3,7 +3,8 @@
 //   outline at every zoom; between a least and a most width on the screen (minThickness, maxThickness: shares of
 //   the screen's height), so far-off things keep a line and things right up at the camera don't get a fat one
 // - the hull is pushed out along normals smoothed across hard corners (made the first time a geometry
-//   is drawn), so a box's outline doesn't split open at its corners
+//   is drawn), so a box's outline doesn't split open at its corners; a material can say not to
+//   (userData.outlineParameters.smooth = false)
 // - instanced meshes are pushed out where each instance is (instanceMatrix), not at the mesh's own origin
 import {
 	BufferAttribute,
@@ -350,9 +351,15 @@ class OutlineEffect {
 		function setOutlineMaterial( object ) {
 
 			if ( isCompatible( object ) === false ) return;
-			// drawn as its twin with smoothed normals (put back after: see renderOutline)
-			swapped.set( object, object.geometry );
-			object.geometry = smoothNormals( object.geometry );
+			// drawn as its twin with smoothed normals (put back after: see renderOutline). Not when its material says
+			// smooth: false (boxes laid end to end: a smoothed end pushes its line up past the next box's top)
+			const mats = Array.isArray( object.material ) ? object.material : [ object.material ];
+			if ( ! mats.some( m => m.userData.outlineParameters?.smooth === false ) ) {
+
+				swapped.set( object, object.geometry );
+				object.geometry = smoothNormals( object.geometry );
+
+			}
 
 			if ( Array.isArray( object.material ) ) {
 

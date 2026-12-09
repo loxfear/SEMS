@@ -28,7 +28,7 @@ export function panelled(color, ink = 'xz', corners = false) {
     lmPatch(s); // (inside faces of walls are indoors: see lightmap.js)
     // painted panelling from assets/textures/wall.jpg once it has loaded. Read every frame, so walls (and door and
     // window pieces) made before it arrived switch over too, instead of keeping the drawn grooves.
-    s.uniforms.uWall = WALL_TEX; s.uniforms.uPaint = WALL_PAINT; s.uniforms.uCream = WALL_CREAM_LIN;
+    s.uniforms.uWall = WALL_TEX; s.uniforms.uPaint = WALL_PAINT; s.uniforms.uCream = WALL_CREAM_LIN; s.uniforms.uInk = INK;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nvarying vec3 vEdge;\nvarying vec3 vHalf;\nvarying vec3 vAx;' + (corners ? '\nattribute vec4 aInk;\nvarying vec4 vInk;' : ''))
       .replace('#include <project_vertex>', `#include <project_vertex>${corners ? '\n        vInk = aInk;' : ''}
@@ -42,7 +42,7 @@ export function panelled(color, ink = 'xz', corners = false) {
         vEdge = position * sc; vHalf = 0.5 * sc; // box-local position and half size, in metres
         vAx = abs(normal);`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nvarying vec3 vEdge;\nvarying vec3 vHalf;\nvarying vec3 vAx;\nuniform sampler2D uWall;\nuniform float uPaint;\nuniform vec3 uCream;' + (corners ? '\nvarying vec4 vInk;' : ''))
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nvarying vec3 vEdge;\nvarying vec3 vHalf;\nvarying vec3 vAx;\nuniform sampler2D uWall;\nuniform float uPaint;\nuniform vec3 uCream;\nuniform vec4 uInk;' + (corners ? '\nvarying vec4 vInk;' : ''))
       .replace('#include <color_fragment>', `#include <color_fragment>
         if (vAx.y > 0.5) {} // top (and bottom) faces: plain paint in the wall's colour, no panelling stretched across them
         else if (uPaint > 0.5) diffuseColor.rgb = texture2D(uWall, vec2((vWP.x + vWP.z) * 0.75, vWP.y / 0.8)).rgb * diffuseColor.rgb / uCream; // (the painting is plaster-coloured: tinted to the wall's finish)
@@ -57,12 +57,20 @@ export function panelled(color, ink = 'xz', corners = false) {
         ${corners ? CORNER_INK : `${ink.includes('x') ? 'if (vAx.x < 0.5) e = min(e, (vHalf.x - abs(vEdge.x)) / max(fwidth(vEdge.x), 1e-5));' : ''}
         ${ink.includes('y') ? 'if (vAx.y < 0.5) e = min(e, (vHalf.y - abs(vEdge.y)) / max(fwidth(vEdge.y), 1e-5));' : ''}
         ${ink.includes('z') ? 'if (vAx.z < 0.5) e = min(e, (vHalf.z - abs(vEdge.z)) / max(fwidth(vEdge.z), 1e-5));' : ''}`}
-        diffuseColor.rgb = mix(vec3(0.0), diffuseColor.rgb, smoothstep(1.2, 2.2, e));`);
+        // as wide as the outlines on everything else (see INK)
+        float inkPx = clamp(uInk.x * uInk.y * gl_FragCoord.w, uInk.z, uInk.w);
+        diffuseColor.rgb = mix(vec3(0.0), diffuseColor.rgb, smoothstep(inkPx - 0.5, inkPx + 0.5, e));`);
   };
   m.customProgramCacheKey = () => 'panelled' + ink + corners;
   return m;
 }
 const WALL_CREAM_LIN = { value: new THREE.Color('#efe2c6') }; // (linear, like diffuseColor)
+/**
+ * The walls' painted-on edge lines, the same width as the outlines (graphics.js sets it every frame): x = the width in
+ * metres, y = pixels per metre at 1 m away (the projection's focal length × half the screen's height in pixels),
+ * z and w = the least and most width in pixels.
+ */
+export const INK = { value: new THREE.Vector4(0.015, 800, 1, 4) };
 const WALL_TEX = { get value() { return TEX.wall; } }, WALL_PAINT = { get value() { return painted.wall ? 1 : 0; } };
 
 // Ink for wall runs (see `corners` above). Sides and ends: their vertical edges, only at the corners flagged in vInk.

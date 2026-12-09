@@ -10,11 +10,12 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutlineEffect } from './outline.js'; // (three's, changed: see there)
+import { INK } from './toon.js';
 
-// Thin black ink lines (the walls' painted-on edges in toon.js are black too). They're 2.2 cm wide in the world (a
-// good bit lighter than they were on screen at a 10 m zoom), so they keep their weight against what they outline as you
-// zoom; but never thinner than 0.11% of the screen's height (things far off keep a line) or fatter than 0.36% (right up close).
-const OUTLINE = { defaultThickness: 0.0216, minThickness: 0.00216, maxThickness: 0.0072, defaultColor: [0, 0, 0], defaultAlpha: 1 };
+// Thin black ink lines (the walls' painted-on edges in toon.js match them: see INK). They're 1.5 cm wide in the world,
+// so they keep their weight against what they outline as you zoom; but never thinner than 0.075% of the screen's
+// height (things far off keep a line) or fatter than 0.25% (right up close).
+const OUTLINE = { defaultThickness: 0.015, minThickness: 0.0015, maxThickness: 0.005, defaultColor: [0, 0, 0], defaultAlpha: 1 };
 
 /** The scene render, but drawn through the OutlineEffect so the ink lines land in the composer. */
 class OutlinedRenderPass extends RenderPass {
@@ -140,6 +141,9 @@ export class Graphics {
   setNight() { /* (no night glow: it didn't suit the flat cartoon look) */ }
 
   render(dt) {
+    // the walls' edge lines, as wide as the outlines (see toon.js): this frame's pixels per metre at 1 m away
+    const h = this.high && this.composer ? this.composer.readBuffer.height : this.renderer.getDrawingBufferSize(this._size ||= new THREE.Vector2()).y;
+    INK.value.set(OUTLINE.defaultThickness, this.camera.projectionMatrix.elements[5] * h / 2, OUTLINE.minThickness * h / 2, OUTLINE.maxThickness * h / 2);
     if (this.high && this.composer) {
       // The composer swaps its two buffers an odd number of times a frame, so the scene lands in the other one each
       // frame: point the ambient occlusion at this frame's depth (reading last frame's made the shading flicker)

@@ -114,7 +114,10 @@ sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 50 });
 sun.shadow.bias = -0.0005;
 sun.shadow.normalBias = 0.02;
-sun.shadow.camera.layers.enable(SHADOW_LAYER); // (the roof and walls hidden for the cutaway still throw the house's shadow)
+// The roof and walls hidden for the cutaway (see world.js shadowOnly) still throw the house's shadow: three draws into
+// the shadow map whatever the *viewing* camera can see, so it sees their layer just while the shadow map is drawn
+{ const sm = renderer.shadowMap, draw = sm.render.bind(sm);
+  sm.render = (lights, sc, cam) => { const m = cam.layers.mask; cam.layers.enable(SHADOW_LAYER); draw(lights, sc, cam); cam.layers.mask = m; }; }
 scene.add(sun);
 
 const camera = new THREE.PerspectiveCamera(45, vw() / vh(), 0.1, 200);

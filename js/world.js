@@ -1178,7 +1178,7 @@ BUILDERS.rug_blue = BUILDERS.rug;
 BUILDERS.rug_lilac = BUILDERS.rug;
 
 export const CEILING_LAYER = 1;
-export const SHADOW_LAYER = 3; // only the sun's shadow camera sees this layer (see main.js)
+export const SHADOW_LAYER = 3; // seen only while the sun's shadow map is drawn (see main.js)
 /**
  * Hide from view but keep throwing a shadow: the roof, the floors above the one you're looking at, and the walls cut
  * down for the cutaway, so the house's shadow on the garden stays the whole house's whatever you look into.

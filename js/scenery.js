@@ -70,20 +70,25 @@ const ROOFS = ['#a8524a', '#5d6a7a', '#7a5a46', '#3f5d4a', '#8c6d9e'];
 // Every house stands on a plot GARDEN metres deep either side of its middle: the front garden wall GARDEN in front
 // of it, a fence GARDEN behind, and a wall shared with the next house halfway between them (see gardenWalls).
 const GARDEN = 5.6;
-const BRICK = '#a85a42', COPING = '#c9b8a0';
+const BRICK = '#a85a42', COPING = '#c9b8a0', PILLAR = 0.42, COPE = 0.17; // (COPE: half a brick wall's coping's depth)
 /** A straight run of garden wall from (x0, z0) to (x1, z1), in g's frame: low brick wall or picket fence (wreck: lopsided). */
 function wallRun(g, R, x0, z0, x1, z1, kind) {
   const len = Math.hypot(x1 - x0, z1 - z0); if (len < 0.05) return;
   const s = new THREE.Group(); s.position.set(x0, 0, z0); s.rotation.y = -Math.atan2(z1 - z0, x1 - x0); g.add(s);
-  if (kind === 'brick') { box(s, len, 0.55, 0.28, BRICK, len / 2, 0.28, 0); box(s, len + 0.04, 0.06, 0.34, COPING, len / 2, 0.58, 0); return; }
+  if (kind === 'brick') { box(s, len, 0.55, 0.28, BRICK, len / 2, 0.28, 0); box(s, len, 0.06, 0.34, COPING, len / 2, 0.58, 0); return; } // (coping exactly as long: runs meet end to end, and overlapping tops flickered)
   const wreck = kind === 'wreck';
   box(s, len, 0.06, 0.04, wreck ? '#5e4b3a' : '#7a4f2e', len / 2, 0.72, -0.03);
-  for (let x = 0.08; x < len - 0.05; x += 0.2) { const p = box(s, 0.13, 0.95, 0.03, wreck ? '#6e5a46' : '#9a6a42', x, 0.47, 0); if (wreck) p.rotation.z = (R() - 0.5) * 0.7; }
+  // (the wrecks' boards lean every which way, but not so far they cross the next; the neat ones are only a touch off)
+  for (let x = 0.08; x < len - 0.05; x += 0.2) {
+    const h = 0.95 + (R() - 0.5) * (wreck ? 0.12 : 0.04);
+    const p = box(s, 0.13, h, 0.03, wreck ? '#6e5a46' : '#9a6a42', x, h / 2, 0); p.rotation.z = (R() - 0.5) * (wreck ? 0.14 : 0.04); // (±4°: the gap between boards is 7 cm)
+  }
 }
 /** The gate in a garden wall's gap, from x0 to x1 along z (a brick wall gets a pillar either side; a wreck's hangs open). */
 function gardenGate(g, R, x0, x1, z, kind) {
   const w = x1 - x0, leaf = new THREE.Group(); leaf.position.set(x0 + 0.05, 0, z); g.add(leaf);
-  if (kind === 'brick') for (const x of [x0 - 0.15, x1 + 0.15]) { box(g, 0.34, 0.8, 0.34, BRICK, x, 0.4, z); box(g, 0.42, 0.07, 0.42, COPING, x, 0.83, z); }
+  // (pillars wider and deeper than the wall's coping, so none of their faces lie on its: those flickered)
+  if (kind === 'brick') for (const x of [x0 - PILLAR / 2, x1 + PILLAR / 2]) { box(g, PILLAR, 0.8, PILLAR, BRICK, x, 0.4, z); box(g, PILLAR + 0.08, 0.07, PILLAR + 0.08, COPING, x, 0.835, z); }
   const col = kind === 'brick' ? '#3f4a3c' : kind === 'wreck' ? '#6e5a46' : '#a8774f', lw = w - 0.1;
   box(leaf, lw, 0.07, 0.04, col, lw / 2, 0.25, 0); box(leaf, lw, 0.07, 0.04, col, lw / 2, 0.72, 0);
   for (let x = 0.06; x < lw - 0.03; x += 0.16) box(leaf, 0.06, kind === 'brick' ? 0.7 : 0.82, 0.03, col, x, kind === 'brick' ? 0.48 : 0.46, 0.02);
@@ -108,8 +113,8 @@ function gardenWalls(R, row, ry, from = null, to = null) {
   const cutLo = lo != null && b[0] < lo, cutHi = hi != null && b[b.length - 1] > hi;
   if (cutLo) b[0] = lo; if (cutHi) b[b.length - 1] = hi;
   hs.forEach((h, i) => { // the front: the wall either side of the gate
-    const door = h.x + h.door, g0 = door - 0.6, g1 = door + 0.6;
-    wallRun(g, R, b[i], GARDEN, g0, GARDEN, h.kind); wallRun(g, R, g1, GARDEN, b[i + 1], GARDEN, h.kind);
+    const door = h.x + h.door, g0 = door - 0.6, g1 = door + 0.6, inset = h.kind === 'brick' ? PILLAR / 2 : 0; // (a brick wall stops in its pillar's middle)
+    wallRun(g, R, b[i], GARDEN, g0 - inset, GARDEN, h.kind); wallRun(g, R, g1 + inset, GARDEN, b[i + 1], GARDEN, h.kind);
     gardenGate(g, R, g0, g1, GARDEN, h.kind);
   });
   // between two gardens: a wreck's lopsided fence if either is one, else a low brick wall if either has one, else a picket fence
@@ -117,7 +122,7 @@ function gardenWalls(R, row, ry, from = null, to = null) {
   b.forEach((x, i) => {
     if ((i === 0 && cutLo) || (i === b.length - 1 && cutHi)) return;
     const kind = shared(hs[Math.max(0, i - 1)].kind, hs[Math.min(hs.length - 1, i)].kind);
-    wallRun(g, R, x, GARDEN - 0.15, x, -GARDEN, kind); // (stops at the front wall)
+    wallRun(g, R, x, GARDEN - COPE, x, -GARDEN + COPE, kind); // (from the front wall to the back one, not into them: their tops would overlap)
   });
   hs.forEach((h, i) => wallRun(g, R, b[i], -GARDEN, b[i + 1], -GARDEN, h.kind)); // and along the back, in each garden's own
   return g;

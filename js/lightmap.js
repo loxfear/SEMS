@@ -29,6 +29,8 @@ export function opsTexture(data, n) {
   t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true; return t;
 }
 
+const WALL_SKIP = 0.1;   // half a wall's thickness and a bit (see lmBeam)
+const WALL_TOP = 2.3, WALL_CUT = 0.8; // how tall a house's walls stand, and cut down when you look in (world.js WALL_FULL, WALL_H; it imports this file)
 const NORMAL_PUSH = 0.2; // read the map a little in front of the surface, so a wall's two faces read their own side
 const LIGHTS = THREE.ShaderChunk.lights_toon_pars_fragment
   .replace('getGradientIrradiance( geometryNormal, directLight.direction ) * directLight.color;', 'getGradientIrradiance( geometryNormal, directLight.direction ) * directLight.color * lmV.r;')
@@ -66,6 +68,11 @@ export function lmPatch(s, glass = false) {
         uv.y = (lv + clamp(uv.y, e, 1.0 - e)) / uLmDims.z;
         return texture2D(uLm, uv);
       }
+      // Is there a room right beside this spot (either side of a wall it's on)?
+      bool lmRoomBy(vec3 p) {
+        return min(min(lmAt(p + vec3(0.15, 0.0, 0.0)).g, lmAt(p - vec3(0.15, 0.0, 0.0)).g),
+                   min(lmAt(p + vec3(0.0, 0.0, 0.15)).g, lmAt(p - vec3(0.0, 0.0, 0.15)).g)) < 0.995;
+      }
       // How far inside opening n's sunbeam the point w is, in metres (negative: outside it)
       float lmBeam(float n, vec3 w) {
         vec4 a = texelFetch(uLmOps, ivec2(int(n) - 1, 0), 0), b = texelFetch(uLmOps, ivec2(int(n) - 1, 1), 0);
@@ -74,6 +81,9 @@ export function lmPatch(s, glass = false) {
         if (abs(det) < 1e-4) return -1.0;
         float t = (d.y * E.x - d.x * E.y) / det, u = (uLmSun.x * d.y - uLmSun.z * d.x) / det; // w + sun·t hits the wall at u along it
         float y = w.y + uLmSun.y * t;
+        // (the opening is measured in the middle of the wall: the wall's own inside face, beside the window, isn't in
+        // the beam, though a line from it to the sun passes through the window's middle. It lit a band beside the frame)
+        if (abs(d.y * E.x - d.x * E.y) < ${WALL_SKIP} * length(E)) return -1.0;
         return t < 0.0 ? -1.0 : min(min(u, 1.0 - u) * length(E), min(y - b.x, b.y - y));
       }
       // Sun through windows at this spot (p: where to look up which windows, w: the surface itself)
@@ -104,6 +114,12 @@ export function lmPatch(s, glass = false) {
         // of window frame and wall inside them, and darkened the faint bounce wherever full-height walls stood
         // between the room and the sun (a room went darker whenever the walls in front of the camera stood up)
         lmShadowK = lmV.g < 0.995 ? 0.0 : 1.0;
+        // nor on the tops of a house's walls, standing or cut down (seen when you look inside): the shadow of the roof and
+        // the walls' full height, hidden but still cast
+        // (World._shadowHouse) fell across them. (facing up, at either height, by a room)
+        float lmTop = vLmW.y - max(floor(vLmW.y / uLmDims.w + 0.05), 0.0) * uLmDims.w;
+        lmTop += lmTop < 0.0 ? uLmDims.w : 0.0; // (floor() above counts a wall's top as the next floor up)
+        if (vLmP.y - vLmW.y > ${(NORMAL_PUSH * 0.9).toFixed(2)} && (abs(lmTop - ${WALL_TOP}) < 0.04 || abs(lmTop - ${WALL_CUT}) < 0.04) && lmRoomBy(vLmW - vec3(0.0, 0.5, 0.0))) lmShadowK = 0.0;
         // soft shadows from above on the floors indoors (4th channel: see World._floorShade): on the floor itself only,
         // not on rugs lying on it (a centimetre up) or anything else
         float lmUp = vLmW.y - max(floor(vLmW.y / uLmDims.w + 0.05), 0.0) * uLmDims.w;

@@ -1076,8 +1076,11 @@ Object.assign(BUILDERS, {
     for (let i = 0; i < n; i++) {
       const top = (i + 1) * rise;
       box(g, 0.86, 0.06, run + 0.02, i % 2 ? '#b98a5e' : '#c4956a', 0, top - 0.03, 1.5 - (i + 0.5) * run);
-      box(g, 0.8, top - 0.06, 0.03, '#a8774f', 0, (top - 0.06) / 2, 1.5 - i * run - 0.015);
+      box(g, 0.8, rise, 0.03, '#a8774f', 0, top - 0.03 - rise / 2, 1.5 - i * run - 0.015); // riser: just this step's height
     }
+    // underneath: one sloping board from the floor to the top (open below, like real stairs, not a row of planks)
+    const under = box(g, 0.84, 0.04, Math.hypot(3, LEVEL_H) - 0.1, DARKWOOD, 0, LEVEL_H / 2 - 0.2, 0);
+    under.rotation.x = Math.atan2(LEVEL_H, 3);
     for (const x of [-0.45, 0.45]) {
       const s = box(g, 0.06, 0.3, Math.hypot(3, LEVEL_H), DARKWOOD, x, LEVEL_H / 2 - 0.1, 0);
       s.rotation.x = Math.atan2(LEVEL_H, 3);

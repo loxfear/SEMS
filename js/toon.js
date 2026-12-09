@@ -59,7 +59,7 @@ export function panelled(color, ink = 'xz', corners = false) {
         ${ink.includes('z') ? 'if (vAx.z < 0.5) e = min(e, (vHalf.z - abs(vEdge.z)) / max(fwidth(vEdge.z), 1e-5));' : ''}`}
         // as wide as the outlines on everything else (see INK)
         float inkPx = clamp(uInk.x * uInk.y * gl_FragCoord.w, uInk.z, uInk.w);
-        diffuseColor.rgb = mix(vec3(0.0), diffuseColor.rgb, smoothstep(inkPx - 0.5, inkPx + 0.5, e));`);
+        diffuseColor.rgb = mix(vec3(${INK_COLOR.join(', ')}), diffuseColor.rgb, smoothstep(inkPx - 0.5, inkPx + 0.5, e));`);
   };
   m.customProgramCacheKey = () => 'panelled' + ink + corners;
   return m;
@@ -71,6 +71,8 @@ const WALL_CREAM_LIN = { value: new THREE.Color('#efe2c6') }; // (linear, like d
  * z and w = the least and most width in pixels.
  */
 export const INK = { value: new THREE.Vector4(0.015, 800, 1, 4) };
+/** The ink's colour (linear): the dark brown of the grass tufts' painted lines, as they come out on screen in daylight. */
+export const INK_COLOR = [0.069, 0.035, 0.004];
 const WALL_TEX = { get value() { return TEX.wall; } }, WALL_PAINT = { get value() { return painted.wall ? 1 : 0; } };
 
 // Ink for wall runs (see `corners` above). Sides and ends: their vertical edges, only at the corners flagged in vInk.

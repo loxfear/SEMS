@@ -10,12 +10,12 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutlineEffect } from './outline.js'; // (three's, changed: see there)
-import { INK } from './toon.js';
+import { INK, INK_COLOR } from './toon.js';
 
-// Thin black ink lines (the walls' painted-on edges in toon.js match them: see INK). The same width on screen at every
+// Thin dark-brown ink lines, the colour of the grass tufts' (the walls' painted-on edges in toon.js match them: see INK). The same width on screen at every
 // zoom: 0.24% of the screen's height (about 1.5 pixels on a 1200-pixel-high screen). (outline.js can also make them a
 // width in the world, between a least and a most on screen; pinning both to one width holds them steady.)
-const OUTLINE = { defaultThickness: 0.015, minThickness: 0.0024, maxThickness: 0.0024, defaultColor: [0, 0, 0], defaultAlpha: 1 };
+const OUTLINE = { defaultThickness: 0.015, minThickness: 0.0024, maxThickness: 0.0024, defaultColor: INK_COLOR, defaultAlpha: 1 };
 
 /** The scene render, but drawn through the OutlineEffect so the ink lines land in the composer. */
 class OutlinedRenderPass extends RenderPass {

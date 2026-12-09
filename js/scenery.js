@@ -67,6 +67,62 @@ const box = (g, w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.Box
 const WALLS = ['#f4e2c4', '#d8e6ef', '#f2cfc4', '#e3edd2', '#efe3a8', '#d9d0ea', '#c9b8a2'];
 const ROOFS = ['#a8524a', '#5d6a7a', '#7a5a46', '#3f5d4a', '#8c6d9e'];
 
+// Every house stands on a plot GARDEN metres deep either side of its middle: the front garden wall GARDEN in front
+// of it, a fence GARDEN behind, and a wall shared with the next house halfway between them (see gardenWalls).
+const GARDEN = 5.6;
+const BRICK = '#a85a42', COPING = '#c9b8a0';
+/** A straight run of garden wall from (x0, z0) to (x1, z1), in g's frame: brick, picket fence (wreck: lopsided) or
+ *  close-boarded fence. */
+function wallRun(g, R, x0, z0, x1, z1, kind) {
+  const len = Math.hypot(x1 - x0, z1 - z0); if (len < 0.05) return;
+  const s = new THREE.Group(); s.position.set(x0, 0, z0); s.rotation.y = -Math.atan2(z1 - z0, x1 - x0); g.add(s);
+  if (kind === 'brick') { box(s, len, 0.55, 0.28, BRICK, len / 2, 0.28, 0); box(s, len + 0.04, 0.06, 0.34, COPING, len / 2, 0.58, 0); return; }
+  if (kind === 'board') { // (between the gardens and along the back: a plain close-boarded fence with posts)
+    box(s, len, 1.05, 0.05, '#8a6646', len / 2, 0.55, 0);
+    for (let i = 0, n = Math.max(1, Math.round(len / 2)); i <= n; i++) box(s, 0.1, 1.15, 0.1, '#6b4a30', len * i / n, 0.58, 0);
+    return;
+  }
+  const wreck = kind === 'wreck';
+  box(s, len, 0.06, 0.04, wreck ? '#5e4b3a' : '#7a4f2e', len / 2, 0.72, -0.03);
+  for (let x = 0.08; x < len - 0.05; x += 0.2) { const p = box(s, 0.13, 0.95, 0.03, wreck ? '#6e5a46' : '#9a6a42', x, 0.47, 0); if (wreck) p.rotation.z = (R() - 0.5) * 0.7; }
+}
+/** The gate in a garden wall's gap, from x0 to x1 along z (a brick wall gets a pillar either side; a wreck's hangs open). */
+function gardenGate(g, R, x0, x1, z, kind) {
+  const w = x1 - x0, leaf = new THREE.Group(); leaf.position.set(x0 + 0.05, 0, z); g.add(leaf);
+  if (kind === 'brick') for (const x of [x0 - 0.15, x1 + 0.15]) { box(g, 0.34, 0.8, 0.34, BRICK, x, 0.4, z); box(g, 0.42, 0.07, 0.42, COPING, x, 0.83, z); }
+  const col = kind === 'brick' ? '#3f4a3c' : kind === 'wreck' ? '#6e5a46' : '#a8774f', lw = w - 0.1;
+  box(leaf, lw, 0.07, 0.04, col, lw / 2, 0.25, 0); box(leaf, lw, 0.07, 0.04, col, lw / 2, 0.72, 0);
+  for (let x = 0.06; x < lw - 0.03; x += 0.16) box(leaf, 0.06, kind === 'brick' ? 0.7 : 0.82, 0.03, col, x, kind === 'brick' ? 0.48 : 0.46, 0.02);
+  if (kind === 'wreck') { leaf.rotation.y = -0.9 - R() * 0.5; leaf.rotation.z = 0.06; } // (off its top hinge, swung open)
+}
+/**
+ * The garden walls of a row of houses (all turned `ry`, standing along one line): one front wall along the whole row,
+ * each stretch in its house's style with a gate in front of the door; a fence shared with the next house halfway
+ * between them, one at each end, and one along the back. `from`/`to` (world points on the row's line) cut the row
+ * short where it meets another one's garden; there's no end fence there (that one's wall is it).
+ */
+function gardenWalls(R, row, ry, from = null, to = null) {
+  const g = new THREE.Group(); g.rotation.y = ry;
+  const along = new THREE.Vector3(Math.cos(ry), 0, -Math.sin(ry)); // (the row's local x)
+  const o = row[0].position.clone(); o.sub(along.clone().multiplyScalar(o.dot(along))); g.position.copy(o); // (on the row's line, at its middle)
+  const lx = (p) => p.clone().sub(o).dot(along);
+  const hs = row.map(h => ({ x: lx(h.position), ...h.userData.plot })).sort((a, b) => a.x - b.x);
+  const ends = [from, to].map(p => p && lx(p)), lo = ends[0] != null && ends[1] != null ? Math.min(...ends) : null, hi = lo != null ? Math.max(...ends) : null;
+  const b = [hs[0].x - GARDEN];
+  for (let i = 0; i + 1 < hs.length; i++) b.push((hs[i].x + hs[i + 1].x) / 2);
+  b.push(hs[hs.length - 1].x + GARDEN);
+  const cutLo = lo != null && b[0] < lo, cutHi = hi != null && b[b.length - 1] > hi;
+  if (cutLo) b[0] = lo; if (cutHi) b[b.length - 1] = hi;
+  hs.forEach((h, i) => { // the front: the wall either side of the gate
+    const door = h.x + h.door, g0 = door - 0.6, g1 = door + 0.6;
+    wallRun(g, R, b[i], GARDEN, g0, GARDEN, h.kind); wallRun(g, R, g1, GARDEN, b[i + 1], GARDEN, h.kind);
+    gardenGate(g, R, g0, g1, GARDEN, h.kind);
+  });
+  b.forEach((x, i) => { if (!(i === 0 && cutLo) && !(i === b.length - 1 && cutHi)) wallRun(g, R, x, GARDEN - 0.15, x, -GARDEN, 'board'); }); // (the side fences stop at the front wall)
+  wallRun(g, R, b[0], -GARDEN, b[b.length - 1], -GARDEN, 'board');
+  return g;
+}
+
 function house(R, wreck) {
   const g = new THREE.Group();
   const w = 5 + R() * 3, d = 4.5 + R() * 2, h = 2.6 + R() * 0.8;
@@ -101,17 +157,12 @@ function house(R, wreck) {
   }
   // a lamp by the door
   if (!wreck) { box(g, 0.08, 0.16, 0.1, '#2f3237', -w / 4 + 0.65, 1.95, d / 2 + 0.06); box(g, 0.14, 0.2, 0.14, LAMP, -w / 4 + 0.65, 1.8, d / 2 + 0.14); }
-  // the front garden: a low brick wall or a fence, a gap (or a gate) in line with the door, and a wheelie bin
-  const fz = d / 2 + 2.2, x0 = -w / 2 - 0.4, x1 = w / 2 + 0.4, gap = [-w / 4 - 0.6, -w / 4 + 0.6], brick = !wreck && R() < 0.5;
-  for (const [a, b] of [[x0, gap[0]], [gap[1], x1]]) {
-    const len = b - a, mid = (a + b) / 2;
-    if (brick) { box(g, len, 0.55, 0.28, '#a85a42', mid, 0.28, fz); box(g, len + 0.04, 0.06, 0.34, '#c9b8a0', mid, 0.58, fz); }
-    else {
-      box(g, len, 0.06, 0.04, wreck ? '#5e4b3a' : '#7a4f2e', mid, 0.72, fz - 0.03);
-      for (let x = a + 0.08; x < b - 0.05; x += 0.2) { const p = box(g, 0.13, 0.95, 0.03, wreck ? '#6e5a46' : '#9a6a42', x, 0.47, fz); if (wreck) p.rotation.z = (R() - 0.5) * 0.7; }
-    }
-  }
-  if (!brick && !wreck && R() < 0.6) { const gt = box(g, 1.0, 0.85, 0.04, '#a8774f', gap[0] + 0.1, 0.5, fz + 0.45); gt.rotation.y = -1.2; gt.position.x += 0.4; } // a gate, left open
+  // the front garden: walled in along with the neighbours' (see gardenWalls), with a gate in line with the door; a wheelie bin.
+  // (the random numbers the wall used to take are still drawn, so every house keeps the colours it had)
+  const fz = GARDEN - 0.3, x0 = -w / 2 - 0.4, x1 = w / 2 + 0.4, gap = [-w / 4 - 0.6, -w / 4 + 0.6], brick = !wreck && R() < 0.5;
+  if (!brick) for (const [a, b] of [[x0, gap[0]], [gap[1], x1]]) for (let x = a + 0.08; x < b - 0.05; x += 0.2) if (wreck) R();
+  if (!brick && !wreck) R();
+  g.userData.plot = { door: -w / 4, kind: wreck ? 'wreck' : brick ? 'brick' : 'picket' };
   box(g, 0.56, 0.95, 0.6, ['#3f5a3a', '#4a5560', '#3a4f6e'][Math.floor(R() * 3)], w / 2 - 0.2, 0.48, d / 2 + 0.9);
   box(g, 0.62, 0.06, 0.66, '#2b3b27', w / 2 - 0.2, 0.98, d / 2 + 0.9);
   // a few bushes along the inside of the garden wall (drawn with the trees, see below); the wrecks are overgrown
@@ -189,16 +240,16 @@ export class Scenery {
     // Neighbors' houses: across the street, behind the lot and on both sides, all facing your lot (a house's front, its
     // door, windows and garden, is its +z: turned by ry it faces (sin ry, cos ry))
     const spots = [];
-    for (let x = -46; x <= 46; x += 11) spots.push([x + (R() - 0.5) * 2, roadZ + 10, Math.PI]);    // across the street (its garden wall clear of the pavement)
-    for (let x = -42; x <= 42; x += 12) spots.push([x + (R() - 0.5) * 3, -HALF_H - 8, 0]);          // behind
+    for (let x = -46; x <= 46; x += 11) spots.push([x + (R() - 0.5) * 2, roadZ + 10, Math.PI, 'street']); // across the street (its garden wall clear of the pavement)
+    for (let x = -42; x <= 42; x += 12) spots.push([x + (R() - 0.5) * 3, -HALF_H - 8, 0, 'back']);       // behind
     for (let z = -HALF_H + 2; z <= HALF_H - 7; z += 11) { // (the last one stays clear of the pavement: they're up to 8 m wide)
-      spots.push([-HALF_W - 8, z + (R() - 0.5) * 2, Math.PI / 2]);                                  // left
-      spots.push([HALF_W + 8, z + (R() - 0.5) * 2, -Math.PI / 2]);                                  // right
+      spots.push([-HALF_W - 8, z + (R() - 0.5) * 2, Math.PI / 2, 'left']);                               // left
+      spots.push([HALF_W + 8, z + (R() - 0.5) * 2, -Math.PI / 2, 'right']);                              // right
     }
     // One merged mesh per side of the lot (not one for the whole street): the ones off screen, or outside the sun's
     // shadow box, are skipped instead of the whole neighbourhood being drawn into the shadow map every frame
-    const sides = new Map(), gardenBushes = [];
-    spots.forEach(([x, z, ry], i) => {
+    const sides = new Map(), gardenBushes = [], rows = new Map();
+    spots.forEach(([x, z, ry, row], i) => {
       const hs = house(R, i % 7 === 3); // every so often another wreck someone gave up on
       hs.position.set(x, 0, z); hs.rotation.y = ry;
       if (hs.userData.glass && !this.windows.includes(hs.userData.glass)) this.windows.push(hs.userData.glass);
@@ -206,7 +257,16 @@ export class Scenery {
       delete hs.userData.glass;
       if (!sides.has(ry)) { const g = new THREE.Group(); g.userData.ink = true; sides.set(ry, g); } // (inked like the concept; kept out of the merge below)
       sides.get(ry).add(hs);
+      if (!rows.has(row)) rows.set(row, { ry, list: [] });
+      rows.get(row).list.push(hs);
     });
+    // Their garden walls, joined up along each row (their own random numbers: the houses and trees stay as they were).
+    // The side rows run from the back row's front wall to short of the pavement.
+    const RW = rng(4242), backFront = -HALF_H - 8 + GARDEN, sideEnd = roadZ - 4;
+    for (const [name, { ry, list }] of rows) {
+      const side = name === 'left' || name === 'right', x = list[0].position.x;
+      sides.get(ry).add(gardenWalls(RW, list, ry, side ? new THREE.Vector3(x, 0, backFront) : null, side ? new THREE.Vector3(x, 0, sideEnd) : null));
+    }
     for (const homes of sides.values()) { mergeStatic(homes, true); this.group.add(homes); }
 
     // Trees scattered around (not on the lot, road or houses), drawn like the first concept (trees.js) with the ink outline. Merged into
@@ -216,7 +276,7 @@ export class Scenery {
     const blocked = (x, z) =>
       (Math.abs(x) < HALF_W + 1.5 && Math.abs(z) < HALF_H + 1.5) ||
       Math.abs(z - roadZ) < 4.2 ||
-      spots.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 5.5);
+      spots.some(([sx, sz]) => Math.abs(x - sx) < GARDEN + 1.5 && Math.abs(z - sz) < GARDEN + 1.5); // (nor in their gardens)
     const placed = [], m4t = new THREE.Matrix4(), qt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     for (let tries = 0; tries < 2000 && placed.length < 100; tries++) {
       const a = R() * Math.PI * 2, r = 22 + R() * 55;

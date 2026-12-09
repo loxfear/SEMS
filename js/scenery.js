@@ -135,11 +135,13 @@ function house(R, wreck) {
   const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wall);
   body.position.y = h / 2; body.castShadow = body.receiveShadow = true; g.add(body);
   // Gable roof: a stretched triangular prism
-  const roofShape = new THREE.Shape([new THREE.Vector2(-w / 2 - 0.3, 0), new THREE.Vector2(w / 2 + 0.3, 0), new THREE.Vector2(0, 1.6 + R() * 0.6)]);
+  // (a wreck's sags: its ridge off to one side, one slope steep and the other long and slumped. Not tipped over as a
+  // whole: its flat underside then sank into the walls on one side)
+  const W2 = w / 2 + 0.3, px = wreck ? -w * 0.18 : 0;
+  const roofShape = new THREE.Shape([new THREE.Vector2(-W2, 0), new THREE.Vector2(W2, 0), new THREE.Vector2(px, 1.6 + R() * 0.6)]);
   const roof = new THREE.Mesh(new THREE.ExtrudeGeometry(roofShape, { depth: d + 0.6, bevelEnabled: false }),
     mat(wreck ? '#4b4540' : ROOFS[Math.floor(R() * ROOFS.length)]));
   roof.position.set(0, h, -d / 2 - 0.3); roof.castShadow = true;
-  if (wreck) roof.rotation.z = 0.08;
   g.add(roof);
   // Door and windows on the front (+z)
   const door = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.7, 0.08), mat(wreck ? '#5a4a3a' : '#7b4f33'));
@@ -150,7 +152,7 @@ function house(R, wreck) {
     win.position.set(x, 1.6, d / 2 + 0.04); g.add(win);
   }
   if (!wreck) g.userData.glass = glass; // lit up at night
-  const peak = roofShape.getPoints()[2].y, roofAt = (x) => h + peak * (1 - Math.abs(x) / (w / 2 + 0.3));
+  const peak = roofShape.getPoints()[2].y, roofAt = (x) => h + peak * (x < px ? (x + W2) / (px + W2) : (W2 - x) / (W2 - px));
   // a chimney (and most of them a TV aerial)
   const cx = (R() < 0.5 ? -1 : 1) * w / 4, ctop = roofAt(cx) + 0.9;
   box(g, 0.6, ctop - roofAt(cx) + 0.6, 0.6, '#a0533d', cx, (ctop + roofAt(cx) - 0.6) / 2, -d / 6);
@@ -175,7 +177,7 @@ function house(R, wreck) {
   if (wreck) g.userData.bushes.push([-w / 4 - 1.3, d / 2 + 0.7], [x1 - 0.3, fz - 1.4]);
   // the wrecks: a tarp over the hole in the roof, and plaster off the front showing the bricks
   if (wreck) {
-    const tx = w / 5, slope = Math.atan2(peak, w / 2 + 0.3);
+    const tx = w / 5, slope = Math.atan2(peak, W2 - px); // (on the long slope)
     const tarp = box(g, 1.8, 0.04, 1.6, '#2f7d70', tx, roofAt(tx) + 0.05, 0.2); tarp.rotation.z = -slope;
     for (const [x, y, s2] of [[-w / 3, 1.0, 0.7], [w / 4, 2.1, 0.5], [w / 2.6, 0.6, 0.4]]) {
       box(g, s2, s2 * 0.6, 0.05, '#9a4f3a', x, y, d / 2 + 0.02);

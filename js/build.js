@@ -33,7 +33,7 @@ export class BuildMode {
     let saved = null; try { saved = localStorage.getItem('ll.buildTab'); } catch { /* private mode */ }
     this.tab = TAB_DEFS[saved] ? saved : 'living'; // (opens where you left off)
     this.lastTab = { [sectionOf(this.tab).id]: this.tab }; // the tab you were on in each section
-    this.floorType = 'f';
+    this.floorType = 'f'; this.pipette = false;
     this.placing = null;   // { type, x, z, face, uid, moving }
     this.selected = null;  // uid
     this.level = 0;        // which floor you're building on (0 = ground)
@@ -161,7 +161,7 @@ export class BuildMode {
     el.querySelector('.sel')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   openTab(id) {
-    this.secOpen = false; this.tab = id; this.lastTab[sectionOf(id).id] = id;
+    this.secOpen = false; this.pipette = false; this.tab = id; this.lastTab[sectionOf(id).id] = id;
     try { localStorage.setItem('ll.buildTab', id); } catch { /* private mode */ }
     this.landPick = null; this.foot.visible = false; this.endWall(); this.cancelPlacing(); this.deselect(); this.applyControls(); this.renderTabs(); this.renderItems(); this.renderCtx();
     $('buildItems').scrollLeft = 0;
@@ -231,16 +231,25 @@ export class BuildMode {
       el.appendChild(p); return;
     }
     if (this.tab === 'floors') {
-      const types = this.level ? { ...Object.fromEntries(Object.entries(FLOOR_TYPES).filter(([c]) => c !== 'g')), '.': { name: 'No floor', color: 'repeating-linear-gradient(45deg,#ddd 0 4px,#999 4px 8px)' } } : FLOOR_TYPES;
+      const types = this.floorTypes();
       if (!types[this.floorType]) this.floorType = 'f';
+      { // the pipette: tap a floor in the house to pick that one
+        const b = document.createElement('button'); b.type = 'button';
+        b.className = 'item' + (this.pipette ? ' sel' : '');
+        const ic = document.createElement('span'); ic.className = 'big'; ic.textContent = '💧';
+        const lb = document.createElement('span'); lb.textContent = 'Copy a floor';
+        b.append(ic, lb);
+        b.addEventListener('click', () => { this.pipette = !this.pipette; this.renderItems(); this.renderCtx(); });
+        el.appendChild(b);
+      }
       for (const [c, f] of Object.entries(types)) {
         const b = document.createElement('button'); b.type = 'button';
-        b.className = 'item' + (this.floorType === c ? ' sel' : '');
+        b.className = 'item' + (this.floorType === c && !this.pipette ? ' sel' : '');
         const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = f.color;
         const lb = document.createElement('span'); lb.textContent = f.name;
         const pr = document.createElement('span'); pr.className = 'price'; pr.textContent = c === '.' ? '' : `🪙${f.price ?? FLOOR_COST}`;
         b.append(sw, lb, pr);
-        b.addEventListener('click', () => { this.floorType = c; this.renderItems(); });
+        b.addEventListener('click', () => { this.floorType = c; this.pipette = false; this.renderItems(); this.renderCtx(); });
         el.appendChild(b);
       }
       return;
@@ -277,6 +286,7 @@ export class BuildMode {
       hint((it ? `${it.def.icon} ${it.name} · ` : '') + (op ? `Tap the floor next to a ${CATALOG[p.type].gate ? 'fence' : 'wall'}${p.moving ? '' : ` · 🪙${CATALOG[p.type].price}`}`
         : p.moving ? 'Tap the floor to move it' : `Tap the floor to move it · 🪙${CATALOG[p.type].price}`));
       btn('⟳ Rotate', () => this.rotatePlacing());
+      if (it && paintable(it.def)) btn('🎨 Colour', () => { this.cancelPlacing(); this.select(it.uid); this.painting = true; this.renderCtx(); });
       btn('✓ Place', () => this.confirmPlacing(), 'go');
       // picking furniture up starts a move, so selling lives here too
       if (it) btn(it.def.junk ? `🗑 Dumpster 🪙${it.def.haul}` : `🗑 Sell 🪙${Math.round(it.def.price * REFUND)}`, () => { this.cancelPlacing(); this.selected = it.uid; this.deleteSelected(); }, 'bad');
@@ -324,6 +334,9 @@ export class BuildMode {
     } else if (this.walling && this.wallStart) {
       hint(this.wallMode === 'erase' ? '⛏ Tap where to stop' : this.wallMode === 'paint' ? '🖌️ Tap where to stop' : `🧱 Tap where the ${this.wallWord} ends`);
       btn('✕', () => this.endWall());
+    } else if (this.tab === 'floors' && this.pipette) {
+      hint('💧 Tap a floor to copy it');
+      btn('✕', () => { this.pipette = false; this.renderItems(); this.renderCtx(); });
     } else if (this.walling || this.tab === 'floors' || this.tab === 'land') {
       hint(this.walling ? (this.wallMode === 'erase' ? '⛏ Tap where to start knocking down' : this.wallMode === 'paint' ? '🖌️ Tap where to start repainting' : `🧱 Tap where the ${this.wallWord} starts`) : '🖌️ Paint tool');
     } else if (this.tab === 'roof') {
@@ -636,8 +649,18 @@ export class BuildMode {
     this.wallStart = null; this.wallEnd = null;
     this.post.visible = false; this.preview.count = 0; this.renderCtx();
   }
+  /** The floors you can lay on this floor of the house (upstairs: no grass, but you can take the floor away). */
+  floorTypes() {
+    return this.level ? { ...Object.fromEntries(Object.entries(FLOOR_TYPES).filter(([c]) => c !== 'g')), '.': { name: 'No floor', color: 'repeating-linear-gradient(45deg,#ddd 0 4px,#999 4px 8px)' } } : FLOOR_TYPES;
+  }
   paint([x, z]) {
     const l = this.level;
+    if (this.pipette) { // copy this floor, then go back to laying it
+      const c = l < this.world.levels.length ? this.world.levels[l].tiles[z]?.[x] : '.', t = this.floorTypes()[c];
+      if (!t) { this.toast("There's no floor to copy there", 2000); return; }
+      this.floorType = c; this.pipette = false; this.renderItems(); this.renderCtx();
+      this.toast(`💧 ${t.name}: tap to lay it`, 2000); return;
+    }
     if (!this.world.owns(x, z)) { this.toast("You don't own this land — buy it in 🪧 Land"); return; }
     const c = l < this.world.levels.length ? this.world.levels[l].tiles[z]?.[x] : '.';
     if (c === undefined || c === this.floorType) return;

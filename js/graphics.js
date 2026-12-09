@@ -115,7 +115,11 @@ export class Graphics {
 
   apply() {
     const r = this.renderer;
-    r.setPixelRatio(Math.min(devicePixelRatio, [1.25, 2, 2][this.tier]));
+    // Sharper than the screen's own pixels costs, and on a big PC screen with Windows' 150% scaling a full-screen
+    // window is 2880x1620 (4.7 million pixels, every frame, through every pass). So: at most about 3 million
+    // pixels on high and 2 on medium (1080p at 150%: 1.2x and 1x). Small windows and phones are under it anyway.
+    const fit = Math.sqrt([Infinity, 2.1e6, 3.1e6][this.tier] / Math.max(1, vw() * vh()));
+    r.setPixelRatio(Math.max(0.75, Math.min(devicePixelRatio, [1.25, 2, 2][this.tier], fit)));
     r.setSize(vw(), vh());
     const size = this.tier === 2 ? 2048 : 1024;
     if (this.sun.shadow.mapSize.x !== size) {

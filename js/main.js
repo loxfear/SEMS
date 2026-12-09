@@ -3825,9 +3825,12 @@ function herePill(parent, x, y, n) {
   svg('rect', { x: x - w / 2, y: y - 9, width: w, height: 18, rx: 9 }, g);
   const e = svg('text', { x, y: y + 4, 'text-anchor': 'middle' }, g); e.textContent = t;
 }
+// PC (wide screens): the map's laid out wide instead of tall (see style.css)
+const wideMap = () => matchMedia('(min-width: 700px) and (orientation: landscape)').matches;
 function mapSvg(W2, H2) {
   const box = $('mapView'); box.replaceChildren();
   const root = svg('svg', { viewBox: `0 0 ${W2} ${H2}`, width: '100%', class: 'map-svg' }, box);
+  root.style.setProperty('--ar', String(W2 / H2));
   const defs = svg('defs', {}, root), pat = svg('pattern', { id: 'mapGrass', width: 120, height: 120, patternUnits: 'userSpaceOnUse' }, defs);
   svg('image', { href: MAP_DIR + 'grass.webp', width: 120, height: 120 }, pat);
   const clip = svg('clipPath', { id: 'mapClip' }, defs); svg('rect', { width: W2, height: H2, rx: 14 }, clip);
@@ -3841,22 +3844,27 @@ function tapSpot(g, spot) {
 }
 /** The town from above: a river, a road, and the districts as little clusters. */
 function renderTown() {
-  const W2 = 360, H2 = 548, art = mapSvg(W2, H2);
+  // tall on phones; on PC wide: the districts side by side along one road, the river down the right
+  const wide = wideMap();
+  const W2 = wide ? 840 : 360, H2 = wide ? 500 : 548, art = mapSvg(W2, H2);
   let seed = 11; const rand = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
-  // the river down the right, two roads across
-  const river = 'M 345 -20 C 312 70, 368 150, 342 240 S 312 400, 350 560', riverX = (y) => 340 + Math.sin(y / 70) * 14;
+  const river = wide ? 'M 812 -20 C 782 80, 838 170, 808 260 S 782 420, 818 520' : 'M 345 -20 C 312 70, 368 150, 342 240 S 312 400, 350 560';
+  const riverX = wide ? (y) => 808 + Math.sin(y / 70) * 14 : (y) => 340 + Math.sin(y / 70) * 14;
   svg('path', { d: river, class: 'map-river-bank' }, art); svg('path', { d: river, class: 'map-river' }, art); svg('path', { d: river, class: 'map-river-shine' }, art);
-  for (const road of ['M -20 236 C 90 226, 170 252, 250 222 S 330 196, 390 200', 'M -20 404 C 100 396, 200 418, 280 398 S 340 386, 390 392']) {
+  const roads = wide ? ['M -20 290 C 160 276, 320 306, 480 286 S 700 270, 860 280'] : ['M -20 236 C 90 226, 170 252, 250 222 S 330 196, 390 200', 'M -20 404 C 100 396, 200 418, 280 398 S 340 386, 390 392'];
+  const roadYs = wide ? [286] : [236, 404];
+  for (const road of roads) {
     svg('path', { d: road, class: 'map-road-edge' }, art); svg('path', { d: road, class: 'map-road' }, art); svg('path', { d: road, class: 'map-road-line' }, art);
   }
-  const spots = { high: { x: 108, y: 168 }, market: { x: 208, y: 345 }, homes: { x: 112, y: 505 } };
+  const spots = wide ? { high: { x: 160, y: 220 }, market: { x: 410, y: 440 }, homes: { x: 650, y: 220 } } : { high: { x: 108, y: 168 }, market: { x: 208, y: 345 }, homes: { x: 112, y: 505 } };
   const near = (x, y) => Object.values(spots).some(s => Math.abs(x - s.x) < 116 && y > s.y - 128 && y < s.y + 46);
-  for (let i = 0; i < 40; i++) { // trees, not on top of anything
-    const x = 10 + rand() * 340, y = 30 + rand() * 500;
-    if (near(x, y) || Math.abs(x - riverX(y)) < 36 || Math.abs(y - 236) < 30 || Math.abs(y - 404) < 30) continue;
+  for (let i = 0; i < (wide ? 80 : 40); i++) { // trees, not on top of anything
+    const x = 10 + rand() * (W2 - 20), y = 30 + rand() * (H2 - 48);
+    if (near(x, y) || Math.abs(x - riverX(y)) < 36 || roadYs.some(r => Math.abs(y - r) < 30)) continue;
     mapSprite(art, ['tree', 'pine', 'bush', 'tree'][Math.floor(rand() * 4)], x, y, 44, 48);
   }
-  mapSprite(art, 'car', 150, 248, 40, 26); mapSprite(art, 'car', 250, 412, 40, 26);
+  if (wide) { mapSprite(art, 'car', 290, 300, 40, 26); mapSprite(art, 'car', 560, 292, 40, 26); }
+  else { mapSprite(art, 'car', 150, 248, 40, 26); mapSprite(art, 'car', 250, 412, 40, 26); }
   for (const d of DISTRICTS) {
     const s = spots[d.id], list = d.spots(), people = list.reduce((t, p) => t + p.count, 0), mine = districtOf(room) === d.id;
     const g = svg('g', { class: 'map-house map-district' + (mapSel === 'd:' + d.id ? ' sel' : ''), tabindex: 0, role: 'button' }, art);
@@ -3876,14 +3884,14 @@ function renderTown() {
   mapBar(d ? { id: d.show?.[1] || 'house1', n: d.n, sub: d.what(d.count) + (d.people ? ` · ${d.people} here` : ''), on: d.people > 0, btn: 'Explore', go: d.open }
     : { hint: 'Tap a district to see what’s there' });
 }
-/** One district: three to a row, a road between the rows. */
+/** One district: three to a row (six on PC), a road between the rows. */
 function renderDistrict(d) {
-  const list = d.spots(), rows = [];
-  for (let i = 0; i < list.length; i += 3) rows.push(list.slice(i, i + 3));
-  const W2 = 360, RH = 150, ROAD = 44, H2 = 10 + rows.length * RH + (rows.length - 1) * ROAD + 8, art = mapSvg(W2, H2);
+  const list = d.spots(), rows = [], per = wideMap() ? 6 : 3;
+  for (let i = 0; i < list.length; i += per) rows.push(list.slice(i, i + per));
+  const W2 = 6 + per * 118, RH = 150, ROAD = 44, H2 = 10 + rows.length * RH + (rows.length - 1) * ROAD + 8, art = mapSvg(W2, H2);
   let y = 10, seed = 7; const rand = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
   rows.forEach((row, i) => {
-    const slots = [62, 180, 298], base = y + 100;
+    const slots = Array.from({ length: per }, (_, k) => 62 + k * 118), base = y + 100;
     slots.forEach((x, k) => {
       const p = row[k];
       if (!p) { mapSprite(art, rand() < 0.6 ? 'tree' : 'pine', x + (rand() - 0.5) * 30, base, 70, 80); if (rand() < 0.7) mapSprite(art, 'bush', x + 30, base + 4, 46, 30); return; }
@@ -3901,7 +3909,7 @@ function renderDistrict(d) {
     y += RH;
     if (i === rows.length - 1) return;
     svg('image', { href: MAP_DIR + 'road.webp', x: 0, y: y - 2, width: W2, height: ROAD, preserveAspectRatio: 'none' }, art);
-    if (rand() < 0.7) mapSprite(art, 'car', 40 + rand() * 280, y + ROAD - 10, 50, 32);
+    if (rand() < 0.7) mapSprite(art, 'car', 40 + rand() * (W2 - 80), y + ROAD - 10, 50, 32);
     y += ROAD;
   });
   const p = list.find(x => x.key === mapSel);

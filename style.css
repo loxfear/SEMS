@@ -382,12 +382,9 @@ body:has(#mePanel:not([hidden])) #toast { top: auto; bottom: calc(24px + var(--s
   /* the map: as tall as the screen allows (it's a tall picture), the sheet as wide as the map */
   #mapPanel { align-items: center; }
   #mapPanel .sheet.map-sheet { width: auto; max-width: 92vw; min-width: 380px; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); }
-  #mapView .map-svg { width: auto; height: calc(100vh - 175px); height: calc(100dvh - 175px); min-height: 360px; max-width: 100%; }
-  /* (what's picked goes beside the map, not under it: the map gets the height) */
-  #mapPage { display: flex; gap: 14px; align-items: flex-end; }
-  #mapPage #mapBar { width: 260px; margin-top: 0; flex-wrap: wrap; }
+  /* (laid out wide here, see wideMap: as big as fits with the bar under it, keeping its shape: --ar is its width / height) */
+  #mapView .map-svg { height: auto; width: min(calc((100vh - 250px) * var(--ar, 1)), calc(92vw - 40px)); width: min(calc((100dvh - 250px) * var(--ar, 1)), calc(92vw - 40px)); }
 }
-@media (min-width: 700px) and (orientation: landscape) { #mapPage[hidden] { display: none; } }
 .sheet h1 { margin: 0; font-size: 20px; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; color: var(--muted); }
 .field input { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 16px; font-weight: 500; color: var(--ink); background: transparent; }

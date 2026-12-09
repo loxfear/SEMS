@@ -134,14 +134,21 @@ export class BuildMode {
     const lab = document.createElement('span'); lab.className = 'floor-label'; lab.textContent = this.level ? `Floor ${this.level + 1}` : 'Ground';
     fl.append(mk('▼', -1, this.level > 0), lab, mk('▲', 1, this.level < MAX_LEVELS - 1));
     $('buildFloor').replaceChildren(fl); // (its own pill, floating above the panel)
-    const sec = sectionOf(this.tab), secs = $('buildSections'); secs.replaceChildren();
+    // the section (House / Rooms / Fun / Garden): one button at the start of the row, which opens a little menu
+    const sec = sectionOf(this.tab), menu = $('buildSections'); menu.replaceChildren();
+    menu.hidden = !this.secOpen;
     for (const s of SECTIONS) {
       const b = document.createElement('button'); b.type = 'button';
       b.className = 'sec' + (s === sec ? ' sel' : '');
       b.textContent = `${s.icon} ${s.label}`;
-      b.addEventListener('click', () => { if (s !== sec) this.openTab(this.lastTab[s.id] || s.tabs[0]); });
-      secs.appendChild(b);
+      b.addEventListener('click', () => { this.secOpen = false; if (s !== sec) this.openTab(this.lastTab[s.id] || s.tabs[0]); else this.renderTabs(); });
+      menu.appendChild(b);
     }
+    const pick = document.createElement('button'); pick.type = 'button';
+    pick.className = 'tab sec-pick' + (this.secOpen ? ' open' : '');
+    pick.textContent = `${sec.icon} ${sec.label} ▾`;
+    pick.addEventListener('click', () => { this.secOpen = !this.secOpen; this.renderTabs(); });
+    el.appendChild(pick);
     for (const id of sec.tabs) {
       if (id === 'land' && this.level) continue; // land is bought from the ground
       const t = TAB_DEFS[id];
@@ -154,7 +161,7 @@ export class BuildMode {
     el.querySelector('.sel')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   openTab(id) {
-    this.tab = id; this.lastTab[sectionOf(id).id] = id;
+    this.secOpen = false; this.tab = id; this.lastTab[sectionOf(id).id] = id;
     try { localStorage.setItem('ll.buildTab', id); } catch { /* private mode */ }
     this.landPick = null; this.foot.visible = false; this.endWall(); this.cancelPlacing(); this.deselect(); this.applyControls(); this.renderTabs(); this.renderItems(); this.renderCtx();
     $('buildItems').scrollLeft = 0;
@@ -197,10 +204,10 @@ export class BuildMode {
     }
     if (this.walling) {
       if (isLow(this.wallFin) !== this.fencing) this.wallFin = this.fencing ? WALL_FINISHES.findIndex(f => f?.low) : 1; // (each tab its own finishes)
-      for (const [mode, icon, name] of [['build', this.fencing ? '🪵' : '🧱', 'Build'], ['paint', '🖌️', this.fencing ? 'Swap' : 'Repaint'], ['erase', '⛏', this.fencing ? 'Take down' : 'Knock down']]) {
+      for (const [mode, icon, name] of [['build', this.fencing ? '🪵' : '🧱', 'Build'], ['paint', '🖌️', this.fencing ? 'Swap' : 'Repaint'], ['erase', '⛏', this.fencing ? 'Take down' : 'Knock down']]) { // (floats above the panel, left; only the chosen one says its name)
         const b = document.createElement('button'); b.type = 'button';
         b.className = 'mode' + (this.wallMode === mode ? ' sel' : '');
-        b.textContent = `${icon} ${name}`;
+        b.textContent = this.wallMode === mode ? `${icon} ${name}` : icon; b.title = name; b.setAttribute('aria-label', name);
         b.addEventListener('click', () => { this.wallMode = mode; this.showRun(); this.renderItems(); this.renderCtx(); });
         modes.appendChild(b);
       }

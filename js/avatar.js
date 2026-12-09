@@ -130,9 +130,8 @@ const loadBody = () => new GLTFLoader().loadAsync('assets/models/body.glb');
   // It comes as four meshes (skin, shirt, trousers, shoes). Join them into one that carries its colours, so a person is one
   // thing to draw instead of four (see paintBody).
   let parts = []; BODY.traverse(o => { if (o.isSkinnedMesh) parts.push(o); });
-  // (skin under the clothes, kept for outfits that cover less, isn't drawn: it only pokes through when the body bends)
-  for (const p of parts) if (p.material.name === 'Under') p.removeFromParent();
-  parts = parts.filter(p => p.material.name !== 'Under');
+  // (the skin under the clothes, chest to toes, is only drawn in the shower, see setBare: dressed, it would poke through
+  // where the body bends)
   let from = 0;
   let ifrom = 0;
   BODY_PARTS = parts.map(p => {
@@ -392,10 +391,13 @@ export class Avatar {
     const L = this.look, bare = this.bare, has = (n) => !bare && n && BODY_PARTS.some(p => p.piece === n); // (bare: in the shower, see setBare)
     const top = has(OUTFIT_KIT.top[L.top]) ? OUTFIT_KIT.top[L.top] : null, bottom = has(OUTFIT_KIT.bottom[L.bottom]) ? OUTFIT_KIT.bottom[L.bottom] : null;
     const shoes = has(OUTFIT_KIT.shoes[L.shoes]) ? OUTFIT_KIT.shoes[L.shoes] : null, over = top && CLOTHES.top[L.top].open;
+    const under = bare && BODY_PARTS.some(p => p.name === 'Under'); // (a body without it gets its clothes painted skin)
     const shown = (p) => p.piece ? p.piece === top || p.piece === bottom || p.piece === shoes
+      : p.name === 'Under' ? under
+      : under ? !['Shirt', 'Pants', 'Shoes'].includes(p.name) // (no clothes at all: the skin under them instead)
       : !(p.name === 'Shirt' && top && !over) && !(p.name === 'Pants' && bottom) && !(p.name === 'Shoes' && shoes);
-    const key = [top, bottom, shoes].join();
-    const cols = { Skin: this.m.skin.color, Pants: this.m.pants.color, Shoes: this.m.shoe.color, Eye: EYE_WHITE.color, Iris: this.m.dark.color,
+    const key = [top, bottom, shoes, bare ? 'bare' : ''].join();
+    const cols = { Skin: this.m.skin.color, Under: this.m.skin.color, Pants: this.m.pants.color, Shoes: this.m.shoe.color, Eye: EYE_WHITE.color, Iris: this.m.dark.color,
       Sole: new THREE.Color('#2b2420'), ShirtTrim: this.m.shirt.color.clone().multiplyScalar(0.72), PantsTrim: this.m.pants.color.clone().multiplyScalar(0.8) };
     if (bare) for (const k of ['Pants', 'Shoes', 'Sole', 'ShirtTrim', 'PantsTrim']) cols[k] = this.m.skin.color;
     for (const m of this.bodyMeshes) {
@@ -407,7 +409,7 @@ export class Avatar {
         for (let i = p.from; i < p.from + p.n; i++) color.setXYZ(i, c.r, c.g, c.b);
       }
       color.needsUpdate = true;
-      if (!BODY_PARTS.some(p => p.piece)) continue;
+      if (!BODY_PARTS.some(p => p.piece || p.name === 'Under')) continue;
       if (!OUTFIT_INDEX.has(key)) {
         const all = m.userData.allIndex ||= m.geometry.index.array, keep = [];
         for (const p of BODY_PARTS) if (shown(p)) keep.push(all.subarray(p.ifrom, p.ifrom + p.ni));

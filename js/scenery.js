@@ -3,7 +3,7 @@
 // and the same for everyone because it uses a fixed seed.
 import * as THREE from 'three';
 import { toon, noOutline } from './toon.js';
-import { W, H, mergeStatic } from './world.js';
+import { W, H, mergeStatic, SHADOW_LAYER } from './world.js';
 import { TEX, painted } from './textures.js';
 import { treeGeometry, bushGeometry } from './trees.js';
 import { tuftMesh, tuftMaterial } from './tufts.js';
@@ -64,6 +64,10 @@ const GLASS = mat('#bfe3f2', { emissive: '#ffcf70', emissiveIntensity: 0 });
 // porch lamps and street lamps: off by day, glowing at night (see setNight)
 const LAMP = mat('#bfe3f2', { emissive: '#ffad4a', emissiveIntensity: 0 });
 const box = (g, w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof m === 'string' ? mat(m) : m); b.position.set(x, y, z); b.castShadow = true; g.add(b); return b; };
+/** A plain box only the sun sees (gathered into one mesh, see Scenery): a fence's or gate's shadow in one piece instead of
+ *  every board's (hundreds of little boxes drawn into the shadow map each frame, which phones feel). */
+const shadowBox = (g, w, h, d, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d)); b.position.set(x, y, z); b.userData.shadowOnly = true; g.add(b); return b; };
+const noShadow = (m) => { m.castShadow = false; return m; };
 const WALLS = ['#f4e2c4', '#d8e6ef', '#f2cfc4', '#e3edd2', '#efe3a8', '#d9d0ea', '#c9b8a2'];
 const ROOFS = ['#a8524a', '#5d6a7a', '#7a5a46', '#3f5d4a', '#8c6d9e'];
 
@@ -77,11 +81,12 @@ function wallRun(g, R, x0, z0, x1, z1, kind) {
   const s = new THREE.Group(); s.position.set(x0, 0, z0); s.rotation.y = -Math.atan2(z1 - z0, x1 - x0); g.add(s);
   if (kind === 'brick') { box(s, len, 0.55, 0.28, BRICK, len / 2, 0.28, 0); box(s, len, 0.06, 0.34, COPING, len / 2, 0.58, 0); return; } // (coping exactly as long: runs meet end to end, and overlapping tops flickered)
   const wreck = kind === 'wreck';
-  box(s, len, 0.06, 0.04, wreck ? '#5e4b3a' : '#7a4f2e', len / 2, 0.72, -0.03);
+  noShadow(box(s, len, 0.06, 0.04, wreck ? '#5e4b3a' : '#7a4f2e', len / 2, 0.72, -0.03));
+  shadowBox(s, len, 0.95, 0.03, len / 2, 0.475, 0);
   // (the wrecks' boards lean every which way, but not so far they cross the next; the neat ones are only a touch off)
   for (let x = 0.08; x < len - 0.05; x += 0.2) {
     const h = 0.95 + (R() - 0.5) * (wreck ? 0.12 : 0.04);
-    const p = box(s, 0.13, h, 0.03, wreck ? '#6e5a46' : '#9a6a42', x, h / 2, 0); p.rotation.z = (R() - 0.5) * (wreck ? 0.14 : 0.04); // (±4°: the gap between boards is 7 cm)
+    const p = noShadow(box(s, 0.13, h, 0.03, wreck ? '#6e5a46' : '#9a6a42', x, h / 2, 0)); p.rotation.z = (R() - 0.5) * (wreck ? 0.14 : 0.04); // (±4°: the gap between boards is 7 cm)
   }
 }
 /** The gate in a garden wall's gap, from x0 to x1 along z (a brick wall gets a pillar either side; a wreck's hangs open). */
@@ -90,8 +95,9 @@ function gardenGate(g, R, x0, x1, z, kind) {
   // (pillars wider and deeper than the wall's coping, so none of their faces lie on its: those flickered)
   if (kind === 'brick') for (const x of [x0 - PILLAR / 2, x1 + PILLAR / 2]) { box(g, PILLAR, 0.8, PILLAR, BRICK, x, 0.4, z); box(g, PILLAR + 0.08, 0.07, PILLAR + 0.08, COPING, x, 0.835, z); }
   const col = kind === 'brick' ? '#3f4a3c' : kind === 'wreck' ? '#6e5a46' : '#a8774f', lw = w - 0.1;
-  box(leaf, lw, 0.07, 0.04, col, lw / 2, 0.25, 0); box(leaf, lw, 0.07, 0.04, col, lw / 2, 0.72, 0);
-  for (let x = 0.06; x < lw - 0.03; x += 0.16) box(leaf, 0.06, kind === 'brick' ? 0.7 : 0.82, 0.03, col, x, kind === 'brick' ? 0.48 : 0.46, 0.02);
+  noShadow(box(leaf, lw, 0.07, 0.04, col, lw / 2, 0.25, 0)); noShadow(box(leaf, lw, 0.07, 0.04, col, lw / 2, 0.72, 0));
+  for (let x = 0.06; x < lw - 0.03; x += 0.16) noShadow(box(leaf, 0.06, kind === 'brick' ? 0.7 : 0.82, 0.03, col, x, kind === 'brick' ? 0.48 : 0.46, 0.02));
+  shadowBox(leaf, lw, kind === 'brick' ? 0.7 : 0.82, 0.03, lw / 2, kind === 'brick' ? 0.48 : 0.46, 0.01);
   if (kind === 'wreck') { leaf.rotation.y = -0.9 - R() * 0.5; leaf.rotation.z = 0.06; } // (off its top hinge, swung open)
 }
 /**
@@ -158,12 +164,12 @@ function house(R, wreck) {
   box(g, 0.6, ctop - roofAt(cx) + 0.6, 0.6, '#a0533d', cx, (ctop + roofAt(cx) - 0.6) / 2, -d / 6);
   box(g, 0.7, 0.1, 0.7, '#7a3b2a', cx, ctop, -d / 6);
   if (R() < 0.75) {
-    box(g, 0.04, 1.2, 0.04, '#3a3d42', cx + 0.35, ctop + 0.4, -d / 6);
-    box(g, 0.04, 0.04, 1.0, '#3a3d42', cx + 0.35, ctop + 0.9, -d / 6);
-    for (let i = 0; i < 4; i++) box(g, 0.4 - i * 0.06, 0.03, 0.03, '#3a3d42', cx + 0.35, ctop + 0.9, -d / 6 - 0.4 + i * 0.27);
+    noShadow(box(g, 0.04, 1.2, 0.04, '#3a3d42', cx + 0.35, ctop + 0.4, -d / 6)); // (too thin to show in the shadow)
+    noShadow(box(g, 0.04, 0.04, 1.0, '#3a3d42', cx + 0.35, ctop + 0.9, -d / 6));
+    for (let i = 0; i < 4; i++) noShadow(box(g, 0.4 - i * 0.06, 0.03, 0.03, '#3a3d42', cx + 0.35, ctop + 0.9, -d / 6 - 0.4 + i * 0.27));
   }
   // a lamp by the door
-  if (!wreck) { box(g, 0.08, 0.16, 0.1, '#2f3237', -w / 4 + 0.65, 1.95, d / 2 + 0.06); box(g, 0.14, 0.2, 0.14, LAMP, -w / 4 + 0.65, 1.8, d / 2 + 0.14); }
+  if (!wreck) { noShadow(box(g, 0.08, 0.16, 0.1, '#2f3237', -w / 4 + 0.65, 1.95, d / 2 + 0.06)); noShadow(box(g, 0.14, 0.2, 0.14, LAMP, -w / 4 + 0.65, 1.8, d / 2 + 0.14)); }
   // the front garden: walled in along with the neighbours' (see gardenWalls), with a gate in line with the door; a wheelie bin.
   // (the random numbers the wall used to take are still drawn, so every house keeps the colours it had)
   const fz = GARDEN - 0.3, x0 = -w / 2 - 0.4, x1 = w / 2 + 0.4, gap = [-w / 4 - 0.6, -w / 4 + 0.6], brick = !wreck && R() < 0.5;
@@ -180,8 +186,8 @@ function house(R, wreck) {
     const tx = w / 5, slope = Math.atan2(peak, W2 - px); // (on the long slope)
     const tarp = box(g, 1.8, 0.04, 1.6, '#2f7d70', tx, roofAt(tx) + 0.05, 0.2); tarp.rotation.z = -slope;
     for (const [x, y, s2] of [[-w / 3, 1.0, 0.7], [w / 4, 2.1, 0.5], [w / 2.6, 0.6, 0.4]]) {
-      box(g, s2, s2 * 0.6, 0.05, '#9a4f3a', x, y, d / 2 + 0.02);
-      for (let r = 0; r < 2; r++) box(g, s2 * 0.9, 0.025, 0.06, '#c9b8a0', x, y - s2 * 0.15 + r * s2 * 0.3, d / 2 + 0.025); // (mortar lines)
+      noShadow(box(g, s2, s2 * 0.6, 0.05, '#9a4f3a', x, y, d / 2 + 0.02));
+      for (let r = 0; r < 2; r++) noShadow(box(g, s2 * 0.9, 0.025, 0.06, '#c9b8a0', x, y - s2 * 0.15 + r * s2 * 0.3, d / 2 + 0.025)); // (mortar lines)
     }
   }
   return g;
@@ -274,7 +280,19 @@ export class Scenery {
       const side = name === 'left' || name === 'right', x = list[0].position.x;
       sides.get(ry).add(gardenWalls(RW, list, ry, side ? new THREE.Vector3(x, 0, backFront) : null, side ? new THREE.Vector3(x, 0, sideEnd) : null));
     }
+    // (the label each house carried for its garden would stop it being merged: mergeStatic leaves labelled things alone)
+    for (const { list } of rows.values()) for (const hs of list) delete hs.userData.plot;
     for (const homes of sides.values()) { mergeStatic(homes, true); this.group.add(homes); }
+    // the fences' and gates' shadows, all in one mesh only the sun sees (see shadowBox; main.js shows it the layer)
+    const stand = [];
+    this.group.updateMatrixWorld(true);
+    for (const homes of sides.values()) homes.traverse(o => { if (o.userData.shadowOnly) stand.push(o); });
+    if (stand.length) {
+      const geos = stand.map(o => { const g = o.geometry.clone().applyMatrix4(o.matrixWorld); g.deleteAttribute('normal'); g.deleteAttribute('uv'); return g; });
+      const sm = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshBasicMaterial());
+      sm.castShadow = true; sm.layers.set(SHADOW_LAYER); sm.raycast = () => {}; sm.userData.shadowOnly = true; this.group.add(sm); // (the label keeps the merge below off it)
+      for (const o of stand) { o.geometry.dispose(); o.removeFromParent(); } for (const g of geos) g.dispose();
+    }
 
     // Trees scattered around (not on the lot, road or houses), drawn like the first concept (trees.js) with the ink outline. Merged into
     // one trunk mesh and one leaf mesh per slice of the circle (so the ones off screen, and out of the sun's shadow

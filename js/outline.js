@@ -223,65 +223,96 @@ class OutlineEffect {
 		// One normal per corner, the same for every vertex at that spot: the normals of the faces around it, each weighted
 		// by its angle at that corner (so how a face is cut into triangles doesn't tilt it). A face turned more than 120°
 		// from the vertex's own normal is left out (the other side of a thin sheet would cancel it).
+		// An attribute's xyz as one flat array (its own, when it's already that)
+		function flat( attr ) {
+
+			if ( ! attr.isInterleavedBufferAttribute && attr.itemSize === 3 && ! attr.normalized && attr.array instanceof Float32Array ) return attr.array;
+			const a = new Float32Array( attr.count * 3 );
+			for ( let i = 0; i < attr.count; i ++ ) { a[ i * 3 ] = attr.getX( i ); a[ i * 3 + 1 ] = attr.getY( i ); a[ i * 3 + 2 ] = attr.getZ( i ); }
+			return a;
+
+		}
+
+		const angle = ( cos ) => Math.acos( cos > 1 ? 1 : cos < - 1 ? - 1 : cos );
+
 		function smoothNormals( geometry ) {
 
 			const pos = geometry.attributes.position, nrm = geometry.attributes.normal, n = pos.count;
 			const done = smoothed.get( geometry );
 			if ( done && done.outlineFrom === nrm && done.outlineVersion === nrm.version && done.attributes.position === pos && done.index === geometry.index ) return done; // (a person's outfit changes their index)
-			const index = geometry.index, tris = index ? index.count : n;
-			// a spot per distinct position
-			const spotOf = new Int32Array( n ), spots = new Map();
+			const index = geometry.index, idx = index ? index.array : null, tris = index ? index.count : n;
+			const P = flat( pos ), N = flat( nrm );
+
+			// A spot per distinct position (to 0.1 mm): a hash table of the rounded positions, in plain typed arrays
+			const spotOf = new Int32Array( n ), spotQ = new Int32Array( n * 3 );
+			let size = 16; while ( size < n * 2 ) size <<= 1;
+			const table = new Int32Array( size ).fill( - 1 ), mask = size - 1;
+			let spots = 0;
 			for ( let i = 0; i < n; i ++ ) {
 
-				const k = Math.round( pos.getX( i ) * 1e4 ) + ',' + Math.round( pos.getY( i ) * 1e4 ) + ',' + Math.round( pos.getZ( i ) * 1e4 );
-				let s = spots.get( k );
-				if ( s === undefined ) spots.set( k, s = spots.size );
+				const qx = Math.round( P[ i * 3 ] * 1e4 ), qy = Math.round( P[ i * 3 + 1 ] * 1e4 ), qz = Math.round( P[ i * 3 + 2 ] * 1e4 );
+				let h = ( Math.imul( qx, 73856093 ) ^ Math.imul( qy, 19349663 ) ^ Math.imul( qz, 83492791 ) ) & mask, s;
+				while ( ( s = table[ h ] ) !== - 1 && ( spotQ[ s * 3 ] !== qx || spotQ[ s * 3 + 1 ] !== qy || spotQ[ s * 3 + 2 ] !== qz ) ) h = ( h + 1 ) & mask;
+				if ( s === - 1 ) { s = table[ h ] = spots ++; spotQ[ s * 3 ] = qx; spotQ[ s * 3 + 1 ] = qy; spotQ[ s * 3 + 2 ] = qz; }
 				spotOf[ i ] = s;
 
 			}
 
-			// each triangle's face normal and its angle at each corner, collected per spot
-			const faces = new Array( spots.size );
-			const v = [ 0, 0, 0 ], P = [ [ 0, 0, 0 ], [ 0, 0, 0 ], [ 0, 0, 0 ] ];
-			for ( let t = 0; t + 2 < tris; t += 3 ) {
+			// Each triangle's face normal, and its angle at each corner
+			const corners = tris - tris % 3, cornerSpot = new Int32Array( corners ).fill( - 1 ), cornerF = new Float32Array( corners * 4 );
+			for ( let t = 0; t < corners; t += 3 ) {
 
-				for ( let c = 0; c < 3; c ++ ) { const i = index ? index.getX( t + c ) : t + c; v[ c ] = i; P[ c ][ 0 ] = pos.getX( i ); P[ c ][ 1 ] = pos.getY( i ); P[ c ][ 2 ] = pos.getZ( i ); }
-				const ax = P[ 1 ][ 0 ] - P[ 0 ][ 0 ], ay = P[ 1 ][ 1 ] - P[ 0 ][ 1 ], az = P[ 1 ][ 2 ] - P[ 0 ][ 2 ];
-				const bx = P[ 2 ][ 0 ] - P[ 0 ][ 0 ], by = P[ 2 ][ 1 ] - P[ 0 ][ 1 ], bz = P[ 2 ][ 2 ] - P[ 0 ][ 2 ];
+				const i0 = idx ? idx[ t ] : t, i1 = idx ? idx[ t + 1 ] : t + 1, i2 = idx ? idx[ t + 2 ] : t + 2;
+				const x0 = P[ i0 * 3 ], y0 = P[ i0 * 3 + 1 ], z0 = P[ i0 * 3 + 2 ];
+				const x1 = P[ i1 * 3 ], y1 = P[ i1 * 3 + 1 ], z1 = P[ i1 * 3 + 2 ];
+				const x2 = P[ i2 * 3 ], y2 = P[ i2 * 3 + 1 ], z2 = P[ i2 * 3 + 2 ];
+				const ax = x1 - x0, ay = y1 - y0, az = z1 - z0, bx = x2 - x0, by = y2 - y0, bz = z2 - z0, cx = x2 - x1, cy = y2 - y1, cz = z2 - z1;
 				let fx = ay * bz - az * by, fy = az * bx - ax * bz, fz = ax * by - ay * bx;
-				const fl = Math.hypot( fx, fy, fz );
+				const fl = Math.sqrt( fx * fx + fy * fy + fz * fz );
 				if ( fl < 1e-12 ) continue; // (a sliver)
 				fx /= fl; fy /= fl; fz /= fl;
 				// (facing the way its vertices' normals say, whichever way round it was wound)
-				let dx = 0, dy = 0, dz = 0;
-				for ( let c = 0; c < 3; c ++ ) { dx += nrm.getX( v[ c ] ); dy += nrm.getY( v[ c ] ); dz += nrm.getZ( v[ c ] ); }
+				const dx = N[ i0 * 3 ] + N[ i1 * 3 ] + N[ i2 * 3 ], dy = N[ i0 * 3 + 1 ] + N[ i1 * 3 + 1 ] + N[ i2 * 3 + 1 ], dz = N[ i0 * 3 + 2 ] + N[ i1 * 3 + 2 ] + N[ i2 * 3 + 2 ];
 				if ( fx * dx + fy * dy + fz * dz < 0 ) { fx = - fx; fy = - fy; fz = - fz; }
+				// (the angles from the edges' lengths: a = |01|, b = |02|, c = |12|)
+				const la = Math.sqrt( ax * ax + ay * ay + az * az ), lb = Math.sqrt( bx * bx + by * by + bz * bz ), lc = Math.sqrt( cx * cx + cy * cy + cz * cz );
+				const A0 = angle( ( ax * bx + ay * by + az * bz ) / ( la * lb || 1 ) );
+				const A1 = angle( - ( ax * cx + ay * cy + az * cz ) / ( la * lc || 1 ) );
+				const A2 = Math.max( 0, Math.PI - A0 - A1 );
+				const I = [ i0, i1, i2 ], A = [ A0, A1, A2 ];
 				for ( let c = 0; c < 3; c ++ ) {
 
-					const p = P[ c ], q = P[ ( c + 1 ) % 3 ], r = P[ ( c + 2 ) % 3 ];
-					const ux = q[ 0 ] - p[ 0 ], uy = q[ 1 ] - p[ 1 ], uz = q[ 2 ] - p[ 2 ], wx = r[ 0 ] - p[ 0 ], wy = r[ 1 ] - p[ 1 ], wz = r[ 2 ] - p[ 2 ];
-					const cos = ( ux * wx + uy * wy + uz * wz ) / ( Math.hypot( ux, uy, uz ) * Math.hypot( wx, wy, wz ) || 1 );
-					const angle = Math.acos( Math.min( 1, Math.max( - 1, cos ) ) );
-					( faces[ spotOf[ v[ c ] ] ] ||= [] ).push( fx, fy, fz, angle );
+					const k = t + c; cornerSpot[ k ] = spotOf[ I[ c ] ];
+					cornerF[ k * 4 ] = fx; cornerF[ k * 4 + 1 ] = fy; cornerF[ k * 4 + 2 ] = fz; cornerF[ k * 4 + 3 ] = A[ c ];
 
 				}
 
 			}
 
+			// The corners grouped by spot (counted, then laid out one spot after another)
+			const start = new Int32Array( spots + 1 );
+			for ( let k = 0; k < corners; k ++ ) if ( cornerSpot[ k ] !== - 1 ) start[ cornerSpot[ k ] + 1 ] ++;
+			for ( let s = 0; s < spots; s ++ ) start[ s + 1 ] += start[ s ];
+			const fill = start.slice( 0, spots ), order = new Int32Array( start[ spots ] );
+			for ( let k = 0; k < corners; k ++ ) if ( cornerSpot[ k ] !== - 1 ) order[ fill[ cornerSpot[ k ] ] ++ ] = k;
+
+			// Each vertex: the faces at its spot, weighted by their angle there; but not faces facing well away from its
+			// own normal (the far side of something thin)
 			const out = new Float32Array( n * 3 );
 			for ( let i = 0; i < n; i ++ ) {
 
-				const x = nrm.getX( i ), y = nrm.getY( i ), z = nrm.getZ( i ), f = faces[ spotOf[ i ] ];
+				const x = N[ i * 3 ], y = N[ i * 3 + 1 ], z = N[ i * 3 + 2 ], s = spotOf[ i ];
 				let sx = 0, sy = 0, sz = 0;
-				if ( f ) for ( let k = 0; k < f.length; k += 4 ) {
+				for ( let j = start[ s ], e = start[ s + 1 ]; j < e; j ++ ) {
 
-					if ( x * f[ k ] + y * f[ k + 1 ] + z * f[ k + 2 ] < - 0.5 ) continue;
+					const k = order[ j ] * 4, fx = cornerF[ k ], fy = cornerF[ k + 1 ], fz = cornerF[ k + 2 ], w = cornerF[ k + 3 ];
+					if ( x * fx + y * fy + z * fz < - 0.5 ) continue;
 					// (two triangles of one square face each bring their own share of its corner's angle: together, the whole)
-					sx += f[ k ] * f[ k + 3 ]; sy += f[ k + 1 ] * f[ k + 3 ]; sz += f[ k + 2 ] * f[ k + 3 ];
+					sx += fx * w; sy += fy * w; sz += fz * w;
 
 				}
 
-				const l = Math.hypot( sx, sy, sz );
+				const l = Math.sqrt( sx * sx + sy * sy + sz * sz );
 				if ( l > 1e-6 ) { out[ i * 3 ] = sx / l; out[ i * 3 + 1 ] = sy / l; out[ i * 3 + 2 ] = sz / l; }
 				else { out[ i * 3 ] = x; out[ i * 3 + 1 ] = y; out[ i * 3 + 2 ] = z; }
 

@@ -172,7 +172,7 @@ button { cursor: pointer; }
 #buildTop > * { pointer-events: auto; }
 #buildReset { margin-left: auto; }
 /* your money stays where it always is; the rest of the normal screen makes way */
-#hud.building > :not(#topbar) { display: none !important; }
+#hud.building > :not(#topbar):not(#bottom), #hud.building #bottom > :not(#tabs) { display: none !important; }
 #hud.building #topbar > :not(#money) { visibility: hidden; }
 .pill.done { background: var(--accent); color: var(--accent-ink); }
 #buildPanel { position: absolute; left: 0; right: 0; bottom: 0; pointer-events: auto; background: var(--panel-solid);
@@ -593,7 +593,7 @@ html.app, html.app body { height: 100vh; }
 @media (max-width: 380px) { #buildTitle { display: none; } }
 /* a floating card like the play screen's needs / tabs: same 20px corners, same 10px gap from the edges */
 #buildPanel { background: var(--hud); color: var(--hud-ink); font-family: var(--hud-font); border-radius: 20px;
-  left: calc(10px + var(--safe-l)); right: calc(10px + var(--safe-r)); bottom: var(--bar-b);
+  left: calc(10px + var(--safe-l)); right: calc(10px + var(--safe-r)); bottom: calc(var(--bar-b) + var(--tabs-h, 0px) + 8px); /* (above the tabs) */
   box-shadow: 0 3px 12px rgba(20, 12, 6, 0.35); padding: 12px 0; gap: 10px; }
 #buildPanel .hint { color: var(--hud-muted); }
 #buildCtx { min-height: 0; }

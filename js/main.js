@@ -3378,8 +3378,10 @@ function skillUp(sk, level) {
   m.append(tag); m.classList.add('news'); sound.play('pop', 0.5);
   setTimeout(() => tag.remove(), 3200);
 }
-$('liveBtn').addEventListener('click', () => { closeMenu(); document.body.classList.toggle('needs-collapsed'); });
+// In build mode the tabs stay: Live (or Map, or Chat) is done building, like ✓ Done
+$('liveBtn').addEventListener('click', () => { closeMenu(); if (build.active) { build.exit(); return; } document.body.classList.toggle('needs-collapsed'); });
 $('chatBtn').addEventListener('click', () => {
+  if (build.active) { build.exit(); if (!$('chatBar').hidden) return; }
   const bar = $('chatBar'), open = bar.hidden;
   bar.hidden = !open; $('chatBtn').classList.toggle('on', open);
   if (open) { unread = 0; $('unread').hidden = true; $('chatInput').focus(); } else $('chatInput').blur();
@@ -3968,7 +3970,7 @@ function openMap() {
   renderMap();
   $('mapPanel').hidden = false;
 }
-$('mapBtn').addEventListener('click', openMap);
+$('mapBtn').addEventListener('click', () => { if (build.active) build.exit(); openMap(); });
 $('mapClose').addEventListener('click', () => { $('mapPanel').hidden = true; });
 $('mapBack').addEventListener('click', () => { mapSel = 'd:' + mapDistrict; mapDistrict = null; renderMap(); });
 $('mapTabs').addEventListener('click', (e) => { const t = e.target.closest('button')?.dataset.t; if (t) { mapTab = t; renderMap(); } });
@@ -4179,7 +4181,7 @@ const build = new BuildMode({
   world, scene, controls, pick, commit: (op) => commitBuild({ ...op, bm: 1 }), toast, pay, // (bm: from build mode, see livesHere)
   centerTile: () => { castFrom(innerWidth / 2, innerHeight * 0.45); return groundTile() || myTile(); },
 });
-$('buildBtn').addEventListener('click', () => { closeMenu(); if (room === PUB) { toast('🔨 Sheila has a bigger hammer. Build at your own place.', 3000); return; } if (room === SHOW) { toast('🔨 Look, sit, lie down. But the furniture stays. Build at your own place.', 3000); return; } if (placeOf(room)) { toast(placeOf(room).nobuild, 3500); return; } if (world.meta?.tenant && TENANTS[world.meta.tenant.id]) { toast(`🔨 ${TENANTS[world.meta.tenant.id].name} lives here now. Move back in to rebuild.`, 3500); return; } if (!livesHere()) { toast("🔨 Not your house. Move in together first, then you can knock walls down.", 3500); return; } build.enter(myLevel()); zoomTo(vw() < vh() ? 22 : 15); });
+$('buildBtn').addEventListener('click', () => { closeMenu(); if (build.active) return; if (room === PUB) { toast('🔨 Sheila has a bigger hammer. Build at your own place.', 3000); return; } if (room === SHOW) { toast('🔨 Look, sit, lie down. But the furniture stays. Build at your own place.', 3000); return; } if (placeOf(room)) { toast(placeOf(room).nobuild, 3500); return; } if (world.meta?.tenant && TENANTS[world.meta.tenant.id]) { toast(`🔨 ${TENANTS[world.meta.tenant.id].name} lives here now. Move back in to rebuild.`, 3500); return; } if (!livesHere()) { toast("🔨 Not your house. Move in together first, then you can knock walls down.", 3500); return; } build.enter(myLevel()); zoomTo(vw() < vh() ? 22 : 15); });
 
 // ---------------------------------------------------------------------------
 // Character creator

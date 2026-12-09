@@ -70,6 +70,9 @@ export class BuildMode {
     this.grid.visible = true;
     this.world.showCeiling(this.controls.object, true);
     $('hud').classList.add('building'); $('buildHud').hidden = false;
+    // the tabs (Live, Build, Map, Chat) stay along the bottom: the build panel sits on top of them
+    $('buildBtn').classList.add('on'); $('liveBtn').classList.remove('on');
+    document.documentElement.style.setProperty('--tabs-h', $('tabs').offsetHeight + 'px');
     // your money comes along into the build bar, next to the title (and goes back on exit)
     const m = $('money'); this.moneyHome = [m.parentNode, m.nextSibling]; $('buildTitle').after(m);
     const c = this.controls;
@@ -89,6 +92,7 @@ export class BuildMode {
     this.world.showCeiling(this.controls.object, false);
     this.active = false;
     $('hud').classList.remove('building'); $('buildHud').hidden = true;
+    $('buildBtn').classList.remove('on'); $('liveBtn').classList.add('on');
     if (this.moneyHome) { const [par, next] = this.moneyHome; par.insertBefore($('money'), next); this.moneyHome = null; }
     const c = this.controls;
     c.enablePan = false;

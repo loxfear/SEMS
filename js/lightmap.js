@@ -30,7 +30,7 @@ export function opsTexture(data, n) {
 }
 
 const WALL_SKIP = 0.1;   // half a wall's thickness and a bit (see lmBeam)
-const WALL_TOP = 2.3, WALL_CUT = 0.8; // how tall a house's walls stand, and cut down when you look in (world.js WALL_FULL, WALL_H; it imports this file)
+const WALL_TOP = 2.3, WALL_CUT = 0.8; // how tall a house's walls stand (and their cap 6 cm on top), and cut down when you look in (world.js WALL_FULL, WALL_H; it imports this file)
 const NORMAL_PUSH = 0.2; // read the map a little in front of the surface, so a wall's two faces read their own side
 const LIGHTS = THREE.ShaderChunk.lights_toon_pars_fragment
   .replace('getGradientIrradiance( geometryNormal, directLight.direction ) * directLight.color;', 'getGradientIrradiance( geometryNormal, directLight.direction ) * directLight.color * lmV.r;')
@@ -103,6 +103,15 @@ export function lmPatch(s, glass = false) {
       }`)
     .replace('#include <lights_toon_pars_fragment>', LIGHTS)
     .replace('#include <lights_fragment_begin>', `lmV = lmAt(vLmP);
+      // The top of a house's wall, standing or cut down (seen when you look inside, with the floor above and the roof
+      // hidden): lit like outdoors, the open sky it is then, without the light of a room upstairs (it read that floor's)
+      // or any shadow (the hidden roof's and walls' full height, still cast for the garden by World._shadowHouse, fell
+      // across it). Facing up, at either height, by a room.
+      float lmTop = vLmW.y - max(floor(vLmW.y / uLmDims.w + 0.05), 0.0) * uLmDims.w;
+      lmTop += lmTop < 0.0 ? uLmDims.w : 0.0; // (floor() above counts a wall's top as the next floor up)
+      bool lmWallTop = vLmP.y - vLmW.y > ${(NORMAL_PUSH * 0.9).toFixed(2)} && (abs(lmTop - ${WALL_TOP} - 0.03) < 0.05 || abs(lmTop - ${WALL_CUT}) < 0.04)
+        && lmRoomBy(vLmW - vec3(0.0, 0.5, 0.0));
+      if (lmWallTop) lmV.rg = vec2(1.0);
       {
         // indoors (less sky than outside): the sun only gets in through windows, worked out exactly here so the
         // patch has a crisp, anti-aliased edge at any zoom; elsewhere just a little bounce
@@ -114,12 +123,7 @@ export function lmPatch(s, glass = false) {
         // of window frame and wall inside them, and darkened the faint bounce wherever full-height walls stood
         // between the room and the sun (a room went darker whenever the walls in front of the camera stood up)
         lmShadowK = lmV.g < 0.995 ? 0.0 : 1.0;
-        // nor on the tops of a house's walls, standing or cut down (seen when you look inside): the shadow of the roof and
-        // the walls' full height, hidden but still cast
-        // (World._shadowHouse) fell across them. (facing up, at either height, by a room)
-        float lmTop = vLmW.y - max(floor(vLmW.y / uLmDims.w + 0.05), 0.0) * uLmDims.w;
-        lmTop += lmTop < 0.0 ? uLmDims.w : 0.0; // (floor() above counts a wall's top as the next floor up)
-        if (vLmP.y - vLmW.y > ${(NORMAL_PUSH * 0.9).toFixed(2)} && (abs(lmTop - ${WALL_TOP}) < 0.04 || abs(lmTop - ${WALL_CUT}) < 0.04) && lmRoomBy(vLmW - vec3(0.0, 0.5, 0.0))) lmShadowK = 0.0;
+        if (lmWallTop) lmShadowK = 0.0;
         // soft shadows from above on the floors indoors (4th channel: see World._floorShade): on the floor itself only,
         // not on rugs lying on it (a centimetre up) or anything else
         float lmUp = vLmW.y - max(floor(vLmW.y / uLmDims.w + 0.05), 0.0) * uLmDims.w;

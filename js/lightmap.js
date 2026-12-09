@@ -52,10 +52,12 @@ export function lmPatch(s, glass = false) {
       }`);
   s.fragmentShader = s.fragmentShader
     .replace('#include <common>', `#include <common>
+      #define LM_SHADOW
       uniform sampler2D uLm; uniform vec4 uLmDims; uniform vec3 uLmGlow;
       uniform sampler2D uLmIdx; uniform sampler2D uLmOps; uniform vec3 uLmSun;
       varying vec3 vLmP; varying vec3 vLmW;${glass ? '\nvarying vec3 vLmQ;' : ''}
       vec4 lmV = vec4(1.0, 1.0, 0.0, 0.0);
+      float lmShadowK = 1.0;
       vec4 lmAt(vec3 p) {
         float lv = max(floor(p.y / uLmDims.w + 0.05), 0.0);
         if (lv > uLmDims.z - 1.0) return vec4(1.0, 1.0, 0.0, 1.0); // above the top floor's roof
@@ -98,6 +100,9 @@ export function lmPatch(s, glass = false) {
         float aa = min(fwidth(beam) * 0.75, 0.05) + 0.002;
         float sunPatch = smoothstep(-aa, aa, beam);
         lmV.r = lmV.g < 0.995 ? mix(0.11, 1.0, sunPatch) : lmV.r;
+        // the sun's shadows indoors only within those patches: the faint bounce elsewhere isn't shaded by the walls
+        // (or a room went darker whenever the walls in front of the camera stood up, and lighter when they dropped)
+        lmShadowK = lmV.g < 0.995 ? sunPatch : 1.0;
         // soft shadows from above on the floors indoors (4th channel: see World._floorShade): on the floor itself only,
         // not on rugs lying on it (a centimetre up) or anything else
         float lmUp = vLmW.y - max(floor(vLmW.y / uLmDims.w + 0.05), 0.0) * uLmDims.w;

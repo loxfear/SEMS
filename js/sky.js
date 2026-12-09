@@ -47,7 +47,11 @@ const SHADOW_FADE = 3.5 / 30; // (the box is 30 m wide)
 THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(
   'return mix( 1.0, shadow, shadowIntensity );',
   `vec2 edge = min( shadowCoord.xy, 1.0 - shadowCoord.xy );
-		return mix( 1.0, shadow, shadowIntensity * smoothstep( 0.0, ${SHADOW_FADE.toFixed(3)}, min( edge.x, edge.y ) ) );`);
+		float k = shadowIntensity * smoothstep( 0.0, ${SHADOW_FADE.toFixed(3)}, min( edge.x, edge.y ) );
+		#ifdef LM_SHADOW
+		k *= lmShadowK; // (indoors, only in the sun coming through a window: see lmPatch)
+		#endif
+		return mix( 1.0, shadow, k );`);
 const SUN_STEP = Math.PI / 180; // the sun moves 1° at a time (about every 4 real seconds)
 const _UP = new THREE.Vector3(0, 1, 0), _off = new THREE.Vector3(), _d = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _f = new THREE.Vector3();
 

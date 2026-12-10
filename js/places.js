@@ -199,7 +199,7 @@ export const PLACES = {
       serve: ["It's for a good cause. Probably cats.", 'No returns. He certainly isn\'t.', 'Wear it in good health. He didn\'t.', "Bag? We've got about four hundred."] },
     menu: {
       bag: { name: 'Mystery bin bag', icon: '🗑️', cost: 5, dur: 6, gain: { fun: 2 }, bag: true },
-      suit: { name: "Try on a dead man's suit", icon: '👔', cost: 8, dur: 8, gain: { fun: 3 }, mood: 'deadmans' },
+      suit: { name: "Buy a dead man's suit", icon: '👔', cost: 8, dur: 8, gain: { fun: 3 }, mood: 'deadmans', suit: true },
       book: { name: 'A paperback with notes in the margin', icon: '📕', cost: 2, dur: 12, anim: 'idle', gain: { fun: 3 }, skill: { creativity: 0.05 } },
       donate: { name: 'Donate a bag of your old tat', icon: '🎁', cost: 0, dur: 4, gain: { social: 3 }, mood: 'saint' },
     },
@@ -231,7 +231,7 @@ export const placeOf = (room) => (Object.hasOwn(PLACES, room) ? PLACES[room] : n
 /** A mystery bin bag from the charity shop: what's in it. */
 export function binBag(rand = Math.random()) {
   if (rand < 0.3) return { money: 10 + Math.floor(rand * 150), text: (m) => `💷 There was 🪙${m} in a coat pocket. Finders keepers.` };
-  if (rand < 0.55) return { mood: 'deadmans', text: () => "👔 A dead man's suit. Fits like a glove. Like his glove." };
+  if (rand < 0.55) return { mood: 'deadmans', suit: true, text: () => "👔 A dead man's suit. Fits like a glove. Like his glove. You're wearing it now (change in ☰ → Look)." };
   if (rand < 0.8) return { mood: 'ick', text: () => "🧦 Somebody's used socks. Still warm." };
   return { mood: 'bargain', text: () => '🎸 A guitar with two strings. Absolute bargain.' };
 }

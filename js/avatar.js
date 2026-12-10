@@ -47,11 +47,13 @@ export function sanitizeLook(l) {
   const int = (k, lo, hi) => { const v = Math.round(+l[k]); if (Number.isFinite(v) && v >= lo && v <= hi) out[k] = v; };
   int('form', 0, 1); int('build', -2, 2); int('height', -2, 2); int('earrings', 0, 1);
   int('top', 0, CLOTHES.top.length - 1); int('bottom', 0, CLOTHES.bottom.length - 1); int('shoes', 0, CLOTHES.shoes.length - 1);
-  int('inner', 0, PALETTE.shirt.length - 1); int('shoeColor', 0, PALETTE.shoes.length - 1);
+  int('inner', 0, PALETTE.shirt.length - 1); int('shoeColor', 0, PALETTE.shoes.length - 1); int('suit', 0, 1);
   for (const k of Object.keys(ACCESSORIES)) { const v = l[k] | 0; if (v >= 0 && v < ACCESSORIES[k].length) out[k] = v; }
   return out;
 }
 
+/** The dead man's suit (from the charity shop): brown-grey wool, a yellowed shirt, a tie from 1974. */
+const SUIT = { cloth: '#4a4239', shirt: '#e8dfc6', shoes: '#2a2420', tie: '#7a2e2a' };
 const std = (color) => toon({ color, roughness: 0.75, flatShading: true });
 const PUFF_GEO = new THREE.IcosahedronGeometry(0.09, 0);
 const EYE_GEO = new THREE.SphereGeometry(0.03, 12, 8);
@@ -484,12 +486,13 @@ export class Avatar {
 
   setLook(look) {
     this.look = sanitizeLook(look);
+    if (this.look.suit) Object.assign(this.look, { top: 2, bottom: 0, shoes: 2 }); // (the dead man's suit: an open jacket, plain trousers and his shoes)
     this.m.skin.color.set(PALETTE.skin[this.look.skin]);
     this.m.hair.color.set(PALETTE.hair[this.look.hair]);
-    this.m.shirt.color.set(PALETTE.shirt[this.look.shirt]);
-    this.m.pants.color.set(PALETTE.pants[this.look.pants]);
-    this.m.inner.color.set(PALETTE.shirt[this.look.inner]);
-    this.m.shoe.color.set(PALETTE.shoes[this.look.shoeColor]);
+    this.m.shirt.color.set(this.look.suit ? SUIT.cloth : PALETTE.shirt[this.look.shirt]);
+    this.m.pants.color.set(this.look.suit ? SUIT.cloth : PALETTE.pants[this.look.pants]);
+    this.m.inner.color.set(this.look.suit ? SUIT.shirt : PALETTE.shirt[this.look.inner]);
+    this.m.shoe.color.set(this.look.suit ? SUIT.shoes : PALETTE.shoes[this.look.shoeColor]);
     this.applyShape(); this.paintBody();
     this.buildClothes();
     this.buildGear();
@@ -563,6 +566,19 @@ export class Avatar {
       }
       for (const y of [0.76, 0.86]) { const [w, d] = this.torsoAt(y), r = mk(this.clothes, new THREE.CylinderGeometry(1, 1, 0.022, 20, 1, true), band, 0, y - HIP, 0); r.scale.set(w * 1.17 + 0.008, 1, d * 1.24 + 0.008); }
       const [w, d] = this.torsoAt(0.93); mk(this.clothes, new THREE.BoxGeometry(0.05, 0.022, 0.008), std('#1d2740'), w * 0.4, 0.93 - HIP, d * 1.2 + 0.012); // POLICE, on the chest (near enough)
+    }
+    if (L.suit) { // his tie, down the front of the shirt, with a knot at the collar
+      const tie = std(SUIT.tie), pos = [], idx = [], NY = 8;
+      for (let j = 0; j <= NY; j++) {
+        const y = 1.02 - (1.02 - 0.76) * j / NY, [w, d] = this.torsoAt(y), half = 0.012 + 0.014 * j / NY;
+        for (const x of [-half, half]) pos.push(x, y - HIP, d * Math.sqrt(Math.max(0, 1 - (x / w) ** 2)) + 0.01);
+      }
+      pos.push(0, 0.74 - HIP, this.torsoAt(0.76)[1] + 0.01); // (the point)
+      for (let j = 0; j < NY; j++) { const a = j * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      idx.push(NY * 2, NY * 2 + 2, NY * 2 + 1);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+      const m = mk(this.clothes, g, tie, 0, 0, 0); m.material = tie.clone(); m.material.side = THREE.DoubleSide;
+      const [, dk] = this.torsoAt(1.03); mk(this.clothes, new THREE.BoxGeometry(0.03, 0.026, 0.02), tie, 0, 1.03 - HIP, dk + 0.012);
     }
     const H = this.handClothes || {}; // (the hand-made clothes bring their own open fronts, pockets, cuffs and boots)
     if (top.open && !H.top) {

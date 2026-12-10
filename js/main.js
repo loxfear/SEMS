@@ -335,7 +335,12 @@ function sanitizeFriends(f) {
   for (const [pid, v] of Object.entries(f).slice(0, 60)) if (/^[a-z0-9]{6,16}$/.test(pid)) out[pid] = { n: String(v?.n || 'Friend').slice(0, 16) };
   return out;
 }
-function sanitizeOwned(a) { return Array.isArray(a) ? [...new Set(a.filter(x => /^(hat|glasses|face)\d$/.test(x)))] : []; }
+function sanitizeOwned(a) { return Array.isArray(a) ? [...new Set(a.filter(x => /^(hat|glasses|face|suit)\d$/.test(x)))] : []; }
+/** Put on the dead man's suit (and keep it: it's in your wardrobe from now on, with the other tops). */
+function wearSuit() {
+  if (!me.owned.includes('suit1')) me.owned.push('suit1');
+  me.look.suit = 1; me.avatar.setLook(me.look); net.retrack(); saveProfile();
+}
 // Public id (shared with others, unlike the secret code) so relationships survive reconnects
 const PID_RE = /^[a-z0-9]{6,16}$/;
 me.pid = PID_RE.test(saved?.pid || '') ? saved.pid : Math.random().toString(36).slice(2, 12).padEnd(10, '0');
@@ -745,8 +750,24 @@ function floater(parent, y) {
   let until = 0;
   return { o, el, say(t, ms = 2600) { el.textContent = t; el.className = 'bubble text'; until = performance.now() + ms; }, tick() { if (until && performance.now() > until) { until = 0; el.className = 'bubble text hidden'; } } };
 }
+/** How long a line needs on screen before the next one may start (so two never pop up at once). */
+const readMs = (t) => Math.min(5000, 1500 + String(t).length * 55);
+let stageFree = 0; // (shared by every scene: one leaving while the next arrives still take turns)
+const plain = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 function makeStage() {
   const s = {}, timers = [], crits = [], props = [], noises = [], cars = [], held = [];
+  // Everyone in the scene takes turns: a line waits till the last one's been read. And nobody says out loud what the
+  // event's card already says (the card's on screen: the same words in a bubble too is just doubled).
+  let card = '';
+  s.heard = (t) => { card += ' ' + plain(t) + ' '; };
+  const turn = (text, show) => {
+    if (!text) return 0;
+    const p = plain(text); if (p.length >= 8 && card.includes(p)) return 0;
+    const now = performance.now(), at = Math.max(now, stageFree); stageFree = at + readMs(text);
+    if (at - now < 30) show(); else timers.push(setTimeout(() => !over && show(), at - now));
+    return at - now;
+  };
+  const idle = () => performance.now() >= stageFree;
   let over = false, ended = false, focus = null, side = Math.random() < 0.5 ? -1 : 1, wall = null, ceil = null;
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const pave = (x) => V(x, 0, H / 2 + 0.3);
@@ -800,9 +821,9 @@ function makeStage() {
   s.at = (type) => props.find(p => p.type === type)?.g.position.clone() || where('me');
   s.say = (who, text) => {
     if (!text) return;
-    if (who === 'me') { me.avatar.showBubble(text, 3500, true); return; }
-    const c = critOf(who); if (c) { c.bub.say(text); return; }
-    party.get(who)?.av.showBubble(text, 3500, true);
+    if (who === 'me') { turn(text, () => me.avatar.showBubble(text, 3500, true)); return; }
+    const c = critOf(who); if (c) { turn(text, () => c.bub.say(text, readMs(text) + 900)); return; }
+    turn(text, () => party.get(who)?.av.showBubble(text, 3500, true));
   };
   // you
   s.me = (anim, secs, line) => {
@@ -832,7 +853,7 @@ function makeStage() {
       const g0 = party.call(def, from, to, (g) => {
         if (over) return;
         g.av.faceTowards(w === 'door' || w === 'step' ? (frontDoor()?.center || me.avatar.root.position) : me.avatar.root.position);
-        if (line) g.av.showBubble(line, 3500, true);
+        if (line) turn(line, () => g.av.showBubble(line, 3500, true));
         o.then?.(g);
       });
       if (g0) g0.stage = s; // (the scene's: they go when it's over)
@@ -841,8 +862,8 @@ function makeStage() {
     if (o.from === 'van' && cars[0]) { const at = V(cars[0].g.position.x - 0.7, 0, H / 2 + 1.0); exitAt.set(id, { at, car: cars[0] }); go(at); return; }
     go(pave(side * (W / 2 + 6)));
   };
-  s.leave = (id, line) => { const g = party.get(id); if (!g) return; if (line) g.av.showBubble(line, 3000, true); setTimeout(() => party.get(id) === g && party.leave(g), line ? 1800 : 300); };
-  const walkNpc = (id, w, line, run) => { const g = party.get(id); if (!g) return; const path = party.opts.route(g.av.root.position, where(w)); if (!path) return; g.av.setPath(path, () => line && g.av.showBubble(line, 3500, true)); if (run) g.av.anim = 'run'; };
+  s.leave = (id, line) => { const g = party.get(id); if (!g) return; const wait = line ? turn(line, () => g.av.showBubble(line, 3000, true)) : 0; setTimeout(() => party.get(id) === g && party.leave(g), wait + (line ? 1800 : 300)); };
+  const walkNpc = (id, w, line, run) => { const g = party.get(id); if (!g) return; const path = party.opts.route(g.av.root.position, where(w)); if (!path) return; g.av.setPath(path, () => line && turn(line, () => g.av.showBubble(line, 3500, true))); if (run) g.av.anim = 'run'; };
   s.goIn = (id, w, line) => walkNpc(id, w, line);
   s.run = (id, w) => walkNpc(id, w, null, true);
   // animals
@@ -856,8 +877,8 @@ function makeStage() {
   };
   const sendCrit = (c, to, speed, then) => { const path = c.bird ? [to] : party.opts.route(c.g.position, to) || [to]; c.path = path.map(p => p.clone()); c.speed = speed; c.then = then; };
   const gone = (c) => { c.gone = true; c.path = []; scene.remove(c.g); };
-  s.runOff = (kind, line, slow) => { const c = critOf(kind); if (!c) return; if (line) c.bub.say(line); c.leaving = true; sendCrit(c, pave(side * (W / 2 + 8)), slow ? 1.1 : 3.4, () => gone(c)); };
-  s.flyOff = (kind, line) => { const c = critOf(kind); if (!c) return; if (line) c.bub.say(line); c.leaving = true; c.fly = true; sendCrit(c, c.g.position.clone().add(V(side * 14, 9, 6)), 4.5, () => gone(c)); };
+  s.runOff = (kind, line, slow) => { const c = critOf(kind); if (!c) return; if (line) turn(line, () => c.bub.say(line, readMs(line) + 900)); c.leaving = true; sendCrit(c, pave(side * (W / 2 + 8)), slow ? 1.1 : 3.4, () => gone(c)); };
+  s.flyOff = (kind, line) => { const c = critOf(kind); if (!c) return; if (line) turn(line, () => c.bub.say(line, readMs(line) + 900)); c.leaving = true; c.fly = true; sendCrit(c, c.g.position.clone().add(V(side * 14, 9, 6)), 4.5, () => gone(c)); };
   s.scurry = (kind) => { const c = critOf(kind); if (!c) return; const p = c.g.position.clone().add(V((Math.random() - 0.5) * 3, 0, (Math.random() - 0.5) * 3)); const [x, z] = worldToTile(p); if (world.onLevel(0, () => isFree(x, z))) sendCrit(c, tileCenter(x, z), 3.5); };
   // cars and vans
   s.van = (kind, paint, o = {}, w = 'gate', then, x = {}) => {
@@ -921,7 +942,7 @@ function makeStage() {
   s.tick = (dt) => {
     const now = performance.now();
     if (!ended && room !== homeLot()) s.end(0, true);
-    for (const n of noises) { n.f.tick(); if (now > n.next) { n.next = now + n.every; n.f.say(pickOne(n.lines)); } }
+    for (const n of noises) { n.f.tick(); if (now > n.next && idle()) { n.next = now + n.every; const l = pickOne(n.lines); turn(l, () => n.f.say(l, readMs(l) + 900)); } }
     for (const p of props) if (p.shake) p.g.rotation.z = Math.sin(now / 40) * 0.06 * (Math.sin(now / 700) > 0.3 ? 1 : 0);
     for (const c of held) if (c.drive && c.drive.t < 1) {
       const d = c.drive; d.t = Math.min(1, d.t + dt / 2.6); const k = d.t * d.t * (3 - 2 * d.t);
@@ -931,7 +952,7 @@ function makeStage() {
     for (const c of crits) {
       if (c.gone) continue;
       c.bub.tick(); c.t += dt;
-      if (c.line && !ended && !c.leaving && performance.now() > c.nextSay) { c.nextSay = performance.now() + 6000 + Math.random() * 3000; c.bub.say(c.line); } // (till you do something about it)
+      if (c.line && !ended && !c.leaving && performance.now() > c.nextSay && idle()) { c.nextSay = performance.now() + 6000 + Math.random() * 3000; turn(c.line, () => c.bub.say(c.line, readMs(c.line) + 900)); } // (till you do something about it)
       const p = c.g.position, to = c.path[0];
       if (to) {
         const v = to.clone().sub(p), dist = v.length(), step = c.speed * dt;
@@ -968,7 +989,7 @@ function startEvent(def) {
   const b = $('event'); b.textContent = `${def.icon} ${def.title}`; b.hidden = false;
   sound.play('ding');
   if (stage) { stage.end(0); stage = null; }
-  if (ACTS[def.id] && room === homeLot()) { stage = makeStage(); try { ACTS[def.id].start(stage); } catch (e) { report(e); } }
+  if (ACTS[def.id] && room === homeLot()) { stage = makeStage(); stage.heard(def.title); stage.heard(def.text); try { ACTS[def.id].start(stage); } catch (e) { report(e); } }
 }
 function endEvent() {
   if (stage) { stage.end(1500); stage = null; } // (nobody answered: they give up and go)
@@ -1006,7 +1027,7 @@ function chooseEvent(def, c, odds) {
   const gs = event.visit?.gs || null, who = gs?.[0]?.def, st = stage; stage = null;
   closeMenu(); endEvent(); goalEvent('event');
   const won = Math.random() < odds, r = won ? c.win : c.lose;
-  if (st) { let ms; try { ms = ACTS[def.id].then?.(st, def.choices.indexOf(c), won); } catch (e) { report(e); } st.end(typeof ms === 'number' ? ms : 11000); } // (what you picked, acted out)
+  if (st) { st.heard(r?.text); let ms; try { ms = ACTS[def.id].then?.(st, def.choices.indexOf(c), won); } catch (e) { report(e); } st.end(typeof ms === 'number' ? ms : 11000); } // (what you picked, acted out)
   if (r.search) { // he has a look round, and you see how it went once he's done
     dunkLooksRound('', (text) => openMenu(`${def.icon} ${def.title}`, [{ icon: '👍', label: 'OK', run: closeMenu }], innerWidth / 2, innerHeight / 2, `${c.icon} ${c.label}\n\n${text}`));
     return;
@@ -1940,7 +1961,8 @@ function buy(here, item, k) {
       staff?.showBubble(pickOne(here.staff.serve), 3500, true);
       if (m.mood) feel(m.mood);
       if (m.dodgy && Math.random() < m.dodgy) { feel('queasy'); toast(`${m.icon} Something in that was moving.`, 3000); }
-      if (m.bag) { const b = binBag(); if (b.money) addMoney(b.money); if (b.mood) feel(b.mood); toast(b.text(b.money), 4000); }
+      if (m.suit) { wearSuit(); toast("👔 It fits. Mostly. It smells of mothballs and Werther's Originals. (Change in ☰ → Look.)", 4500); }
+      if (m.bag) { const b = binBag(); if (b.money) addMoney(b.money); if (b.mood) feel(b.mood); if (b.suit) wearSuit(); toast(b.text(b.money), 4500); }
       if (m.scratch) {
         const won = scratch();
         if (won) { addMoney(won); feel('lucky'); toast(won >= 250 ? `🎫 JACKPOT! 🪙${won}! Bev looks furious.` : `🎫 Winner! 🪙${won}. Don't spend it all on scratchcards.`, 4000); }
@@ -4716,7 +4738,7 @@ function renderCreator() {
   const options = sub.shop ? ACCESSORIES[sub.key].map((it, i) => ({ name: it.name, icon: sub.icons[i] || '✨', price: it.price, value: i })) : sub.options;
   options.forEach((o, i) => {
     const value = o.value ?? i, owned = !sub.shop || canWear(sub.key, value);
-    const b = mk('button', 'cc-card' + (me.look[sub.key] === value ? ' sel' : '') + (owned ? '' : ' locked')); b.type = 'button';
+    const b = mk('button', 'cc-card' + (me.look[sub.key] === value && !(sub.key === 'top' && me.look.suit) ? ' sel' : '') + (owned ? '' : ' locked')); b.type = 'button';
     b.append(mk('span', 'ic', o.icon), mk('span', '', o.name));
     if (!owned) b.append(mk('span', 'price', '🪙' + o.price));
     b.addEventListener('click', () => {
@@ -4725,10 +4747,16 @@ function renderCreator() {
         addMoney(-o.price, `Bought the ${o.name.toLowerCase()}. Looking fly 😎`);
         me.owned.push(sub.key + value);
       }
-      me.look[sub.key] = value; applyLook(); saveProfile();
+      me.look[sub.key] = value; if (sub.key === 'top') me.look.suit = 0; applyLook(); saveProfile();
     });
     cards.appendChild(b);
   });
+  if (sub.key === 'top' && me.owned.includes('suit1')) { // (the dead man's suit, once you've got one)
+    const b = mk('button', 'cc-card' + (me.look.suit ? ' sel' : '')); b.type = 'button';
+    b.append(mk('span', 'ic', '👔'), mk('span', '', "Dead man's suit"));
+    b.addEventListener('click', () => { me.look.suit = 1; applyLook(); saveProfile(); });
+    cards.appendChild(b);
+  }
   const colors = $('ccColors'); colors.replaceChildren();
   for (const c of [sub.color, sub.key === 'top' && CLOTHES.top[me.look.top].open ? sub.color2 : null]) {
     if (!c) continue;

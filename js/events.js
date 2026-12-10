@@ -112,7 +112,7 @@ export const EVENTS = [
     { icon: '✍️', label: 'Write back, furious', skill: 'creativity', odds: 0.5, win: { text: 'Your letter was so good they framed it, dropped the fee and sent 🪙25.', money: 25, mood: 'proud', skill: { creativity: 0.1 } }, lose: { text: 'They wrote back. It was longer, and better. You lost.', mood: 'insulted' } },
     { icon: '🗑️', label: 'Bin it', odds: 0.6, win: { text: 'Nothing happened. It was a scam. Probably.', mood: 'smug' }, lose: { text: 'A man came and photographed your grass. 🪙60.', money: -60, mood: 'robbed' } },
   ] },
-  { id: 'pigeon', icon: '🐦', title: 'Squatter', text: 'A pigeon has built a nest in your gutter. It hisses at you every time you leave the house.', when: c => c.season === 'spring' || c.season === 'summer', choices: [
+  { id: 'pigeon', icon: '🐦', title: 'Squatter', text: 'A pigeon has built a nest by your front door. It hisses at you every time you leave the house.', when: c => c.season === 'spring' || c.season === 'summer', choices: [
     { icon: '📛', label: 'Name it', win: { text: 'You called it Clive. Clive hates you. You love Clive.', needs: { social: 10, fun: 10 } } },
     { icon: '📦', label: 'Move it to Karen\'s', odds: 0.5, win: { text: 'Lovely new home. Karen thinks it chose her. She\'s knitting it something.', mood: 'smug' }, lose: { text: 'Clive followed you back in. He lives here now. He has thoughts about the sofa.', junk: 'poop', mood: 'ick' } },
   ] },

@@ -7,8 +7,8 @@ import { LM } from './lightmap.js';
 import { Graphics } from './graphics.js';
 import { loadPainted } from './textures.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
-import { Pet, PET_HOMES } from './pets.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { Pet, PET_HOMES, critterModel } from './pets.js';
 import { Neighbors, LOCALS, POSTIE } from './neighbors.js';
 import { Party, CRASHERS, COP, PARTY_COST, PARTY_MS, VERDICTS, VISIT_MOVES } from './party.js';
 import { VISITS, VISITORS, STORY_LINES, CALLS, pickVisit, sanitizeVis } from './visits.js';
@@ -30,6 +30,7 @@ import { MOODS, MOOD_AFTER, sanitizeMoods, addMood, moodSum } from './moods.js';
 import { TRAITS, TRAIT_GROUPS, TRAIT_MAX, TRAIT_PRICE, TRAIT_ACTS, sanitizeTraits, clashes, needRate, skillRate, luck, isImmune, taste, chemistry, chemistryText, warm, likes } from './traits.js';
 import { nextConvo, situational } from './talk.js';
 import { EVENTS, pickEvent, oddsOf } from './events.js';
+import { ACTS, EXTRAS } from './acts.js';
 import { SHOW, SHOW_NAME, showLayout } from './showhome.js';
 import { PLACES, placeOf, scratch, binBag, TENANTS, pickTenant, rentFor } from './places.js';
 import { PUB, PUB_NAME, pubLayout, LANDLADY, PUB_MENU, SONGS, SING_VERDICTS, spin, anyReel, FRUIT_PAYS, dart, DART_SAYS } from './pub.js';
@@ -232,6 +233,7 @@ const neighbors = new Neighbors(scene, {
 
 // House parties (see party.js): who comes, where they can stand and what they leave behind
 // Officer Dunk comes by car: it pulls up out front (lights going), he gets out, and he drives off when he's done.
+const exitAt = new Map(); // (someone who came in their van goes back to it: id → { at, car })
 let copCar = null, cutscene = false; // (cutscene: something's being acted out; leave the player be)
 /** Where the front path meets the pavement (or the way onto the lot, if there's no front door). */
 function frontEntry() {
@@ -252,8 +254,12 @@ const party = new Party(scene, {
       av.setPath(up ? [new THREE.Vector3(gate.x, 0, H / 2 + 0.3), gate, ...up] : path, cb); if (anim === 'run') av.anim = 'run';
     });
   },
-  exit: (def) => (def.id === 'cop' ? copSeat() : null),
-  gone: (def) => { if (def.id === 'cop' && copCar) { const c = copCar; copCar = null; setTimeout(() => c.leave(), 800); } },
+  entry: () => frontEntry(),
+  exit: (def) => (def.id === 'cop' ? copSeat() : exitAt.get(def.id)?.at || null),
+  gone: (def) => {
+    if (def.id === 'cop' && copCar) { const c = copCar; copCar = null; setTimeout(() => c.leave(), 800); }
+    const e = exitAt.get(def.id); if (e) { exitAt.delete(def.id); if (e.car && ![...exitAt.values()].some(o => o.car === e.car)) setTimeout(() => e.car.leave(), 800); } // (back in the van, and off)
+  },
   outside: (id) => neighbors.walkers.has(id),
   door: () => {
     const [x, z] = world.onLevel(0, () => (isFree(BUS[0], H - 1) ? [BUS[0], H - 1] : world.nearestFree(BUS[0], H - 1, ...BUS) || BUS));
@@ -712,14 +718,233 @@ function eventTick() {
   if (Math.random() < 0.6 && startVisit()) return;
   startEvent(pickEvent({ hour: clock.hour, night: clock.hour >= 21 || clock.hour < 5, money: me.money, job: !!me.job, season: weather.state.season.id, weather: weather.state.id }, recentEvents));
 }
+// ----- events, acted out (see acts.js): who's in them turns up, and what you pick happens on the lot -----
+let stage = null;
+const stages = new Set(); // (still playing: one that's ending tidies itself away)
+const PROP_BUILD = {
+  parcel: (g) => { boxOn(g, 0.42, 0.3, 0.32, '#b08a5a', 0.15); boxOn(g, 0.43, 0.05, 0.33, '#d9c38a', 0.2); },
+  boxes: (g) => { boxOn(g, 0.45, 0.3, 0.35, '#b08a5a', 0.15); boxOn(g, 0.4, 0.28, 0.32, '#c49a62', 0.44, 0.05); boxOn(g, 0.35, 0.25, 0.3, '#b08a5a', 0.7, -0.04); },
+  wallet: (g) => { boxOn(g, 0.18, 0.04, 0.12, '#5a3a22', 0.02); boxOn(g, 0.1, 0.045, 0.02, '#3d7a4a', 0.025).position.x = 0.03; },
+  letter: (g) => { boxOn(g, 0.26, 0.012, 0.15, '#c9a46a', 0.006).rotation.y = 0.4; },
+  card: (g) => { boxOn(g, 0.2, 0.012, 0.15, '#e7b7c8', 0.006).rotation.y = -0.3; },
+  sock: (g) => { boxOn(g, 0.22, 0.05, 0.08, '#e8e2d4', 0.025); },
+  note: (g) => { boxOn(g, 0.15, 0.01, 0.1, '#ffffff', 1.36).rotation.y = 0.2; },
+  poop: (g) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), toon({ color: '#ece8dc' })); m.scale.y = 0.4; m.position.y = 0.02; g.add(m); },
+  nest: (g) => { const m = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.06, 6, 12), toon({ color: '#7a5a34' })); m.rotation.x = Math.PI / 2; m.position.y = 0.05; g.add(m); },
+  snowman: (g) => {
+    for (const [r, y] of [[0.42, 0.38], [0.3, 0.98], [0.2, 1.42]]) { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), toon({ color: '#f4f6fa' })); m.position.y = y; m.castShadow = true; g.add(m); }
+    const n = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.22, 8), toon({ color: '#e07a2a' })); n.rotation.x = Math.PI / 2; n.position.set(0, 1.42, 0.28); g.add(n);
+    for (const x of [-0.07, 0.07]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 4), toon({ color: '#1a1a1a' })); e.position.set(x, 1.5, 0.17); g.add(e); }
+  },
+};
+function boxOn(g, w, h, d, c, y, x = 0) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), toon({ color: c })); m.position.set(x, y, 0); m.castShadow = true; g.add(m); return m; }
+/** A speech bubble that isn't anyone's: a noise from in the walls, a critter's squawk. */
+function floater(parent, y) {
+  const el = document.createElement('div'); el.className = 'bubble text hidden';
+  const o = new CSS2DObject(el); o.position.y = y; parent.add(o);
+  let until = 0;
+  return { o, el, say(t, ms = 2600) { el.textContent = t; el.className = 'bubble text'; until = performance.now() + ms; }, tick() { if (until && performance.now() > until) { until = 0; el.className = 'bubble text hidden'; } } };
+}
+function makeStage() {
+  const s = {}, timers = [], crits = [], props = [], noises = [], cars = [], held = [];
+  let over = false, ended = false, focus = null, side = Math.random() < 0.5 ? -1 : 1, wall = null, ceil = null;
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const pave = (x) => V(x, 0, H / 2 + 0.3);
+  const outdoorTile = (fn) => { const out = []; world.onLevel(0, () => { for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (isFree(x, z) && !world.isIndoor(x, z, 0) && fn(x, z)) out.push([x, z]); }); return out; };
+  const doorAt = () => {
+    const d = doorstep(); if (d !== BUS) return tileCenter(d[0], d[1]);
+    const i = insideSpot(); if (!i) return frontEntry(); // (no door: just outside the way in)
+    for (const [dx, dz] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) if (!world.wallBetween(i[0], i[1], i[0] + dx, i[1] + dz) && !world.isIndoor(i[0] + dx, i[1] + dz, 0)) return tileCenter(i[0] + dx, i[1] + dz);
+    return frontEntry();
+  };
+  const indoor = () => { const rs = world.houseMap().rooms.filter(r => !r.l); return rs.length ? roomSpot(pickOne(rs)) : null; };
+  const near = (p, d = 0.9) => { const me0 = me.avatar.root.position, v = me0.clone().sub(p).setY(0); if (v.lengthSq() < 0.01) v.set(0, 0, 1); return p.clone().add(v.normalize().multiplyScalar(d)); };
+  const where = (w) => {
+    if (w?.isVector3) return w.clone();
+    switch (w) {
+      case 'me': return me.avatar.root.position.clone();
+      case 'door': return doorAt();
+      case 'step': { const d = doorAt(), [tx, tz] = worldToTile(d); for (const dx of [1, -1]) if (world.onLevel(0, () => isFree(tx + dx, tz)) && !world.wallBetween(tx, tz, tx + dx, tz)) return tileCenter(tx + dx, tz); return d.clone().add(V(0.35, 0, 0.3)); }
+      case 'gate': return frontEntry();
+      case 'kerb': return pave((cars[0]?.g.position.x ?? frontEntry().x + 2.2) - 0.4).setZ(H / 2 + 0.9);
+      case 'far': return pave(side * (W / 2 + 4));
+      case 'car': return cars[0] ? cars[0].g.position.clone() : frontEntry();
+      case 'lawn': {
+        const d = worldToTile(doorAt()), g = worldToTile(frontEntry());
+        const t = outdoorTile((x, z) => z > d[1] + 1 && z < H - 1 && Math.abs(x - g[0]) >= 2 && Math.abs(x - g[0]) <= 6);
+        return t.length ? tileCenter(...pickOne(t)) : frontEntry();
+      }
+      case 'kitchen': {
+        const its = [...world.items.values()].filter(i => !i.l && ['fridge', 'counter', 'stove', 'ksink', 'minifridge', 'island'].includes(i.type)), out = [];
+        world.onLevel(0, () => { for (const i of its) for (const [dx, dz] of [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, 1]]) { const x = i.x + dx, z = i.z + dz; if (isFree(x, z) && world.isIndoor(x, z, 0)) out.push([x, z]); } });
+        return out.length ? tileCenter(...pickOne(out)) : indoor() || doorAt();
+      }
+      case 'inside': return indoor() || doorAt();
+      case 'wall': if (!wall) { // somewhere indoors against a wall (the noise is in it)
+        const out = []; world.onLevel(0, () => { for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (isFree(x, z) && world.isIndoor(x, z, 0) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => world.wallBetween(x, z, x + a, z + b) && world.isIndoor(x + a, z + b, 0))) out.push([x, z]); });
+        wall = out.length ? tileCenter(...pickOne(out)) : indoor() || doorAt();
+      } return wall.clone();
+      case 'ceiling': if (!ceil) ceil = indoor() || doorAt(); return ceil.clone();
+    }
+    const t = typeof w === 'string' && thing(w); // (a critter, or someone, by name)
+    return t ? t.clone() : frontEntry();
+  };
+  const critOf = (kind) => crits.find(c => c.kind === kind && !c.gone);
+  const thing = (n) => n === 'me' ? me.avatar.root.position : n === 'car' ? cars[0]?.g.position : critOf(n)?.g.position || party.get(n)?.av.root.position || props.find(p => p.type === n)?.g.position;
+  const later = (ms, fn) => { timers.push(setTimeout(() => { if (!over && room === homeLot()) try { fn(); } catch (e) { report(e); } }, ms)); };
+  s.later = later;
+  s.focus = (w) => { focus = w; };
+  s.focusAt = () => (focus ? (focus === 'me' ? me.avatar.root.position.clone() : where(focus)) : null);
+  s.name = () => me.name || 'you';
+  s.near = (n) => { const p = thing(n); return p ? near(p) : where('me'); };
+  s.at = (type) => props.find(p => p.type === type)?.g.position.clone() || where('me');
+  s.say = (who, text) => {
+    if (!text) return;
+    if (who === 'me') { me.avatar.showBubble(text, 3500, true); return; }
+    const c = critOf(who); if (c) { c.bub.say(text); return; }
+    party.get(who)?.av.showBubble(text, 3500, true);
+  };
+  // you
+  s.me = (anim, secs, line) => {
+    stopAction(false); me.avatar.path = []; me.avatar.anim = anim; if (line) s.say('me', line);
+    setTimeout(() => { if (me.avatar.anim === anim && !me.avatar.moving) me.avatar.anim = 'idle'; }, secs * 1000);
+  };
+  s.phone = (line) => { me.avatar.hold('phone', 9); s.say('me', line); };
+  s.walk = (w, then, run) => {
+    stopAction(false);
+    let [tx, tz] = worldToTile(where(w));
+    if (tx < 0 || tx >= W || tz < 0 || tz >= H) { // (off the lot: as far as the edge of it, then out of sight down the street for a bit)
+      const cx = Math.max(0, Math.min(W - 1, tx)), cz = Math.max(0, Math.min(H - 1, tz));
+      const t = outdoorTile(() => true).sort((a, b) => Math.hypot(a[0] - cx, a[1] - cz) - Math.hypot(b[0] - cx, b[1] - cz))[0];
+      if (t) [tx, tz] = t;
+      if (w === 'far') { const f = then; then = () => { me.avatar.anim = 'away'; setTimeout(() => { if (me.avatar.anim === 'away') me.avatar.anim = 'idle'; f?.(); }, 3000); }; }
+    }
+    if (!walkTo(tx, tz, () => later(150, () => then?.()), null, 0)) { then?.(); return; }
+    if (run) me.avatar.anim = 'run';
+  };
+  // other people
+  s.npc = (id, w, line, o = {}) => {
+    const def = NPC_DEFS.get(id); if (!def) { o.then?.(null); return; }
+    if (party.has(id)) { s.say(id, line); o.then?.(party.get(id)); return; }
+    const walker = neighbors.get(id); if (walker) { walker.onDone = null; neighbors.remove(walker); } // (they were passing: now they're coming here)
+    const to = where(w);
+    const go = (from) => {
+      const g0 = party.call(def, from, to, (g) => {
+        if (over) return;
+        g.av.faceTowards(w === 'door' || w === 'step' ? (frontDoor()?.center || me.avatar.root.position) : me.avatar.root.position);
+        if (line) g.av.showBubble(line, 3500, true);
+        o.then?.(g);
+      });
+      if (g0) g0.stage = s; // (the scene's: they go when it's over)
+    };
+    if (o.van) { s.van(o.van.kind, o.van.paint, o.van.o, 'gate', (c) => { const at = V(c.g.position.x - 0.7, 0, H / 2 + 1.0); exitAt.set(id, { at, car: c }); go(at); }); return; }
+    if (o.from === 'van' && cars[0]) { const at = V(cars[0].g.position.x - 0.7, 0, H / 2 + 1.0); exitAt.set(id, { at, car: cars[0] }); go(at); return; }
+    go(pave(side * (W / 2 + 6)));
+  };
+  s.leave = (id, line) => { const g = party.get(id); if (!g) return; if (line) g.av.showBubble(line, 3000, true); setTimeout(() => party.get(id) === g && party.leave(g), line ? 1800 : 300); };
+  const walkNpc = (id, w, line, run) => { const g = party.get(id); if (!g) return; const path = party.opts.route(g.av.root.position, where(w)); if (!path) return; g.av.setPath(path, () => line && g.av.showBubble(line, 3500, true)); if (run) g.av.anim = 'run'; };
+  s.goIn = (id, w, line) => walkNpc(id, w, line);
+  s.run = (id, w) => walkNpc(id, w, null, true);
+  // animals
+  s.critter = (kind, w, line) => {
+    const m = critterModel(kind), at = where(w); if (crits.some(c => !c.gone && c.g.position.distanceTo(at) < 0.4)) at.x += 0.6;
+    m.g.scale.multiplyScalar(1.35); // (big enough to see from up here)
+    m.g.position.copy(at); m.g.rotation.y = Math.random() * 6; scene.add(m.g);
+    const c = { kind, m, g: m.g, path: [], speed: 1.2, bird: kind === 'seagull' || kind === 'pigeon', bub: floater(m.g, kind === 'seagull' || kind === 'pigeon' ? 0.5 : 0.6), t: Math.random() * 9 };
+    crits.push(c); c.line = line; c.nextSay = performance.now() + 600 + Math.random() * 800;
+    return c;
+  };
+  const sendCrit = (c, to, speed, then) => { const path = c.bird ? [to] : party.opts.route(c.g.position, to) || [to]; c.path = path.map(p => p.clone()); c.speed = speed; c.then = then; };
+  const gone = (c) => { c.gone = true; c.path = []; scene.remove(c.g); };
+  s.runOff = (kind, line, slow) => { const c = critOf(kind); if (!c) return; if (line) c.bub.say(line); c.leaving = true; sendCrit(c, pave(side * (W / 2 + 8)), slow ? 1.1 : 3.4, () => gone(c)); };
+  s.flyOff = (kind, line) => { const c = critOf(kind); if (!c) return; if (line) c.bub.say(line); c.leaving = true; c.fly = true; sendCrit(c, c.g.position.clone().add(V(side * 14, 9, 6)), 4.5, () => gone(c)); };
+  s.scurry = (kind) => { const c = critOf(kind); if (!c) return; const p = c.g.position.clone().add(V((Math.random() - 0.5) * 3, 0, (Math.random() - 0.5) * 3)); const [x, z] = worldToTile(p); if (world.onLevel(0, () => isFree(x, z))) sendCrit(c, tileCenter(x, z), 3.5); };
+  // cars and vans
+  s.van = (kind, paint, o = {}, w = 'gate', then, x = {}) => {
+    const tr = scenery.traffic; if (!tr) return;
+    const gx = frontEntry().x, at = w === 'path' ? gx : w === 'lawn' ? gx + 4.5 : gx + 2.6 + cars.length * 5;
+    const c = tr.park(kind, paint, at, () => {
+      if (over) return;
+      if (x.alarm) c.alarm = true;
+      if (w === 'lawn') { // up the kerb and onto the grass
+        tr.hold(c); held.push(c);
+        const d = worldToTile(doorAt()), z = Math.min(H / 2 - 2.5, tileCenter(0, Math.max(d[1] + 3, H - 4)).z);
+        c.drive = { from: c.g.position.clone(), to: V(at + 0.5, 0, z), r0: 0, r1: -Math.PI / 2 + 0.25, t: 0 };
+      }
+      then?.(c);
+    }, o);
+    cars.push(c); return c;
+  };
+  s.sink = () => { const c = cars[0]; if (c) { c.g.position.y = -0.1; c.g.rotation.z = 0.05; c.alarm = false; } };
+  // things
+  s.prop = (type, w, o = {}) => {
+    const g = new THREE.Group(); (PROP_BUILD[type] || PROP_BUILD.parcel)(g);
+    const p = where(w); g.position.set(p.x, p.y || 0, p.z); g.rotation.y = Math.random() * 0.6 - 0.3; scene.add(g);
+    props.push({ type, g, shake: o.shake }); sound.play('pop');
+  };
+  s.take = (type) => { const i = props.findIndex(p => p.type === type); if (i >= 0) { scene.remove(props[i].g); props.splice(i, 1); sound.play('pop'); } };
+  s.noise = (lines, w, every = 4000) => {
+    const at = w === 'car' ? null : where(w), host = w === 'car' && cars[0] ? cars[0].g : scene;
+    const y = w === 'ceiling' ? 2.3 : w === 'wall' ? 1.5 : w === 'car' ? 2.2 : w === 'far' ? 1.9 : 1.2;
+    const f = floater(host, y); if (at) f.o.position.set(at.x, y, at.z);
+    const n = { f, host, next: performance.now() + 400, every, lines };
+    noises.push(n);
+  };
+  s.quiet = () => { for (const n of noises.splice(0)) n.host.remove(n.f.o); };
+  s.tick = (dt) => {
+    const now = performance.now();
+    if (!ended && room !== homeLot()) s.end(0, true);
+    for (const n of noises) { n.f.tick(); if (now > n.next) { n.next = now + n.every; n.f.say(pickOne(n.lines)); } }
+    for (const p of props) if (p.shake) p.g.rotation.z = Math.sin(now / 40) * 0.06 * (Math.sin(now / 700) > 0.3 ? 1 : 0);
+    for (const c of held) if (c.drive && c.drive.t < 1) {
+      const d = c.drive; d.t = Math.min(1, d.t + dt / 2.6); const k = d.t * d.t * (3 - 2 * d.t);
+      c.g.position.lerpVectors(d.from, d.to, k); c.g.rotation.y = d.r0 + (d.r1 - d.r0) * k;
+      if (d.t >= 1 && d.done) d.done();
+    }
+    for (const c of crits) {
+      if (c.gone) continue;
+      c.bub.tick(); c.t += dt;
+      if (c.line && !ended && !c.leaving && performance.now() > c.nextSay) { c.nextSay = performance.now() + 6000 + Math.random() * 3000; c.bub.say(c.line); } // (till you do something about it)
+      const p = c.g.position, to = c.path[0];
+      if (to) {
+        const v = to.clone().sub(p), dist = v.length(), step = c.speed * dt;
+        if (dist <= step) { p.copy(to); c.path.shift(); if (!c.path.length) { const f = c.then; c.then = null; f?.(); } }
+        else { p.add(v.multiplyScalar(step / dist)); c.g.rotation.y = Math.atan2(to.x - p.x, to.z - p.z); }
+        if (c.m.body) c.m.body.position.y = (c.bird ? 0.1 : 0.17) + Math.abs(Math.sin(c.t * (c.bird ? 30 : 14))) * 0.03;
+        if (c.fly && c.m.wings) for (const [i, w] of c.m.wings.entries()) w.rotation.z = (i ? 1 : -1) * (0.3 + Math.sin(c.t * 30) * 0.9);
+      } else if (c.m.head) { c.m.head.rotation.y = Math.sin(c.t * 0.9) * 0.5; if (c.m.tailSegs) c.m.tailSegs[0].rotation.x = 0.6 + Math.sin(c.t * 3) * 0.3; }
+    }
+  };
+  /** Tidy up in `ms`: whoever's left goes home, the animals run off, the vans drive away. */
+  s.end = (ms = 0, now = false) => {
+    if (ended) return; ended = true;
+    const tidy = () => {
+      over = true; timers.forEach(clearTimeout); s.quiet();
+      for (const c of crits) if (!c.gone && !c.leaving) { if (now) gone(c); else if (c.bird) s.flyOff(c.kind); else s.runOff(c.kind); }
+      for (const p of props.splice(0)) scene.remove(p.g);
+      for (const g of [...party.guests.values()]) if (exitAt.has(g.def.id) || EXTRAS.some(e => e.id === g.def.id) || g.stage === s) party.leave(g);
+      const tr = scenery.traffic;
+      for (const c of held) { if (now) { tr.release(c); continue; } c.drive = { from: c.g.position.clone(), to: V(c.g.position.x + 2, 0, tr.roadZ - 1.05), r0: c.g.rotation.y, r1: 0, t: 0, done: () => tr.release(c) }; }
+      for (const c of cars) if (!held.includes(c)) setTimeout(() => c.leave(), now ? 0 : 1500 + Math.random() * 1500);
+      setTimeout(() => { for (const c of crits) if (!c.gone) gone(c); stages.delete(s); }, now ? 0 : 12000);
+    };
+    if (ms) setTimeout(tidy, ms); else tidy();
+  };
+  stages.add(s);
+  return s;
+}
+function stageTick(dt) { for (const s of stages) s.tick(dt); }
 function startEvent(def) {
   if (!def) return;
   event = { def, until: performance.now() + 75000 };
   recentEvents.push(def.id); if (recentEvents.length > 10) recentEvents.shift();
   const b = $('event'); b.textContent = `${def.icon} ${def.title}`; b.hidden = false;
   sound.play('ding');
+  if (stage) { stage.end(0); stage = null; }
+  if (ACTS[def.id] && room === homeLot()) { stage = makeStage(); try { ACTS[def.id].start(stage); } catch (e) { report(e); } }
 }
 function endEvent() {
+  if (stage) { stage.end(1500); stage = null; } // (nobody answered: they give up and go)
   event = null; $('event').hidden = true;
   nextEvent = performance.now() + 240000 + Math.random() * 240000;
 }
@@ -727,6 +952,7 @@ function endEvent() {
 const visitText = (s, who) => String(s || '').replace(/\{name\}/g, who?.name.replace(/ \(.*/, '') || 'Someone').replace(/\{gossip\}/g, me.vis.gossip?.t || 'did something');
 $('event').addEventListener('click', () => {
   if (!event || event.waiting) return;
+  if (stage) { const p = stage.focusAt(); if (p) { grab.ease = 3.5; grab.glide.set((p.x - controls.target.x) * grab.ease, 0, (p.z - controls.target.z) * grab.ease); } } // (look at what's going on)
   const { def } = event, r = $('event').getBoundingClientRect(), c = event.visit ? visitContext() : null;
   event.open = true;
   openMenu(`${def.icon} ${def.title}`, def.choices.filter(ch => !ch.need || (c && ch.need(c))).map(ch => {
@@ -750,9 +976,10 @@ function applyResult(r, at = myTile()) {
 function chooseEvent(def, c, odds) {
   if (event?.def !== def) { closeMenu(); return; }
   if (c.cost && !pay(c.cost, 'That')) return;
-  const gs = event.visit?.gs || null, who = gs?.[0]?.def;
+  const gs = event.visit?.gs || null, who = gs?.[0]?.def, st = stage; stage = null;
   closeMenu(); endEvent(); goalEvent('event');
   const won = Math.random() < odds, r = won ? c.win : c.lose;
+  if (st) { let ms; try { ms = ACTS[def.id].then?.(st, def.choices.indexOf(c), won); } catch (e) { report(e); } st.end(typeof ms === 'number' ? ms : 11000); } // (what you picked, acted out)
   if (r.search) { // he has a look round, and you see how it went once he's done
     dunkLooksRound('', (text) => openMenu(`${def.icon} ${def.title}`, [{ icon: '👍', label: 'OK', run: closeMenu }], innerWidth / 2, innerHeight / 2, `${c.icon} ${c.label}\n\n${text}`));
     return;
@@ -766,8 +993,9 @@ function chooseEvent(def, c, odds) {
   const got = applyResult(r, gs ? doorstep() : myTile());
   if (odds < 1 && won) sound.play('jingle');
   if (gs) { me.vis.n++; goalEvent('visit'); visitThen(def, r, gs); }
-  // how it went stays up until you've read it
-  openMenu(`${def.icon} ${def.title}`, [{ icon: '👍', label: 'OK', run: closeMenu }], innerWidth / 2, innerHeight / 2, `${c.icon} ${c.label}\n\n${text}${got ? '\n\n' + got : ''}`);
+  // how it went stays up until you've read it (after a bit, if it's being acted out: so you see it happen first)
+  const card = () => openMenu(`${def.icon} ${def.title}`, [{ icon: '👍', label: 'OK', run: closeMenu }], innerWidth / 2, innerHeight / 2, `${c.icon} ${c.label}\n\n${text}${got ? '\n\n' + got : ''}`);
+  if (st) setTimeout(() => { if ($('menu').hidden) card(); else toast(`${c.icon} ${text}`, 6000); }, 4500); else card();
   saveProfile();
 }
 
@@ -4879,7 +5107,7 @@ setInterval(() => {
 const SIM_MS = 500, SIM_KEEP = 2500, QUIET_MS = 4000; // (realtime messages are counted: 2 a second at most, and none when nothing moves)
 let simSent = '', simSentAt = 0;
 const PET_STATES = new Set(['idle', 'walk', 'stare', 'purr', 'groom', 'knock', 'beg', 'litter', 'eat', 'dig', 'rummage', 'hump', 'nap', 'perch', 'talk']);
-const NPC_DEFS = new Map([...LOCALS, POSTIE, ...CRASHERS, COP, { ...LANDLADY, lines: LANDLADY.hi }, ...VISITORS].map(d => [d.id, d])); // (Sheila comes round from the pub, too)
+const NPC_DEFS = new Map([...LOCALS, POSTIE, ...CRASHERS, COP, { ...LANDLADY, lines: LANDLADY.hi }, ...VISITORS, ...EXTRAS].map(d => [d.id, d])); // (Sheila comes round from the pub, too)
 let simLeader = myId, simSince = 0, simNext = 0, wasLeading = true, lastSimTick = 0;
 const leading = () => simLeader === myId;
 const LATE = 9e15; // (an old version that doesn't say when it came in: never picked)
@@ -5334,6 +5562,7 @@ function frame(now = performance.now()) {
   let tvOn = me.avatar.act === 'tv_watch';
   for (const r of remotes.values()) { r.avatar.update(dt); avatarSounds(r.avatar, r.id, dt); if (r.avatar.act === 'tv_watch') tvOn = true; }
   scenery.traffic.heat = me.farm ? heat() : 0; scenery.traffic.update(dt); // (cars going past)
+  stageTick(dt);
   // doors open for whoever's walking through, people and the cat alike
   world.tickDoors(dt, [me.avatar.root, ...neighbors.roots, ...party.roots, ...(landlady ? [landlady.root] : []), ...(staff ? [staff.root] : []), ...(lodger ? [lodger.av.root] : []), ...allPets().filter(p => p.walker && p.root.visible).map(p => p.root), ...[...remotes.values()].filter(r => r.avatar.anim !== 'away').map(r => r.avatar.root)]);
 

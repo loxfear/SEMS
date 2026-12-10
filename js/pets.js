@@ -120,6 +120,37 @@ const LOOKS = {
   hamster: hamsterModel,
 };
 
+/** A bird that's just visiting (seagull, pigeon): body, head, wings and a beak. */
+function birdModel(o) {
+  const g = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group();
+  const m = (c) => toon({ color: c });
+  const mesh = (geo, mat, x, y, z, parent) => { const k = new THREE.Mesh(geo, mat); k.position.set(x, y, z); k.castShadow = true; parent.add(k); return k; };
+  g.add(body); body.position.y = 0.1;
+  mesh(new THREE.SphereGeometry(0.075, 12, 10), m(o.body), 0, 0, 0, body).scale.set(0.85, 0.85, 1.4);
+  mesh(new THREE.BoxGeometry(0.07, 0.02, 0.1), m(o.tail), 0, 0.02, -0.13, body).rotation.x = -0.3;
+  body.add(head); head.position.set(0, 0.075, 0.08);
+  mesh(new THREE.SphereGeometry(0.045, 12, 10), m(o.head || o.body), 0, 0, 0, head);
+  if (o.neck) mesh(new THREE.SphereGeometry(0.05, 10, 8), m(o.neck), 0, -0.045, -0.01, head).scale.set(1, 0.8, 0.9);
+  mesh(new THREE.ConeGeometry(0.014, o.beak || 0.05, 6), m(o.beakColor), 0, -0.005, 0.06, head).rotation.x = Math.PI / 2;
+  for (const x of [-0.026, 0.026]) mesh(new THREE.SphereGeometry(0.008, 6, 4), m('#111111'), x, 0.012, 0.035, head);
+  const wings = [-1, 1].map(s => { const w = new THREE.Group(); w.position.set(s * 0.06, 0.03, 0); body.add(w); mesh(new THREE.SphereGeometry(0.05, 8, 6), m(o.wing), 0, -0.01, -0.02, w).scale.set(0.3, 0.8, 1.7); return w; });
+  for (const x of [-0.025, 0.025]) mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.06, 5), m(o.legs || '#e0a060'), x, 0.03, 0, g);
+  if (o.size) g.scale.setScalar(o.size);
+  return { g, body, head, wings, legs: [] };
+}
+/** Animals that turn up in events (see acts.js): { g, body, head, legs, wings? }, facing +z. */
+export function critterModel(kind) {
+  switch (kind) {
+    case 'raccoon': return LOOKS.raccoon();
+    case 'cat': return quadruped({ fur: '#2b2a2e', belly: '#efeae0', dark: '#151416', accent: '#2b2a2e', tipColor: '#efeae0', eyesOpen: true });
+    case 'fox': return quadruped({ fur: '#c8642a', belly: '#f2ead8', dark: '#2a1c14', legs: '#2a1c14', tipColor: '#f2ead8', eyesOpen: true, size: 1.35, long: 1.7, tailSegs: 4, tailThick: 2.1 });
+    case 'ferret': return quadruped({ fur: '#e6d7b8', belly: '#f6efe0', dark: '#5a4632', legs: '#5a4632', ears: 'round', mask: true, eyesOpen: true, wide: 0.65, long: 2.5, tailSegs: 3 });
+    case 'seagull': return birdModel({ body: '#f2f2ee', wing: '#9aa3ad', tail: '#2b2b2b', beakColor: '#f2c230', legs: '#e8b070', beak: 0.07, size: 1.6 });
+    case 'pigeon': return birdModel({ body: '#8a8f99', head: '#6b6f7a', neck: '#5f7d6e', wing: '#a8adb6', tail: '#4a4d55', beakColor: '#3a3a3a', legs: '#c96f6f', size: 1.15 });
+  }
+  return LOOKS.cat();
+}
+
 // ----- the pet -----
 export class Pet {
   /** opts: species, home (uid of the furniture it came with), onEvent(kind, pet, extra) */

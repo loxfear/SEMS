@@ -21,7 +21,7 @@ export const CRASHERS = [
   { id: 'magnus', traits: ['artist', 'genius'], name: 'DJ Magnus', look: { skin: 0, hair: 1, shirt: 4, pants: 2, style: 5, hat: 5, glasses: 1, face: 1, top: 3 },
     lines: ['I only dance sarcastically.', 'This song is about a fridge. Listen.', "You wouldn't know this one.", "It's called silence-step.", 'I only play B-sides of B-sides.'] },
 ];
-export const COP = { id: 'cop', traits: ['glutton', 'chancer'], name: 'Officer Dunk', look: { skin: 4, hair: 0, shirt: 7, pants: 1, style: 5, hat: 1, face: 1, build: 1 },
+export const COP = { id: 'cop', costume: 'police', traits: ['glutton', 'chancer'], name: 'Officer Dunk', look: { skin: 4, hair: 0, shirt: 7, pants: 1, style: 5, hat: 0, face: 1, build: 1 },
   lines: ['Nobody move! ...Nobody except you. Great moves.', 'I followed the smell of onions. I always do.', "Is that dip? I'm taking that dip as evidence.", "I'm off duty. I've just decided.", 'Has anyone seen my handcuffs? Serious question.'] };
 const LINES = ['THIS IS MY SONG', 'Where do I put this? Floor? Floor.', "I'm fine. I'm FINE.", 'Is there more cheese?', "I love this house. Who lives here?",
   'Somebody is crying in the shower.', 'I have work in four hours.', "I'm telling everyone about your bathroom.", 'WOOOOO', "I've put {thing} in {room}. Don't tell them.", "{person}'s in {room} with {food}. Give them a minute.", "Who do I see about my {bit}?", "I'm {job}! Trust me!", "There's {animal} on the stairs and it's WINNING.", "Don't go upstairs.", 'My shoes are gone. Good.', 'I just proposed to somebody. Who was that?', "There's a man in your bath and he's lovely.", "I've licked everything on this table. It's all mine.", 'Is the ceiling always that close?', 'Who brought a horse? It\'s a dog? Who brought a HORSE-dog?', "I'm having the time of somebody's life."];
@@ -80,6 +80,7 @@ export class Party {
   /** A guest's body (what they say is shared with the other players, if this game runs the house). */
   body(def) {
     const av = new Avatar('guest-' + def.id, def.name, sanitizeLook(def.look));
+    if (def.costume) av.setCostume(def.costume);
     av.root.userData.guest = def.id;
     av.onSay = (text, ms, isText) => this.opts.said?.(def.id, text, ms, isText);
     return av;
@@ -111,7 +112,7 @@ export class Party {
    * anywhere on the lot), where they stop and `then(g)`. They stay put ('busy') until you `enter` or `leave` them.
    */
   call(def, from, to, then) {
-    const door = this.opts.door(), av = this.body(def);
+    const door = this.opts.entry?.() || this.opts.door(), av = this.body(def); // (up the front path, if there is one)
     av.root.position.copy(from); av.speed = 2.3;
     this.scene.add(av.root);
     const g = { def, av, state: 'coming', until: 0, visit: true };

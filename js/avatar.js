@@ -259,6 +259,10 @@ export class Avatar {
     this.joint = new THREE.Group(); this.joint.visible = false; this.mug.add(this.joint);
     const paper = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.011, 0.09, 6), toon({ color: '#f4efe4' })); paper.rotation.x = Math.PI / 2; this.joint.add(paper);
     const ember = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 4), noOutline(new THREE.MeshBasicMaterial({ color: '#ff7a2a' }))); ember.position.z = 0.047; this.joint.add(ember);
+    // ...or a phone (see hold), screen towards the face
+    this.phone = new THREE.Group(); this.phone.position.set(0.01, -0.5, 0.05); this.phone.visible = false; this.armR.add(this.phone);
+    const ph = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.095, 0.01), toon({ color: '#1e1e22' })); ph.rotation.x = -0.4; this.phone.add(ph);
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.042, 0.08), noOutline(new THREE.MeshBasicMaterial({ color: '#9fd3ff' }))); glow.position.set(0, 0.002, 0.0055); glow.rotation.x = -0.4; this.phone.add(glow);
     this.holding = null; this.holdLeft = 0;
     this.blinkAt = 2 + Math.random() * 3; this.sighAt = 12 + Math.random() * 10; this.sighT = -1; this.sipAt = 5;
 
@@ -459,7 +463,7 @@ export class Avatar {
   /** Carry something (just 'mug' for now) for a while, or null to put it down. */
   hold(kind, seconds = 120) {
     this.holding = kind; this.holdLeft = kind ? seconds : 0;
-    this.mug.visible = kind === 'mug' || kind === 'joint';
+    this.mug.visible = kind === 'mug' || kind === 'joint'; this.phone.visible = kind === 'phone';
     for (const c of this.mug.children) c.visible = kind === 'joint' ? c === this.joint : c !== this.joint;
   }
 
@@ -551,6 +555,15 @@ export class Avatar {
     const shirt = this.m.shirt, dark = std(new THREE.Color(PALETTE.shirt[L.shirt]).multiplyScalar(0.72).getStyle());
     const arm = L.build > 0 ? 1 + L.build * 0.17 : 1 + L.build * 0.1, leg = L.build > 0 ? 1 + L.build * 0.16 : 1 + L.build * 0.09;
     const HIP = 0.6;
+    if (this.costume === 'police') { // hi-vis over the uniform, with the reflective bands
+      const vis = std('#d4ec3a'), band = toon({ color: '#d8dde4', metalness: 0.5, roughness: 0.35 });
+      for (let y = 0.7; y < 1.02; y += 0.064) {
+        const [w, d] = this.torsoAt(y + 0.032), r = mk(this.clothes, new THREE.CylinderGeometry(1, 1, 0.066, 20, 1, true), vis, 0, y + 0.032 - HIP, 0);
+        r.scale.set(w * 1.14 + 0.006, 1, d * 1.2 + 0.006); r.material.side = THREE.DoubleSide;
+      }
+      for (const y of [0.76, 0.86]) { const [w, d] = this.torsoAt(y), r = mk(this.clothes, new THREE.CylinderGeometry(1, 1, 0.022, 20, 1, true), band, 0, y - HIP, 0); r.scale.set(w * 1.17 + 0.008, 1, d * 1.24 + 0.008); }
+      const [w, d] = this.torsoAt(0.93); mk(this.clothes, new THREE.BoxGeometry(0.05, 0.022, 0.008), std('#1d2740'), w * 0.4, 0.93 - HIP, d * 1.2 + 0.012); // POLICE, on the chest (near enough)
+    }
     const H = this.handClothes || {}; // (the hand-made clothes bring their own open fronts, pockets, cuffs and boots)
     if (top.open && !H.top) {
       // the undershirt showing down the open front, following the belly
@@ -591,10 +604,12 @@ export class Avatar {
     }
   }
 
+  /** A uniform that isn't in the wardrobe shop ('police': Officer Dunk's helmet and hi-vis vest). */
+  setCostume(c) { this.costume = c || null; this.setLook(this.look); }
   buildGear() {
     this.gear.clear();
     const L = this.look;
-    const lift = L.hat ? 0.18 : 0;
+    const lift = L.hat || this.costume === 'police' ? 0.18 : 0;
     this.lift = lift * HEAD; this.placeLabels();
     const add = (geo, color, x, y, z, opts = {}) => {
       const m = new THREE.Mesh(geo, toon({ color, roughness: opts.rough ?? 0.7, metalness: opts.metal ?? 0, flatShading: true, transparent: !!opts.opacity, opacity: opts.opacity ?? 1 }));
@@ -615,6 +630,16 @@ export class Avatar {
       case 6: add(new THREE.CylinderGeometry(0.17, 0.17, 0.1, 10, 1, true), '#f2c230', 0, 0.42, 0, { metal: 0.8, rough: 0.3 });
         for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; add(new THREE.ConeGeometry(0.035, 0.08, 4), '#f2c230', Math.sin(a) * 0.16, 0.5, Math.cos(a) * 0.16, { metal: 0.8, rough: 0.3 }); }
         break;
+    }
+    if (this.costume === 'police') { // a proper bobby's helmet: tall, navy, a silver badge on the front and a knob on top
+      const navy = '#1d2740', silver = { metal: 0.85, rough: 0.3 };
+      add(new THREE.CylinderGeometry(0.235, 0.235, 0.018, 18), navy, 0, 0.27, 0);
+      add(new THREE.CylinderGeometry(0.207, 0.214, 0.09, 18), navy, 0, 0.32, 0);
+      add(new THREE.SphereGeometry(0.205, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), navy, 0, 0.36, 0).scale.set(1, 1.6, 1.08);
+      add(new THREE.CylinderGeometry(0.03, 0.04, 0.04, 10), '#c9ced6', 0, 0.69, 0, silver);
+      add(new THREE.SphereGeometry(0.03, 10, 6), '#c9ced6', 0, 0.72, 0, silver);
+      const badge = add(new THREE.CylinderGeometry(0.055, 0.055, 0.012, 8), '#c9ced6', 0, 0.45, 0.215, silver); badge.rotation.x = Math.PI / 2 - 0.25;
+      add(new THREE.BoxGeometry(0.03, 0.03, 0.01), '#2e6fd8', 0, 0.45, 0.225).rotation.x = -0.25;
     }
     if (this.fitted) for (const m of this.gear.children) m.position.y += 0.05; // (hats up with the hair: see setLook)
     switch (L.glasses) {
@@ -848,7 +873,8 @@ export class Avatar {
       this.holdLeft -= dt;
       if (this.holdLeft <= 0 || ['sleep', 'shower', 'woohoo', 'dance', 'twerk', 'run', 'away'].includes(this.anim)) this.hold(null);
     }
-    if ((this.holding === 'mug' || this.holding === 'joint') && ['idle', 'walk', 'chat', 'sit', 'lounge'].includes(this.anim)) {
+    if (this.holding === 'phone' && ['idle', 'walk', 'chat', 'sit', 'lounge'].includes(this.anim)) { aR = this.jointed ? -0.75 : -1.6; eR = -1.6; aRz = 0.35; headX = 0.3; } // (looking down at it)
+    else if ((this.holding === 'mug' || this.holding === 'joint') && ['idle', 'walk', 'chat', 'sit', 'lounge'].includes(this.anim)) {
       aR = this.jointed ? -0.25 : -0.75; aRz = 0.05; eR = -1.3;
       this.sipAt -= dt;
       if (this.sipAt < 0) { aR = this.jointed ? -0.9 : -2.05; eR = -1.9; aRz = 0.45; headX = -0.25; if (this.sipAt < -1.1) this.sipAt = 5 + Math.random() * 5; }

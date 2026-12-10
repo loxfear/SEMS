@@ -16,7 +16,7 @@ const wheelGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.22, 14).rotateX(Math.PI 
 const GLASS = '#2f3d48', TYRE = '#222226';
 
 /** A car facing +x: `kind` small, estate, van or police. Returns { g, wheels, lamps }. */
-function makeCar(kind, paint) {
+function makeCar(kind, paint, o = {}) {
   const g = new THREE.Group(), wheels = [], lamp = toon({ color: '#f6e9b8', emissive: '#000000' });
   let flash = null;
   const L = kind === 'van' ? 4.4 : kind === 'small' ? 3.2 : 3.9, W = 1.7;
@@ -24,7 +24,11 @@ function makeCar(kind, paint) {
     box(g, L, 1.5, W, paint, 0, 1.15, 0);
     box(g, 0.05, 0.6, W - 0.2, GLASS, L / 2, 1.45, 0);
     for (const s of [-1, 1]) box(g, 0.9, 0.5, 0.02, GLASS, L / 2 - 0.6, 1.5, s * W / 2);
-    box(g, 1.8, 0.35, 0.02, '#f3f4f2', -0.5, 1.2, W / 2 + 0.01); box(g, 1.8, 0.35, 0.02, '#f3f4f2', -0.5, 1.2, -W / 2 - 0.01); // a sign on the side
+    box(g, 1.8, 0.35, 0.02, o.sign || '#f3f4f2', -0.5, 1.2, W / 2 + 0.01); box(g, 1.8, 0.35, 0.02, o.sign || '#f3f4f2', -0.5, 1.2, -W / 2 - 0.01); // a sign on the side
+    if (o.stripe) for (const s of [-1, 1]) box(g, L - 0.4, 0.12, 0.02, o.stripe, 0, 0.75, s * (W / 2 + 0.012));
+    if (o.ladder) { for (const s of [-0.35, 0.35]) box(g, 3.2, 0.05, 0.06, '#b8bcc0', -0.3, 1.98, s); for (let i = 0; i < 8; i++) box(g, 0.04, 0.04, 0.7, '#b8bcc0', -1.8 + i * 0.43, 1.98, 0); }
+    if (o.hatch) { box(g, 1.0, 0.75, 0.05, '#2b2b2b', 0, 1.25, -W / 2 - 0.02); box(g, 1.2, 0.08, 0.3, o.stripe || '#d8392f', 0, 1.67, -W / 2 - 0.15); } // (a serving hatch, with an awning)
+    if (o.dish) { const d = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat('#e8e8e8')); d.rotation.z = 1.2; d.position.set(-1.2, 2.1, 0); g.add(d); }
   } else {
     box(g, L, 0.62, W, paint, 0, 0.72, 0);
     const cab = kind === 'small' ? 1.7 : 2.3;
@@ -73,15 +77,27 @@ export class Traffic {
    * Returns it; `.leave()` sends it off again. (Only one at a time: asking again while one's here gives that one.)
    */
   police(x, onStop) {
-    const was = this.cars.find(c => c.job);
+    const was = this.cars.find(c => c.job && c.flash);
     if (was) { if (was.parked) setTimeout(onStop, 0); else was.onStop.push(onStop); return was; }
-    const c = makeCar('police', '#f3f4f2');
+    return this.park('police', '#f3f4f2', x, onStop);
+  }
+  /** Any car (or van: `o` sign, stripe, ladder, hatch, dish) that drives up and parks at `x`; same as police(). */
+  park(kind, paint, x, onStop, o = {}) {
+    const c = makeCar(kind, paint, o);
+    while (this.cars.some(k => k.job && Math.abs(k.job.x - x) < 5.2)) x += 5.6; // (behind whoever's already parked there)
     c.dir = 1; c.speed = 13; c.job = { x }; c.onStop = [onStop]; c.parked = false;
     c.g.position.set(x - 70, 0, this.roadZ - 1.05);
     c.lamp.emissive.set(this.night ? '#f6e0a0' : '#000000');
     c.leave = () => { if (c.job) { c.job = null; c.leaving = true; c.speed = 0; } };
     this.parent.add(c.g); this.cars.push(c);
     return c;
+  }
+  /** Off the road for a bit (someone else moves it: a car on your lawn); `release()` puts it back and off it goes. */
+  hold(c) { const i = this.cars.indexOf(c); if (i >= 0) this.cars.splice(i, 1); c.job = null; c.speed = 0; }
+  release(c) {
+    if (this.cars.includes(c)) return;
+    c.g.position.set(c.g.position.x, 0, this.roadZ - 1.05); c.g.rotation.set(0, 0, 0); c.dir = 1; c.leaving = true; c.speed = 0; c.alarm = false;
+    this.cars.push(c);
   }
   update(dt) {
     dt = Math.min(dt, 0.1);
@@ -98,6 +114,7 @@ export class Traffic {
         c.speed = Math.min(13, Math.sqrt(Math.max(0, 2 * 6 * left)));
         if (left < 0.03) { c.speed = 0; c.g.position.x = c.job.x; if (!c.parked) { c.parked = true; const fs = c.onStop; c.onStop = []; fs.forEach(f => f?.()); } }
       } else if (c.leaving) c.speed = Math.min(12, c.speed + 5 * dt); // (pulling away)
+      if (c.alarm) c.lamp.emissive.set(Math.floor(t * 3) % 2 ? '#ffb347' : '#000000'); // (a car alarm: the lights going)
       if (c.flash) { const on = Math.floor(t * 4) % 2; c.flash[0].emissive.set(c.job && on ? '#2e6fd8' : '#000000'); c.flash[1].emissive.set(c.job && !on ? '#d8392f' : '#000000'); }
       c.g.position.x += c.dir * c.speed * dt;
       for (const w of c.wheels) w.rotation.z -= c.speed * dt / 0.3;

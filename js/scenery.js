@@ -194,6 +194,11 @@ function house(R, wreck) {
   return g;
 }
 
+// The neighbourhood's grass, a shade darker than the land next to your lot you could buy, which is darker than your own
+// garden: you can tell at a glance where you can build (world.js FLOOR_COLORS / PAINT_TINT 'g' and 'o'). With the plain
+// texture and with the painted one.
+const GROUND = { plain: '#76894a', painted: '#dad5b2' }, WHITE = new THREE.Color('#ffffff');
+
 export class Scenery {
   constructor(scene) {
     this.group = new THREE.Group();
@@ -203,7 +208,7 @@ export class Scenery {
 
     // Endless grass (fog hides where it stops). Sits just under the lot's floor tiles.
     const grassTex = TEX.grass.clone(); grassTex.repeat.set(320, 320); // 1 texture per metre, like the lot tiles
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(160, 48), noOutline(mat('#8fa556', { map: grassTex })));
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(160, 48), noOutline(mat(GROUND.plain, { map: grassTex })));
     this.grassTex = grassTex; this.ground = ground;
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.015; ground.receiveShadow = true;
     this.group.add(ground);
@@ -363,14 +368,15 @@ export class Scenery {
     if (!painted.grass || this.grassTex.userData.painted) return;
     const t = TEX.grass.clone(); t.repeat.set(320, 320); t.userData.painted = true;
     this.grassTex.dispose(); this.grassTex = this.ground.material.map = t;
-    this.ground.material.color.set('#fbfdf0');
+    this.ground.material.color.set(GROUND.painted).multiply(this.seasonGrass || WHITE);
     this.tufts.userData.setGround({ map: t, scale: [1, -1], offset: [160, 160] }); this.tufts.color.copy(this.ground.material.color);
   }
 
   /** Neighbors turn their lights on at night. */
   /** Tint the grass and trees for the season: { grass, leaf, far } colours to multiply by (see weather.js). */
   setSeason(t) {
-    this.ground.material.color.set('#8fa556').multiply(new THREE.Color(t.grass));
+    this.seasonGrass = new THREE.Color(t.grass);
+    this.ground.material.color.set(this.grassTex.userData.painted ? GROUND.painted : GROUND.plain).multiply(this.seasonGrass);
     this.leaves.color.set(t.far);
     this.tufts.color.copy(this.ground.material.color); // (the same as the ground under them)
   }

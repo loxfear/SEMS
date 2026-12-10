@@ -1599,7 +1599,7 @@ const FLOOR_COLORS = {
   t: ['#efe5d1', '#9c8a7a'],
   w: ['#9b8fbf', '#958ab9'],
   x: ['#7a6048', '#6b5440', '#836852'],
-  o: ['#a9ad74', '#a5a970', '#adb178'],
+  o: ['#83984d', '#879c51', '#7f944a'], // (land you could buy: a shade darker than your own, lighter than the neighbourhood: see scenery.js GROUND)
   l: ['#d9cf9f', '#d3c998'],
   c: ['#b4b4ae', '#aeaea8'],
   k: ['#f2efe8'],

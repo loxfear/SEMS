@@ -4685,12 +4685,12 @@ const CREATOR = {
     height: { label: 'Height', key: 'height', options: SCALE(['Short', 'Shortish', 'Average', 'Tallish', 'Tall'], ['⬇️', '↘️', '↔️', '↗️', '⬆️']) },
   } },
   face: { label: 'Face', subs: {
-    facial: { label: 'Facial hair', key: 'face', shop: true, icons: ['🙂', '👨', '🧔', '🧔‍♂️'] },
+    facial: { label: 'Facial hair', key: 'face', shop: true, icons: ['🙂', '👨', '🧔', '🧔‍♂️', '🧙'] },
     glasses: { label: 'Glasses', key: 'glasses', shop: true, icons: ['🙂', '🕶️', '🤓'] },
     earrings: { label: 'Earrings', key: 'earrings', options: [{ name: 'None', icon: '🙂' }, { name: 'Gold hoops', icon: '⭕' }] },
   } },
   hair: { label: 'Hair', subs: {
-    style: { label: 'Style', key: 'style', options: HAIR_STYLES.map((name, i) => ({ name, icon: ['💇', '💁', '🍙', '🌀', '🎀', '🪒'][i] })), color: ['hair', 'Colour'] },
+    style: { label: 'Style', key: 'style', options: HAIR_STYLES.map((name, i) => ({ name, icon: ['💇', '💁', '🍙', '🌀', '🎀', '🪒', '👴', '🌪️', '💇‍♂️', '🕴️', '🦔', '⚡', '🧑‍🎤', '🎀', '🎀'][i] })), color: ['hair', 'Colour'] },
   } },
   clothes: { label: 'Clothes', subs: {
     tops: { label: 'Tops', key: 'top', options: CLOTHES.top, color: ['shirt', 'Colour'], color2: ['inner', 'Underneath'] },

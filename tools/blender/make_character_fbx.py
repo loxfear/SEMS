@@ -26,16 +26,45 @@ BLINK = float(os.environ.get('BLINK', '1.1')) # how far the lids turn to close (
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.fbx(filepath=SRC)
+# The file's own extra hair, facial hair, hats and tops (hand-made, 2026-12-10) get the names the rest of this script and
+# the game go by: Hair_*, Face_*, Hat_*, Top_*. Where one has the same name as one of Codex's below (the bun, the cap, the
+# cardigan, the hoodie), the hand-made one wins. A material on a top is the colour role the game paints it (see CLOTHES)
+def role_mat(o, roles):
+    o.data.materials.clear()
+    for r in roles: o.data.materials.append(bpy.data.materials.get(r) or bpy.data.materials.new(r))
+OWN = {'Hair_bald_top': 'Hair_Balding', 'Beard': 'Face_Beard', 'Beard_long': 'Face_BeardLong', 'mustache': 'Face_Mustache', 'cap': 'Hat_Cap',
+       'Cardigan': 'Top_Cardigan', 'Hoodie': 'Top_Hoodie', 'Tanktop': 'Top_Tanktop'}
+for o in list(bpy.data.objects):
+    if o.type != 'MESH': continue
+    if o.name.startswith('hair_'): o.name = 'Hair_' + o.name[5:].replace('_long', 'Long').replace('_', '')
+    elif o.name in OWN: o.name = OWN[o.name]
+own = {o.name for o in bpy.data.objects}
+bpy.context.view_layer.update()
+if (sh := bpy.data.objects.get('Shirt')) and max(abs(c) for v in sh.data.vertices for c in (sh.matrix_world @ v.co)) > 5:
+    sh.parent = None; sh.matrix_world = bpy.data.objects['Pants'].matrix_world.copy()  # (the shirt came out of this file a hundred times too big, on its side)
+# the cardigan: its knit (Shirt) and the undershirt down its open front (Inner: the game's "Underneath" colour)
+if (c := bpy.data.objects.get('Top_Cardigan')):
+    knit = [i for i, s in enumerate(c.material_slots) if s.material and s.material.name == 'Mat_4']
+    was = [p.material_index for p in c.data.polygons]
+    role_mat(c, ['Shirt', 'Inner'])  # (which clears the faces' materials too)
+    for p, w in zip(c.data.polygons, was): p.material_index = 0 if w in knit else 1
+for n in ('Top_Hoodie', 'Top_Tanktop'):
+    if (o := bpy.data.objects.get(n)): role_mat(o, ['Shirt']); [setattr(p, 'material_index', 0) for p in o.data.polygons]
+if (o := bpy.data.objects.get('Hat_Cap')): role_mat(o, ['col_d64545'])
 # the other hats and hair styles, modelled over the same head (make_headwear.py): Hat_* and Hair_*
 EXTRA = os.path.join(ROOT, 'tools', 'blender', 'src', 'headwear.fbx')
-if os.path.exists(EXTRA): bpy.ops.import_scene.fbx(filepath=EXTRA)
+def drop_dupes():  # (Codex's version of one the file has its own of)
+    for o in [o for o in bpy.data.objects if o.type == 'MESH' and o.name not in own and re.sub(r'\.\d+$', '', o.name) in own]:
+        print('REPLACED', o.name); bpy.data.objects.remove(o)
+import re
+if os.path.exists(EXTRA): bpy.ops.import_scene.fbx(filepath=EXTRA); drop_dupes()
 # more clothes, modelled over the same body (make_clothes.py): Top_* (worn over the Shirt), Pants_* and Shoes_* (instead
 # of the Pants and the shoes). Their materials are colour roles (Shirt, ShirtTrim, Pants, PantsTrim, Shoes, Sole, col_<hex>):
 # each piece gets its own copy named '<piece>:<role>', so the game knows which piece a bit belongs to and how to colour it
 import re
 CLOTHES = os.path.join(ROOT, 'tools', 'blender', 'src', 'clothes.fbx')
 if os.path.exists(CLOTHES):
-    bpy.ops.import_scene.fbx(filepath=CLOTHES)
+    bpy.ops.import_scene.fbx(filepath=CLOTHES); drop_dupes()
     for o in bpy.data.objects:
         if o.type != 'MESH' or not re.match(r'(Top|Pants|Shoes)_', o.name) or o.name == 'Shoes_R': continue  # (the file's own shoe)
         for slot in o.material_slots:
@@ -51,6 +80,8 @@ bpy.ops.object.select_all(action='DESELECT')
 for o in meshes: o.select_set(True)
 bpy.context.view_layer.objects.active = meshes[0]
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+for o in meshes:  # (one that's hidden in the file isn't selectable, so that skipped it)
+    if o.matrix_world != Matrix.Identity(4): o.data.transform(o.matrix_world); o.matrix_world = Matrix.Identity(4)
 
 # ----- size: the crotch goes where the game's hips are; it faces -Y like the old body (it was made facing +Y) -----
 body = bpy.data.objects['Body']
@@ -68,7 +99,7 @@ HEADWEAR = {'Hair': 'Hair', 'Beanie': 'Beanie', 'Eyebrow_L': 'Brow', 'Eyebrow_R'
 garments = [o for o in meshes if o.name in GARMENTS]
 outfits = [o for o in meshes if re.match(r'(Top|Pants|Shoes)_', o.name) and o.name not in GARMENTS]  # (Shoes_R is the file's own)   # (the extra clothes: see CLOTHES)
 for o in meshes:  # (hair styles are hair coloured; hats keep their own colours, col_<hex>)
-    if o.name.startswith('Hair_'): HEADWEAR[o.name] = 'Hair'
+    if o.name.startswith(('Hair_', 'Face_')): HEADWEAR[o.name] = 'Hair'  # (beards and moustaches too)
     elif o.name.startswith('Hat_'): HEADWEAR[o.name] = None
 headwear = [o for o in meshes if o.name in HEADWEAR]
 meshes = [o for o in meshes if o not in headwear and o not in garments and o not in outfits]
@@ -294,6 +325,7 @@ def sleeves(g):
         w = J['wrist' + side]
         best = min(loops, key=lambda l: (sum((bm.verts[i].co for i in l), Vector()) / len(l) - w).length)
         if (sum((bm.verts[i].co for i in best), Vector()) / len(best) - w).length < 0.15: cuffs.update(best)
+    if not cuffs: bm.free(); return set()  # (no sleeves at all: a tank top)
     def walk(src):
         d = {i: 0.0 for i in src}; q = [(0.0, i) for i in src]
         while q:
@@ -386,6 +418,20 @@ under = body.data.materials.find('Under'); n_under = 0
 for p in body.data.polygons:
     if p.material_index == 0 and all(i in hidden for i in p.vertices): p.material_index = under; n_under += 1
 print('UNDER', n_under, 'of', len(body.data.polygons))
+# (and the bit of that only the shirt covers, the arms and shoulders, is 'UnderShirt': the game shows it under a tank top)
+tank = bpy.data.objects.get('Top_Tanktop')
+if tank:
+    cv, cf = [], []
+    for g in [c for c in clothes if c.name != 'Shirt'] + [tank]:
+        base = len(cv); cv += [v.co.copy() for v in g.data.vertices]
+        cf += [[base + i for i in p.vertices] for p in g.data.polygons]
+    cover2 = BVHTree.FromPolygons(cv, cf)
+    kept = {v.index for v in body.data.vertices if cover2.ray_cast(v.co - v.normal * 0.002, v.normal, 0.06)[0] is not None}
+    MATS['UnderShirt'] = bpy.data.materials.new('UnderShirt'); body.data.materials.append(MATS['UnderShirt'])
+    us = body.data.materials.find('UnderShirt'); n_us = 0
+    for p in body.data.polygons:
+        if p.material_index == under and not all(i in kept for i in p.vertices): p.material_index = us; n_us += 1
+    print('UNDERSHIRT', n_us)
 
 # ----- hair, beanie, brows and mouth: plain meshes hanging off the head bone, each with its middle as its origin (so the
 # game can raise and tilt a brow, or flip the mouth into a smile, about its own middle) -----
@@ -439,7 +485,7 @@ if RENDER:
                 bm.to_mesh(b2.data); bm.free()
             for k in b2.data.shape_keys.key_blocks[1:]: k.value = vals.get(k.name, 0)
         for src in headwear:
-            if src.name.startswith(('Hat_', 'Hair_', 'Top_', 'Pants_', 'Shoes_')) or (src.name == 'Beanie' and label != 'sit'): continue  # (the beanie on one of them)
+            if src.name.startswith(('Hat_', 'Hair_', 'Face_', 'Top_','Pants_', 'Shoes_')) or (src.name == 'Beanie' and label != 'sit'): continue  # (the beanie on one of them)
             h2 = src.copy(); scn.collection.objects.link(h2); h2.parent = r2
         r2.location.x = i * 0.62
         if pose:

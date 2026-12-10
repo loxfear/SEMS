@@ -14,7 +14,12 @@ export const PALETTE = {
   shirt: ['#2f5a57', '#efe3cc', '#b5552f', '#6b7040', '#4a4a4c', '#c99a3a', '#7d3b3b', '#3b4a6b'],
   pants: ['#4b3a33', '#2f3a48', '#3a3b3d', '#7a3e3a', '#6b6a4a', '#c9b18a'],
   shoes: ['#3e342e', '#6b4027', '#2a2a2a', '#b09477'],
+  hat: ['#b5552f', '#2f5a57', '#3b4a6b', '#6b7040', '#c99a3a', '#efe3cc', '#2a2a2a', '#7d3b3b', '#e58fb8'],
 };
+/** Each hat's own colour (by ACCESSORIES.hat index): look.hatColor 0 is that, 1.. is PALETTE.hat. null: it only comes in the one
+ *  (the tinfoil hat is tinfoil, the crown is gold). */
+export const HAT_COLOR = [null, '#d64545', '#5d6b62', '#8a5a2b', '#ff5da2', null, null];
+const HAT_TINT = [null, 'col_d64545', 'Beanie', 'col_8a5a2b', 'col_ff5da2', null, null]; // (the part of the hand-made hat that takes it)
 export const HAIR_STYLES = ['Short', 'Long', 'Bun', 'Curly', 'Ponytail', 'Buzz', 'Balding', 'Messy', 'Neat', 'Slicked back', 'Spiky', 'Very spiky',
   'Longish', 'High ponytail', 'Low ponytail'];
 /** Clothes (free). Tops with an open front show an undershirt in the `inner` colour (the cardigan brings its own: `inner`). */
@@ -26,7 +31,7 @@ export const CLOTHES = {
   shoes: [{ name: 'Sneakers', icon: '👟' }, { name: 'Boots', icon: '🥾', boots: true }, { name: 'Loafers', icon: '👞', low: true }],
 };
 export const DEFAULT_LOOK = { skin: 1, hair: 1, shirt: 0, pants: 0, style: 0, hat: 0, glasses: 0, face: 0,
-  form: 0, build: 0, height: 0, top: 0, inner: 1, bottom: 0, shoes: 0, shoeColor: 0, earrings: 0 };
+  form: 0, build: 0, height: 0, top: 0, inner: 1, bottom: 0, shoes: 0, shoeColor: 0, earrings: 0, hatColor: 0 };
 /** Accessories you buy in the wardrobe shop. Index 0 is always "none" (free). */
 export const ACCESSORIES = {
   hat: [
@@ -50,7 +55,7 @@ export function sanitizeLook(l) {
   const int = (k, lo, hi) => { const v = Math.round(+l[k]); if (Number.isFinite(v) && v >= lo && v <= hi) out[k] = v; };
   int('form', 0, 1); int('build', -2, 2); int('height', -2, 2); int('earrings', 0, 1);
   int('top', 0, CLOTHES.top.length - 1); int('bottom', 0, CLOTHES.bottom.length - 1); int('shoes', 0, CLOTHES.shoes.length - 1);
-  int('inner', 0, PALETTE.shirt.length - 1); int('shoeColor', 0, PALETTE.shoes.length - 1); int('suit', 0, 1);
+  int('inner', 0, PALETTE.shirt.length - 1); int('shoeColor', 0, PALETTE.shoes.length - 1); int('suit', 0, 1); int('hatColor', 0, PALETTE.hat.length);
   for (const k of Object.keys(ACCESSORIES)) { const v = l[k] | 0; if (v >= 0 && v < ACCESSORIES[k].length) out[k] = v; }
   return out;
 }
@@ -80,10 +85,11 @@ const HAIR_KIT = ['Hair', 'Hair_Long', 'Hair_Bun', 'Hair_Curly', 'Hair_Ponytail'
   'Hair_Spikes', 'Hair_SpikesLong', 'Hair_Longish', 'Hair_HighPonytail', 'Hair_LowPonytail'];
 const HAT_KIT = [null, 'Hat_Cap', 'Beanie', 'Hat_Cowboy', 'Hat_Party', 'Hat_Tinfoil', 'Hat_Crown'];
 // Under a hat some hair would stick through it: it's worn as the nearest style that fits instead (by HAIR_STYLES index), for
-// as long as the hat's on. Hats that cover the scalp (cap, beanie, cowboy, tinfoil, the police helmet) and ones that sit on top
+// as long as the hat's on. Hats that cover the scalp (cap, beanie, tinfoil, the police helmet) and ones that sit on top
 // (party hat, crown). Checked one by one: curls, spikes, a bun or a high ponytail poke out; the old ponytail runs down outside.
-const UNDER_HAT = { 2: 14, 3: 0, 4: 14, 5: 6, 10: 7, 11: 7, 13: 14 }, UNDER_TOP_HAT = { 3: 0, 11: 10, 13: 14 };
-const hatHair = (style, hat, police) => (police || [1, 2, 3, 5].includes(hat) ? UNDER_HAT : [4, 6].includes(hat) ? UNDER_TOP_HAT : {})[style] ?? style;
+// (Hair that looks fine under one stays: the cowboy hat sits high, so only curls and long spikes go.)
+const UNDER_HAT = { 2: 14, 3: 0, 4: 14, 5: 6, 10: 7, 11: 7, 13: 14 }, UNDER_COWBOY = { 3: 0, 11: 10 }, UNDER_TOP_HAT = { 3: 0, 11: 10, 13: 14 };
+const hatHair = (style, hat, police) => (police || [1, 2, 5].includes(hat) ? UNDER_HAT : hat === 3 ? UNDER_COWBOY : [4, 6].includes(hat) ? UNDER_TOP_HAT : {})[style] ?? style;
 const FACE_KIT = [null, 'Face_Mustache', 'Face_Beard', null, 'Face_BeardLong']; // (by ACCESSORIES.face index: hair coloured; stubble stays drawn)
 // The hand-made clothes on the newer body (by CLOTHES index; null = the body's own Shirt / Pants / shoes). A top is worn
 // over the Shirt (which shows down an open front, in the "Underneath" colour); trousers and shoes replace the body's own.
@@ -189,7 +195,7 @@ export class Avatar {
     this.root.userData.ink = true; // (people get the ink outline: see graphics.js)
     this.pose = new THREE.Group();
     this.root.add(this.pose);
-    this.m = { skin: std('#fff'), hair: std('#fff'),  shirt: std('#fff'), pants: std('#fff'), dark: std('#2a2a2a'), shoe: std('#3a3a3a') };
+    this.m = { skin: std('#fff'), hair: std('#fff'),  shirt: std('#fff'), pants: std('#fff'), dark: std('#2a2a2a'), shoe: std('#3a3a3a'), hat: std('#fff') };
 
     // Legs (pivot at hips)
     this.hip = new THREE.Group(); this.hip.position.y = HIP; this.pose.add(this.hip);
@@ -383,12 +389,12 @@ export class Avatar {
       const pivot = new THREE.Group(); frame.add(pivot);
       frame.updateMatrixWorld(true); pivot.position.copy(frame.worldToLocal(mesh.getWorldPosition(new THREE.Vector3())));
       pivot.updateMatrixWorld(true); pivot.attach(mesh);
-      mesh.traverse(m => { if (m.isMesh) { m.material = mat || kitMat(m.material.name); m.castShadow = mat !== BROW_MAT && mat !== this.m.dark; } });
+      mesh.traverse(m => { if (m.isMesh) { m.material = (typeof mat === 'function' ? mat(m.material.name) : mat) || kitMat(m.material.name); m.castShadow = mat !== BROW_MAT && mat !== this.m.dark; } });
       return pivot;
     };
     // hair styles (by look.style) and hats (by look.hat), where there's a hand-made one
     const piece = (n, mat) => { const o = find(n); return o ? hang(o, mat) : null; };
-    this.kit = { hair: HAIR_KIT.map(n => piece(n, this.m.hair)), hats: HAT_KIT.map(n => n && piece(n, null)), face: FACE_KIT.map(n => n && piece(n, this.m.hair)) };
+    this.kit = { hair: HAIR_KIT.map(n => piece(n, this.m.hair)), hats: HAT_KIT.map((n, i) => n && piece(n, (name) => name === HAT_TINT[i] ? this.m.hat : null)), face: FACE_KIT.map(n => n && piece(n, this.m.hair)) };
     // brows: they still go up and tilt with the mood (see updateFace), about their own middles
     for (const b of this.brows) b.removeFromParent();
     this.brows = ['Eyebrow_L', 'Eyebrow_R'].map(n => { const p = hang(find(n), BROW_MAT); p.userData.sx = Math.sign(p.position.x); p.position.z += 0.012; return p; }); // (a touch forward: cross brows dip over the lids)
@@ -403,7 +409,9 @@ export class Avatar {
   /** Which hand-made hair, hat and facial hair are on (the hair as it fits under the hat: see hatHair). */
   showKit() {
     if (!this.kit) return;
-    const hat = this.bare ? 0 : this.look.hat, style = hatHair(this.look.style, hat, this.costume === 'police' && !this.bare);
+    const hat = this.bare ? 0 : this.look.hat, hc = this.look.hatColor;
+    if (HAT_COLOR[hat]) this.m.hat.color.set(hc ? PALETTE.hat[hc - 1] : HAT_COLOR[hat]);
+    const style = hatHair(this.look.style, hat, this.costume === 'police' && !this.bare);
     this.kit.hair.forEach((p, i) => p && (p.visible = i === style));
     this.kit.hats.forEach((p, i) => p && (p.visible = i === hat));
     this.kit.face.forEach((p, i) => p && (p.visible = i === this.look.face));

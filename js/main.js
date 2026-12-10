@@ -15,7 +15,7 @@ import { VISITS, VISITORS, STORY_LINES, CALLS, pickVisit, sanitizeVis } from './
 import { World, CATALOG, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, UPPER_CHARS, ACTION_ICONS, W, H, OX, OZ, BASE_H,
   tileCenter, tileToWorld, worldToTile, LEVEL_H, MAX_LEVELS, setSeasonLook, openingEdge, WALL_FINISHES, isLow, SHADOW_LAYER, footprint } from './world.js';
 import { findPath } from './path.js';
-import { Avatar, PALETTE, HAIR_STYLES, DEFAULT_LOOK, ACCESSORIES, CLOTHES, sanitizeLook } from './avatar.js';
+import { Avatar, PALETTE, HAIR_STYLES, DEFAULT_LOOK, ACCESSORIES, CLOTHES, HAT_COLOR, sanitizeLook } from './avatar.js';
 import { BuildMode } from './build.js';
 import { Sky, gameTime, formatClock, DAY_MS } from './sky.js';
 import { Weather, weatherAt, forecast, SEASON_TINT, SEASON_DAYS } from './weather.js';
@@ -4696,7 +4696,7 @@ const CREATOR = {
     tops: { label: 'Tops', key: 'top', options: CLOTHES.top, color: ['shirt', 'Colour'], color2: ['inner', 'Underneath'] },
     bottoms: { label: 'Bottoms', key: 'bottom', options: CLOTHES.bottom, color: ['pants', 'Colour'] },
     shoes: { label: 'Shoes', key: 'shoes', options: CLOTHES.shoes, color: ['shoeColor', 'Colour'] },
-    extras: { label: 'Extras', key: 'hat', shop: true, icons: ['🙂', '🧢', '🧶', '🤠', '🥳', '🛸', '👑'] },
+    extras: { label: 'Extras', key: 'hat', shop: true, icons: ['🙂', '🧢', '🧶', '🤠', '🥳', '🛸', '👑'], color: ['hatColor', 'Colour'] },
   } },
 };
 const COLOR_SETS = { skin: PALETTE.skin, hair: PALETTE.hair, shirt: PALETTE.shirt, inner: PALETTE.shirt, pants: PALETTE.pants, shoeColor: PALETTE.shoes };
@@ -4758,10 +4758,11 @@ function renderCreator() {
     cards.appendChild(b);
   }
   const colors = $('ccColors'); colors.replaceChildren();
-  for (const c of sub.key === 'top' && me.look.suit ? [] : [sub.color, sub.key === 'top' && CLOTHES.top[me.look.top].open ? sub.color2 : null]) { // (the suit comes in the one colour: his)
+  const noColor = (sub.key === 'top' && me.look.suit) || (sub.key === 'hat' && !(HAT_COLOR[me.look.hat] && canWear('hat', me.look.hat))); // (the suit comes in the one colour: his; a hat only once it's on)
+  for (const c of noColor ? [] : [sub.color, sub.key === 'top' && CLOTHES.top[me.look.top].open ? sub.color2 : null]) {
     if (!c) continue;
     const [key, label] = c, row = mk('div', 'row');
-    COLOR_SETS[key].forEach((col, i) => {
+    (key === 'hatColor' ? [HAT_COLOR[me.look.hat], ...PALETTE.hat] : COLOR_SETS[key]).forEach((col, i) => { // (a hat's first: its own colour)
       const b = mk('button', 'swatch' + (me.look[key] === i ? ' sel' : '')); b.type = 'button';
       b.style.background = col; b.setAttribute('aria-label', `${label} ${i + 1}`);
       b.addEventListener('click', () => { me.look[key] = i; applyLook(); });
@@ -4806,7 +4807,7 @@ $('randomBtn').addEventListener('click', () => {
   const gear = (k) => { const own = ACCESSORIES[k].map((_, i) => i).filter(i => canWear(k, i)); return own[r(own.length)]; };
   me.look = { ...me.look, form: r(2), build: r(5) - 2, height: r(5) - 2, skin: r(PALETTE.skin.length), hair: r(PALETTE.hair.length), style: r(HAIR_STYLES.length),
     shirt: r(PALETTE.shirt.length), inner: r(PALETTE.shirt.length), pants: r(PALETTE.pants.length), top: r(CLOTHES.top.length), bottom: r(CLOTHES.bottom.length),
-    shoes: r(CLOTHES.shoes.length), shoeColor: r(PALETTE.shoes.length), earrings: r(3) === 0 ? 1 : 0, hat: gear('hat'), glasses: gear('glasses'), face: gear('face') };
+    shoes: r(CLOTHES.shoes.length), shoeColor: r(PALETTE.shoes.length), earrings: r(3) === 0 ? 1 : 0, hatColor: r(PALETTE.hat.length + 1), hat: gear('hat'), glasses: gear('glasses'), face: gear('face') };
   applyLook();
 });
 $('ccRotL').addEventListener('click', () => { me.avatar.targetYaw += Math.PI / 4; });

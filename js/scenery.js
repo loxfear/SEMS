@@ -7,6 +7,7 @@ import { W, H, mergeStatic, SHADOW_LAYER } from './world.js';
 import { TEX, painted } from './textures.js';
 import { treeGeometry, bushGeometry } from './trees.js';
 import { tuftMesh, tuftMaterial } from './tufts.js';
+import { Traffic } from './traffic.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const HALF_W = W / 2, HALF_H = H / 2;
@@ -209,6 +210,7 @@ export class Scenery {
 
     // A street along the front of the lot (where the bus stops)
     const roadZ = HALF_H + 3.2;
+    this.traffic = new Traffic(this.group, roadZ); // (cars going past now and then)
     // (its painted texture, 6 m of it, comes in below: grey until then; with a map from the start so it isn't merged away)
     const roadMat = noOutline(mat('#5b5d63', { map: blankTex() }));
     const road = new THREE.Mesh(new THREE.PlaneGeometry(320, 4.4), roadMat);
@@ -373,6 +375,7 @@ export class Scenery {
     this.tufts.color.copy(this.ground.material.color); // (the same as the ground under them)
   }
   setNight(night) {
+    this.traffic.setNight(night);
     for (const g of this.windows) g.emissiveIntensity = night ? 0.9 : 0;
     LAMP.emissiveIntensity = night ? 0.9 : 0; this.pools.color.setScalar(night ? 0.6 : 0); // (black: no light at all)
   }

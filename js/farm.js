@@ -167,7 +167,8 @@ export const thirsty = (g, now = Date.now()) => grown(g, now) < 1 && g.w < 3 && 
 export const watered = (g) => ({ ...g, w: g.w + 1, d: g.d * 0.88 });
 
 /** The cops, when you've been selling too openly. (Same shape as the life events.) */
-export const RAID = { id: 'raid', icon: '🚓', title: 'Officer Dunk is at the door', text: "\"We've had reports of a smell. And of Gary, floating.\" He's looking past you. He's looking at the pots.", choices: [
+export const RAID = { id: 'raid', icon: '🚓', title: 'Officer Dunk is at the door', text: "\"We've had reports of a smell. And of Gary, floating.\" He's sniffing. If nobody answers, he's letting himself in for a look round.", choices: [
+  { icon: '🚪', label: '"Have a look round, officer"', win: { search: true } }, // (he searches room by room: see grow.js)
   { icon: '🚽', label: 'Flush the lot', win: { text: "All gone. The sewer rats are having the best night of their lives.", flush: true, heat: -100 } },
   { icon: '🪙', label: 'A donation to the police ball', cost: 150, win: { text: "There is no police ball. There is now a police jet ski.", heat: -60 } },
   { icon: '😎', label: '"It\'s oregano, officer"', skill: 'charisma', odds: 0.35, win: { text: 'He put it on a pizza. He has not blinked since.', heat: -70, mood: 'smug' }, lose: { text: "Evidence bag, 🪙200 fine, and he kept the pizza.", money: -200, flush: true, heat: -60, mood: 'robbed' } },

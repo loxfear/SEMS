@@ -40,6 +40,7 @@ import { TROPHIES, trophyTitle, sanitizeTrophies, countTrophies } from './trophi
 import { STEPS, sanitizeStep } from './steps.js';
 import { Pointer } from './pointer.js';
 import { CROPS, MIXERS, ADDS, EFFECTS, MAX_ADDS, MIX_MAX, POO_MAX, DEAL_MAX, product, fxIcons, nameIdeas, useNames, sanitizeFarm, grown, thirsty, watered, RAID, DEAL_LINES, newOrder, ORDER_LINES, DAVE_AFTER, DAVE_MAX, DAVE_MS, DAVE_CUT } from './farm.js';
+import { smellReport, sameRoomHas, search as dunkLooks } from './grow.js';
 import { plantGame, harvestGame, waterGame, mixGame, seriesGame, runFarmGame } from './farmgames.js';
 import { LEAVINGS, LEFT_MAX, SNITCH, SNITCH_LINES } from './doorstep.js';
 import { pushState, enablePush, disablePush, refreshPush, notifyAway } from './push.js';
@@ -133,6 +134,7 @@ controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }; // t
 
 const sky = new Sky(scene, sun, hemi);
 const world = new World(scene);
+world.lockedOut = () => { try { return !(room === homeLot() || (room.startsWith('home-') && me.friends?.[room.slice(5)])); } catch { return false; } }; // locked doors: only you, and friends (they have a key). (try: it can be asked before the game is set up)
 const weather = new Weather(scene, sun, hemi);
 setSeasonLook(weather.state.season.id); // (before anything is built: trees and grass come out in the season's colours)
 const scenery = new Scenery(scene);
@@ -679,9 +681,8 @@ function eventTick() {
     if (now > event.until && !(event.open && !$('menu').hidden)) {
       const raid = event.def === RAID; endEvent();
       if (raid) { // pretending you're out doesn't work
-        for (const k of Object.keys(me.farm.stash)) if (!product(k).legal) delete me.farm.stash[k];
-        setHeat(heat() - 40); saveProfile();
-        toast('🚓 Nobody answered, so Officer Dunk used the window. He took the stash and a yoghurt.', 6000);
+        const text = dunkSearch('Nobody answered, so Officer Dunk let himself in. '); saveProfile();
+        openMenu(`${RAID.icon} ${RAID.title}`, [{ icon: '👍', label: 'OK', run: closeMenu }], innerWidth / 2, innerHeight / 2, text);
       }
     }
     return;
@@ -733,7 +734,7 @@ function chooseEvent(def, c, odds) {
   const gs = event.visit?.gs || null, who = gs?.[0]?.def;
   closeMenu(); endEvent(); goalEvent('event');
   const won = Math.random() < odds, r = won ? c.win : c.lose;
-  let text = visitText(r.text, who);
+  let text = r.search ? dunkSearch() : visitText(r.text, who);
   if (r.present) { // (a parcel: one of the doorstep presents, from nobody in particular)
     const d = pickOne(Object.values(LEAVINGS).filter(x => x.got));
     text = `${d.icon} Inside: ${d.label.replace(/^"?A present"?: /, '')}. ${d.got.text}`; unwrap(d.got);
@@ -1142,7 +1143,7 @@ const plant = (uid, k) => {
   if (me.money < CROPS[k].seed) { toast(`Seeds are 🪙${CROPS[k].seed}. You have 🪙${me.money}.`, 3000); return; }
   tend(uid, 'farmplant', `Plant ${CROPS[k].name.toLowerCase()}`, CROPS[k].icon, 3, (it, clean) => {
     if (it.g || !pay(CROPS[k].seed, 'Seeds')) return;
-    const lamp = world.nearestOfType('growlamp', it.center, 2.6);
+    const lamp = world.nearestOfType('growlamp', it.center, 2.6) || sameRoomHas(world, it, 'ceilgrow');
     setPlant(it, { c: k, t: Date.now(), d: CROPS[k].min * (lamp ? 0.75 : 1) * (clean ? 0.85 : 1), w: 0 });
     if (clean) toast(`${CROPS[k].icon} Planted perfectly: it'll grow a bit faster.`, 3000);
   }, () => [`🌱 Planting ${CROPS[k].name.toLowerCase()}`, plantGame, { crop: CROPS[k] }]);
@@ -1340,14 +1341,43 @@ $('clock').addEventListener('click', () => {
   const w = weather.state, n = forecast(), d = ((w.day - 1) % SEASON_DAYS) + 1;
   toast(`${w.season.icon} ${w.season.name}, day ${d} of ${SEASON_DAYS} · ${w.icon} ${w.name} now${n.id !== w.id ? `, ${n.icon} ${n.name.toLowerCase()} later` : ', and later too'}`, 4500);
 });
+/** Plants whose smell gets out of the house (a window, an open doorway, out in the garden) slowly bring the cops'
+ *  interest up; plants shut in a room behind doors, or under an extractor fan, don't (see grow.js). */
+let smellAt = 0, smellTold = false;
+function smellTick() {
+  const now = performance.now();
+  if (now < smellAt) return;
+  smellAt = now + 20000;
+  const { leaking } = smellReport(world);
+  if (!leaking) return;
+  setHeat(heat() + Math.min(12, leaking) * 0.12);
+  if (!smellTold && leaking >= 2) {
+    smellTold = true;
+    toast("🤢 You can smell the plants from the street. Shut them in a room with no windows, or get an 🌀 extractor fan.", 6000);
+  }
+}
+/** Officer Dunk has a look round (see grow.js). Takes whatever plants he finds, and fines you; returns what happened. */
+function dunkSearch(intro = '') {
+  const h = heat(), { found, rooms, stopped } = dunkLooks(world, h);
+  if (!found.length) {
+    setHeat(h - 60);
+    return `${intro}He searched ${rooms === 1 ? 'one room' : `${rooms} rooms`}${stopped ? `, then gave up at the ${stopped.name.toLowerCase()}` : ''}. "Smells like... oregano." He left. He took a biscuit.`;
+  }
+  for (const it of found) setPlant(it, null);
+  const fine = Math.min(me.money, 200); if (fine) addMoney(-fine);
+  setHeat(h - 50);
+  return `${intro}He found ${found.length === 1 ? 'a plant' : `${found.length} plants`}${rooms ? ` after searching ${rooms === 1 ? 'one room' : `${rooms} rooms`}` : ' in the garden'}. Evidence bag${fine ? `, 🪙${fine} fine` : ''} and a very long look.`;
+}
 function farmTick() {
   const now = performance.now(), f = me.farm;
   if (now < farmAt || creatorOpen) return;
   farmAt = now + 4000;
   weatherTick();
   if (room === homeLot() && !build.active) {
-    const dry = [...world.items.values()].find(i => i.g && thirsty(i.g) && world.nearestOfType('sprinkler', i.center, 2.9));
+    const map = world.houseMap(); // (drip lines water every pot in their room)
+    const dry = [...world.items.values()].find(i => i.g && thirsty(i.g) && (world.nearestOfType('sprinkler', i.center, 2.9) || sameRoomHas(world, i, 'dripline', map)));
     if (dry) setPlant(dry, watered(dry.g));
+    smellTick();
   }
   if (f.dave && Date.now() >= f.dave.at && !daveWalk) { // back with the money: he brings it round (when you're home to answer the door)
     const pay = () => {

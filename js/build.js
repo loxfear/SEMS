@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CATALOG, CATEGORIES, FACES, FLOOR_TYPES, CHUNK, LAND_PRICE, W, H, buildModel, footprint, halfMask, tileToWorld, LEVEL_H, MAX_LEVELS, ROOF_STYLES, ROOF_COLORS, WALL_FINISHES, isLow, paintable, PAINTS } from './world.js';
+import { CATALOG, CATEGORIES, FACES, FLOOR_TYPES, CHUNK, LAND_PRICE, W, H, buildModel, footprint, halfMask, tileToWorld, LEVEL_H, MAX_LEVELS, ROOF_STYLES, ROOF_COLORS, WALL_FINISHES, isLow, paintable, PAINTS, LOCKS, lockable } from './world.js';
 
 const $ = (id) => document.getElementById(id);
 const newUid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -289,10 +289,25 @@ export class BuildMode {
         : p.moving ? 'Tap the floor to move it' : `Tap the floor to move it · 🪙${CATALOG[p.type].price}`));
       btn('⟳ Rotate', () => this.rotatePlacing());
       if (it && paintable(it.def)) btn('🎨 Colour', () => { this.cancelPlacing(); this.select(it.uid); this.painting = true; this.renderCtx(); });
+      if (it && lockable(it.def)) btn(it.lk ? `${LOCKS[it.lk].icon} Lock` : '🔒 Lock', () => { this.cancelPlacing(); this.select(it.uid); this.locking = true; this.renderCtx(); });
       btn('✓ Place', () => this.confirmPlacing(), 'go');
       // picking furniture up starts a move, so selling lives here too
       if (it) btn(it.def.junk ? `🗑 Dumpster 🪙${it.def.haul}` : `🗑 Sell 🪙${Math.round(it.def.price * REFUND)}`, () => { this.cancelPlacing(); this.selected = it.uid; this.deleteSelected(); }, 'bad');
       btn('✕', () => this.cancelPlacing());
+    } else if (this.selected && this.locking) { // which lock on this door: harder to get through, the more it costs
+      const it = this.world.items.get(this.selected);
+      if (!it) { this.locking = false; return this.renderCtx(); }
+      hint(`🔒 ${it.name}: only you and your friends get through. Slows the cops down.`);
+      LOCKS.forEach((L, i) => {
+        const on = (it.lk | 0) === i;
+        btn(L ? `${L.icon} ${L.name}${on ? '' : ` 🪙${L.price}`}` : '🔓 No lock', () => {
+          if (on) return;
+          if (L && !this.pay(L.price, L.name)) return;
+          this.commit({ op: 'put', item: { uid: it.uid, type: it.type, x: it.x, z: it.z, face: it.face, l: it.l || 0, lk: i, ...(it.h ? { h: it.h } : {}) } });
+          this.select(it.uid); this.locking = true; this.renderCtx();
+        }, on ? 'go' : '');
+      });
+      btn('✓ Done', () => { this.locking = false; this.renderCtx(); }, 'go');
     } else if (this.selected && this.painting) { // picking its colour: tap a colour and it changes straight away
       const it = this.world.items.get(this.selected);
       if (!it) { this.painting = false; return this.renderCtx(); }
@@ -481,7 +496,7 @@ export class BuildMode {
   // ----- selection -----
   select(uid) {
     const it = this.world.items.get(uid); if (!it) return;
-    if (uid !== this.selected) this.painting = false;
+    if (uid !== this.selected) this.painting = this.locking = false;
     this.selected = uid;
     this.showFoot(it.x, it.z, it.w, it.d, SEL, it.h);
     this.renderCtx();
@@ -493,7 +508,7 @@ export class BuildMode {
     this.select(it.uid);
   }
   deselect() {
-    this.painting = false;
+    this.painting = this.locking = false;
     if (!this.selected) return;
     this.selected = null; this.foot.visible = false; this.renderCtx();
   }

@@ -198,6 +198,9 @@ export const CATALOG = {
   patch: { name: 'Veg patch', icon: '🥕', cat: 'farm', grow: 0.12, use: SIT_AROUND, actions: [{ id: 'farm', label: 'Tend it', icon: '🌱', menu: true }] },
   growlamp: { name: 'Grow lamp (25% faster nearby)', icon: '💜', cat: 'farm', light: 1.5 },
   sprinkler: { name: 'Sprinkler (waters nearby pots)', icon: '🚿', cat: 'farm' },
+  ceilgrow: { name: 'Grow light panel (the whole room grows 25% faster)', icon: '💜', cat: 'farm', light: 1.6, ceiling: true, block: false },
+  dripline: { name: 'Drip line (waters every pot in the room)', icon: '💧', cat: 'farm', ceiling: true, block: false },
+  extractor: { name: 'Extractor fan (hides the smell of 4 plants)', icon: '🌀', cat: 'farm', ceiling: true, block: false },
   mixtable: { name: 'Mixing table', icon: '⚗️', cat: 'farm', actions: [{ id: 'mix', label: 'Mix something', icon: '⚗️', menu: true }] },
   // Pub things (the ones with menus are handled in main.js; see pub.js)
   bar: { name: 'Bar', icon: '🍻', cat: 'hobby', row: true, use: [[0, 1], [1, 1], [-1, 1], [2, 1], [-2, 1]], actions: [{ id: 'pubdrink', label: 'See what they have', icon: '🍺' }] },
@@ -258,7 +261,7 @@ export const CATALOG = {
   // Doors and windows go into a wall: they sit on the edge behind the tile they're placed on
   door: { name: 'Door', icon: '🚪', cat: 'openings', opening: 'door', block: false },
   doubledoor: { name: 'Double door', icon: '🚪', cat: 'openings', opening: 'door', w: 2, block: false },
-  archway: { name: 'Open doorway', icon: '⛩️', cat: 'openings', opening: 'door', block: false },
+  archway: { name: 'Open doorway', open: true, icon: '⛩️', cat: 'openings', opening: 'door', block: false },
   window: { name: 'Window', icon: '🪟', cat: 'openings', opening: 'window', block: false },
   bigwindow: { name: 'Picture window', icon: '🖼️', cat: 'openings', opening: 'window', block: false },
   frontdoor: { name: 'Posh front door', icon: '🚪', cat: 'openings', opening: 'door', block: false },
@@ -324,7 +327,7 @@ for (const [base, [name, fixLabel, extra]] of Object.entries(BROKEN)) {
     actions: [{ id: 'repair', label: `${fixLabel} · 🪙${cost} when done`, icon: '🔧', anim: 'use', dur: 14, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost }, ...(extra ? [extra] : [])],
   };
 }
-const PRICES = {ceilinglight: 40, doubledoor: 210, gnome: 45, parcel: 0, doornote: 0, firebag: 0, pot: 60, patch: 45, growlamp: 140, sprinkler: 120, bar: 180, bartaps: 350, barshelf: 160, barstool: 60, fruit: 900, dartboard: 90, karaoke: 600, pooltable: 700, pubsign: 120, mixtable: 300, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, frontdoor: 320, fencegate: 60, frenchdoors: 520, glassdoor: 600, tallwindow: 180, roundwindow: 150, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
+const PRICES = {ceilgrow: 260, dripline: 180, extractor: 220, ceilinglight: 40, doubledoor: 210, gnome: 45, parcel: 0, doornote: 0, firebag: 0, pot: 60, patch: 45, growlamp: 140, sprinkler: 120, bar: 180, bartaps: 350, barshelf: 160, barstool: 60, fruit: 900, dartboard: 90, karaoke: 600, pooltable: 700, pubsign: 120, mixtable: 300, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, frontdoor: 320, fencegate: 60, frenchdoors: 520, glassdoor: 600, tallwindow: 180, roundwindow: 150, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
 for (const [type, def] of Object.entries(CATALOG)) {
   def.price = PRICES[type] ?? def.price;
   def.price ??= 50;
@@ -418,6 +421,17 @@ export function halfSpan(x, z, w, d, h = 0) {
   const x0 = x * 2 + (h & 1), z0 = z * 2 + ((h >> 1) & 1);
   return [x0, z0, x0 + w * 2, z0 + d * 2];
 }
+/** Locks for doors (and garden gates): item.lk is the index. cost = how much of Officer Dunk's patience it eats when he
+ *  searches the house (Infinity: he can't get through at all unless your heat is sky-high, see grow.js). */
+export const LOCKS = [
+  null,
+  { name: 'Latch', icon: '🔩', price: 40, cost: 1, color: '#a7a9a6' },
+  { name: 'Padlock', icon: '🔒', price: 120, cost: 3, color: '#c9a24a' },
+  { name: 'Deadbolt', icon: '🔐', price: 300, cost: 5, color: '#7f817e' },
+  { name: 'Steel door with keypad', icon: '🔢', price: 900, cost: Infinity, color: '#5a5a60' },
+];
+/** Doors you can put a lock on (not an open doorway). */
+export const lockable = (def) => !!def && def.opening === 'door' && !def.open;
 export function sanitizeItem(p) {
   if (!p || typeof p !== 'object' || !CATALOG[p.type] || !FACE_YAW.hasOwnProperty(p.face)) return null;
   const x = p.x | 0, z = p.z | 0;
@@ -430,6 +444,7 @@ export function sanitizeItem(p) {
   if (h) out.h = h;
   if (typeof p.k === 'string' && paintable(CATALOG[p.type])) { const k = p.k.toLowerCase(); if (k === '' || PAINT_RE.test(k)) out.k = k; } // its colour
   if (CATALOG[p.type].grow && p.g !== undefined) out.g = sanitizePlant(p.g); // what's growing in it (null = nothing)
+  if (p.lk !== undefined && lockable(CATALOG[p.type])) out.lk = Math.max(0, Math.min(LOCKS.length - 1, p.lk | 0)); // its lock (0: none)
   const b = CATALOG[p.type].left && sanitizeLeft(p.b); // who left it on the doorstep
   if (b) out.b = b;
   return out;
@@ -749,6 +764,25 @@ const BUILDERS = {
     box(g, 0.94, 0.12, 0.94, '#8a5a3a', 0, 0.06, 0);
     box(g, 0.82, 0.04, 0.82, '#4a3325', 0, 0.12, 0);
     for (const x of [-0.25, 0, 0.25]) box(g, 0.1, 0.03, 0.74, '#5a4030', x, 0.145, 0);
+  },
+  ceilgrow(g) { // a panel of purple LEDs on two chains
+    for (const x of [-0.3, 0.3]) cyl(g, 0.01, 0.01, 0.3, '#333', x, 2.2, 0, 6);
+    box(g, 0.84, 0.06, 0.42, '#2c2c30', 0, 2.03, 0);
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.015, 0.36), toon({ color: '#d9a8ff', emissive: '#c77dff', emissiveIntensity: 0.9 }));
+    led.position.set(0, 1.995, 0); g.add(led);
+    cyl(g, 0.32, 0.32, 0.02, '#c77dff', 0, 0.02, 0, 16); // (a ring on the floor, so you can see where it is from above)
+  },
+  dripline(g) { // a black hose along the ceiling with drippers hanging off it
+    cyl(g, 0.025, 0.025, 0.96, '#222', 0, 2.25, 0, 8).rotation.z = Math.PI / 2;
+    for (const x of [-0.36, -0.12, 0.12, 0.36]) { cyl(g, 0.006, 0.006, 0.3, '#222', x, 2.1, 0, 4); blob(g, 0.025, '#5b93b8', x, 1.94, 0, 1); }
+    cyl(g, 0.32, 0.32, 0.02, '#5b93b8', 0, 0.02, 0, 16);
+  },
+  extractor(g) { // a round fan in a grey housing, with a fat duct up through the ceiling
+    cyl(g, 0.16, 0.16, 0.25, '#9aa0a6', 0, 2.27, 0, 14);
+    cyl(g, 0.26, 0.26, 0.12, '#7f817e', 0, 2.08, 0, 18);
+    cyl(g, 0.22, 0.22, 0.02, '#2c2c30', 0, 2.015, 0, 18);
+    for (let i = 0; i < 3; i++) box(g, 0.36, 0.015, 0.07, '#cfc6b2', 0, 2.0, 0).rotation.y = i * Math.PI / 3;
+    cyl(g, 0.32, 0.32, 0.02, '#a7a9a6', 0, 0.02, 0, 16);
   },
   growlamp(g) {
     cyl(g, 0.14, 0.16, 0.04, '#333', 0, 0.02, 0, 14);
@@ -1639,7 +1673,7 @@ export class World {
       v: 2, rev: this.rev, meta: this.meta,
       tiles: g.tiles.map(r => r.join('')),
       walls: wallsToStrings(g.walls, W, H),
-      items: [...this.items.values()].map(({ uid, type, x, z, face, l, g, b, h, k }) => ({ uid, type, x, z, face, ...(h ? { h } : {}), ...(k ? { k } : {}), ...(l ? { l } : {}), ...(g ? { g } : {}), ...(b ? { b } : {}) })),
+      items: [...this.items.values()].map(({ uid, type, x, z, face, l, g, b, h, k, lk }) => ({ uid, type, x, z, face, ...(h ? { h } : {}), ...(k ? { k } : {}), ...(lk ? { lk } : {}), ...(l ? { l } : {}), ...(g ? { g } : {}), ...(b ? { b } : {}) })),
       ...(top > 0 ? { floors: this.levels.slice(1, top + 1).map(f => ({ tiles: f.tiles.map(r => r.join('')), walls: wallsToStrings(f.walls, W, H) })) } : {}),
       ...(this.roof ? { roof: this.roof } : {}),
     };
@@ -1667,6 +1701,7 @@ export class World {
     if (p.g === undefined && old?.g && old.type === p.type) p.g = old.g; // moving a pot moves the plant
     if (!p.b && old?.b && old.type === p.type) p.b = old.b;
     if (p.k === undefined && old?.k && old.type === p.type) p.k = old.k; // (moving it doesn't change its colour; k: '' does)
+    if (p.lk === undefined && old?.lk && old.type === p.type) p.lk = old.lk; // (nor its lock; lk: 0 takes it off)
     if (this.items.has(p.uid)) this._removeGroup(p.uid);
     this._add(p);
     this.rebuildBlocking();
@@ -1708,7 +1743,10 @@ export class World {
     if (!wallBetween(this.walls, W, H, ax, az, bx, bz)) return false;
     if (!this.openings.size) return true;
     const e = ax === bx ? ['h', ax, Math.max(az, bz)] : ['v', Math.max(ax, bx), az];
-    return this.openingAt(...e)?.kind !== 'door';
+    const op = this.openingAt(...e);
+    if (op?.kind !== 'door') return true;
+    const lk = this.items.get(op.uid)?.lk; // a locked door is a wall to anyone without a key (see lockedOut)
+    return !!lk && !!this.lockedOut?.(lk);
   }
   /** The two tiles a wall segment separates. */
   wallSides(o, x, z) { return o === 'h' ? [[x, z - 1], [x, z]] : [[x - 1, z], [x, z]]; }
@@ -1957,6 +1995,49 @@ export class World {
       out[((l * TH + j) * TW + i) * 4 + 3] = Math.round(255 * (1 - FLOOR_SHADE * Math.min(1, occ[j * TW + i] * 2.5)));
     }
   }
+  /** The house as rooms and the ways between them (for smell and Officer Dunk's search, see grow.js).
+   *  rooms[i] = { l, tiles: [[x, z]...], windows }; roomAt(l, x, z) = its index or -1; links = { a, b, lk, open }
+   *  where b = -1 is outside, lk the lock on the door between them (0: none) and open = no door to shut (an open
+   *  doorway, a gap with no wall, stairs). */
+  houseMap() {
+    const rooms = [], maps = [], links = [], seen = new Set();
+    const link = (a, b, lk, open, key) => { if (seen.has(key)) return; seen.add(key); links.push({ a, b, lk, open }); };
+    this.levels.forEach((lvl, l) => this.onLevel(l, () => {
+      const map = new Int16Array(W * H).fill(-1); maps[l] = map;
+      const indoor = (x, z) => x >= 0 && z >= 0 && x < W && z < H && INDOOR.has(lvl.tiles[z]?.[x]) && (l === 0 || this.hasFloor(l, x, z));
+      const steps = (x, z) => [[x, z - 1, 'h', x, z], [x, z + 1, 'h', x, z + 1], [x - 1, z, 'v', x, z], [x + 1, z, 'v', x + 1, z]];
+      for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+        if (!indoor(x, z) || map[z * W + x] >= 0) continue;
+        const id = rooms.length, r = { l, tiles: [], windows: 0 }, stack = [[x, z]];
+        rooms.push(r); map[z * W + x] = id;
+        while (stack.length) {
+          const [cx, cz] = stack.pop(); r.tiles.push([cx, cz]);
+          for (const [nx, nz, o, ex, ez] of steps(cx, cz)) if (indoor(nx, nz) && map[nz * W + nx] < 0 && !this.hasWall(o, ex, ez)) { map[nz * W + nx] = id; stack.push([nx, nz]); }
+        }
+      }
+      for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+        const a = map[z * W + x]; if (a < 0) continue;
+        for (const [nx, nz, o, ex, ez] of steps(x, z)) {
+          const b = indoor(nx, nz) ? map[nz * W + nx] : -1;
+          if (b === a) continue;
+          const key = `${l}:${o}:${ex}:${ez}`;
+          if (!this.hasWall(o, ex, ez)) { link(a, b, 0, true, key); continue; } // (a gap: open to the garden, or a drop)
+          const op = this.openingAt(o, ex, ez), it = op && this.items.get(op.uid);
+          if (!it) continue;
+          if (op.kind === 'door') link(a, b, it.def.open ? 0 : it.lk | 0, !!it.def.open, key);
+          else if (b < 0) rooms[a].windows++;
+        }
+      }
+    }));
+    const roomAt = (l, x, z) => maps[l]?.[z * W + x] ?? -1;
+    for (const it of this.items.values()) { // stairs join a room to the one above
+      if (!it.stairs) continue;
+      const l = it.l || 0, [bx, bz] = it.stairs.bottom, [tx, tz] = it.stairs.top;
+      const a = roomAt(l, bx, bz), b = roomAt(l + 1, tx, tz);
+      if (a >= 0 && b >= 0) link(a, b, 0, true, 'stairs:' + it.uid);
+    }
+    return { rooms, links, roomAt };
+  }
   /** Something about the house changed: work the rooms out again next time. */
   lightChanged() { this.lightRev = (this.lightRev || 0) + 1; }
   _lightRooms(allLit) {
@@ -2118,6 +2199,13 @@ export class World {
       for (let a = o.parent; a && a !== g; a = a.parent) if (Object.keys(a.userData).length) return;
       o.userData.batch = true;
     });
+    if (p.lk && lockable(def) && LOCKS[p.lk]) { // the lock: on both sides, by the handle (a steel plate too for the keypad one)
+      const L = LOCKS[p.lk], lm = toon({ color: L.color }), hx = def.w / 2 - 0.22, hy = def.gate ? 0.75 : 1.02;
+      for (const sz of [-0.5 - 0.1, -0.5 + 0.1]) {
+        const m = new THREE.Mesh(unitBox, lm); m.scale.set(p.lk === 4 ? 0.13 : 0.08, p.lk === 4 ? 0.18 : 0.12, 0.05); m.position.set(hx, hy, sz); m.userData.upper = true; g.add(m); // (hidden when the walls are cut down, like the handle)
+        if (p.lk === 4) { const pl = new THREE.Mesh(unitBox, lm); pl.scale.set(def.w * 0.78, 1.7, 0.02); pl.position.set(0, 0.95, sz + Math.sign(sz + 0.5) * -0.035); pl.userData.upper = true; g.add(pl); }
+      }
+    }
     g.position.copy(center);
     g.rotation.y = yaw;
     if (def.spin) { // (trees: each turned its own way and a touch bigger or smaller, the same every time for that spot)
@@ -2153,7 +2241,7 @@ export class World {
 
     const leaves = []; g.traverse(o => { if (o.userData.leaf) leaves.push(o); });
     this.items.set(p.uid, {
-      uid: p.uid, type: p.type, x: p.x, z: p.z, face: p.face, w, d, l, h, k: p.k || '',
+      uid: p.uid, type: p.type, x: p.x, z: p.z, face: p.face, w, d, l, h, k: p.k || '', lk: p.lk | 0,
       def, name: def.name, actions: def.actions, center, useTiles, seat, seats, stairs, group: g, g: p.g || null, b: p.b || null, plant,
       door: leaves.length ? { leaves, at: toWorld(0, -0.5), t: 0 } : null,
     });

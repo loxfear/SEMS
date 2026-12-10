@@ -45,10 +45,11 @@ export const PROMO_SKILL = [1, 2, 4, 6];
 
 export function skillLevel(skills, key) { return Math.floor(skills[key] || 0); }
 
+const SKILL_PACE = 0.8; // (everything you learn: 20% slower than it was, so a 10 means something)
 /** Skill gain slows down as you get better. */
 export function addSkill(skills, key, amount) {
   const before = skillLevel(skills, key);
-  const v = Math.min(MAX_SKILL, (skills[key] || 0) + amount / (1 + before * 0.45));
+  const v = Math.min(MAX_SKILL, (skills[key] || 0) + SKILL_PACE * amount / (1 + before * 0.45));
   skills[key] = v;
   const after = Math.floor(v);
   return after > before ? after : 0;

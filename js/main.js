@@ -13,14 +13,15 @@ import { Neighbors, LOCALS, POSTIE } from './neighbors.js';
 import { Party, CRASHERS, COP, PARTY_COST, PARTY_MS, VERDICTS, VISIT_MOVES } from './party.js';
 import { VISITS, VISITORS, STORY_LINES, CALLS, pickVisit, sanitizeVis } from './visits.js';
 import { World, CATALOG, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, UPPER_CHARS, ACTION_ICONS, W, H, OX, OZ, BASE_H,
-  tileCenter, tileToWorld, worldToTile, LEVEL_H, MAX_LEVELS, setSeasonLook, openingEdge, WALL_FINISHES, isLow, SHADOW_LAYER, footprint } from './world.js';
+  tileCenter, tileToWorld, worldToTile, LEVEL_H, MAX_LEVELS, setSeasonLook, openingEdge, WALL_FINISHES, isLow, SHADOW_LAYER, footprint, canDeluxe, DELUXE_GAIN } from './world.js';
 import { findPath } from './path.js';
 import { Avatar, PALETTE, HAIR_STYLES, DEFAULT_LOOK, ACCESSORIES, CLOTHES, HAT_COLOR, sanitizeLook } from './avatar.js';
 import { BuildMode } from './build.js';
 import { Sky, gameTime, formatClock, DAY_MS } from './sky.js';
 import { Weather, weatherAt, forecast, SEASON_TINT, SEASON_DAYS } from './weather.js';
 import { SKILLS, CAREERS, PAY, PROMO_SKILL, SHIFT_HOURS, addSkill, skillLevel,
-  sanitizeCareerState, jobTitle } from './career.js';
+  sanitizeCareerState, jobTitle, MAX_SKILL } from './career.js';
+import { MASTERY, DISHES, PLATE_PRICE, PLATES_MAX, DOOR_STORIES, WEEK, daysLeft, sitterFor, sanitizePerks } from './mastery.js';
 import { Net } from './net.js';
 import { SOCIAL, SELF_ACTIONS, relOf, changeRel, relLabel, sanitizeRels, meetsNeed, STATUS, TOGETHER, spouseOf,
   NEED_THOUGHTS, IDLE_THOUGHTS, ACTION_THOUGHTS, pick as pickOne } from './social.js';
@@ -313,6 +314,7 @@ const me = {
   owned: sanitizeOwned(saved?.owned),
   friends: sanitizeFriends(saved?.friends), // public id -> { n: name }
   step: sanitizeStep(saved?.step, !saved?.name), // first steps for new players (see steps.js)
+  perks: sanitizePerks(saved?.perks),          // what mastering a skill opened up (see mastery.js)
   tut: sanitizeTut(saved?.tut),               // how the first day went: [what, how, unix seconds] (see tutLog)
   trophies: sanitizeTrophies(saved?.trophies),
   life: sanitizeLife(saved?.life), // your life goal (see life.js)
@@ -366,7 +368,7 @@ me.code = /^[A-Z0-9]{12}$/.test(saved?.code || '') ? saved.code : newCode();
 function clampNeed(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
 function profileData() {
   return { code: me.code, pid: me.pid, name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job, ranks: me.ranks,
-    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, welcomed: me.welcomed, trophies: me.trophies, life: me.life, shared: me.shared, rented: me.rented, step: me.step, tut: me.tut, farm: me.farm, vis: me.vis, traits: me.traits, freeTraits: me.freeTraits };
+    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, welcomed: me.welcomed, trophies: me.trophies, life: me.life, shared: me.shared, rented: me.rented, step: me.step, tut: me.tut, perks: me.perks, farm: me.farm, vis: me.vis, traits: me.traits, freeTraits: me.freeTraits };
 }
 // Only the newest tab plays (and saves) the character. A forgotten one would keep saving its old copy over everything since.
 const TAB_KEY = 'll.tab';
@@ -609,7 +611,8 @@ function updateAction(dt) {
   if (!act) return;
   act.t += dt;
   const d = act.def;
-  for (const [k, v] of Object.entries(d.gain || {})) me.needs[k] = clampNeed(me.needs[k] + v * dt);
+  const boost = act.loc?.dx ? DELUXE_GAIN : 1; // (deluxe furniture: does you good faster)
+  for (const [k, v] of Object.entries(d.gain || {})) me.needs[k] = clampNeed(me.needs[k] + v * (v > 0 ? boost : 1) * dt);
   const joy = taste(me.traits, d.id);
   if (joy) me.needs.fun = clampNeed(me.needs.fun + (joy > 0 ? 1.2 : -1) * dt);
   for (const [k, v] of Object.entries(d.skill || {})) {
@@ -1017,8 +1020,9 @@ $('event').addEventListener('click', () => {
   const { def } = event, r = $('event').getBoundingClientRect(), c = event.visit ? visitContext() : null;
   event.open = true;
   openMenu(`${def.icon} ${def.title}`, def.choices.filter(ch => !ch.need || (c && ch.need(c))).map(ch => {
-    const p = lucky(oddsOf(ch, k => skillLevel(me.skills, k))), sk = SKILLS.find(s => s.key === ch.skill);
-    return { icon: ch.icon, label: ch.label + (ch.cost ? ` · 🪙${ch.cost}` : ''), note: p < 1 ? `${sk ? sk.icon + ' ' : ''}${Math.round(p * 100)}%` : '', run: () => chooseEvent(def, ch, p) };
+    const smooth = def === RAID && ch.skill === 'charisma' && tongueReady(); // (a master of charisma: once a week it can't fail)
+    const p = smooth ? 1 : lucky(oddsOf(ch, k => skillLevel(me.skills, k))), sk = SKILLS.find(s => s.key === ch.skill);
+    return { icon: ch.icon, label: ch.label + (ch.cost ? ` · 🪙${ch.cost}` : ''), note: smooth ? '✨ sure thing' : p < 1 ? `${sk ? sk.icon + ' ' : ''}${Math.round(p * 100)}%` : '', run: () => { if (smooth) { me.perks.tongue = clock.day; saveProfile(); } chooseEvent(def, ch, p); } };
   }), innerWidth / 2, r.top, event.visit ? visitText(def.text, event.visit.gs[0]?.def) : def.text);
 });
 const lucky = (p) => (p < 1 ? Math.min(0.95, p + luck(me.traits)) : p);
@@ -1883,6 +1887,7 @@ const STEP_TARGET = {
 };
 let stepAim = 0, stepShown = -1, stepCalm = 0;
 function renderStep() {
+  checkMastery();
   const s = STEPS[me.step], b = $('step');
   // (someone who already has a job doesn't need to go looking for one)
   if (s?.on === 'act:findjob' && me.job) { tutLog(me.step++, 'job'); return; }
@@ -1992,6 +1997,7 @@ function openBar(item, x, y) {
   openMenu(landlady ? PUB_NAME : 'Your bar', [
     ...Object.entries(PUB_MENU).map(([k, m]) => ({ icon: m.icon, label: m.name, note: m.cost ? `🪙${m.cost}` : 'free', run: () => order(item, k) })),
     ...(heads ? [{ icon: '🍻', label: 'A round for everybody', note: `🪙${cost}`, run: () => order(item, 'round') }] : []),
+    ...(landlady ? pubPerks(item) : []),
     ...(landlady ? [{ icon: '💬', label: 'Have a word with Sheila', run: () => enqueue('💬', 'A word with Sheila', () => doObjectAction(item, { ...NPC_ACTS.chat, open: () => setTimeout(() => landlady && converse(LANDLADY, landlady), 1000) })) }] : []),
   ], x, y);
 }
@@ -2326,7 +2332,7 @@ const ownsHere = () => room === ownLot() && !world.meta?.tenant; // (only the ow
 // ----- bills: the house costs money every game day, billed once a week (a game day is 24 minutes: every 3 days still came too often).
 // One bill at a time: while it's unpaid no new one comes, the days just count against you, and after CUTOFF_DAYS the power goes off -----
 const BILL_DAYS = 7, CUTOFF_DAYS = 3;
-const POWERED = new Set(['tv_watch', 'games', 'freelance', 'docs', 'browse', 'dance', 'twerk', 'cook', 'workout', 'party', 'nuke', 'laundry', 'washersit', 'arcade', 'guitar', 'pubsing', 'pubfruit']);
+const POWERED = new Set(['hack', 'tv_watch', 'games', 'freelance', 'docs', 'browse', 'dance', 'twerk', 'cook', 'workout', 'party', 'nuke', 'laundry', 'washersit', 'arcade', 'guitar', 'pubsing', 'pubfruit']);
 const powerOut = () => room === homeLot() && me.bills.late >= CUTOFF_DAYS;
 function dailyBill() { const b = Math.min(250, 30 + Math.round(houseValue(world.getLayout()) * 0.004)); return me.shared ? Math.round(b / 2) : b; } // (living together: you each pay half)
 function billsTick(day) {
@@ -2350,7 +2356,8 @@ function billsTick(day) {
   if (!me.bills.next) me.bills.next = day + BILL_DAYS - 1; // (from before bills were every few days: the last one was yesterday)
   if (day < me.bills.next) { saveProfile(); return; }
   const billDays = me.bills.from ? Math.max(1, Math.min(BILL_DAYS, day - me.bills.from)) : 3; // (no 'from': this one was due under the old every-3-days rules)
-  const amount = billDays * dailyBill();
+  let amount = billDays * dailyBill();
+  if (me.perks.half) { amount = Math.round(amount / 2); me.perks.half = 0; } // (hacked)
   me.bills.due = amount; me.bills.next = day + BILL_DAYS; me.bills.from = day;
   renderMoney(); saveProfile();
   sound.play('cash');
@@ -3559,6 +3566,111 @@ function openTiles(spec) {
   sound.play('tick');
 }
 
+// ----- mastery: a skill at 10 opens something up (see mastery.js) -----
+const mastered = (k) => skillLevel(me.skills, k) >= MAX_SKILL;
+const tongueReady = () => mastered('charisma') && !daysLeft(me.perks.tongue, WEEK, clock.day);
+let masteryChecked = false;
+/** Skills already at 10 that you haven't been told about (mastered before this came in, or on another device). */
+function checkMastery() {
+  if (masteryChecked || !me.name || cutscene || !$('noticePanel').hidden || document.getElementById('loading')?.hidden === false) return;
+  masteryChecked = true;
+  const fresh = SKILLS.map(s => s.key).filter(k => mastered(k) && !me.perks.told.includes(k));
+  if (fresh.length) setTimeout(() => masterUp(fresh), 4000);
+}
+function masterUp(keys) {
+  keys = keys.filter(k => MASTERY[k] && !me.perks.told.includes(k));
+  if (!keys.length) return;
+  me.perks.told.push(...keys);
+  for (const k of keys) goalEvent('master:' + k);
+  saveProfile(); sound.play('jingle');
+  const one = keys.length === 1, m = MASTERY[keys[0]];
+  notice(one ? `✨ ${m.title}` : '✨ You\'ve mastered a few things', (one ? 'Ten out of ten. Something new has opened up:\n\n' : 'Ten out of ten, more than once. Something new for each:\n\n')
+    + keys.map(k => `${MASTERY[k].icon} ${MASTERY[k].text}`).join('\n\n'), '😎 Nice');
+}
+/** What mastering a skill lets you do with this thing (in its menu, after its own actions). */
+function masteryOptions(item) {
+  const out = [], home = room === homeLot(), acts = item.def.actions || [], has = (id) => acts.some(a => a.id === id);
+  const act = (a, label) => ({ icon: a.icon, label, run: () => enqueue(a.icon, a.label, () => world.items.get(item.uid) === item && doObjectAction(item, a)) });
+  const later = (icon, label, n, what) => ({ icon, label: `${label} (in ${n} day${n === 1 ? '' : 's'})`, run: () => { closeMenu(); toast(`${icon} ${what} Give it ${n} more day${n === 1 ? '' : 's'}.`, 3500); } });
+  if (item.def.junk) return out;
+  if (mastered('handy') && home && !item.dx && canDeluxe(item.def)) {
+    const cost = Math.max(60, Math.round(item.def.price * 0.6));
+    out.push(act({ id: 'deluxe', label: `Upgrading the ${item.name.toLowerCase()}`, icon: '✨', anim: 'use', dur: 20, gain: { fun: 0.5 }, done: () => upgradeDeluxe(item, cost) }, `✨ Upgrade to deluxe · 🪙${cost}`));
+  }
+  if (mastered('logic') && home && has('freelance')) {
+    const n = daysLeft(me.perks.hack, WEEK, clock.day);
+    out.push(n ? later('💻', 'Hack the council', n, 'They patched the hole. They always leave another one.')
+      : act({ id: 'hack', label: 'Hacking the council', icon: '💻', anim: 'sitwork', seat: true, dur: 15, gain: { fun: 2 }, done: hacked }, '✨ Hack the council'));
+  }
+  if (mastered('cooking') && has('cook')) {
+    const dish = me.perks.dish || 'your signature dish';
+    out.push(act({ id: 'cook', label: `Cooking ${dish}`, icon: '🍽️', anim: 'use', dur: 14, gain: { hunger: 9, fun: 1.5 }, done: cookedSignature }, `✨ Cook ${dish}`));
+  }
+  if (mastered('creativity') && has('paint')) {
+    const who = sitterFor(LOCALS, me.pid, clock.day).name;
+    out.push(me.perks.portrait === clock.day ? later('🖼️', 'Paint a commission', 1, `${who}'s portrait is drying.`)
+      : act({ id: 'portrait', label: `Painting ${who}'s portrait`, icon: '🖼️', anim: 'use', dur: 25, gain: { fun: 2 }, done: () => paintedPortrait(who) }, `✨ Paint ${who}'s portrait (commission)`));
+  }
+  return out;
+}
+function upgradeDeluxe(item, cost) {
+  if (world.items.get(item.uid) !== item) return;
+  if (!pay(cost, 'Gold trim')) return;
+  commitBuild({ op: 'put', item: { uid: item.uid, type: item.type, x: item.x, z: item.z, face: item.face, l: item.l || 0, dx: 1,
+    ...(item.h ? { h: item.h } : {}), ...(item.k ? { k: item.k } : {}), ...(item.lk ? { lk: item.lk } : {}) } });
+  sound.play('jingle'); feel('handy');
+  toast(`✨ Deluxe ${item.def.name.toLowerCase()}. Gold trim, does you good half as fast again, and the house is worth more. Nobody needs this. You need this.`, 5000);
+}
+function hacked() {
+  const due = me.bills.due, half = Math.round(due / 2);
+  openMenu('💻 You\'re in the council\'s system', [
+    { icon: '🧾', label: due ? `Halve your bill (🪙${due} → 🪙${half})` : 'Halve your next bill', run: () => hackDo('bill') },
+    { icon: '🗂️', label: 'Lose the police file on you', run: () => hackDo('file') },
+  ], innerWidth / 2, innerHeight / 2, 'Their password was "council1". Pick one before IT notices.');
+}
+function hackDo(what) {
+  closeMenu(); me.perks.hack = clock.day;
+  if (Math.random() < 0.1) { addMoney(-250, '🚨 IT noticed. A "computer misuse" fine: 🪙250. They\'ve changed the password to "council2".'); saveProfile(); return; }
+  if (what === 'bill') {
+    if (me.bills.due) { me.bills.due = Math.round(me.bills.due / 2); renderMoney(); toast(`🧾 Bill halved: you owe 🪙${me.bills.due}. The council's spreadsheet has never been so wrong.`, 5000); }
+    else { me.perks.half = 1; toast('🧾 Your next bill will come in at half. Nobody will check. Nobody ever checks.', 5000); }
+  } else { setHeat(heat() * 0.2); toast('🗂️ The police file on you is now a recipe for flapjacks. Dunk will be very confused.', 5000); }
+  sound.play('cash'); saveProfile();
+}
+function cookedSignature() {
+  if (!me.perks.dish) me.perks.dish = `${me.name}'s ${pickOne(DISHES)}`;
+  me.needs.hunger = 100; feel('fed');
+  const before = me.perks.plates; me.perks.plates = Math.min(PLATES_MAX, before + 2);
+  const left = me.perks.plates - before;
+  toast(`🍽️ ${me.perks.dish}. Full. ${left ? `${left} plate${left === 1 ? '' : 's'} left over: Sheila at the pub will buy ${left === 1 ? 'it' : 'them'} (🪙${PLATE_PRICE} each).` : 'The fridge is full of it. Go and sell some at the pub.'}`, 5000);
+  saveProfile();
+}
+function paintedPortrait(who) {
+  const fee = 180 + Math.floor(Math.random() * 9) * 10;
+  me.perks.portrait = clock.day; goalEvent('sell');
+  addMoney(fee, `🖼️ ${who} loves it. Well, says they do. +🪙${fee}. It's going over their mantelpiece.`);
+  feel('proud'); saveProfile();
+}
+/** At the pub's bar: the plates you cooked, and the door (a master of fitness, from 6 PM, once a night). */
+function pubPerks(item) {
+  const out = [];
+  if (me.perks.plates) out.push({ icon: '🍽️', label: `Sell Sheila your ${me.perks.dish || 'cooking'} × ${me.perks.plates}`, note: `+🪙${me.perks.plates * PLATE_PRICE}`, run: () => {
+    closeMenu(); const n = me.perks.plates; me.perks.plates = 0;
+    addMoney(n * PLATE_PRICE, `🍽️ Sheila took ${n} plate${n === 1 ? '' : 's'}: +🪙${n * PLATE_PRICE}. She's putting it on the specials board as "home-made". By you.`);
+    sheila(['Lovely. I\'ll say I made it.', 'The regulars will eat anything. This is better than anything.']); saveProfile();
+  } });
+  if (mastered('fitness')) {
+    const night = clock.hour >= 18 || clock.hour < 2;
+    if (me.perks.door === clock.day) out.push({ icon: '💪', label: 'Work the door (done tonight)', run: () => { closeMenu(); toast("💪 You've done your shift on the door. Have a drink, you've earned it.", 3000); } });
+    else if (!night) out.push({ icon: '💪', label: 'Work the door (from 6 PM)', run: () => { closeMenu(); toast('💪 Nobody needs throwing out yet. Come back after 6.', 3000); } });
+    else out.push({ icon: '💪', label: '✨ Work the door tonight', run: () => enqueue('💪', 'Working the door', () => doObjectAction(item, {
+      id: 'bouncer', label: 'Working the door', icon: '💪', anim: 'idle', dur: 30, gain: { energy: -1, social: 1.5 }, done: () => {
+        const fee = 140 + Math.floor(Math.random() * 9) * 10; me.perks.door = clock.day;
+        addMoney(fee, `💪 ${pickOne(DOOR_STORIES)} Sheila paid you 🪙${fee}.`); feel('pumped'); saveProfile();
+      } })) });
+  }
+  return out;
+}
 function openObjectMenu(item, x, y) {
   if (item.b) return openLeft(item, x, y);
   const here = placeOf(room);
@@ -3575,6 +3687,7 @@ function openObjectMenu(item, x, y) {
     ...(item.type === 'mailbox' && lodger ? [{ icon: '💬', label: `Have a word with ${lodger.def.name}`, run: () => { closeMenu(); converse(lodger.def, lodger.av); } },
       ...(room === ownLot() ? [{ icon: '🧳', label: 'Evict them (no more rent)', run: () => { closeMenu(); evict(); } }] : [])] : []),
     ...item.actions.map(a => ({ icon: a.icon, label: a.label, run: () => enqueue(a.icon, a.label, () => world.items.get(item.uid) === item && doObjectAction(item, a)) })),
+    ...masteryOptions(item),
     ...smokeOption(item, x, y),
   ], x, y);
 }
@@ -3876,6 +3989,7 @@ function skillUp(sk, level) {
   tag.className = 'skillpop'; tag.textContent = `📈 ${sk.icon} ${sk.label} ${level}`;
   m.append(tag); m.classList.add('news'); sound.play('pop', 0.5);
   setTimeout(() => tag.remove(), 3200);
+  if (level >= MAX_SKILL) masterUp([sk.key]);
 }
 // In build mode the tabs stay: Live (or Map, or Chat) is done building, like ✓ Done
 $('liveBtn').addEventListener('click', () => { closeMenu(); if (build.active) { build.exit(); return; } document.body.classList.toggle('needs-collapsed'); });
@@ -4558,7 +4672,7 @@ async function loadCharacter(code, fetched = null) {
   me.friends = sanitizeFriends(data.friends);
   me.shared = sanitizeShared(data.shared); me.rented = sanitizeRented(data.rented);
   me.bills = sanitizeBills(data.bills); me.moods = sanitizeMoods(data.moods); me.partyDay = data.partyDay | 0; me.welcomed = String(data.welcomed || '').slice(0, 80);
-  me.step = sanitizeStep(data.step, false); me.tut = sanitizeTut(data.tut); me.farm = sanitizeFarm(data.farm); me.vis = sanitizeVis(data.vis);
+  me.step = sanitizeStep(data.step, false); me.tut = sanitizeTut(data.tut); me.perks = sanitizePerks(data.perks); masteryChecked = false; me.farm = sanitizeFarm(data.farm); me.vis = sanitizeVis(data.vis);
   me.trophies = sanitizeTrophies(data.trophies); me.avatar.setTitle(trophyTitle(me.trophies.title));
   me.traits = sanitizeTraits(data.traits); me.freeTraits = data.freeTraits | 0; ccTraits = [...me.traits]; askedTraits = true;
   buildShop();

@@ -2,6 +2,7 @@
 // under your name. Pure data + helpers (no DOM). `on` = the same events the daily goals use (see goals.js).
 
 import { LIFE } from './life.js';
+import { MASTERY_TROPHIES } from './mastery.js';
 
 export const TROPHIES = [
   { id: 'wind', icon: '💨', title: 'Wind Farm', text: 'Rip 50 farts', on: 'act:solo_fart', n: 50, pay: 200 },
@@ -41,6 +42,8 @@ export const TROPHIES = [
   { id: 'woohoo', icon: '🔥', title: 'Bed Inspector', text: 'WooHoo 5 times', on: 'act:s_woohoo', n: 5, pay: 300 },
   { id: 'facefart', icon: '😤', title: 'War Criminal', text: "Fart in 10 people's faces", on: 'act:s_fart', n: 10, pay: 150 },
   // (one for each life goal you see through, see life.js)
+  // (one for each skill you get to 10, see mastery.js)
+  ...MASTERY_TROPHIES,
   ...LIFE.map(l => ({ id: 'life_' + l.id, icon: l.icon, title: l.name, text: `See the "${l.name}" life goal through`, on: 'life:' + l.id, n: 1, pay: 500 })),
 ];
 export const trophyTitle = (id) => TROPHIES.find(t => t.id === id)?.title || '';

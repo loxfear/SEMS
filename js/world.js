@@ -451,6 +451,14 @@ export const LOCKS = [
 ];
 /** Doors you can put a lock on (not an open doorway). */
 export const lockable = (def) => !!def && def.opening === 'door' && !def.open;
+/** Furniture a master of 🔧 handiness can upgrade to deluxe (gold trim, fills your needs half as fast again, worth more):
+ *  anything you use that does you some good, not junk, plants, doors or windows. The item keeps its type (dx: 1), so
+ *  everything that looks for a bed or a fridge still finds it. */
+export function canDeluxe(def) {
+  return !!def && !def.junk && !def.fixTo && !def.grow && !def.opening && !def.left
+    && def.actions.some(a => a.gain && Object.values(a.gain).some(v => v > 0));
+}
+export const DELUXE_GAIN = 1.5;
 export function sanitizeItem(p) {
   if (!p || typeof p !== 'object' || !CATALOG[p.type] || !FACE_YAW.hasOwnProperty(p.face)) return null;
   const x = p.x | 0, z = p.z | 0;
@@ -466,6 +474,7 @@ export function sanitizeItem(p) {
   if (p.lk !== undefined && lockable(CATALOG[p.type])) out.lk = Math.max(0, Math.min(LOCKS.length - 1, p.lk | 0)); // its lock (0: none)
   const b = CATALOG[p.type].left && sanitizeLeft(p.b); // who left it on the doorstep
   if (b) out.b = b;
+  if (p.dx && canDeluxe(CATALOG[p.type])) out.dx = 1; // upgraded (see canDeluxe)
   return out;
 }
 /** Upper floors from the network / database: up to MAX_LEVELS - 1 of { tiles, walls }. */
@@ -1487,6 +1496,17 @@ function plantModel(crop) {
   }
   return { leaves: mergeStatic(leaves), fruit: mergeStatic(fruit) };
 }
+/** Deluxe furniture: a gold band round its foot. */
+const GOLD = toon({ color: '#d9a93b' });
+function goldTrim(g) {
+  const bb = new THREE.Box3().setFromObject(g); if (bb.isEmpty()) return;
+  const sx = bb.max.x - bb.min.x, sz = bb.max.z - bb.min.z, cx = (bb.max.x + bb.min.x) / 2, cz = (bb.max.z + bb.min.z) / 2, t = 0.035;
+  for (const [y, hgt] of [[bb.min.y + 0.04, 0.07]]) {
+    for (const [w, d, x, z] of [[sx + t, t, cx, bb.min.z], [sx + t, t, cx, bb.max.z], [t, sz + t, bb.min.x, cz], [t, sz + t, bb.max.x, cz]]) {
+      const m = new THREE.Mesh(unitBox, GOLD); m.scale.set(w, hgt, d); m.position.set(x, y, z); g.add(m);
+    }
+  }
+}
 export function buildModel(type, fin = 1, paint = '') {
   const g = new THREE.Group();
   pieceColor = (WALL_FINISHES[fin] || WALL_FINISHES[1]).color;
@@ -1781,7 +1801,7 @@ export class World {
       v: 2, rev: this.rev, meta: this.meta,
       tiles: g.tiles.map(r => r.join('')),
       walls: wallsToStrings(g.walls, W, H),
-      items: [...this.items.values()].map(({ uid, type, x, z, face, l, g, b, h, k, lk }) => ({ uid, type, x, z, face, ...(h ? { h } : {}), ...(k ? { k } : {}), ...(lk ? { lk } : {}), ...(l ? { l } : {}), ...(g ? { g } : {}), ...(b ? { b } : {}) })),
+      items: [...this.items.values()].map(({ uid, type, x, z, face, l, g, b, h, k, lk, dx }) => ({ uid, type, x, z, face, ...(dx ? { dx } : {}), ...(h ? { h } : {}), ...(k ? { k } : {}), ...(lk ? { lk } : {}), ...(l ? { l } : {}), ...(g ? { g } : {}), ...(b ? { b } : {}) })),
       ...(top > 0 ? { floors: this.levels.slice(1, top + 1).map(f => ({ tiles: f.tiles.map(r => r.join('')), walls: wallsToStrings(f.walls, W, H) })) } : {}),
       ...(this.roof ? { roof: this.roof } : {}),
     };
@@ -2299,7 +2319,9 @@ export class World {
       climb: [toWorld(0, def.d / 2 + 0.5), toWorld(0, def.d / 2 - 0.1), toWorld(0, -def.d / 2 + 0.1, LEVEL_H), toWorld(0, -def.d / 2 - 0.5, LEVEL_H)],
     } : null;
 
-    const g = mergeStatic(buildModel(p.type, def.opening ? this.onLevel(p.l || 0, () => this.wallFinish(...openingEdge(p.x, p.z, p.face))) || 1 : 1, p.k));
+    const model = buildModel(p.type, def.opening ? this.onLevel(p.l || 0, () => this.wallFinish(...openingEdge(p.x, p.z, p.face))) || 1 : 1, p.k);
+    if (p.dx) goldTrim(model);
+    const g = mergeStatic(model);
     const bb = def.opening ? null : new THREE.Box3().setFromObject(g); // (its own size, before it's turned and put in place)
     // static parts go into the floor's batch (anything flagged — TV screens, cutaway bits — stays live)
     if (!def.ceiling) g.traverse(o => {
@@ -2349,8 +2371,8 @@ export class World {
 
     const leaves = []; g.traverse(o => { if (o.userData.leaf) leaves.push(o); });
     this.items.set(p.uid, {
-      uid: p.uid, type: p.type, x: p.x, z: p.z, face: p.face, w, d, l, h, k: p.k || '', lk: p.lk | 0,
-      def, name: def.name, actions: def.actions, center, useTiles, seat, seats, stairs, group: g, g: p.g || null, b: p.b || null, plant,
+      uid: p.uid, type: p.type, x: p.x, z: p.z, face: p.face, w, d, l, h, k: p.k || '', lk: p.lk | 0, dx: p.dx ? 1 : 0,
+      def, name: p.dx ? `Deluxe ${def.name.toLowerCase()}` : def.name, actions: def.actions, center, useTiles, seat, seats, stairs, group: g, g: p.g || null, b: p.b || null, plant,
       door: leaves.length ? { leaves, at: toWorld(0, -0.5), t: 0 } : null,
     });
     if (p.g) this.growPlants();

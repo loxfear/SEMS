@@ -303,7 +303,7 @@ export class BuildMode {
         btn(L ? `${L.icon} ${L.name}${on ? '' : ` 🪙${L.price}`}` : '🔓 No lock', () => {
           if (on) return;
           if (L && !this.pay(L.price, L.name)) return;
-          this.commit({ op: 'put', item: { uid: it.uid, type: it.type, x: it.x, z: it.z, face: it.face, l: it.l || 0, lk: i, ...(it.h ? { h: it.h } : {}) } });
+          this.commit({ op: 'put', item: { uid: it.uid, type: it.type, x: it.x, z: it.z, face: it.face, l: it.l || 0, lk: i, ...(it.h ? { h: it.h } : {}), ...(it.dx ? { dx: 1 } : {}) } });
           this.select(it.uid); this.locking = true; this.renderCtx();
         }, on ? 'go' : '');
       });
@@ -504,7 +504,7 @@ export class BuildMode {
   /** Give the selected piece a colour ('' = back to how it came). Free: it's only paint. */
   paintSelected(k) {
     const it = this.world.items.get(this.selected); if (!it || (it.k || '') === k) return;
-    this.commit({ op: 'put', item: { uid: it.uid, type: it.type, x: it.x, z: it.z, face: it.face, l: it.l || 0, k, ...(it.h ? { h: it.h } : {}) } });
+    this.commit({ op: 'put', item: { uid: it.uid, type: it.type, x: it.x, z: it.z, face: it.face, l: it.l || 0, k, ...(it.h ? { h: it.h } : {}), ...(it.dx ? { dx: 1 } : {}) } });
     this.select(it.uid);
   }
   deselect() {
@@ -521,7 +521,7 @@ export class BuildMode {
     if (!halfMask(it.type, face)) { const { w, d } = footprint(it.type, face); q.x = Math.round(it.x + it.w / 2 - w / 2); q.z = Math.round(it.z + it.d / 2 - d / 2); }
     const { x, z, h } = q;
     if (!this.world.canPlace(it.type, x, z, face, it.uid, h)) { this.toast('No room to rotate here'); return; }
-    this.commit({ op: 'put', item: { uid: it.uid, type: it.type, x, z, face, l: it.l || 0, ...(h ? { h } : {}) } });
+    this.commit({ op: 'put', item: { uid: it.uid, type: it.type, x, z, face, l: it.l || 0, ...(h ? { h } : {}), ...(it.k ? { k: it.k } : {}), ...(it.lk ? { lk: it.lk } : {}), ...(it.dx ? { dx: 1 } : {}) } }); // (moved: still painted, locked, deluxe)
     this.select(it.uid);
   }
   deleteSelected() {

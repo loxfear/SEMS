@@ -454,7 +454,7 @@ export function houseValue(layout) {
     const d = CATALOG[it.type]; if (!d) continue;
     if (d.fixTo) v -= CATALOG[d.fixTo].price; // (buyers knock off more than it costs you to fix: that's the profit in flipping)
     else if (d.junk) v -= 250;
-    else v += d.price;
+    else v += d.price + (it.dx ? Math.round(d.price * 0.6) : 0); // (deluxe: worth more)
   }
   for (const row of layout.tiles) for (const c of row) {
     if (c === 'o') continue;

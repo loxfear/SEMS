@@ -1,7 +1,7 @@
 // First steps for new players: one small thing at a time, each with a bit of pay. Pure data.
 // `on` = the events goals and trophies use.
 export const STEPS = [
-  { icon: '🧹', text: 'Haul out some junk', on: 'cleaned', pay: 40, how: 'Your house is a dump. Tap a pile of junk (the black bags are a good start) and pick the 🧹 broom. You might even find cash in it.' },
+  { icon: '🧹', text: 'Haul out some junk', on: 'cleaned', pay: 40, how: 'Your house is a dump. Start with the bin bag Dunk threw in: tap it and pick the 🧹 broom. You might even find cash in the junk.' },
   { icon: '🔧', text: 'Fix something broken', on: 'repaired', pay: 60, how: 'Grimy furniture can be fixed for a third of the price of a new one. Tap it and pick the 🔧. Missing something completely? Buy it in 🔨 build mode.' },
   { icon: '💬', text: 'Talk to a neighbour', on: 'act:npcchat', pay: 40, how: "People walk past on the pavement in front of your house. Tap one and make small talk. They'll remember you." },
   { icon: '💼', text: 'Look for a job', on: 'act:findjob', pay: 60, how: 'Tap a working computer and pick "Look for a job". No computer? Fix yours, or buy one in 🔨 build mode.' },

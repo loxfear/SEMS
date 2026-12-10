@@ -1525,7 +1525,7 @@ function renderStep() {
   if (now > stepAim || !pointer.target) { stepAim = now + 2000; pointer.point(STEP_TARGET[s.on]?.() || null); }
   // what to do, once per step, when nothing else is up (a few seconds after the house is in: the welcome card goes first)
   if (document.getElementById('loading')?.hidden === false) stepCalm = 0; else stepCalm ||= now; // (the splash goes away for good once it's done)
-  if (stepShown !== me.step && stepCalm && now - stepCalm > 3000 && $('menu').hidden && $('noticePanel').hidden && !me.action && now - lastInput > 1500) {
+  if (stepShown !== me.step && stepCalm && now - stepCalm > 3000 && $('menu').hidden && $('noticePanel').hidden && !me.action && now - lastInput > 1500 && !toastOn && !toastQ.length) { // (after the "✅ done" toast, not over it)
     let seen = -1; try { seen = +(localStorage.getItem('ll.stepSeen.' + me.pid) ?? -1); } catch { /* private mode */ }
     stepShown = me.step;
     if (seen !== me.step) { try { localStorage.setItem('ll.stepSeen.' + me.pid, me.step); } catch { /* private mode */ } setTimeout(openStep, 600); }
@@ -2031,7 +2031,15 @@ function finishRepair(item, d) {
 let announcedDone = false;
 function checkFlipDone() {
   if (room !== homeLot() || !world.meta || announcedDone) return;
-  if (todo(world.getLayout()).done) { announcedDone = true; toast('🏡 The house is fixed up! Sell it at the 📫 mailbox, or keep it — your call.', 5000, 'jingle'); }
+  if (todo(world.getLayout()).done) {
+    announcedDone = true;
+    if (!world.meta.flips) notice('🚓 Officer Dunk has a look round', `"Fit for human habitation." He sounds disappointed.
+
+"Sentence served. You're free to go."
+
+You could sell it at the 📫 mailbox and move on. Or stay. The neighbours are hoping you won't.`, '🎉 Free!');
+    else toast('🏡 The house is fixed up! Sell it at the 📫 mailbox, or keep it — your call.', 5000, 'jingle');
+  }
 }
 function houseReport() {
   const l = world.getLayout(), t = todo(l), value = houseValue(l);
@@ -2104,6 +2112,29 @@ function buyHouse(L) {
   saveProfile();
   welcomeHome();
 }
+/** Your first time in: Dunk drops you just inside the front door, with a bag of your things (the first bit of junk
+ *  to haul out, right there), and the camera on you. (You'd be standing out on the path from the title screen.) */
+function arriveInside() {
+  let best = null;
+  for (const d of world.items.values()) {
+    if (d.def.opening !== 'door' || d.def.gate || d.def.open || d.l) continue;
+    for (const [dx, dz] of [[0, 0], [0, 1], [1, 0], [-1, 0], [0, -1]]) {
+      const x = d.x + dx, z = d.z + dz, far = Math.hypot(x - BUS[0], z - BUS[1]) - (d.type === 'frontdoor' ? 100 : 0);
+      if (world.onLevel(0, () => isFree(x, z)) && world.isIndoor(x, z, 0) && (!best || far < best[2])) best = [x, z, far];
+    }
+  }
+  if (!best) return;
+  const [x, z] = best, p = tileCenter(x, z), off = camera.position.clone().sub(controls.target);
+  me.avatar.path = []; me.avatar.onArrive = null; me.avatar.root.position.set(p.x, 0, p.z);
+  // the bag beside you, where the camera can see it (not behind you, or through a wall)
+  const spot = world.onLevel(0, () => [[1, 0], [-1, 0], [1, 1], [-1, 1], [0, 1], [1, -1], [-1, -1]].map(([dx, dz]) => [x + dx, z + dz])
+    .find(([bx, bz]) => isFree(bx, bz) && world.isIndoor(bx, bz, 0) && !world.wallBetween(x, z, bx, z) && !world.wallBetween(bx, z, bx, bz)));
+  if (spot) {
+    commitBuild({ op: 'put', item: { uid: 'm' + Math.random().toString(36).slice(2, 9), type: 'trash', x: spot[0], z: spot[1], face: 'S' } });
+    const b = tileCenter(...spot); me.avatar.targetYaw = Math.atan2(b.x - p.x, b.z - p.z);
+  } else dropMess('trash', x, z, 0);
+  controls.target.set(p.x, 0.5, p.z); camera.position.copy(controls.target).add(off); syncCam();
+}
 function welcomeHome() {
   if (!me.traits.length) setTimeout(() => { if (!me.traits.length) toast('🧠 You have no personality. Pick one under ☰, the first three traits are free.', 6000); }, 12000);
   if (visiting()) { toast("📫 Tap the mailbox to leave them a present. Or a \"present\".", 4500); return; }
@@ -2115,7 +2146,17 @@ function welcomeHome() {
   if (t.done) { toast(`🏡 Home sweet home. It's fixed up and worth 🪙${houseValue(world.getLayout()).toLocaleString()}.`, 4000); return; }
   const id = `${world.meta.theme}:${world.meta.seed}:${world.meta.flips || 0}`; // each house gets the speech once, the first time you walk in
   if (me.welcomed === id) return;
+  const firstEver = !me.welcomed && me.step === 0; // (your very first house: how you ended up here)
   me.welcomed = id; saveProfile();
+  if (firstEver) {
+    arriveInside();
+    notice('🚓 Officer Dunk drops you off', `${th.name[0].toUpperCase() + th.name.slice(1)}. ${th.intro.replace(/ Clean it up, fix it up, flip it for profit\.$/, '')}
+
+"Your sentence, in the judge's words: live in it and fix it up till it's fit for human habitation. The whole street signed the petition. They'll be watching. So will I."
+
+He throws a bin bag of your stuff in after you.`, '😩 Fine');
+    return;
+  }
   const first = me.step === 0 ? "\n\nYou've got a few quid, a hangover and no plan. Here's one: do the 👉 at the bottom, one thing at a time, and follow the bouncing arrow. Each one pays." : '';
   notice(`${th.icon} Welcome to your new home`, `${th.name[0].toUpperCase() + th.name.slice(1)}. ${th.intro}${first}`, "🔨 Let's do this");
 }
@@ -3441,6 +3482,12 @@ $('actionCancel').addEventListener('click', () => stopAction());
 const TOAST_GAP = 1400, toastQ = [];
 let toastOn = null, toastTimer = 0, toastGapUntil = 0;
 const screenBusy = () => !$('menu').hidden || !$('farmOverlay').hidden || !$('noticePanel').hidden || !$('mePanel').hidden || !$('setPanel').hidden || creatorOpen;
+const TRAITS_HINT = 'One more thing: what are you like? Pick up to three, or move in with no personality at all.';
+/** Take a toast back (showing or waiting), if it no longer makes sense. */
+function dropToast(msg) {
+  for (let i = toastQ.length - 1; i >= 0; i--) if (toastQ[i].msg === msg) toastQ.splice(i, 1);
+  if (toastOn?.msg === msg) { clearTimeout(toastTimer); endToast(); }
+}
 function toast(msg, ms = 2200, snd = 'pop') {
   const tap = /^(click|pointerup|pointerdown|keydown|submit|change|touchend)$/.test(window.event?.type || '');
   if (toastOn?.msg === msg || toastQ.some(t => t.msg === msg)) return;
@@ -4381,6 +4428,7 @@ function openCreator(mode, tab, from) {
 }
 function closeCreator() {
   creatorOpen = false;
+  dropToast(TRAITS_HINT); // (it was about the creator: not once you've moved in)
   $('creator').hidden = true;
   $('welcome').hidden = true;
   $('hud').hidden = false;
@@ -4399,7 +4447,7 @@ $('creatorForm').addEventListener('submit', (e) => {
   if (!name) { $('nameInput').focus(); toast('Pick a name first'); return; }
   if (traitsNext()) { // (new players only: everyone else walks straight in)
     askedTraits = true; ccTab = 'traits'; ccSub = 'habits'; renderCreator();
-    toast("One more thing: what are you like? Pick up to three, or move in with no personality at all.", 4500); return;
+    toast(TRAITS_HINT, 4500); return;
   }
   const cost = therapy();
   if (cost > me.money) { toast(`Changing who you are takes 🪙${cost} of therapy. You have 🪙${me.money}.`, 3500); ccTraits = [...me.traits]; renderCreator(); return; }

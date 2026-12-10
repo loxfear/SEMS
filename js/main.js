@@ -313,6 +313,7 @@ const me = {
   owned: sanitizeOwned(saved?.owned),
   friends: sanitizeFriends(saved?.friends), // public id -> { n: name }
   step: sanitizeStep(saved?.step, !saved?.name), // first steps for new players (see steps.js)
+  tut: sanitizeTut(saved?.tut),               // how the first day went: [what, how, unix seconds] (see tutLog)
   trophies: sanitizeTrophies(saved?.trophies),
   life: sanitizeLife(saved?.life), // your life goal (see life.js)
   farm: sanitizeFarm(saved?.farm),          // what you've grown and mixed, and how interested the cops are
@@ -325,6 +326,18 @@ const me = {
   bills: sanitizeBills(saved?.bills),       // { day: last day counted, next: the day the next bill comes, due: 🪙 owed, late: days ignored, from: the day this bill's days started }
   vis: sanitizeVis(saved?.vis),             // visitors: what the street's saying about you, the lodger in the spare room (see visits.js)
 };
+/** The first day's log, so we can see how far new players get and where they stop: the intro ('intro': 'car' it pulled up,
+ *  'in' you both got inside, 'late' it gave up waiting, 'plain' no car, 'read' you closed Dunk's card) and each first step (its
+ *  STEPS index: 'done', 'skip', 'off' = "stop telling me what to do", 'job' = skipped, you already had one). */
+function sanitizeTut(t) {
+  if (!Array.isArray(t)) return [];
+  return t.filter(e => Array.isArray(e) && e.length === 3 && (e[0] === 'intro' || Number.isInteger(e[0])) && typeof e[1] === 'string' && Number.isFinite(e[2]))
+    .slice(-40).map(([a, b, c]) => [a, b.slice(0, 8), Math.round(c)]);
+}
+function tutLog(what, how) {
+  me.tut.push([what, how, Math.round(Date.now() / 1000)]); if (me.tut.length > 40) me.tut.shift();
+  saveProfile();
+}
 function sanitizeBills(b) {
   const n = (v, max) => Math.max(0, Math.min(max, Math.round(+v) || 0));
   return b && typeof b === 'object' ? { day: n(b.day, 1e6), next: n(b.next, 1e6), due: n(b.due, 1e5), late: n(b.late, 99), from: n(b.from, 1e6) } : { day: 0, next: 0, due: 0, late: 0, from: 0 };
@@ -353,7 +366,7 @@ me.code = /^[A-Z0-9]{12}$/.test(saved?.code || '') ? saved.code : newCode();
 function clampNeed(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
 function profileData() {
   return { code: me.code, pid: me.pid, name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job, ranks: me.ranks,
-    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, welcomed: me.welcomed, trophies: me.trophies, life: me.life, shared: me.shared, rented: me.rented, step: me.step, farm: me.farm, vis: me.vis, traits: me.traits, freeTraits: me.freeTraits };
+    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, welcomed: me.welcomed, trophies: me.trophies, life: me.life, shared: me.shared, rented: me.rented, step: me.step, tut: me.tut, farm: me.farm, vis: me.vis, traits: me.traits, freeTraits: me.freeTraits };
 }
 // Only the newest tab plays (and saves) the character. A forgotten one would keep saving its old copy over everything since.
 const TAB_KEY = 'll.tab';
@@ -1872,7 +1885,7 @@ let stepAim = 0, stepShown = -1, stepCalm = 0;
 function renderStep() {
   const s = STEPS[me.step], b = $('step');
   // (someone who already has a job doesn't need to go looking for one)
-  if (s?.on === 'act:findjob' && me.job) { me.step++; return; }
+  if (s?.on === 'act:findjob' && me.job) { tutLog(me.step++, 'job'); return; }
   b.hidden = !s || room !== homeLot() || party.on || !!event;
   const label = s ? `👉 ${s.text} · 🪙${s.pay}` : '';
   if (b.textContent !== label) b.textContent = label;
@@ -1893,8 +1906,8 @@ function openStep() {
   const s = STEPS[me.step], r = $('step').getBoundingClientRect(); if (!s || $('step').hidden) return;
   openMenu(`${s.icon} ${s.text}`, [
     { icon: '👍', label: 'Got it', run: () => { closeMenu(); showStepTarget(); } },
-    { icon: '⏭️', label: 'Skip this one', run: () => { closeMenu(); me.step++; saveProfile(); } },
-    { icon: '🙉', label: 'Stop telling me what to do', run: () => { closeMenu(); me.step = STEPS.length; saveProfile(); } },
+    { icon: '⏭️', label: 'Skip this one', run: () => { closeMenu(); tutLog(me.step++, 'skip'); } },
+    { icon: '🙉', label: 'Stop telling me what to do', run: () => { closeMenu(); tutLog(me.step, 'off'); me.step = STEPS.length; saveProfile(); } },
   ], innerWidth / 2, r.top, `${s.how}${pointer.target ? '\n\n👇 Look for the bouncing arrow.' : ''}`);
 }
 $('step').addEventListener('click', openStep);
@@ -2480,7 +2493,7 @@ function dunkCard(th, then) {
  *  your things in after you (the first bit of junk to haul out), tells you how it is, and drives off. */
 function dropOff(th) {
   const tr = scenery.traffic, def = NPC_DEFS.get('cop'), inside = insideSpot();
-  const plain = () => { arriveInside(); dunkCard(th); };
+  const plain = () => { arriveInside(); tutLog('intro', 'plain'); dunkCard(th, () => tutLog('intro', 'read')); };
   if (!tr || !def || !inside || party.has('cop')) { plain(); return; }
   const gate = frontEntry(), inC = tileCenter(...inside), route = party.opts.route(gate, inC);
   if (!route) { plain(); return; }
@@ -2489,10 +2502,10 @@ function dropOff(th) {
   zoomTo(vw() < vh() ? 24 : 17);
   cutscene = true; me.avatar.path = []; me.avatar.onArrive = null; me.avatar.anim = 'away'; // (in the car)
   let meIn = false, dunkIn = false, shown = false;
-  const show = () => {
-    if (shown) return; shown = true; cutscene = false; if (me.avatar.anim === 'away') me.avatar.anim = 'idle';
+  const show = (late) => {
+    if (shown) return; shown = true; cutscene = false; tutLog('intro', late ? 'late' : 'in'); if (me.avatar.anim === 'away') me.avatar.anim = 'idle';
     zoomTo(vw() < vh() ? 17 : 11);
-    dunkCard(th, () => { const g = party.get('cop'); if (!g) return; g.av.showBubble("I'll be checking.", 2500, true); setTimeout(() => party.get('cop') === g && party.leave(g), 1500); });
+    dunkCard(th, () => { tutLog('intro', 'read'); const g = party.get('cop'); if (!g) return; g.av.showBubble("I'll be checking.", 2500, true); setTimeout(() => party.get('cop') === g && party.leave(g), 1500); });
   };
   const both = () => { if (meIn && dunkIn) setTimeout(show, 900); };
   party.call(def, new THREE.Vector3(gate.x, 0, H / 2 + 0.3), tileCenter(...doorstep()), (g) => {
@@ -2502,13 +2515,14 @@ function dropOff(th) {
     dunkIn = true; both();
   });
   tr.police(gate.x + 1.6, () => { // pulled up: out you get
+    tutLog('intro', 'car');
     const at = copSeat(); if (at) me.avatar.root.position.set(at.x - 0.6, 0, at.z);
     me.avatar.anim = 'idle';
     me.avatar.setPath([new THREE.Vector3(gate.x, 0, H / 2 + 0.3), gate, ...route], () => {
       meIn = true; grab.ease = 3.5; grab.glide.set((inC.x - controls.target.x) * grab.ease, 0, (inC.z - controls.target.z) * grab.ease); both();
     });
   });
-  setTimeout(show, 30000); // (stuck somewhere: on with it anyway)
+  setTimeout(() => show(true), 30000); // (stuck somewhere: on with it anyway)
 }
 /** Just inside the front door. */
 function insideSpot() {
@@ -2584,6 +2598,7 @@ function todaysGoals() {
 function goalEvent(ev, amount = 1) {
   if (!me.name) return;
   if (STEPS[me.step]?.on === ev) {
+    tutLog(me.step, 'done');
     const s = STEPS[me.step++], next = STEPS[me.step];
     addMoney(s.pay, null, true);
     setTimeout(() => toast(`✅ ${s.text}: +🪙${s.pay}.${next ? ` Next: ${next.text.toLowerCase()} ${next.icon}` : " That's everything I know. Go and ruin your life your own way."}`, 5000, 'jingle'), 600);
@@ -4543,7 +4558,7 @@ async function loadCharacter(code, fetched = null) {
   me.friends = sanitizeFriends(data.friends);
   me.shared = sanitizeShared(data.shared); me.rented = sanitizeRented(data.rented);
   me.bills = sanitizeBills(data.bills); me.moods = sanitizeMoods(data.moods); me.partyDay = data.partyDay | 0; me.welcomed = String(data.welcomed || '').slice(0, 80);
-  me.step = sanitizeStep(data.step, false); me.farm = sanitizeFarm(data.farm); me.vis = sanitizeVis(data.vis);
+  me.step = sanitizeStep(data.step, false); me.tut = sanitizeTut(data.tut); me.farm = sanitizeFarm(data.farm); me.vis = sanitizeVis(data.vis);
   me.trophies = sanitizeTrophies(data.trophies); me.avatar.setTitle(trophyTitle(me.trophies.title));
   me.traits = sanitizeTraits(data.traits); me.freeTraits = data.freeTraits | 0; ccTraits = [...me.traits]; askedTraits = true;
   buildShop();

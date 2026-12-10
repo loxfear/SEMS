@@ -13,7 +13,7 @@ const TOOL_TABS = [
 /** The four sections along the top of the build menu, each with its own row of tabs (CATEGORIES and TOOL_TABS by id). */
 const SECTIONS = [
   { id: 'house', label: 'House', icon: '🏠', tabs: ['walls', 'floors', 'openings', 'stairs', 'roof', 'land'] },
-  { id: 'rooms', label: 'Rooms', icon: '🛋️', tabs: ['kitchen', 'bath', 'living', 'bedroom', 'decor'] },
+  { id: 'rooms', label: 'Rooms', icon: '🛋️', tabs: ['kitchen', 'bath', 'living', 'bedroom', 'garage', 'decor'] },
   { id: 'fun', label: 'Fun', icon: '🎉', tabs: ['hobby', 'pets'] },
   { id: 'garden', label: 'Garden', icon: '🌳', tabs: ['outdoor', 'farm', 'fences'] },
 ];
@@ -261,7 +261,7 @@ export class BuildMode {
   /** The furniture of this category, as buttons to buy and place. */
   catalogItems(cat, el) {
     for (const [type, def] of Object.entries(CATALOG)) {
-      if (def.cat !== cat) continue;
+      if (def.cat !== cat && def.also !== cat) continue; // (the garage door: in Garage and in Doors & windows)
       const b = document.createElement('button'); b.type = 'button'; b.className = 'item';
       const ic = document.createElement('span'); ic.className = 'big';
       if (def.art) { // its own painted picture (assets/icons/png), not the emoji's

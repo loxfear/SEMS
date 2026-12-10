@@ -104,6 +104,7 @@ export const CATEGORIES = [
   { id: 'farm', label: 'Growing', icon: '🌱' },
   { id: 'decor', label: 'Decor', icon: '🪴' },
   { id: 'pets', label: 'Pets', icon: '🐾' },
+  { id: 'garage', label: 'Garage', icon: '🔧' },
   { id: 'outdoor', label: 'Outdoor', icon: '🌳' },
   { id: 'openings', label: 'Doors & windows', icon: '🚪' },
   { id: 'stairs', label: 'Stairs', icon: '🪜' },
@@ -267,6 +268,23 @@ export const CATALOG = {
   frontdoor: { name: 'Posh front door', icon: '🚪', cat: 'openings', opening: 'door', block: false },
   frenchdoors: { name: 'French doors', icon: '🚪', cat: 'openings', opening: 'door', w: 2, block: false },
   glassdoor: { name: 'Sliding glass door', icon: '🪟', cat: 'openings', opening: 'door', w: 2, block: false },
+  rollgate: { name: 'Roll-up garage door', icon: '🚘', cat: 'garage', also: 'openings', opening: 'door', w: 3, block: false }, // (rolls up when someone comes by)
+  workbench: { name: 'Workbench', icon: '🛠️', cat: 'garage', w: 2, use: [[0, 1], [1, 1]], actions: [
+    { id: 'tinker', label: 'Tinker with something', icon: '🔧', anim: 'use', dur: 15, gain: { fun: 2, hygiene: -0.5 }, skill: { handy: 0.08 } },
+  ] },
+  toolchest: { name: 'Tool chest', icon: '🧰', cat: 'garage' },
+  garageshelf: { name: 'Metal shelving', icon: '📦', cat: 'garage', w: 2 },
+  projectcar: { name: 'Project car (on bricks)', icon: '🚗', cat: 'garage', w: 2, d: 3, use: [[-1, 1], [2, 1], [0, 3], [1, 3]], actions: [
+    { id: 'fixcar', label: "Fix up the car (it'll never run)", icon: '🔧', anim: 'use', dur: 20, gain: { fun: 2, hygiene: -1.5, energy: -1 }, skill: { handy: 0.1 } },
+  ] },
+  tyres: { name: 'Pile of tyres', icon: '🛞', cat: 'garage' },
+  chestfreezer: { name: 'Chest freezer', icon: '🧊', cat: 'garage', w: 2, use: [[0, 1], [1, 1]], actions: [
+    { id: 'freezer', label: 'Dig out something frozen', icon: '🍕', anim: 'use', dur: 6, gain: { hunger: 5 } },
+  ] },
+  punchbag: { name: 'Punching bag', icon: '🥊', cat: 'garage', use: [[0, 1]], actions: [
+    { id: 'punch', label: 'Punch it like it owes you money', icon: '🥊', anim: 'use', dur: 12, gain: { energy: -1, fun: 2, hygiene: -0.5 }, skill: { fitness: 0.06 } },
+  ] },
+  oilstain: { name: 'Oil stain', icon: '🛢️', cat: 'garage', w: 2, d: 2, block: false },
   tallwindow: { name: 'Floor-to-ceiling window', icon: '🪟', cat: 'openings', opening: 'window', block: false },
   roundwindow: { name: 'Porthole window', icon: '⭕', cat: 'openings', opening: 'window', block: false },
   // goes in a fence (or low garden wall) like a door in a wall, and swings open when someone comes through
@@ -327,7 +345,7 @@ for (const [base, [name, fixLabel, extra]] of Object.entries(BROKEN)) {
     actions: [{ id: 'repair', label: `${fixLabel} · 🪙${cost} when done`, icon: '🔧', anim: 'use', dur: 14, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost }, ...(extra ? [extra] : [])],
   };
 }
-const PRICES = {ceilgrow: 260, dripline: 180, extractor: 220, ceilinglight: 40, doubledoor: 210, gnome: 45, parcel: 0, doornote: 0, firebag: 0, pot: 60, patch: 45, growlamp: 140, sprinkler: 120, bar: 180, bartaps: 350, barshelf: 160, barstool: 60, fruit: 900, dartboard: 90, karaoke: 600, pooltable: 700, pubsign: 120, mixtable: 300, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, frontdoor: 320, fencegate: 60, frenchdoors: 520, glassdoor: 600, tallwindow: 180, roundwindow: 150, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
+const PRICES = {rollgate: 700, workbench: 280, toolchest: 220, garageshelf: 150, projectcar: 1500, tyres: 40, chestfreezer: 260, punchbag: 160, oilstain: 5, ceilgrow: 260, dripline: 180, extractor: 220, ceilinglight: 40, doubledoor: 210, gnome: 45, parcel: 0, doornote: 0, firebag: 0, pot: 60, patch: 45, growlamp: 140, sprinkler: 120, bar: 180, bartaps: 350, barshelf: 160, barstool: 60, fruit: 900, dartboard: 90, karaoke: 600, pooltable: 700, pubsign: 120, mixtable: 300, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, frontdoor: 320, fencegate: 60, frenchdoors: 520, glassdoor: 600, tallwindow: 180, roundwindow: 150, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
 for (const [type, def] of Object.entries(CATALOG)) {
   def.price = PRICES[type] ?? def.price;
   def.price ??= 50;
@@ -871,6 +889,76 @@ const BUILDERS = {
     box(g, 0.66, 0.08, 0.2, '#f1c232', 0, 0.88, 0.22); for (const x of [-0.2, 0, 0.2]) cyl(g, 0.045, 0.045, 0.04, '#4cd964', x, 0.93, 0.24, 10);
     cyl(g, 0.02, 0.02, 0.36, '#cfd3d6', 0.44, 1.2, 0, 8); blob(g, 0.065, '#d8392f', 0.44, 1.4, 0);
   },
+  workbench(g) {
+    box(g, 1.9, 0.08, 0.62, '#b88a5a', 0, 0.88, -0.15);
+    for (const x of [-0.88, 0.88]) for (const z of [-0.42, 0.12]) box(g, 0.07, 0.84, 0.07, DARKWOOD, x, 0.42, z);
+    box(g, 1.8, 0.04, 0.5, WOOD, 0, 0.25, -0.15); // shelf underneath
+    box(g, 0.4, 0.22, 0.3, '#3d6b8a', -0.5, 0.38, -0.2); box(g, 0.3, 0.16, 0.25, '#c9a24a', 0.4, 0.35, -0.15); // boxes on it
+    // the vice
+    box(g, 0.18, 0.12, 0.2, '#2f5e7a', 0.72, 0.98, 0.05); box(g, 0.04, 0.04, 0.28, '#9aa0a6', 0.72, 0.98, 0.2);
+    // pegboard and tools
+    box(g, 1.8, 0.9, 0.03, '#c9a074', 0, 1.5, -0.47);
+    for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) box(g, 0.02, 0.02, 0.01, '#8a6a48', -0.75 + i * 0.25, 1.17 + j * 0.22, -0.45);
+    box(g, 0.05, 0.32, 0.03, '#7a4f2e', -0.6, 1.5, -0.43); box(g, 0.16, 0.06, 0.04, '#55595e', -0.6, 1.66, -0.43); // hammer
+    box(g, 0.04, 0.3, 0.02, '#9aa0a6', -0.3, 1.52, -0.43); box(g, 0.04, 0.26, 0.02, '#9aa0a6', -0.2, 1.5, -0.43); // spanners
+    box(g, 0.44, 0.16, 0.02, '#b8bcc0', 0.2, 1.6, -0.43); box(g, 0.14, 0.12, 0.03, '#c0392b', 0.45, 1.6, -0.43); // saw
+    box(g, 0.04, 0.22, 0.03, '#e0b040', 0.65, 1.45, -0.43); box(g, 0.04, 0.22, 0.03, '#c0392b', 0.75, 1.45, -0.43); // screwdrivers
+    box(g, 0.24, 0.12, 0.1, '#e07a1f', -0.2, 0.98, -0.1); // a drill, on the bench
+  },
+  toolchest(g) {
+    box(g, 0.72, 0.86, 0.48, '#c0392b', 0, 0.5, -0.15);
+    box(g, 0.74, 0.04, 0.5, '#2f3237', 0, 0.95, -0.15);
+    for (let i = 0; i < 6; i++) box(g, 0.6, 0.012, 0.01, '#8e2a20', 0, 0.2 + i * 0.13, 0.1);
+    for (let i = 0; i < 6; i++) box(g, 0.24, 0.025, 0.03, '#b8bcc0', 0, 0.26 + i * 0.13, 0.11);
+    for (const x of [-0.3, 0.3]) for (const z of [-0.33, 0.03]) cyl(g, 0.045, 0.045, 0.04, '#2a2a2e', x, 0.045, z, 10).rotation.z = Math.PI / 2;
+    box(g, 0.04, 0.04, 0.4, '#b8bcc0', 0.4, 0.8, -0.15); // the handle on its side
+  },
+  garageshelf(g) {
+    for (const x of [-0.92, 0.92]) for (const z of [-0.45, 0.0]) box(g, 0.04, 1.8, 0.04, '#7d8186', x, 0.9, z);
+    for (const y of [0.12, 0.6, 1.08, 1.56]) box(g, 1.86, 0.03, 0.48, '#9a9ea3', 0, y, -0.22);
+    const BOX = '#c4955e';
+    [[-0.6, 0.12, 0.42], [0.05, 0.12, 0.36], [0.6, 0.12, 0.3], [-0.5, 1.08, 0.32], [0.45, 1.56, 0.26]].forEach(([x, y, h]) => { box(g, 0.48, h, 0.4, BOX, x, y + 0.02 + h / 2, -0.22); box(g, 0.48, 0.01, 0.02, '#a87d4b', x, y + 0.02 + h * 0.8, -0.01); });
+    [['#e4572e', -0.75], ['#2e86ab', -0.55], ['#f3f4f2', -0.35]].forEach(([c, x]) => { cyl(g, 0.08, 0.08, 0.18, '#b8bcc0', x, 0.71, -0.2, 12); cyl(g, 0.081, 0.081, 0.06, c, x, 0.7, -0.2, 12); }); // paint tins
+    box(g, 0.5, 0.3, 0.36, '#3d6b8a', 0.45, 0.77, -0.22); // a plastic box of cables
+    cyl(g, 0.1, 0.1, 0.32, '#e0b040', 0.15, 1.27, -0.2, 12); // a can of something
+  },
+  projectcar(g) {
+    const P = '#5f8f9a', T = '#222226';
+    box(g, 1.6, 0.48, 2.8, P, 0, 0.66, 0);
+    box(g, 1.4, 0.44, 1.4, P, 0, 1.1, -0.15);
+    for (const s of [-1, 1]) box(g, 1.42, 0.3, 0.04, '#33404a', 0, 1.12, -0.15 + s * 0.69).rotation.x = s * -0.35; // windscreens
+    for (const s of [-1, 1]) box(g, 0.02, 0.3, 1.2, '#33404a', s * 0.705, 1.12, -0.15); // side windows
+    for (const s of [-1, 1]) { box(g, 1.62, 0.1, 0.06, '#b8bcc0', 0, 0.48, s * 1.42); } // bumpers
+    for (const x of [-0.5, 0.5]) { blob(g, 0.08, '#f3e7b0', x, 0.72, 1.41); box(g, 0.24, 0.08, 0.02, '#c0392b', x, 0.72, -1.41); } // lights
+    // three wheels, and one corner up on bricks
+    for (const [x, z] of [[-0.78, 0.9], [0.78, 0.9], [-0.78, -0.9]]) { const w = cyl(g, 0.3, 0.3, 0.2, T, x, 0.3, z, 16); w.rotation.z = Math.PI / 2; const h = cyl(g, 0.14, 0.14, 0.21, '#9aa0a6', x, 0.3, z, 12); h.rotation.z = Math.PI / 2; }
+    for (let i = 0; i < 3; i++) box(g, 0.3, 0.1, 0.18, '#b0553a', 0.62, 0.05 + i * 0.1, -0.9 + (i % 2) * 0.03, { sharp: true });
+    // the bonnet's up
+    const hood = box(g, 1.5, 0.04, 0.8, P, 0, 1.15, 1.0); hood.rotation.x = -0.9;
+    box(g, 0.9, 0.2, 0.5, '#4a4d52', 0, 0.9, 0.95); // the engine, such as it is
+  },
+  tyres(g) {
+    for (let i = 0; i < 4; i++) { cyl(g, 0.32, 0.32, 0.2, '#26262a', (i % 2) * 0.03, 0.1 + i * 0.2, 0, 16); cyl(g, 0.16, 0.16, 0.205, '#3a3a40', (i % 2) * 0.03, 0.1 + i * 0.2, 0, 12); }
+  },
+  chestfreezer(g) {
+    box(g, 1.6, 0.82, 0.68, WHITE, 0, 0.41, -0.12);
+    box(g, 1.62, 0.07, 0.7, '#e2e4e2', 0, 0.85, -0.12);
+    box(g, 0.4, 0.04, 0.04, '#9aa0a6', 0, 0.78, 0.23);
+    box(g, 0.08, 0.04, 0.02, '#5cc46a', 0.6, 0.6, 0.23); // the little green light
+    box(g, 0.3, 0.2, 0.22, '#d8392f', -0.45, 0.98, -0.15); // a pizza box on top
+  },
+  punchbag(g) {
+    box(g, 0.08, 2.1, 0.08, '#2f3237', 0, 1.05, -0.42); box(g, 0.08, 0.08, 0.5, '#2f3237', 0, 2.06, -0.2);
+    box(g, 0.6, 0.05, 0.5, '#2f3237', 0, 0.03, -0.25);
+    cyl(g, 0.01, 0.01, 0.3, '#9aa0a6', 0, 1.88, 0.02, 4);
+    cyl(g, 0.2, 0.2, 0.9, '#8e2a20', 0, 1.28, 0.02, 16);
+    cyl(g, 0.205, 0.205, 0.06, '#2a2a2e', 0, 1.6, 0.02, 16); cyl(g, 0.205, 0.205, 0.06, '#2a2a2e', 0, 0.96, 0.02, 16);
+  },
+  oilstain(g) {
+    for (const [x, z, r] of [[0, 0, 0.55], [0.35, 0.25, 0.35], [-0.3, -0.3, 0.3], [0.15, -0.45, 0.2], [-0.5, 0.35, 0.15]]) {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.012, 18), mat('#2c2a28')); m.position.set(x, 0.007, z); m.scale.z = 0.8; m.receiveShadow = true; g.add(m);
+    }
+  },
   dartboard(g) {
     box(g, 0.8, 0.8, 0.05, '#5a3820', 0, 1.45, -0.45);
     [[0.34, '#222226'], [0.28, '#efe5d1'], [0.2, '#2f6b45'], [0.12, '#efe5d1'], [0.05, '#d8392f']].forEach(([r, c], i) => { cyl(g, r, r, 0.03, c, 0, 1.45, -0.42 + i * 0.012, 20).rotation.x = Math.PI / 2; });
@@ -1080,6 +1168,24 @@ Object.assign(BUILDERS, {
     blob(leaf, 0.025, '#d9b45a', 0.76, 0.85, 0.05).userData.upper = true;
     openingCaps(g);
   },
+  rollgate(g) {
+    const GH = 2.0, n = 10, sh = GH / n;
+    for (const x of [-1.46, 1.46]) vbox(g, 0.08, WALL_T + 0.06, CAP, x, -0.5, 0, GH + 0.06, TRIM);
+    box(g, 3, 0.08, WALL_T + 0.06, CAP, 0, GH + 0.04, -0.5, TRIM).userData.upper = true;
+    wallSpan(g, GH + 0.08, WALL_FULL, 3);
+    box(g, 2.96, 0.24, 0.24, '#8d9196', 0, GH + 0.1, -0.3).userData.upper = true; // the roll's housing, inside over the opening
+    for (const x of [-1.38, 1.38]) vbox(g, 0.06, 0.1, '#6d7176', x, -0.47, 0, GH); // the runners
+    // the curtain: slats hanging from the top; rolling up squashes it into the housing (see hinge / World.tickDoors)
+    const leaf = new THREE.Group(); leaf.position.set(0, GH, -0.5); g.add(leaf);
+    hinge(leaf, l => { l.position.y = GH + 0.05; l.scale.y = 0.04; });
+    for (let i = 0; i < n; i++) {
+      const y = -(i + 0.5) * sh, m = box(leaf, 2.74, sh - 0.025, 0.05, i % 2 ? '#c9ccce' : '#bfc3c6', 0, y, 0, { sharp: true });
+      if (GH + y > WALL_H) m.userData.upper = true;
+    }
+    box(leaf, 2.76, 0.06, 0.08, '#55595e', 0, -GH + 0.03, 0); // bottom bar
+    box(leaf, 0.3, 0.05, 0.1, '#33363a', 0, -GH + 0.25, 0.04); // handle
+    openingCaps(g, 3);
+  },
   doubledoor(g) {
     for (const x of [-0.96, 0.96]) vbox(g, 0.08, WALL_T + 0.06, CAP, x, -0.5, 0, DOOR_H + 0.06, TRIM);
     box(g, 2, 0.08, WALL_T + 0.06, CAP, 0, DOOR_H + 0.04, -0.5, TRIM).userData.upper = true;
@@ -1162,12 +1268,13 @@ function glazedPair(g, hang, frame = '#f3f1ea') {
 function isAncestor(a, o) { for (let p = o.parent; p; p = p.parent) if (p === a) return true; return false; }
 /** A door leaf that opens and shuts: `open` poses it open; it's built shut, and World.tickDoors moves it between the two. */
 function hinge(leaf, open) {
-  const shut = { r: leaf.rotation.y, x: leaf.position.x, z: leaf.position.z };
+  const pose = () => ({ r: leaf.rotation.y, x: leaf.position.x, y: leaf.position.y, z: leaf.position.z, sy: leaf.scale.y });
+  const shut = pose();
   open(leaf);
-  const wide = { r: leaf.rotation.y, x: leaf.position.x, z: leaf.position.z };
-  if (wide.r === shut.r && wide.x === shut.x && wide.z === shut.z) return; // (one that never moves, like the fixed half of a slider)
+  const wide = pose();
+  if (Object.keys(shut).every(k => wide[k] === shut[k])) return; // (one that never moves, like the fixed half of a slider)
   leaf.userData.leaf = { shut, wide };
-  leaf.rotation.y = shut.r; leaf.position.x = shut.x; leaf.position.z = shut.z;
+  leaf.rotation.y = shut.r; leaf.position.set(shut.x, shut.y, shut.z); leaf.scale.y = shut.sy;
 }
 // One even frame round the opening: the sides and the head the same width and depth, flush with the edges of the
 // opening (so they meet the wall either side, not run into it) and standing a little proud of both faces of the
@@ -2271,6 +2378,7 @@ export class World {
         lf.rotation.y = shut.r + (wide.r - shut.r) * k;
         lf.position.x = shut.x + (wide.x - shut.x) * k;
         lf.position.z = shut.z + (wide.z - shut.z) * k;
+        if (wide.sy !== shut.sy) { lf.position.y = shut.y + (wide.y - shut.y) * k; lf.scale.y = shut.sy + (wide.sy - shut.sy) * k; lf.visible = k < 0.98; } // (a roll-up door: all the way up, it's in its housing)
       }
     }
   }

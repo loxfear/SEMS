@@ -63,11 +63,12 @@ export function search(world, heat) {
     }
   };
   next(-1, 0);
+  const order = []; // (the rooms in the order he goes through them)
   for (;;) {
     let best = -1;
     for (let i = 0; i < n; i++) if (!done[i] && dist[i] <= patience && (best < 0 || dist[i] < dist[best])) best = i;
     if (best < 0) break;
-    done[best] = true; next(best, dist[best]);
+    done[best] = true; order.push(best); next(best, dist[best]);
   }
   // what stopped him: the lock on the cheapest way into a room he didn't get to
   let stopped = null, cheapest = Infinity;
@@ -79,5 +80,5 @@ export function search(world, heat) {
     if (from < cheapest) { cheapest = from; stopped = LOCKS[k.lk]; }
   }
   const found = [...world.items.values()].filter(it => { if (!smelly(it)) return false; const r = roomOfItem(map, it); return r < 0 || done[r]; });
-  return { found, rooms: done.filter(Boolean).length, stopped };
+  return { found, rooms: done.filter(Boolean).length, stopped, order, map };
 }

@@ -94,6 +94,7 @@ export class Party {
     this.guests.set(def.id, g);
     av.setPath([new THREE.Vector3(door.x, 0, SIDEWALK_Z), door], () => { av.speed = 1.9; this.wander(g); });
     av.anim = 'run';
+    this.opts.byCar?.(g);
   }
   /** One neighbour comes in for a while (no party needed), from where they're standing on the street. */
   visit(def, from, ms = 180000) {
@@ -103,6 +104,7 @@ export class Party {
     const g = { def, av, state: 'coming', until: 0, leaveAt: performance.now() + ms };
     this.guests.set(def.id, g);
     av.setPath([new THREE.Vector3(door.x, 0, SIDEWALK_Z), door], () => { av.speed = 1.7; this.wander(g); });
+    this.opts.byCar?.(g);
   }
   /**
    * Somebody comes round and waits outside (see visits.js): up the path to `to` (a world point by the front door, or
@@ -117,6 +119,7 @@ export class Party {
     if (from.distanceTo(to) < 0.01) { g.state = 'busy'; setTimeout(() => then?.(g), 0); return g; } // (already there)
     const rest = this.opts.route(door, to) || [to];
     av.setPath([new THREE.Vector3(door.x, 0, SIDEWALK_Z), door, ...rest], () => { g.state = 'busy'; then?.(g); });
+    this.opts.byCar?.(g); // (some come by car: they wait in it till it's pulled up)
     return g;
   }
   /** Come in and make yourself at home for a while (moves: what they get up to, if not the usual). */
@@ -197,9 +200,10 @@ export class Party {
     g.state = 'leaving'; g.until = performance.now() + 40000; // (locked in, or lost: gone by then anyway)
     g.av.speed = 2.6;
     if (!out) { this.remove(g); return; }
-    g.av.setPath([...out, new THREE.Vector3(door.x, 0, SIDEWALK_Z), new THREE.Vector3(side * END, 0, SIDEWALK_Z)], () => this.remove(g));
+    const car = this.opts.exit?.(g.def); // (back to the car they came in, if they did)
+    g.av.setPath([...out, new THREE.Vector3(door.x, 0, SIDEWALK_Z), car || new THREE.Vector3(side * END, 0, SIDEWALK_Z)], () => this.remove(g));
   }
-  remove(g) { g.av.leave(this.scene); this.guests.delete(g.def.id); }
+  remove(g) { g.av.leave(this.scene); this.guests.delete(g.def.id); this.opts.gone?.(g.def); }
   /** Music off: everybody goes home. */
   stop() { this.on = false; this.coming = []; for (const g of [...this.guests.values()]) this.leave(g); }
   /** Not here any more (you left the lot). */

@@ -231,7 +231,29 @@ const neighbors = new Neighbors(scene, {
 });
 
 // House parties (see party.js): who comes, where they can stand and what they leave behind
+// Officer Dunk comes by car: it pulls up out front (lights going), he gets out, and he drives off when he's done.
+let copCar = null, cutscene = false; // (cutscene: something's being acted out; leave the player be)
+/** Where the front path meets the pavement (or the way onto the lot, if there's no front door). */
+function frontEntry() {
+  const d = frontDoor();
+  if (d) { const [tx] = worldToTile(d.center); for (const x of [tx, tx - 1, tx + 1]) if (world.onLevel(0, () => isFree(x, H - 1))) return tileCenter(x, H - 1); }
+  return party.opts.door();
+}
+const copSeat = () => (copCar ? new THREE.Vector3(copCar.g.position.x - 0.7, 0, H / 2 + 1.0) : null); // (on the kerb, by the passenger door)
 const party = new Party(scene, {
+  byCar: (g) => {
+    if (g.def.id !== 'cop' || g.puppet || !scenery.traffic) return;
+    const av = g.av, path = av.path, cb = av.onArrive, anim = av.anim;
+    av.path = []; av.onArrive = null; av.anim = 'away'; // (in the car, on the way: 'away' hides them)
+    copCar = scenery.traffic.police(frontEntry().x + 1.6, () => {
+      if (party.get('cop') !== g) return;
+      av.root.position.copy(copSeat()); av.anim = 'idle';
+      const end = path[path.length - 1], gate = frontEntry(), up = end && party.opts.route(gate, end); // (up the front path, not round by the bus stop)
+      av.setPath(up ? [new THREE.Vector3(gate.x, 0, H / 2 + 0.3), gate, ...up] : path, cb); if (anim === 'run') av.anim = 'run';
+    });
+  },
+  exit: (def) => (def.id === 'cop' ? copSeat() : null),
+  gone: (def) => { if (def.id === 'cop' && copCar) { const c = copCar; copCar = null; setTimeout(() => c.leave(), 800); } },
   outside: (id) => neighbors.walkers.has(id),
   door: () => {
     const [x, z] = world.onLevel(0, () => (isFree(BUS[0], H - 1) ? [BUS[0], H - 1] : world.nearestFree(BUS[0], H - 1, ...BUS) || BUS));
@@ -680,16 +702,13 @@ function eventTick() {
     if (event.visit) { visitTick(now); return; }
     if (now > event.until && !(event.open && !$('menu').hidden)) {
       const raid = event.def === RAID; endEvent();
-      if (raid) { // pretending you're out doesn't work
-        const text = dunkSearch('Nobody answered, so Officer Dunk let himself in. '); saveProfile();
-        openMenu(`${RAID.icon} ${RAID.title}`, [{ icon: '👍', label: 'OK', run: closeMenu }], innerWidth / 2, innerHeight / 2, text);
-      }
+      if (raid) dunkLooksRound('Nobody answered, so Officer Dunk let himself in. ', (text) => openMenu(`${RAID.icon} ${RAID.title}`, [{ icon: '👍', label: 'OK', run: closeMenu }], innerWidth / 2, innerHeight / 2, text)); // pretending you're out doesn't work
     }
     return;
   }
   if (now < nextEvent) return;
   if (party.on || room !== homeLot() || creatorOpen || build.active || me.work || document.hidden || now - lastInput > 90000) { nextEvent = now + 15000; return; } // (only while you're really here)
-  if (heat() > 45 && Math.random() < heat() / 100) { startEvent(RAID); return; }
+  if (heat() > 45 && Math.random() < heat() / 100) { dunkToDoor(() => startEvent(RAID)); nextEvent = now + 90000; return; }
   if (Math.random() < 0.6 && startVisit()) return;
   startEvent(pickEvent({ hour: clock.hour, night: clock.hour >= 21 || clock.hour < 5, money: me.money, job: !!me.job, season: weather.state.season.id, weather: weather.state.id }, recentEvents));
 }
@@ -734,7 +753,12 @@ function chooseEvent(def, c, odds) {
   const gs = event.visit?.gs || null, who = gs?.[0]?.def;
   closeMenu(); endEvent(); goalEvent('event');
   const won = Math.random() < odds, r = won ? c.win : c.lose;
-  let text = r.search ? dunkSearch() : visitText(r.text, who);
+  if (r.search) { // he has a look round, and you see how it went once he's done
+    dunkLooksRound('', (text) => openMenu(`${def.icon} ${def.title}`, [{ icon: '👍', label: 'OK', run: closeMenu }], innerWidth / 2, innerHeight / 2, `${c.icon} ${c.label}\n\n${text}`));
+    return;
+  }
+  if (def === RAID) dunkOff(won ? pickOne(["Right. I'll be off.", "Don't let me catch you.", '*writes something down*']) : pickOne(["I'll be back.", 'Noted.', "I've got my eye on you."]));
+  let text = visitText(r.text, who);
   if (r.present) { // (a parcel: one of the doorstep presents, from nobody in particular)
     const d = pickOne(Object.values(LEAVINGS).filter(x => x.got));
     text = `${d.icon} Inside: ${d.label.replace(/^"?A present"?: /, '')}. ${d.got.text}`; unwrap(d.got);
@@ -1356,9 +1380,67 @@ function smellTick() {
     toast("🤢 You can smell the plants from the street. Shut them in a room with no windows, or get an 🌀 extractor fan.", 6000);
   }
 }
+/** Dunk to the front door (by car), then `then()` (or then anyway, if he can't get there). */
+function dunkToDoor(then) {
+  const def = NPC_DEFS.get('cop');
+  if (!def || party.has('cop') || room !== homeLot()) { then(); return; }
+  let done = false; const go = () => { if (!done) { done = true; then(); } };
+  party.call(def, new THREE.Vector3((Math.random() < 0.5 ? -1 : 1) * (W / 2 + 6), 0, H / 2 + 0.3), tileCenter(...doorstep()), (g) => {
+    const d = frontDoor(); if (d) g.av.faceTowards(d.center);
+    sound.play('knock', 0.9); g.av.showBubble(pickOne(['*KNOCK KNOCK* Police.', "Open up. It's Dunk.", "*knock knock* I can smell you."]), 3500, true);
+    go();
+  });
+  setTimeout(go, 25000);
+}
+/** He says his bit and goes back to the car. */
+function dunkOff(line) {
+  const g = party.get('cop'); if (!g) return;
+  if (line) g.av.showBubble(line, 3000, true);
+  setTimeout(() => party.get('cop') === g && party.leave(g), 2200);
+}
+/** He comes in and goes room by room, the way grow.js says he would (the rooms he gets to, in order; he stops at the
+ *  lock that's too much bother). Once he's done: what he found, as `then(text)`, and off he goes. */
+function dunkLooksRound(intro, then) {
+  const res = dunkLooks(world, heat()), g = party.get('cop');
+  let over = false;
+  const finish = () => {
+    if (over) return; over = true;
+    const text = dunkSearch(intro, res); saveProfile(); then(text);
+    dunkOff(res.found.length ? pickOne(['Evidence bag. Lovely.', "You're coming down the station. Just kidding. Pay the fine."]) : pickOne(['Smells like... oregano.', "I'll be back.", '*takes a biscuit*']));
+  };
+  if (!g || room !== homeLot()) { finish(); return; }
+  const hot = new Set(res.found.map(it => res.map.roomAt(it.l || 0, it.x, it.z)));
+  const spots = res.order.map(i => [i, roomSpot(res.map.rooms[i])]).filter(([, p]) => p);
+  const step = (k) => {
+    if (over) return;
+    if (party.get('cop') !== g) { finish(); return; }
+    if (k >= spots.length) {
+      if (res.stopped) g.av.showBubble(`A ${res.stopped.name.toLowerCase()}. Not worth the paperwork.`, 3000, true);
+      setTimeout(finish, res.stopped ? 2600 : 700); return;
+    }
+    const [i, p] = spots[k], path = party.opts.route(g.av.root.position, p);
+    if (!path) { step(k + 1); return; }
+    g.av.speed = 1.9;
+    g.av.setPath(path, () => {
+      g.av.showBubble(hot.has(i) ? pickOne(['AHA.', 'Well, well, well.', "That's not oregano."]) : pickOne(['*sniff*', 'Hmm.', '*opens a cupboard*', '*sniff sniff*', 'Interesting.']), 1800, true);
+      setTimeout(() => step(k + 1), 1900);
+    });
+  };
+  g.av.showBubble(hot.has(-1) ? "What's that in the garden, then?" : "Right. Let's have a look.", 2200, true);
+  setTimeout(() => step(0), 1500);
+  setTimeout(finish, 70000); // (lost in there: it's decided anyway)
+}
+/** Somewhere to stand in a room: the free tile nearest its middle. */
+function roomSpot(r) {
+  if (!r?.tiles.length) return null;
+  const mx = r.tiles.reduce((a, t) => a + t[0], 0) / r.tiles.length, mz = r.tiles.reduce((a, t) => a + t[1], 0) / r.tiles.length;
+  const t = world.onLevel(r.l, () => r.tiles.filter(([x, z]) => isFree(x, z))).sort((a, b) => Math.hypot(a[0] - mx, a[1] - mz) - Math.hypot(b[0] - mx, b[1] - mz))[0];
+  if (!t) return null;
+  const c = tileCenter(t[0], t[1]); c.y = r.l * LEVEL_H; return c;
+}
 /** Officer Dunk has a look round (see grow.js). Takes whatever plants he finds, and fines you; returns what happened. */
-function dunkSearch(intro = '') {
-  const h = heat(), { found, rooms, stopped } = dunkLooks(world, h);
+function dunkSearch(intro = '', looked = null) {
+  const h = heat(), { found, rooms, stopped } = looked || dunkLooks(world, h);
   if (!found.length) {
     setHeat(h - 60);
     return `${intro}He searched ${rooms === 1 ? 'one room' : `${rooms} rooms`}${stopped ? `, then gave up at the ${stopped.name.toLowerCase()}` : ''}. "Smells like... oregano." He left. He took a biscuit.`;
@@ -1525,7 +1607,7 @@ function renderStep() {
   if (now > stepAim || !pointer.target) { stepAim = now + 2000; pointer.point(STEP_TARGET[s.on]?.() || null); }
   // what to do, once per step, when nothing else is up (a few seconds after the house is in: the welcome card goes first)
   if (document.getElementById('loading')?.hidden === false) stepCalm = 0; else stepCalm ||= now; // (the splash goes away for good once it's done)
-  if (stepShown !== me.step && stepCalm && now - stepCalm > 3000 && $('menu').hidden && $('noticePanel').hidden && !me.action && now - lastInput > 1500 && !toastOn && !toastQ.length) { // (after the "✅ done" toast, not over it)
+  if (stepShown !== me.step && stepCalm && now - stepCalm > 3000 && $('menu').hidden && $('noticePanel').hidden && !me.action && now - lastInput > 1500 && !toastOn && !toastQ.length && !cutscene) { // (after the "✅ done" toast, not over it)
     let seen = -1; try { seen = +(localStorage.getItem('ll.stepSeen.' + me.pid) ?? -1); } catch { /* private mode */ }
     stepShown = me.step;
     if (seen !== me.step) { try { localStorage.setItem('ll.stepSeen.' + me.pid, me.step); } catch { /* private mode */ } setTimeout(openStep, 600); }
@@ -2112,9 +2194,46 @@ function buyHouse(L) {
   saveProfile();
   welcomeHome();
 }
-/** Your first time in: Dunk drops you just inside the front door, with a bag of your things (the first bit of junk
- *  to haul out, right there), and the camera on you. (You'd be standing out on the path from the title screen.) */
-function arriveInside() {
+/** Dunk's card on your first day: the house, and your sentence. */
+function dunkCard(th, then) {
+  notice('🚓 Number 13', `${th.name[0].toUpperCase() + th.name.slice(1)}. ${th.intro.replace(/ Clean it up, fix it up, flip it for profit\.$/, '')}\n\n"Your sentence, in the judge's words: live in it and fix it up till it's fit for human habitation. The whole street signed the petition. They'll be watching. So will I."`, '😩 Fine', then);
+}
+/** Your first day, acted out: Dunk's car pulls up out front, the two of you get out, you go in, he throws a bin bag of
+ *  your things in after you (the first bit of junk to haul out), tells you how it is, and drives off. */
+function dropOff(th) {
+  const tr = scenery.traffic, def = NPC_DEFS.get('cop'), inside = insideSpot();
+  const plain = () => { arriveInside(); dunkCard(th); };
+  if (!tr || !def || !inside || party.has('cop')) { plain(); return; }
+  const gate = frontEntry(), inC = tileCenter(...inside), route = party.opts.route(gate, inC);
+  if (!route) { plain(); return; }
+  const off = camera.position.clone().sub(controls.target), d = frontDoor(); // (the camera on the front of the house and the street, further out)
+  controls.target.set(gate.x, 0.5, (d ? d.center.z : gate.z - 4) * 0.35 + tr.roadZ * 0.65); camera.position.copy(controls.target).add(off); syncCam();
+  zoomTo(vw() < vh() ? 24 : 17);
+  cutscene = true; me.avatar.path = []; me.avatar.onArrive = null; me.avatar.anim = 'away'; // (in the car)
+  let meIn = false, dunkIn = false, shown = false;
+  const show = () => {
+    if (shown) return; shown = true; cutscene = false; if (me.avatar.anim === 'away') me.avatar.anim = 'idle';
+    zoomTo(vw() < vh() ? 17 : 11);
+    dunkCard(th, () => { const g = party.get('cop'); if (!g) return; g.av.showBubble("I'll be checking.", 2500, true); setTimeout(() => party.get('cop') === g && party.leave(g), 1500); });
+  };
+  const both = () => { if (meIn && dunkIn) setTimeout(show, 900); };
+  party.call(def, new THREE.Vector3(gate.x, 0, H / 2 + 0.3), tileCenter(...doorstep()), (g) => {
+    g.av.faceTowards(me.avatar.root.position);
+    g.av.showBubble(pickOne(['Number 13. Home sweet home.', 'In you go. Mind the smell.', 'Your stuff. Catch.']), 3000, true);
+    bagBeside(...inside); sound.play('pop'); // (in it goes)
+    dunkIn = true; both();
+  });
+  tr.police(gate.x + 1.6, () => { // pulled up: out you get
+    const at = copSeat(); if (at) me.avatar.root.position.set(at.x - 0.6, 0, at.z);
+    me.avatar.anim = 'idle';
+    me.avatar.setPath([new THREE.Vector3(gate.x, 0, H / 2 + 0.3), gate, ...route], () => {
+      meIn = true; grab.ease = 3.5; grab.glide.set((inC.x - controls.target.x) * grab.ease, 0, (inC.z - controls.target.z) * grab.ease); both();
+    });
+  });
+  setTimeout(show, 30000); // (stuck somewhere: on with it anyway)
+}
+/** Just inside the front door. */
+function insideSpot() {
   let best = null;
   for (const d of world.items.values()) {
     if (d.def.opening !== 'door' || d.def.gate || d.def.open || d.l) continue;
@@ -2123,18 +2242,36 @@ function arriveInside() {
       if (world.onLevel(0, () => isFree(x, z)) && world.isIndoor(x, z, 0) && (!best || far < best[2])) best = [x, z, far];
     }
   }
-  if (!best) return;
-  const [x, z] = best, p = tileCenter(x, z), off = camera.position.clone().sub(controls.target);
+  if (best) return [best[0], best[1]];
+  // no front door (some wrecks just have holes in the walls): the free spot indoors nearest the way in from the street
+  const gate = party.opts.door(), [gx, gz] = worldToTile(gate), inside = [];
+  world.onLevel(0, () => { for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (isFree(x, z) && world.isIndoor(x, z, 0)) inside.push([x, z, Math.hypot(x - gx, z - gz)]); });
+  inside.sort((a, b) => a[2] - b[2]);
+  for (const [x, z] of inside.slice(0, 12)) if (party.opts.route(gate, tileCenter(x, z))) return [x, z];
+  return inside[0] ? [inside[0][0], inside[0][1]] : null;
+}
+/** Straight in, no car (if the scene can't be played out). */
+function arriveInside() {
+  const at = insideSpot(); if (!at) return;
+  const [x, z] = at, p = tileCenter(x, z), off = camera.position.clone().sub(controls.target);
   me.avatar.path = []; me.avatar.onArrive = null; me.avatar.root.position.set(p.x, 0, p.z);
+  bagBeside(x, z);
+  controls.target.set(p.x, 0.5, p.z); camera.position.copy(controls.target).add(off); syncCam();
+}
+/** A bin bag of your things, beside where you're standing (or will be), and you facing it. */
+function bagBeside(x, z) {
+  const p = tileCenter(x, z);
   // the bag beside you, where the camera can see it (not behind you, or through a wall)
   const spot = world.onLevel(0, () => [[1, 0], [-1, 0], [1, 1], [-1, 1], [0, 1], [1, -1], [-1, -1]].map(([dx, dz]) => [x + dx, z + dz])
-    .find(([bx, bz]) => isFree(bx, bz) && world.isIndoor(bx, bz, 0) && !world.wallBetween(x, z, bx, z) && !world.wallBetween(bx, z, bx, bz)));
+    .find(([bx, bz]) => isFree(bx, bz) && world.isIndoor(bx, bz, 0) && !world.wallBetween(x, z, bx, z) && !world.wallBetween(bx, z, bx, bz)
+      && !inTheWay(bx, bz))); // (not in the way in: it'd shut the house)
   if (spot) {
     commitBuild({ op: 'put', item: { uid: 'm' + Math.random().toString(36).slice(2, 9), type: 'trash', x: spot[0], z: spot[1], face: 'S' } });
     const b = tileCenter(...spot); me.avatar.targetYaw = Math.atan2(b.x - p.x, b.z - p.z);
-  } else dropMess('trash', x, z, 0);
-  controls.target.set(p.x, 0.5, p.z); camera.position.copy(controls.target).add(off); syncCam();
+  } else if (!world.onLevel(0, () => inTheWay(x, z))) dropMess('trash', x, z, 0);
 }
+/** A tile you come in through (open to outside on some side). */
+const inTheWay = (x, z) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([ax, az]) => !world.wallBetween(x, z, x + ax, z + az) && !world.isIndoor(x + ax, z + az, 0));
 function welcomeHome() {
   if (!me.traits.length) setTimeout(() => { if (!me.traits.length) toast('🧠 You have no personality. Pick one under ☰, the first three traits are free.', 6000); }, 12000);
   if (visiting()) { toast("📫 Tap the mailbox to leave them a present. Or a \"present\".", 4500); return; }
@@ -2148,24 +2285,18 @@ function welcomeHome() {
   if (me.welcomed === id) return;
   const firstEver = !me.welcomed && me.step === 0; // (your very first house: how you ended up here)
   me.welcomed = id; saveProfile();
-  if (firstEver) {
-    arriveInside();
-    notice('🚓 Officer Dunk drops you off', `${th.name[0].toUpperCase() + th.name.slice(1)}. ${th.intro.replace(/ Clean it up, fix it up, flip it for profit\.$/, '')}
-
-"Your sentence, in the judge's words: live in it and fix it up till it's fit for human habitation. The whole street signed the petition. They'll be watching. So will I."
-
-He throws a bin bag of your stuff in after you.`, '😩 Fine');
-    return;
-  }
+  if (firstEver) { dropOff(th); return; }
   const first = me.step === 0 ? "\n\nYou've got a few quid, a hangover and no plan. Here's one: do the 👉 at the bottom, one thing at a time, and follow the bouncing arrow. Each one pays." : '';
   notice(`${th.icon} Welcome to your new home`, `${th.name[0].toUpperCase() + th.name.slice(1)}. ${th.intro}${first}`, "🔨 Let's do this");
 }
 /** A message that stays up until you tap the button (for things worth reading). */
-function notice(title, text, ok = 'OK') {
+let noticeThen = null;
+function notice(title, text, ok = 'OK', then = null) {
+  noticeThen = then;
   $('noticeTitle').textContent = title; $('noticeText').textContent = text; $('noticeOk').textContent = ok;
   $('noticePanel').hidden = false; sound.play('ding');
 }
-$('noticeOk').addEventListener('click', () => { $('noticePanel').hidden = true; });
+$('noticeOk').addEventListener('click', () => { $('noticePanel').hidden = true; const f = noticeThen; noticeThen = null; f?.(); });
 
 // ----- daily goals -----
 function todaysGoals() {
@@ -2731,7 +2862,7 @@ function bestObjectFor(key) {
   return all.slice(0, 6).find(c => bestUseTile(c.item)) || null;
 }
 function freeWill() {
-  if (!me.autonomy || creatorOpen || build.active || me.work || me.action || me.avatar.moving || queue.length) return;
+  if (!me.autonomy || creatorOpen || cutscene || build.active || me.work || me.action || me.avatar.moving || queue.length) return;
   if (!$('menu').hidden || !$('mePanel').hidden || !$('setPanel').hidden) return;
   if (performance.now() - lastInput < IDLE_BEFORE_FREE_WILL) return;
   const order = NEEDS.map(n => [n.key, me.needs[n.key]]).sort((a, b) => a[1] - b[1]);
@@ -5231,6 +5362,7 @@ function frame(now = performance.now()) {
     if (a.root.visible !== show) { a.root.visible = show; a.label.visible = a.bubble.visible = show; }
   }
   for (const g of party.guests.values()) {
+    if (g.av.anim === 'away') continue; // (still in the car)
     const show = !cut || levelOf(g.av) <= vl, a = g.av;
     if (a.root.visible !== show) { a.root.visible = show; a.label.visible = a.bubble.visible = show; }
   }
@@ -5299,5 +5431,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else splashDone();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { get leader() { return simLeader; }, toast, skillUp, livesHere, goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, startVisit, visitContext, openRound, goRound, get event() { return event; }, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, pets, openPetMenu, petsState, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick, moveIn, moveOut, rentTick, checkLodger, evict, get lodger() { return lodger; } }; // handy for debugging in the console
+window.__game = { get leader() { return simLeader; }, raidNow: () => dunkToDoor(() => startEvent(RAID)), toast, skillUp, livesHere, goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, startVisit, visitContext, openRound, goRound, get event() { return event; }, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, pets, openPetMenu, petsState, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick, moveIn, moveOut, rentTick, checkLodger, evict, get lodger() { return lodger; } }; // handy for debugging in the console
 frame();

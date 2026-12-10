@@ -18,6 +18,7 @@ const GLASS = '#2f3d48', TYRE = '#222226';
 /** A car facing +x: `kind` small, estate, van or police. Returns { g, wheels, lamps }. */
 function makeCar(kind, paint) {
   const g = new THREE.Group(), wheels = [], lamp = toon({ color: '#f6e9b8', emissive: '#000000' });
+  let flash = null;
   const L = kind === 'van' ? 4.4 : kind === 'small' ? 3.2 : 3.9, W = 1.7;
   if (kind === 'van') {
     box(g, L, 1.5, W, paint, 0, 1.15, 0);
@@ -32,7 +33,8 @@ function makeCar(kind, paint) {
     for (const s of [-1, 1]) box(g, cab - 0.3, 0.38, 0.02, GLASS, kind === 'estate' ? -0.35 : -0.15, 1.32, s * (W - 0.12) / 2);
     if (kind === 'police') {
       box(g, L + 0.02, 0.16, W + 0.02, '#f1c232', 0, 0.78, 0); // the stripe
-      box(g, 0.5, 0.12, 0.3, '#2e6fd8', -0.15, 1.64, 0.18); box(g, 0.5, 0.12, 0.3, '#d8392f', -0.15, 1.64, -0.18);
+      flash = [toon({ color: '#2e6fd8', emissive: '#000000' }), toon({ color: '#d8392f', emissive: '#000000' })]; // (the lights: they go when it's on a job)
+      box(g, 0.5, 0.12, 0.3, flash[0], -0.15, 1.64, 0.18); box(g, 0.5, 0.12, 0.3, flash[1], -0.15, 1.64, -0.18);
     }
   }
   box(g, 0.08, 0.14, W - 0.2, '#b8bcc0', L / 2, 0.5, 0); box(g, 0.08, 0.14, W - 0.2, '#b8bcc0', -L / 2, 0.5, 0); // bumpers
@@ -44,7 +46,7 @@ function makeCar(kind, paint) {
   for (const x of [L / 2 - 0.75, -L / 2 + 0.75]) for (const s of [-1, 1]) {
     const w = new THREE.Mesh(wheelGeo, mat(TYRE)); w.position.set(x, 0.3, s * (W / 2 - 0.05)); w.castShadow = true; g.add(w); wheels.push(w);
   }
-  return { g, wheels, lamp, L };
+  return { g, wheels, lamp, L, flash };
 }
 
 export class Traffic {
@@ -66,6 +68,21 @@ export class Traffic {
     c.lamp.emissive.set(this.night ? '#f6e0a0' : '#000000');
     this.parent.add(c.g); this.cars.push(c);
   }
+  /**
+   * A police car that drives up and parks at `x` on this side of the road, lights going: `onStop()` once it's there.
+   * Returns it; `.leave()` sends it off again. (Only one at a time: asking again while one's here gives that one.)
+   */
+  police(x, onStop) {
+    const was = this.cars.find(c => c.job);
+    if (was) { if (was.parked) setTimeout(onStop, 0); else was.onStop.push(onStop); return was; }
+    const c = makeCar('police', '#f3f4f2');
+    c.dir = 1; c.speed = 13; c.job = { x }; c.onStop = [onStop]; c.parked = false;
+    c.g.position.set(x - 70, 0, this.roadZ - 1.05);
+    c.lamp.emissive.set(this.night ? '#f6e0a0' : '#000000');
+    c.leave = () => { if (c.job) { c.job = null; c.leaving = true; c.speed = 0; } };
+    this.parent.add(c.g); this.cars.push(c);
+    return c;
+  }
   update(dt) {
     dt = Math.min(dt, 0.1);
     this.next -= dt;
@@ -73,12 +90,25 @@ export class Traffic {
       if (this.cars.length < 3) this.spawn();
       this.next = 6 + Math.random() * 22 * (Math.random() < 0.2 ? 0.25 : 1); // (sometimes two close together)
     }
+    const parked = this.cars.find(c => c.job), t = performance.now() / 1000;
     for (let i = this.cars.length - 1; i >= 0; i--) {
       const c = this.cars[i];
+      if (c.job) { // pulling in: slow down to a stop on the spot
+        const left = c.job.x - c.g.position.x;
+        c.speed = Math.min(13, Math.sqrt(Math.max(0, 2 * 6 * left)));
+        if (left < 0.03) { c.speed = 0; c.g.position.x = c.job.x; if (!c.parked) { c.parked = true; const fs = c.onStop; c.onStop = []; fs.forEach(f => f?.()); } }
+      } else if (c.leaving) c.speed = Math.min(12, c.speed + 5 * dt); // (pulling away)
+      if (c.flash) { const on = Math.floor(t * 4) % 2; c.flash[0].emissive.set(c.job && on ? '#2e6fd8' : '#000000'); c.flash[1].emissive.set(c.job && !on ? '#d8392f' : '#000000'); }
       c.g.position.x += c.dir * c.speed * dt;
       for (const w of c.wheels) w.rotation.z -= c.speed * dt / 0.3;
+      // round a parked police car (out into the middle of the road and back)
+      if (c.dir > 0 && !c.job) {
+        const lane = this.roadZ - 1.05, dx = parked ? parked.g.position.x - c.g.position.x : 99;
+        const want = parked && dx > -6 && dx < 12 ? this.roadZ + 0.3 : lane;
+        c.g.position.z += (want - c.g.position.z) * Math.min(1, dt * 2.5);
+      }
       if (Math.abs(c.g.position.x) > 100) {
-        this.parent.remove(c.g); c.lamp.dispose(); this.cars.splice(i, 1);
+        this.parent.remove(c.g); c.lamp.dispose(); c.flash?.forEach(m => m.dispose()); this.cars.splice(i, 1);
       }
     }
   }

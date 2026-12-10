@@ -79,14 +79,18 @@ const BROW_GEO = new THREE.BoxGeometry(0.056, 0.017, 0.014);
 const HAIR_KIT = ['Hair', 'Hair_Long', 'Hair_Bun', 'Hair_Curly', 'Hair_Ponytail', 'Hair_Buzz', 'Hair_Balding', 'Hair_ShortMessy', 'Hair_ShortSimple', 'Hair_Slick',
   'Hair_Spikes', 'Hair_SpikesLong', 'Hair_Longish', 'Hair_HighPonytail', 'Hair_LowPonytail'];
 const HAT_KIT = [null, 'Hat_Cap', 'Beanie', 'Hat_Cowboy', 'Hat_Party', 'Hat_Tinfoil', 'Hat_Crown'];
+// Under a hat some hair would stick through it: it's worn as the nearest style that fits instead (by HAIR_STYLES index), for
+// as long as the hat's on. Hats that cover the scalp (cap, beanie, cowboy, tinfoil, the police helmet) and ones that sit on top
+// (party hat, crown). Checked one by one: curls, spikes, a bun or a high ponytail poke out; the old ponytail runs down outside.
+const UNDER_HAT = { 2: 14, 3: 0, 4: 14, 5: 6, 10: 7, 11: 7, 13: 14 }, UNDER_TOP_HAT = { 3: 0, 11: 10, 13: 14 };
+const hatHair = (style, hat, police) => (police || [1, 2, 3, 5].includes(hat) ? UNDER_HAT : [4, 6].includes(hat) ? UNDER_TOP_HAT : {})[style] ?? style;
 const FACE_KIT = [null, 'Face_Mustache', 'Face_Beard', null, 'Face_BeardLong']; // (by ACCESSORIES.face index: hair coloured; stubble stays drawn)
 // The hand-made clothes on the newer body (by CLOTHES index; null = the body's own Shirt / Pants / shoes). A top is worn
 // over the Shirt (which shows down an open front, in the "Underneath" colour); trousers and shoes replace the body's own.
 const OUTFIT_KIT = { top: [null, 'Top_Cardigan', 'Top_Overshirt', 'Top_FieldJacket', 'Top_Hoodie', 'Top_Tanktop'], bottom: [null, 'Pants_Rolled'], shoes: [null, 'Shoes_Boots', 'Shoes_Loafers'] };
 const OUTFIT_INDEX = new Map(); // which triangles of the body to draw, per outfit (shared by everyone wearing it)
 const KIT_MATS = {};
-const kitMat = (name) => KIT_MATS[name] ||= toon({ color: /^col_[0-9a-f]{6}$/i.test(name) ? '#' + name.slice(4) : name === 'Beanie' ? '#5d6b62' : '#888888',
-  roughness: 0.75, flatShading: true, side: THREE.DoubleSide }); // (hats are open shells too)
+const kitMat = (name) => KIT_MATS[name] ||= std(/^col_[0-9a-f]{6}$/i.test(name) ? '#' + name.slice(4) : name === 'Beanie' ? '#5d6b62' : '#888888');
 // dark ink-brown like the concept's, and drawn over a fringe (pulled towards the camera in the depth test, not in space)
 const BROW_MAT = toon({ color: '#3a2a20', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -60 });
 /** Faces: which mouth, the brows (raise, tilt: + = the inner ends up, worried; - = down, cross), eyes shut. */
@@ -185,8 +189,7 @@ export class Avatar {
     this.root.userData.ink = true; // (people get the ink outline: see graphics.js)
     this.pose = new THREE.Group();
     this.root.add(this.pose);
-    this.m = { skin: std('#fff'), hair: toon({ color: '#fff', roughness: 0.75, flatShading: true, side: THREE.DoubleSide }), // (hand-made hair is open shells: both sides)
-       shirt: std('#fff'), pants: std('#fff'), dark: std('#2a2a2a'), shoe: std('#3a3a3a') };
+    this.m = { skin: std('#fff'), hair: std('#fff'),  shirt: std('#fff'), pants: std('#fff'), dark: std('#2a2a2a'), shoe: std('#3a3a3a') };
 
     // Legs (pivot at hips)
     this.hip = new THREE.Group(); this.hip.position.y = HIP; this.pose.add(this.hip);
@@ -397,6 +400,14 @@ export class Avatar {
     Object.assign(this.mouths, { flat: mouth, smile: flip(-1), frown: flip(1.8) });
     this.faceNow = null;
   }
+  /** Which hand-made hair, hat and facial hair are on (the hair as it fits under the hat: see hatHair). */
+  showKit() {
+    if (!this.kit) return;
+    const hat = this.bare ? 0 : this.look.hat, style = hatHair(this.look.style, hat, this.costume === 'police' && !this.bare);
+    this.kit.hair.forEach((p, i) => p && (p.visible = i === style));
+    this.kit.hats.forEach((p, i) => p && (p.visible = i === hat));
+    this.kit.face.forEach((p, i) => p && (p.visible = i === this.look.face));
+  }
   /** Skin, shirt, trousers and shoe colours. */
   paintBody() {
     if (!this.bodyMeshes?.length || !this.look) return;
@@ -442,7 +453,7 @@ export class Avatar {
     this.bare = on;
     this.paintBody();
     for (const g of [this.clothes, ...this.legWear, ...this.armWear]) g.visible = !on;
-    if (this.kit) this.kit.hats.forEach((h, i) => h && (h.visible = !on && i === this.look.hat)); // (hat off too)
+    this.showKit(); // (hat off too, and the hair as it is)
     if (on && !this.censor) {
       this.censor = new THREE.Group(); this.torso.add(this.censor);
       const blur = (w, h, y, z, back) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), censorMat()); m.position.set(0, y, z); if (back) m.rotation.y = Math.PI; this.censor.add(m); return m; };
@@ -507,7 +518,7 @@ export class Avatar {
     this.hairGroup.clear();
     const add = (geo, x, y, z) => { const m = new THREE.Mesh(geo, this.m.hair); m.position.set(x, y, z); m.castShadow = true; this.hairGroup.add(m); return m; };
     const dome = new THREE.SphereGeometry(0.205, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
-    if (this.kit) { this.kit.hair.forEach((p, i) => p && (p.visible = i === this.look.style)); this.kit.hats.forEach((p, i) => p && (p.visible = i === this.look.hat)); this.kit.face.forEach((p, i) => p && (p.visible = i === this.look.face)); }
+    this.showKit();
     switch (this.kit?.hair[this.look.style] ? -1 : this.look.style) {
       case 0: add(dome, 0, 0.2, -0.01); add(new THREE.BoxGeometry(0.34, 0.14, 0.1), 0, 0.17, -0.13); break;
       case 1: add(dome, 0, 0.2, -0.01); add(new THREE.BoxGeometry(0.38, 0.4, 0.12), 0, 0.08, -0.13); break;

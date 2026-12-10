@@ -336,7 +336,7 @@ function sanitizeFriends(f) {
   return out;
 }
 function sanitizeOwned(a) { return Array.isArray(a) ? [...new Set(a.filter(x => /^(hat|glasses|face|suit)\d$/.test(x)))] : []; }
-/** Put on the dead man's suit (and keep it: it's in your wardrobe from now on, with the other tops). */
+/** Put on the dead man's suit (it's with the other tops in Look, to take off or put back on). */
 function wearSuit() {
   if (!me.owned.includes('suit1')) me.owned.push('suit1');
   me.look.suit = 1; me.avatar.setLook(me.look); net.retrack(); saveProfile();
@@ -4751,14 +4751,14 @@ function renderCreator() {
     });
     cards.appendChild(b);
   });
-  if (sub.key === 'top' && me.owned.includes('suit1')) { // (the dead man's suit, once you've got one)
+  if (sub.key === 'top') { // (the dead man's suit: one of the tops, like the rest)
     const b = mk('button', 'cc-card' + (me.look.suit ? ' sel' : '')); b.type = 'button';
     b.append(mk('span', 'ic', '👔'), mk('span', '', "Dead man's suit"));
     b.addEventListener('click', () => { me.look.suit = 1; applyLook(); saveProfile(); });
     cards.appendChild(b);
   }
   const colors = $('ccColors'); colors.replaceChildren();
-  for (const c of [sub.color, sub.key === 'top' && CLOTHES.top[me.look.top].open ? sub.color2 : null]) {
+  for (const c of sub.key === 'top' && me.look.suit ? [] : [sub.color, sub.key === 'top' && CLOTHES.top[me.look.top].open ? sub.color2 : null]) { // (the suit comes in the one colour: his)
     if (!c) continue;
     const [key, label] = c, row = mk('div', 'row');
     COLOR_SETS[key].forEach((col, i) => {

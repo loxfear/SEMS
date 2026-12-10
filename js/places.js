@@ -199,7 +199,7 @@ export const PLACES = {
       serve: ["It's for a good cause. Probably cats.", 'No returns. He certainly isn\'t.', 'Wear it in good health. He didn\'t.', "Bag? We've got about four hundred."] },
     menu: {
       bag: { name: 'Mystery bin bag', icon: '🗑️', cost: 5, dur: 6, gain: { fun: 2 }, bag: true },
-      suit: { name: "Buy a dead man's suit", icon: '👔', cost: 8, dur: 8, gain: { fun: 3 }, mood: 'deadmans', suit: true },
+      suit: { name: "Try on a dead man's suit", icon: '👔', cost: 8, dur: 8, gain: { fun: 3 }, mood: 'deadmans', suit: true },
       book: { name: 'A paperback with notes in the margin', icon: '📕', cost: 2, dur: 12, anim: 'idle', gain: { fun: 3 }, skill: { creativity: 0.05 } },
       donate: { name: 'Donate a bag of your old tat', icon: '🎁', cost: 0, dur: 4, gain: { social: 3 }, mood: 'saint' },
     },

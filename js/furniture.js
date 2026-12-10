@@ -156,7 +156,7 @@ export const FURNITURE = {
   // (the gate that goes in a fence is fencegate, in world.js: this free-standing one isn't in the shop any more; placed ones stay)
   gardengate: { name: 'Garden gate', icon: '🚪', cat: 'retired', price: 60, block: false, use: [[0, 1], [0, -1]] },
   rottenfence: { name: 'Falling-down fence', icon: '🪵', cat: 'junk', junk: true, haul: 20, price: 0, fixTo: 'fence', fixCost: 10, use: [[0, 1], [0, -1]], yard: true, actions: [
-    { id: 'repair', label: 'Nail it back up · 🪙10 when done', icon: '🔧', anim: 'use', dur: 8, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost: 10 }] },
+    { id: 'repair', label: 'Nail it back up · 🪙10 for nails and a plank', icon: '🔧', anim: 'use', dur: 8, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost: 10, parts: 'nails and a plank', fixed: "It's standing. Don't lean on it." }] },
   // a hole in the roof right above it (the tarp on the roof's drawn by world.js: see roofExtras), and a bucket under the drip
   roofleak: { name: 'Leaky roof', icon: '☔', cat: 'junk', junk: true, haul: 20, price: 0, block: false, leak: true, indoor: true, use: ROUND, actions: [
     { id: 'clean', label: 'Get up a ladder and patch the roof', icon: '🪜', anim: 'use', dur: 10, gain: { hygiene: -2, fun: -0.5 }, skill: { handy: 0.06 }, clean: true },

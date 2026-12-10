@@ -322,27 +322,28 @@ Object.assign(CATALOG, {
     clean('Drag it to the curb', 8),
     { id: 'sketchsleep', label: 'Sleep on it (risky)', icon: '😬', anim: 'sleep', seat: true, dur: 30, gain: { energy: 4, hygiene: -0.6 } }] }),
 });
-/** Broken versions of real furniture: same size, grimy, fixable for a fraction of the price. */
+/** Broken versions of real furniture: same size, grimy, fixable for a fraction of the price. Each one says what the
+ *  money goes on, so it's clear why scrubbing something costs anything: [name, the job, what you buy, how it went]. */
 const BROKEN = {
-  toilet: ['Clogged toilet', 'Unclog it (bring a snorkel)', { id: 'toilet_gross', label: 'Use it anyway', icon: '🤢', anim: 'sit', seat: true, dur: 8, untilFull: 'bladder', gain: { bladder: 20, hygiene: -1.5 } }],
-  fridge: ['Fridge from hell', 'Fix the fridge', { id: 'fridge_gross', label: 'Eat the mystery leftovers', icon: '🤢', anim: 'use', dur: 5, gain: { hunger: 5, hygiene: -1, fun: -1 } }],
-  stove: ['Grease-fire stove', 'Scrape off 10 years of grease'],
-  shower: ['Moldy shower', 'Scrub the mold', { id: 'shower_gross', label: "Shower anyway (the water's brown)", icon: '🤢', anim: 'shower', seat: true, dur: 10, gain: { hygiene: 5, fun: -1 } }],
-  sofa: ['Ratty couch', 'Reupholster it', { id: 'sofa_gross', label: "Sit (it's damp)", icon: '🤢', anim: 'sit', seat: true, dur: 12, gain: { energy: 2, hygiene: -0.5 } }],
-  tv: ['Busted TV', 'Rewire it', { id: 'tv_hit', label: 'Smack it', icon: '👊', anim: 'slap', dur: 2, gain: { fun: 1 } }],
-  bed: ['Bedbug bed', 'Fumigate it', { id: 'bed_gross', label: 'Sleep with the bedbugs', icon: '🐛', anim: 'sleep', seat: true, dur: 30, gain: { energy: 4, hygiene: -0.8 } }],
-  desk: ['Smashed computer', 'Replace the screen'],
-  bsink: ['Leaky sink', 'Fix the leak'],
-  ksink: ['Rusty kitchen sink', 'Replace the pipes'],
-  window: ['Boarded-up window', 'Pull the boards off and reglaze it'],
+  toilet: ['Clogged toilet', 'Unclog it', 'a plunger and a snorkel', 'The plunger did nothing. The snorkel was essential.', { id: 'toilet_gross', label: 'Use it anyway', icon: '🤢', anim: 'sit', seat: true, dur: 8, untilFull: 'bladder', gain: { bladder: 20, hygiene: -1.5 } }],
+  fridge: ['Fridge from hell', 'Fix the fridge', 'a second-hand compressor', 'The compressor came from a man called Steve. Steve asked no questions.', { id: 'fridge_gross', label: 'Eat the mystery leftovers', icon: '🤢', anim: 'use', dur: 5, gain: { hunger: 5, hygiene: -1, fun: -1 } }],
+  stove: ['Grease-fire stove', 'Scrape off 10 years of grease', 'industrial degreaser', "The degreaser is banned in three countries. The grease didn't stand a chance."],
+  shower: ['Mouldy shower', 'Scrub the mould', 'mould killer and a face mask', 'The mould fought back. The mould lost.', { id: 'shower_gross', label: "Shower anyway (the water's brown)", icon: '🤢', anim: 'shower', seat: true, dur: 10, gain: { hygiene: 5, fun: -1 } }],
+  sofa: ['Ratty couch', 'Reupholster it', "fabric that doesn't smell", "The new fabric doesn't smell. Give it a week.", { id: 'sofa_gross', label: "Sit (it's damp)", icon: '🤢', anim: 'sit', seat: true, dur: 12, gain: { energy: 2, hygiene: -0.5 } }],
+  tv: ['Busted TV', 'Rewire it', 'new wires and a fuse', 'You only got shocked twice. Personal best.', { id: 'tv_hit', label: 'Smack it', icon: '👊', anim: 'slap', dur: 2, gain: { fun: 1 } }],
+  bed: ['Bedbug bed', 'Fumigate it', 'a bug bomb', "The bedbugs have moved out. They've left a forwarding address. It's yours.", { id: 'bed_gross', label: 'Sleep with the bedbugs', icon: '🐛', anim: 'sleep', seat: true, dur: 30, gain: { energy: 4, hygiene: -0.8 } }],
+  desk: ['Smashed computer', 'Replace the screen', 'a screen from a bloke at the pub', "The screen from the pub bloke works. It's got someone else's stickers on."],
+  bsink: ['Leaky sink', 'Fix the leak', 'washers and a lot of tape', "Fixed. Mostly tape. Don't look under it."],
+  ksink: ['Rusty kitchen sink', 'Replace the pipes', 'new pipes', 'The old pipes were 80% rust and 20% something alive.'],
+  window: ['Boarded-up window', 'Pull the boards off and reglaze it', 'a pane of glass', 'New glass. You can see out now. The neighbours can see in.'],
 };
 export const REPAIR_SHARE = 0.35; // repairs cost this much of the new price
-for (const [base, [name, fixLabel, extra]] of Object.entries(BROKEN)) {
+for (const [base, [name, fixLabel, parts, done, extra]] of Object.entries(BROKEN)) {
   const b = CATALOG[base];
   const cost = Math.round(PRICES_EARLY[base] * REPAIR_SHARE);
   CATALOG['broken_' + base] = {
     ...b, name, cat: 'junk', junk: true, haul: 40, price: 0, fixTo: base, fixCost: cost,
-    actions: [{ id: 'repair', label: `${fixLabel} · 🪙${cost} when done`, icon: '🔧', anim: 'use', dur: 14, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost }, ...(extra ? [extra] : [])],
+    actions: [{ id: 'repair', label: `${fixLabel} · 🪙${cost} for ${parts}`, icon: '🔧', anim: 'use', dur: 14, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost, parts, fixed: done }, ...(extra ? [extra] : [])],
   };
 }
 const PRICES = {rollgate: 700, workbench: 280, toolchest: 220, garageshelf: 150, projectcar: 1500, tyres: 40, chestfreezer: 260, punchbag: 160, oilstain: 5, ceilgrow: 260, dripline: 180, extractor: 220, ceilinglight: 40, doubledoor: 210, gnome: 45, parcel: 0, doornote: 0, firebag: 0, pot: 60, patch: 45, growlamp: 140, sprinkler: 120, bar: 180, bartaps: 350, barshelf: 160, barstool: 60, fruit: 900, dartboard: 90, karaoke: 600, pooltable: 700, pubsign: 120, mixtable: 300, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, frontdoor: 320, fencegate: 60, frenchdoors: 520, glassdoor: 600, tallwindow: 180, roundwindow: 150, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};

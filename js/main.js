@@ -2358,11 +2358,11 @@ function finishCleaning(item) {
 function finishRepair(item, d) {
   const def = item.def;
   if (!world.items.has(item.uid) || !def.fixTo) return;
-  if (!pay(d.cost, 'The parts')) return;
+  if (!pay(d.cost, d.parts ? d.parts[0].toUpperCase() + d.parts.slice(1) : 'The parts')) return;
   commitBuild({ op: 'put', item: { uid: item.uid, type: def.fixTo, x: item.x, z: item.z, face: item.face, ...(item.h ? { h: item.h } : {}) } });
   goalEvent('repaired');
   sound.play('jingle');
-  toast(`🔧 Fixed! The ${def.name.toLowerCase()} is now a working ${CATALOG[def.fixTo].name.toLowerCase()}.`, 3500);
+  toast(`🔧 Fixed! ${d.fixed || `The ${def.name.toLowerCase()} is now a working ${CATALOG[def.fixTo].name.toLowerCase()}.`}`, 4500);
   checkFlipDone();
 }
 let announcedDone = false;
@@ -2737,7 +2737,7 @@ function doObjectAction(item, def) {
   if (def.bills) { payBills(); return; }
   if (powerOut() && POWERED.has(def.id)) { toast(`🔌 No power. Pay the bills (🪙${me.bills.due}) at the 📫 mailbox.`, 3500); think('Living off-grid. Not by choice.'); return; }
   if (def.party) { throwParty(); return; }
-  if (def.fix && me.money < def.cost) { toast(`You can't afford the parts (🪙${def.cost}). Go earn some cash 💸`, 3500); return; }
+  if (def.fix && me.money < def.cost) { toast(`You can't afford ${def.parts || 'the parts'} (🪙${def.cost}). Go earn some cash 💸`, 3500); return; }
   if (def.fix || def.clean) {
     // handier people work faster
     const speed = 1 + skillLevel(me.skills, 'handy') * 0.15;

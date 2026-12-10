@@ -322,12 +322,12 @@ const me = {
   moods: sanitizeMoods(saved?.moods),       // [{ id, until }]: how you're feeling, see moods.js
   shared: sanitizeShared(saved?.shared), // living with your other half: { pid, n, lot } (see moveIn)
   rented: sanitizeRented(saved?.rented), // your own house let to a lodger while you live there: { id, rent, day }
-  bills: sanitizeBills(saved?.bills),       // { day: last day counted, next: the day the next bill comes, due: 🪙 owed, late: days ignored }
+  bills: sanitizeBills(saved?.bills),       // { day: last day counted, next: the day the next bill comes, due: 🪙 owed, late: days ignored, from: the day this bill's days started }
   vis: sanitizeVis(saved?.vis),             // visitors: what the street's saying about you, the lodger in the spare room (see visits.js)
 };
 function sanitizeBills(b) {
   const n = (v, max) => Math.max(0, Math.min(max, Math.round(+v) || 0));
-  return b && typeof b === 'object' ? { day: n(b.day, 1e6), next: n(b.next, 1e6), due: n(b.due, 1e5), late: n(b.late, 99) } : { day: 0, next: 0, due: 0, late: 0 };
+  return b && typeof b === 'object' ? { day: n(b.day, 1e6), next: n(b.next, 1e6), due: n(b.due, 1e5), late: n(b.late, 99), from: n(b.from, 1e6) } : { day: 0, next: 0, due: 0, late: 0, from: 0 };
 }
 function sanitizeFriends(f) {
   const out = {};
@@ -2310,11 +2310,11 @@ const ownLot = () => 'home-' + me.pid;
 const homeLot = () => me.shared?.lot || ownLot(); // (where you live: yours, or your other half's)
 const ownsHere = () => room === ownLot() && !world.meta?.tenant; // (only the owner sells, and not while it's let)
 
-// ----- bills: the house costs money every game day, billed every BILL_DAYS days (a game day is 24 minutes: a bill a day came too often).
-// One bill at a time: while it's unpaid no new one comes, the days just count against you, and after BILL_DAYS the power goes off -----
-const BILL_DAYS = 3;
+// ----- bills: the house costs money every game day, billed once a week (a game day is 24 minutes: every 3 days still came too often).
+// One bill at a time: while it's unpaid no new one comes, the days just count against you, and after CUTOFF_DAYS the power goes off -----
+const BILL_DAYS = 7, CUTOFF_DAYS = 3;
 const POWERED = new Set(['tv_watch', 'games', 'freelance', 'docs', 'browse', 'dance', 'twerk', 'cook', 'workout', 'party', 'nuke', 'laundry', 'washersit', 'arcade', 'guitar', 'pubsing', 'pubfruit']);
-const powerOut = () => room === homeLot() && me.bills.late >= BILL_DAYS;
+const powerOut = () => room === homeLot() && me.bills.late >= CUTOFF_DAYS;
 function dailyBill() { const b = Math.min(250, 30 + Math.round(houseValue(world.getLayout()) * 0.004)); return me.shared ? Math.round(b / 2) : b; } // (living together: you each pay half)
 function billsTick(day) {
   if (room !== homeLot() || creatorOpen) return; // the bills find you when you get home
@@ -2336,11 +2336,12 @@ function billsTick(day) {
   }
   if (!me.bills.next) me.bills.next = day + BILL_DAYS - 1; // (from before bills were every few days: the last one was yesterday)
   if (day < me.bills.next) { saveProfile(); return; }
-  const amount = BILL_DAYS * dailyBill();
-  me.bills.due = amount; me.bills.next = day + BILL_DAYS;
+  const billDays = me.bills.from ? Math.max(1, Math.min(BILL_DAYS, day - me.bills.from)) : 3; // (no 'from': this one was due under the old every-3-days rules)
+  const amount = billDays * dailyBill();
+  me.bills.due = amount; me.bills.next = day + BILL_DAYS; me.bills.from = day;
   renderMoney(); saveProfile();
   sound.play('cash');
-  toast(`🧾 The bills came: 🪙${amount} for the last ${BILL_DAYS} days. Pay them at the 📫 mailbox.`, 5000);
+  toast(`🧾 The bills came: 🪙${amount} for the last ${billDays === BILL_DAYS ? 'week' : billDays + ' days'}. Pay them at the 📫 mailbox.`, 5000);
 }
 function payBills() {
   const due = me.bills.due;

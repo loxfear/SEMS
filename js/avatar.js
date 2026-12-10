@@ -633,13 +633,13 @@ export class Avatar {
     }
     if (this.costume === 'police') { // a proper bobby's helmet: tall, navy, a silver badge on the front and a knob on top
       const navy = '#1d2740', silver = { metal: 0.85, rough: 0.3 };
-      add(new THREE.CylinderGeometry(0.235, 0.235, 0.018, 18), navy, 0, 0.27, 0);
-      add(new THREE.CylinderGeometry(0.207, 0.214, 0.09, 18), navy, 0, 0.32, 0);
-      add(new THREE.SphereGeometry(0.205, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), navy, 0, 0.36, 0).scale.set(1, 1.6, 1.08);
-      add(new THREE.CylinderGeometry(0.03, 0.04, 0.04, 10), '#c9ced6', 0, 0.69, 0, silver);
-      add(new THREE.SphereGeometry(0.03, 10, 6), '#c9ced6', 0, 0.72, 0, silver);
-      const badge = add(new THREE.CylinderGeometry(0.055, 0.055, 0.012, 8), '#c9ced6', 0, 0.45, 0.215, silver); badge.rotation.x = Math.PI / 2 - 0.25;
-      add(new THREE.BoxGeometry(0.03, 0.03, 0.01), '#2e6fd8', 0, 0.45, 0.225).rotation.x = -0.25;
+      add(new THREE.CylinderGeometry(0.222, 0.222, 0.014, 18), navy, 0, 0.27, 0);
+      add(new THREE.CylinderGeometry(0.198, 0.204, 0.06, 18), navy, 0, 0.3, 0);
+      add(new THREE.SphereGeometry(0.198, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), navy, 0, 0.325, 0).scale.set(1, 1.2, 1.05);
+      add(new THREE.CylinderGeometry(0.02, 0.026, 0.03, 10), '#c9ced6', 0, 0.56, 0, silver);
+      add(new THREE.SphereGeometry(0.02, 10, 6), '#c9ced6', 0, 0.58, 0, silver);
+      const badge = add(new THREE.CylinderGeometry(0.04, 0.04, 0.01, 8), '#c9ced6', 0, 0.39, 0.2, silver); badge.rotation.x = Math.PI / 2 - 0.35;
+      add(new THREE.BoxGeometry(0.022, 0.022, 0.01), '#2e6fd8', 0, 0.39, 0.207).rotation.x = -0.35;
     }
     if (this.fitted) for (const m of this.gear.children) m.position.y += 0.05; // (hats up with the hair: see setLook)
     switch (L.glasses) {

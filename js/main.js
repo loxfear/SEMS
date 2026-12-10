@@ -13,7 +13,7 @@ import { Neighbors, LOCALS, POSTIE } from './neighbors.js';
 import { Party, CRASHERS, COP, PARTY_COST, PARTY_MS, VERDICTS, VISIT_MOVES } from './party.js';
 import { VISITS, VISITORS, STORY_LINES, CALLS, pickVisit, sanitizeVis } from './visits.js';
 import { World, CATALOG, defaultLayout, sanitizeLayout, sanitizeItem, isTileChar, UPPER_CHARS, ACTION_ICONS, W, H, OX, OZ, BASE_H,
-  tileCenter, tileToWorld, worldToTile, LEVEL_H, MAX_LEVELS, setSeasonLook, openingEdge, WALL_FINISHES, isLow, SHADOW_LAYER } from './world.js';
+  tileCenter, tileToWorld, worldToTile, LEVEL_H, MAX_LEVELS, setSeasonLook, openingEdge, WALL_FINISHES, isLow, SHADOW_LAYER, footprint } from './world.js';
 import { findPath } from './path.js';
 import { Avatar, PALETTE, HAIR_STYLES, DEFAULT_LOOK, ACCESSORIES, CLOTHES, sanitizeLook } from './avatar.js';
 import { BuildMode } from './build.js';
@@ -796,7 +796,7 @@ function makeStage() {
   s.focus = (w) => { focus = w; };
   s.focusAt = () => (focus ? (focus === 'me' ? me.avatar.root.position.clone() : where(focus)) : null);
   s.name = () => me.name || 'you';
-  s.near = (n) => { const p = thing(n); return p ? near(p) : where('me'); };
+  s.near = (n) => { const p = thing(n); return p ? near(p, n === 'car' ? 2.4 : 0.9) : where('me'); }; // (a car's big: beside it, not in it)
   s.at = (type) => props.find(p => p.type === type)?.g.position.clone() || where('me');
   s.say = (who, text) => {
     if (!text) return;
@@ -862,18 +862,45 @@ function makeStage() {
   // cars and vans
   s.van = (kind, paint, o = {}, w = 'gate', then, x = {}) => {
     const tr = scenery.traffic; if (!tr) return;
-    const gx = frontEntry().x, at = w === 'path' ? gx : w === 'lawn' ? gx + 4.5 : gx + 2.6 + cars.length * 5;
+    const gx = frontEntry().x, lawn = w === 'lawn' ? lawnBay() : null;
+    const at = w === 'path' ? gx : w === 'lawn' ? (lawn ? lawn.x : gx + 4.5) : gx + 2.6 + cars.length * 5;
     const c = tr.park(kind, paint, at, () => {
       if (over) return;
       if (x.alarm) c.alarm = true;
-      if (w === 'lawn') { // up the kerb and onto the grass
+      if (w === 'lawn') { // up the kerb and onto the grass (or, if there's nowhere free, half up on the pavement)
         tr.hold(c); held.push(c);
-        const d = worldToTile(doorAt()), z = Math.min(H / 2 - 2.5, tileCenter(0, Math.max(d[1] + 3, H - 4)).z);
-        c.drive = { from: c.g.position.clone(), to: V(at + 0.5, 0, z), r0: 0, r1: -Math.PI / 2 + 0.25, t: 0 };
+        const p = c.g.position;
+        c.drive = lawn ? { from: p.clone(), to: V(p.x, 0, lawn.z), r0: 0, r1: -Math.PI / 2 + 0.25, t: 0 }
+          : { from: p.clone(), to: V(p.x + 1.5, 0.12, H / 2 + 1.3), r0: 0, r1: 0.12, t: 0 };
       }
       then?.(c);
     }, o);
     cars.push(c); return c;
+  };
+  /** Somewhere on the front lawn a car could drive onto from the street: two tiles wide, five deep from the edge of the
+   *  lot, nothing built or put there, no walls or fences in the way. Null if there isn't one (you've built on it all). */
+  const lawnBay = () => {
+    const gx = worldToTile(frontEntry())[0], ok = [];
+    world.onLevel(0, () => {
+      for (let x = 0; x < W - 1; x++) {
+        if (Math.abs(x - gx) <= 1 || Math.abs(x + 1 - gx) <= 1) continue; // (not across the front path)
+        let free = true;
+        for (let z = H - 5; z < H && free; z++) for (const cx of [x, x + 1]) {
+          if (!isFree(cx, z) || world.isIndoor(cx, z, 0)) free = false;
+          else if (z > H - 5 && world.wallBetween(cx, z - 1, cx, z)) free = false;
+        }
+        if (free && (world.wallBetween(x, H - 1, x + 1, H - 1) || world.wallBetween(x, H - 3, x + 1, H - 3))) free = false;
+        if (free) for (const it of world.items.values()) { // (nothing put there either, even things you can walk past: gnomes, lights, rugs; and clear of trees, their tops spread a couple of tiles)
+          if ((it.l || 0) !== 0) continue;
+          const f = footprint(it.type, it.face), m = it.type === 'tree' ? 2 : 0;
+          if (it.x + f.w > x - m && it.x < x + 2 + m && it.z + f.d > H - 5 - m && it.z < H) { free = false; break; }
+        }
+        if (free) ok.push(x);
+      }
+    });
+    if (!ok.length) return null;
+    const x = ok.sort((a, b) => Math.abs(a - gx - 4) - Math.abs(b - gx - 4))[0];
+    return { x: tileCenter(x, 0).x + 0.5, z: tileCenter(0, H - 3).z };
   };
   s.sink = () => { const c = cars[0]; if (c) { c.g.position.y = -0.1; c.g.rotation.z = 0.05; c.alarm = false; } };
   // things

@@ -56,9 +56,9 @@ end $$;
 revoke all on function public.save_lot(text, text, jsonb) from public;
 grant execute on function public.save_lot(text, text, jsonb) to anon, authenticated;
 
--- (once every copy of the game saves through save_lot: close the old open door)
--- drop policy if exists "lots can be created" on public.lots;
--- drop policy if exists "lots can be updated" on public.lots;
--- revoke insert, update on public.lots from anon, authenticated;
+-- the old open door: closed (houses are only written through save_lot now)
+drop policy if exists "lots can be created" on public.lots;
+drop policy if exists "lots can be updated" on public.lots;
+revoke insert, update, delete on public.lots from anon, authenticated;
 
 notify pgrst, 'reload schema';

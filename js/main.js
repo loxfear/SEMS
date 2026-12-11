@@ -3214,7 +3214,7 @@ async function setLotTenant(code, make) {
   if (tenant) l.meta.tenant = tenant; else delete l.meta.tenant;
   l.rev = Date.now();
   try { localStorage.setItem(key, JSON.stringify(l)); } catch { /* full */ }
-  await net.saveLot(code, l);
+  await net.saveLot(code, l, me.code);
   return tenant;
 }
 /** You two live here now (both of you run this, for your own half). */
@@ -3542,7 +3542,10 @@ function scheduleSave() {
   cacheLayout();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
-    const { error } = await net.saveLot(room, world.getLayout());
+    let { error, denied } = await net.saveLot(room, world.getLayout(), me.code);
+    // a brand-new character isn't in the database yet: put it there, then try again
+    if (denied && room === homeLot()) { await cloudSave(); ({ error, denied } = await net.saveLot(room, world.getLayout(), me.code)); }
+    if (denied) return; // (a visitor's change the house wouldn't take: it stays on this device)
     if (error && !dbWarned && netState !== 'solo') {
       dbWarned = true;
       console.warn('House not saved to the database:', error);
@@ -3573,6 +3576,7 @@ async function loadHouse() {
     }
   }
   if (!found && !error) { world.rev = Date.now(); scheduleSave(); }
+  else if (l && l.rev < world.rev && livesHere()) scheduleSave(); // (changes that only got as far as this device: catch the database up)
   allPets().forEach(p => world.onLevel(0, () => p.placeSomewhere()));
   checkLodger();
   refundStacked();
@@ -5350,7 +5354,7 @@ function onMessage(ev, m) {
   if (fixedLot() && (ev === 'build' || ev === 'layout')) return;
   // Only the people who live in a house build in it (visitors' messes, gifts, cleaning and repairs still count)
   if (ev === 'build' && (m.bm || BUILD_ONLY.has(m.op)) && !(remotes.has(m.id) && livesHere(remotes.get(m.id)))) return;
-  if (ev === 'build') { if (applyOp(m)) { world.rev = Math.max(world.rev, num(m.rev)); cacheLayout(); } return; }
+  if (ev === 'build') { if (applyOp(m)) { world.rev = Math.max(world.rev, num(m.rev)); if (livesHere()) scheduleSave(); else cacheLayout(); } return; } // (what visitors do, saved by whoever lives here)
   if (ev === 'layout') {
     const l = sanitizeLayout(m.layout);
     if (l && l.rev > world.rev) { world.setLayout(l); afterLayoutChange(); cacheLayout(); }

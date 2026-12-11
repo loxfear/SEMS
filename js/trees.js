@@ -63,14 +63,15 @@ export function treeGeometry(R = Math.random, { colors = OLIVE, clumps = 5, bark
  * ones on top), with a few flowers or berries dotted over it. colors: [dark, light, dots]. Same shape for the same R.
  * { leaves }: one geometry with a colour per vertex; pieces: [geometry, colour] one by one (like treeGeometry).
  */
-export function bushGeometry(R = Math.random, colors = ['#4f8a3a', '#6aa84c', '#ff7aa2'], { detail = 1, dots = 10 } = {}) {
+export function bushGeometry(R = Math.random, colors = ['#4f8a3a', '#6aa84c', '#ff7aa2'], { detail = 1, low = detail, dots = 10 } = {}) {
   const [dark, light, dot] = colors, leaves = [], pieces = [], spin = R() * Math.PI * 2;
   const add = (g, c) => { leaves.push(paint(g, c)); pieces.push([g, c]); };
-  // a ring of low clumps round the base, a couple more stacked on them, one on top
+  // a ring of low clumps round the base, a couple more stacked on them, one on top (low: the ring's detail, half hidden
+  // under the ones on top, so it can be plainer)
   const ring = 5;
   for (let i = 0; i < ring; i++) {
     const a = spin + i * (Math.PI * 2 / ring) + (R() - 0.5) * 0.5, d = 0.22 + R() * 0.08, r = 0.24 + R() * 0.06;
-    const g = clump(r, R, detail); g.translate(Math.cos(a) * d, r * 0.8, Math.sin(a) * d); add(g, dark);
+    const g = clump(r, R, low); g.translate(Math.cos(a) * d, r * 0.8, Math.sin(a) * d); add(g, dark);
   }
   for (let i = 0; i < 3; i++) {
     const a = spin + i * 2.1 + R() * 0.5, d = 0.1 + R() * 0.08, r = 0.22 + R() * 0.05;

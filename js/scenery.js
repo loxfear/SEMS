@@ -323,8 +323,10 @@ export class Scenery {
     // bushes: in the neighbours' front gardens, and a few out among the trees
     const sliceOf = (x, z) => parts[Math.floor(((Math.atan2(z, x) + Math.PI) / (Math.PI * 2)) * SLICES) % SLICES];
     const DOTS = ['#ff7aa2', '#ffd24a', '#f4f1e6', '#b84a6a'];
-    const bushAt = (x, z, s) => {
-      const b = bushGeometry(R, ['#55863a', '#74a64a', DOTS[Math.floor(R() * DOTS.length)]]).leaves;
+    // (about 100 of them, so they're kept plain: the ring round the base of a front-garden bush, and every clump of
+    // the ones out among the trees, are 20-sided rather than 80. A bush went from 920 triangles to 620 or 380.)
+    const bushAt = (x, z, s, wild = false) => {
+      const b = bushGeometry(R, ['#55863a', '#74a64a', DOTS[Math.floor(R() * DOTS.length)]], wild ? { detail: 0 } : { low: 0 }).leaves;
       m4t.compose(new THREE.Vector3(x, 0, z), qt.setFromAxisAngle(up, R() * 6.28), new THREE.Vector3(s, s * (0.85 + R() * 0.3), s));
       sliceOf(x, z).leaves.push(b.applyMatrix4(m4t));
     };
@@ -332,7 +334,7 @@ export class Scenery {
     for (let tries = 0, n = 0; tries < 800 && n < 45; tries++) {
       const a = R() * Math.PI * 2, r = 20 + R() * 40, x = Math.cos(a) * r, z = Math.sin(a) * r;
       if (blocked(x, z) || placed.some(([px, pz]) => Math.hypot(x - px, z - pz) < 1.4)) continue;
-      placed.push([x, z]); bushAt(x, z, 0.9 + R() * 0.6); n++;
+      placed.push([x, z]); bushAt(x, z, 0.9 + R() * 0.6, true); n++;
     }
     const trunkMat = mat('#ffffff', { vertexColors: true }), leafMat = mat('#ffffff', { vertexColors: true });
     const trees = new THREE.Group(); trees.userData.ink = true; // (the ink outline, like the things you can tap)

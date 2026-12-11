@@ -116,11 +116,13 @@ export class Net {
     catch (error) { return { error }; }
   }
 
-  async saveLot(code, layout) {
+  // Saved through save_lot (see supabase/lots_lock.sql): your character code says whether you live there. Visitors
+  // can only leave and clear mess and gifts; anything else comes back denied (and stays on this device).
+  async saveLot(code, layout, player) {
     if (!this.client) return { error: 'offline' };
     try {
-      const { error } = await this.client.from('lots').upsert({ code, layout, updated_at: new Date().toISOString() });
-      return { error };
+      const { data, error } = await this.client.rpc('save_lot', { p_code: code, p_player: player || '', p_layout: layout });
+      return { error, denied: data === 'denied' };
     } catch (error) { return { error }; }
   }
 }

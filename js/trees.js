@@ -60,11 +60,11 @@ export function treeGeometry(R = Math.random, { colors = OLIVE, clumps = 5, bark
 
 /**
  * A bush, standing on y = 0, about 0.8 m tall: a low mound of lumpy leaf clumps (darker ones tucked in low, lighter
- * ones on top), with a few flowers or berries dotted over it. colors: [dark, light, dots]. Same shape for the same R.
+ * ones on top). colors: [dark, light] (a third, the old berry colour, is ignored). Same shape for the same R.
  * { leaves }: one geometry with a colour per vertex; pieces: [geometry, colour] one by one (like treeGeometry).
  */
 export function bushGeometry(R = Math.random, colors = ['#4f8a3a', '#6aa84c', '#ff7aa2'], { detail = 1, low = detail, dots = 10 } = {}) {
-  const [dark, light, dot] = colors, leaves = [], pieces = [], spin = R() * Math.PI * 2;
+  const [dark, light] = colors, leaves = [], pieces = [], spin = R() * Math.PI * 2;
   const add = (g, c) => { leaves.push(paint(g, c)); pieces.push([g, c]); };
   // a ring of low clumps round the base, a couple more stacked on them, one on top (low: the ring's detail, half hidden
   // under the ones on top, so it can be plainer)
@@ -78,12 +78,9 @@ export function bushGeometry(R = Math.random, colors = ['#4f8a3a', '#6aa84c', '#
     const g = clump(r, R, detail); g.translate(Math.cos(a) * d, 0.42 + R() * 0.06, Math.sin(a) * d); add(g, light);
   }
   { const g = clump(0.2, R, detail); g.translate(0, 0.6, 0); add(g, light); }
-  // flowers / berries: little balls sitting just out of the leaves, mostly on the upper half
-  for (let i = 0; i < dots; i++) { // (out on the surface of the mound, not buried in it)
-    const a = R() * Math.PI * 2, t = 0.15 + R() * 1.1, rr = 0.5 * Math.sin(t) + 0.04, y = 0.18 + 0.52 * Math.cos(t);
-    const g = mergeVertices(new THREE.IcosahedronGeometry(0.045, 0).deleteAttribute('uv').deleteAttribute('normal')); g.computeVertexNormals();
-    g.translate(Math.cos(a) * rr, y, Math.sin(a) * rr); add(g, dot);
-  }
+  // (there were flowers / berries dotted over it: gone, they weren't liked. Their random numbers are still drawn, so
+  // everything placed after a bush lands where it always did.)
+  for (let i = 0; i < dots; i++) { R(); R(); }
   return { leaves: mergeGeometries(leaves), pieces };
 }
 

@@ -925,7 +925,7 @@ const BUILDERS = {
       const m = new THREE.Mesh(geo.deleteAttribute('color'), mat(c)); m.scale.setScalar(0.72); m.castShadow = m.receiveShadow = true; g.add(m);
     }
   },
-  bush(g) { // a mound of lumpy leaf clumps with flowers (berries in autumn, snow in winter) dotted over it (see trees.js)
+  bush(g) { // a mound of lumpy leaf clumps (see trees.js)
     let a = 11; const R = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
     for (const [geo, c] of bushGeometry(R, BUSHES[SEASON]).pieces) {
       const m = new THREE.Mesh(geo.deleteAttribute('color'), mat(c)); m.scale.setScalar(0.85); m.castShadow = m.receiveShadow = true; g.add(m);

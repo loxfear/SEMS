@@ -83,6 +83,7 @@ function lumpy(g, x, y, rx, ry, color, seed, jag = 0.2, ink = null) {
   if (ink) { g.strokeStyle = ink; g.lineWidth = 2.2; g.lineJoin = 'round'; g.stroke(); }
 }
 export function plantGame(o, c) {
+  if (c.crop === CROPS.moon) return kitGame(o, c); // (mushrooms go in a grow kit, not soil)
   const SCOOPS = 4, HX = 180, HY = 264;
   const PILE = [[96, 262], [122, 263], [146, 261], [108, 251], [134, 251], [84, 256], [121, 241], [158, 256]]; // (where the clods land)
   const DIMPLES = [[HX - 15, HY + 1], [HX, HY + 3], [HX + 15, HY + 1]];
@@ -306,6 +307,88 @@ function shroom(g, x, y, h, rot = 0) { // standing on (x, y), h tall
 }
 function pin(g, x, y, s = 1) {
   if (!put(g, pic('pin'), x, y - 14 * s, 22 * s)) { box(g, x - 2, y - 10 * s, 4, 10 * s, '#efe6d2', 2); ell(g, x, y - 11 * s, 6 * s, 4 * s, '#6f5aa8'); }
+}
+// ----- starting a grow kit (planting mushrooms): squirt spores into it, mist it, then lights off -----
+// The spots are where they'll come up (the harvest's mushrooms stand along the same white top). Only the misting's judged.
+export function kitGame(o, c) {
+  const top = kitTop(), SPOTS = [[96, top - 8], [138, top], [182, top - 8], [224, top]].map(([x, y]) => ({ x, y, fill: 0, in: false, a: 0 }));
+  const LO = 0.58, HI = 0.78, REST = [300, 170];
+  let stage = 'spore', grip = false, px = 180, py = 170, water = 0, held = false, perfect = false, wait = 0, dark = 0, drops = [], pull = 0;
+  const next = (st, hint) => { stage = st; grip = false; o.hint(hint); o.sound('ding', 0.5); };
+  const at = () => SPOTS.find(s => !s.in && Math.hypot(px - s.x, py + 6 - s.y) < 30); // (the needle's tip is just below your finger)
+  o.hint('Squirt the spores in: hold the syringe on each spot');
+  o.scene('farm_grow');
+  const doneMist = () => {
+    held = false; perfect = water >= LO && water <= HI;
+    o.pop(perfect ? 'PERFECT' : water < LO ? 'A bit dry' : 'Soggy', 180, 150, perfect ? GOOD : BAD);
+    o.sound(perfect ? 'ding' : 'grumble', 0.5);
+    stage = 'pause'; wait = 0.8;
+  };
+  return {
+    down(x, y) { px = x; py = y; grip = true; if (stage === 'mist') held = true; if (stage === 'lights') { pull = 1; o.sound('tick', 0.6); stage = 'dark'; o.hint('Shh. They grow in the dark.'); } },
+    move(x, y) { px = x; py = y; },
+    up() { grip = false; if (stage === 'mist' && held) doneMist(); },
+    step(dt) {
+      if (stage === 'spore' && grip) {
+        const s = at();
+        if (s && (s.fill += dt * 2.2) >= 1) {
+          s.in = true; s.fill = 1; o.sound('pop', 1.1);
+          const n = SPOTS.filter(q => q.in).length;
+          o.pop(['One', 'Two', 'Three', 'Four!'][n - 1], s.x, s.y - 50, GOOD);
+          if (n === SPOTS.length) next('mist', 'Hold to mist it. Let go in the green');
+        }
+      }
+      for (const s of SPOTS) if (s.in) s.a = Math.min(1, s.a + dt * 1.5); // (the white threads creep out from it)
+      if (stage === 'mist' && held) {
+        water += dt * 0.42;
+        for (let i = 0; i < 2; i++) if (Math.random() < dt * 40) drops.push({ x: 199, y: 112, vx: -rnd(50, 120), v: rnd(70, 150), a: 1 });
+        if (water > 1) { water = 1; doneMist(); }
+      }
+      for (const d of drops) { d.x += d.vx * dt; d.y += d.v * dt; d.a -= dt * 1.1; }
+      drops = drops.filter(d => d.a > 0);
+      if (stage === 'pause' && (wait -= dt) <= 0) next('lights', 'Moon Caps like it dark: pull the light off');
+      pull = Math.max(0, pull - dt * 3);
+      if (stage === 'dark') { dark = Math.min(1, dark + dt * 1.6); if (dark >= 1 && (wait += dt) > 0.9) { stage = 'over'; o.finish(perfect); } }
+    },
+    draw(g) {
+      backdrop(g, '#dfe9d2', () => box(g, 0, 360, W, 80, '#cdb58e', 0));
+      growKit(g);
+      if (water > 0) { g.globalAlpha = clamp(water * 1.4, 0, 1) * 0.3; ell(g, KIT.x, top - 16, 96, 18, '#5a7da0'); g.globalAlpha = 1; }
+      for (const [i, s] of SPOTS.entries()) {
+        if (!s.in && stage === 'spore') { // (where to put it: a soft pulsing ring, filling as you squirt)
+          g.strokeStyle = '#7a5aa8aa'; g.lineWidth = 2; g.beginPath(); g.ellipse(s.x, s.y, 13 + Math.sin(o.t * 5 + i) * 1.5, 5, 0, 0, 7); g.stroke();
+          if (s.fill > 0) ell(g, s.x, s.y, 11 * s.fill, 4 * s.fill, '#5b4a7a');
+        }
+        if (s.in) { // a dark spore dot with fine white threads spreading round it
+          g.strokeStyle = (c.crop.fruit || '#7fd6e0') + 'cc'; g.lineWidth = 1.6; g.beginPath();
+          for (let k = 0; k < 9; k++) { const a = k * 0.7 + i, r = (10 + (k % 3) * 6) * s.a; g.moveTo(s.x, s.y); g.quadraticCurveTo(s.x + Math.cos(a) * r * 0.6 + 3, s.y + Math.sin(a) * r * 0.25, s.x + Math.cos(a) * r, s.y + Math.sin(a) * r * 0.38); }
+          g.stroke(); ell(g, s.x, s.y, 5, 2.5, '#4b3d63');
+        }
+      }
+      for (const d of drops) { g.globalAlpha = clamp(d.a, 0, 1) * 0.7; ell(g, d.x, d.y, 3, 3, '#cfe8f7'); } g.globalAlpha = 1;
+      if (stage === 'spore') { // the spore syringe, its needle pointing down at your finger
+        const [sx, sy] = grip ? [px, py] : [REST[0], REST[1] + Math.sin(o.t * 3) * 4], s = at(), squeeze = grip && s ? Math.sin(o.t * 18) * 2 : 0;
+        emoji(g, '💉', sx, sy - 30 + squeeze, 58, -0.785);
+        text(g, `${SPOTS.filter(q => q.in).length}/4`, sx, sy - 72, 13);
+      }
+      if (stage === 'mist' || stage === 'pause') {
+        if (!put(g, pic('spray'), 252, 156, 112, held ? -0.15 : 0)) emoji(g, '🧴', 240, 150, 56);
+        box(g, 40, 26, 280, 22, '#fff9', 9); box(g, 40 + 280 * LO, 26, 280 * (HI - LO), 22, '#7ccf7c', 6);
+        box(g, 44, 30, Math.max(0, 272 * water), 14, '#3f8fd0', 6);
+      }
+      if (dark > 0) { // lights off: dark, with the spots glowing faintly (they're Moon Caps)
+        g.globalAlpha = dark * 0.78; g.fillStyle = '#0d1020'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; // (not box(): a full-screen one is the backdrop)
+        for (const [i, s] of SPOTS.entries()) { g.globalAlpha = dark * (0.5 + Math.sin(o.t * 3 + i * 1.7) * 0.25); ell(g, s.x, s.y, 9, 3.5, c.crop.fruit || '#7fd6e0'); } g.globalAlpha = 1;
+        if (dark >= 1) text(g, 'Shh. Growing.', 180, 150, 20, '#cfe8f7');
+      }
+      if (stage === 'lights' || stage === 'dark') { // the pull cord, hanging from the top: tap it
+        const y = 150 + pull * 26 + (stage === 'lights' ? Math.sin(o.t * 4) * 3 : 0);
+        g.strokeStyle = '#d8d2c0'; g.lineWidth = 2; g.beginPath(); g.moveTo(300, 0); g.lineTo(300, y); g.stroke();
+        ell(g, 300, y + 8, 7, 10, '#e9e2cc'); g.strokeStyle = INK; g.lineWidth = 1.5; g.beginPath(); g.ellipse(300, y + 8, 7, 10, 0, 0, 7); g.stroke();
+        if (stage === 'lights') text(g, 'pull', 300, y + 34, 13, INK);
+      }
+    },
+  };
 }
 export function mushGame(o, c) {
   const n = c.n, basket = { x: 318, y: 402 }, top = kitTop(), shrooms = [], pins = [];

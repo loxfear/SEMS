@@ -12,7 +12,7 @@ const pic = (id) => {
   if (!im) { im = new Image(); im.decoding = 'async'; im.src = new URL(`../assets/games/farm_${id}.webp`, import.meta.url).href; art.set(id, im); }
   return im.complete && im.naturalWidth ? im : null;
 };
-const ART = ['pot', 'trowel', 'glove', 'seeds', 'can', 'secateurs', 'stalk', 'leaf', 'fanleaf', 'bud', 'branch', 'bowlin', 'mush', 'growkit', 'shroom', 'pin', 'spray', 'bowl', 'jar', 'board', 'knife', 'spoon', 'portion', 'baggie', 'sealed', 'pad', 'pear', 'tongs_open', 'tongs_shut', 'onion', 'pumpkin', 'barrow', 'saw', 'sunhead', 'tomato_red', 'tomato_green', 'cucumber', 'cucleaf', 'chilli', 'gloves', 'rubberglove'];
+const ART = ['pot', 'trowel', 'glove', 'seeds', 'can', 'secateurs', 'stalk', 'leaf', 'fanleaf', 'bud', 'branch', 'bowlin', 'mush', 'growkit', 'shroom', 'pin', 'spray', 'bowl', 'jar', 'board', 'knife', 'spoon', 'portion', 'baggie', 'sealed', 'pad', 'pear', 'tongs_open', 'tongs_shut', 'onion', 'pumpkin', 'barrow', 'saw', 'sunhead', 'tomato_red', 'tomato_green', 'cucumber', 'cucleaf', 'chilli', 'gloves', 'rubberglove', 'patch'];
 setTimeout(() => ART.forEach(pic), 8000); // (fetched quietly a little after the game starts, so they're there by the first minigame)
 const tints = new Map();
 function tinted(id, color) {
@@ -67,6 +67,23 @@ function pot(g, wet = 0) {
   ell(g, 180, 262, 118, 22, soil);
 }
 
+/** A veg patch outdoors: a low wooden frame of soil with three rows, its soil centred on (180, 262) like the pot's. */
+function bed(g, wet = 0) {
+  if (pic('patch')) { // (painted: see farm_patch.webp; its soil's middle is at 50% across, 42% down)
+    const w = 360, h = w * 300 / 560; put(g, pic('patch'), 180, 262 - 0.42 * h + h / 2, w);
+    if (wet > 0) { g.globalAlpha = wet * 0.4; ell(g, 180, 262, 138, 24, '#1e120a'); g.globalAlpha = 1; } // (over the painted soil)
+    return;
+  }
+  const soil = mixColor('#5a3d2b', '#3a2619', wet);
+  g.fillStyle = '#8a5a3a'; g.beginPath(); g.moveTo(14, 238); g.lineTo(346, 238); g.lineTo(356, 312); g.lineTo(4, 312); g.closePath(); g.fill(); // (the frame, seen from in front and above)
+  g.fillStyle = '#6e4529'; g.fillRect(4, 296, 352, 16);
+  g.fillStyle = soil; g.beginPath(); g.moveTo(26, 244); g.lineTo(334, 244); g.lineTo(342, 294); g.lineTo(18, 294); g.closePath(); g.fill();
+  for (const y of [252, 270, 288]) { g.fillStyle = mixColor('#6a4a35', '#3a2619', wet); g.fillRect(30 - (y - 244) * 0.2, y - 3, 300 + (y - 244) * 0.4, 4); } // (the rows)
+  g.strokeStyle = '#3a2a20'; g.lineWidth = 2; g.strokeRect(4, 238, 352, 74);
+}
+/** The backdrop: the shed, or the back garden if it's outdoors (plain colours till it's painted/loaded). */
+const ground = (g, c) => c.out ? backdrop(g, '#bfe0ef', () => { box(g, 0, 150, W, 120, '#9a7a55', 0); box(g, 0, 230, W, 210, '#7fae5a', 0); }) : backdrop(g, '#e8dcc0', () => box(g, 0, 330, W, 110, '#cdb58e', 0));
+
 // ----- planting: dig, drop the seeds in, cover them, water -----
 // Nothing to fail: every scoop, tap and swipe moves it on. Dig = scoop and fling clods onto a pile, seeds = each one
 // snaps into a little dimple in the hole, cover = swipe the pile back in. Only the watering's judged (see doneWater).
@@ -94,7 +111,7 @@ export function plantGame(o, c) {
   const inZone = (x, y) => ((x - HX) / 115) ** 2 + ((y - HY - 2) / 50) ** 2 < 1; // (the trowel's in the soil)
   const burst = (x, y, color, n, sp = 120) => { for (let i = 0; i < n; i++) { const a = -Math.PI * Math.random(); bits.push({ x, y, vx: Math.cos(a) * sp * (0.4 + Math.random()), vy: Math.sin(a) * sp * (0.5 + Math.random()), r: 1.5 + Math.random() * 2.5, c: color, life: 0.6 + Math.random() * 0.3 }); } };
   o.hint('Dig a hole: hold the trowel in the soil (or push it in and pull it out)');
-  o.scene('farm_grow');
+  o.scene(c.out ? 'farm_garden' : 'farm_grow');
   const scoop = () => { // (one scoop: two clods fly out onto the pile)
     scoops++; lift = 1; o.sound('step', 3);
     burst(HX, HY - 4, SOIL[1], 8, 150);
@@ -182,8 +199,8 @@ export function plantGame(o, c) {
       if (stage === 'end' && (wait -= dt) <= 0) { stage = 'over'; o.finish(perfect); }
     },
     draw(g) {
-      backdrop(g, '#e8dcc0', () => box(g, 0, 330, W, 110, '#cdb58e', 0));
-      pot(g, clamp(water * 1.4, 0, 1));
+      ground(g, c);
+      (c.bed ? bed : pot)(g, clamp(water * 1.4, 0, 1));
       const open = (scoops / SCOOPS) * (1 - cover);
       if (open > 0) { // the hole: a ragged rim of loose soil, then darker the deeper it goes (the same lumps every time)
         lumpy(g, HX, HY, 10 + open * 30, 4 + open * 9, SOIL[0], 3, 0.16);
@@ -236,7 +253,7 @@ export function waterGame(o, c) {
   let water = 0, held = false, drops = [], stage = 'water', wait = 0, perfect = false;
   const mist = c.crop === CROPS.moon; // (a grow kit gets misted, not watered)
   o.hint(mist ? 'Hold to mist it. Let go in the green' : 'Hold to water it. Let go in the green');
-  o.scene('farm_grow');
+  o.scene(c.out ? 'farm_garden' : 'farm_grow');
   const done = () => {
     held = false; perfect = water >= LO && water <= HI;
     o.pop(perfect ? 'PERFECT' : water < LO ? 'A bit dry' : 'Drowned it a bit', 180, 150, perfect ? GOOD : BAD);
@@ -257,7 +274,7 @@ export function waterGame(o, c) {
       if (stage === 'end' && (wait -= dt) <= 0) { stage = 'over'; o.finish(perfect); }
     },
     draw(g) {
-      backdrop(g, '#e8dcc0', () => box(g, 0, 330, W, 110, '#cdb58e', 0));
+      ground(g, c);
       g.save(); g.translate(o.dx || 0, 0);
       const k = 0.4 + c.grown * 0.6; // (the plant, as far as it's got)
       if (mist) { // the grow kit, with what's come up so far
@@ -271,7 +288,7 @@ export function waterGame(o, c) {
         box(g, 44, 30, Math.max(0, 272 * water), 14, '#3f8fd0', 6);
         return;
       }
-      pot(g, clamp(water * 1.4, 0, 1));
+      (c.bed ? bed : pot)(g, clamp(water * 1.4, 0, 1));
       const stalk = pic('stalk'), leaf = pic(c.crop === CROPS.giggle ? 'fanleaf' : 'leaf');
       if (stalk && leaf) { // (painted: a little version of the plant you'll harvest)
         const h = 165 * k, lw = 72 * k, lh = lw * leaf.height / leaf.width;

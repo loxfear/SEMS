@@ -1447,7 +1447,9 @@ const waterIt = (it, clean) => {
   const g = watered(it.g); if (clean) g.d *= 0.95; // (just right: it grows a bit faster still)
   setPlant(it, g);
 };
-const waterAbout = (it) => ({ crop: CROPS[it.g?.c] || CROPS.tomato, grown: it.g ? grown(it.g) : 0 });
+/** Where it's growing, for the minigames: outdoors (the back garden) and in a veg patch (not a pot). */
+const siteOf = (it) => ({ out: !world.isIndoor(it.x, it.z, it.l || 0), bed: it.type === 'patch' });
+const waterAbout = (it) => ({ crop: CROPS[it.g?.c] || CROPS.tomato, grown: it.g ? grown(it.g) : 0, ...siteOf(it) });
 // You water a plant by hand (the minigame) the first time only: after that your character just goes and does it
 const firstWater = (uid) => !(world.items.get(uid)?.g?.w > 0);
 const water = (uid) => tend(uid, 'farmwater', 'Water it', '💧', 2, waterIt, (it) => [`💧 Watering ${waterAbout(it).crop.name.toLowerCase()}`, waterGame, waterAbout(it)], !firstWater(uid));
@@ -1481,7 +1483,7 @@ const plant = (uid, k) => {
     const lamp = world.nearestOfType('growlamp', it.center, 2.6) || sameRoomHas(world, it, 'ceilgrow');
     setPlant(it, { c: k, t: Date.now(), d: CROPS[k].min * (lamp ? 0.75 : 1) * (clean ? 0.85 : 1), w: 0 });
     if (clean) toast(`${CROPS[k].icon} Planted perfectly: it'll grow a bit faster.`, 3000);
-  }, () => [`🌱 Planting ${CROPS[k].name.toLowerCase()}`, plantGame, { crop: CROPS[k] }]);
+  }, (it) => [`🌱 Planting ${CROPS[k].name.toLowerCase()}`, plantGame, { crop: CROPS[k], ...siteOf(it) }]);
 };
 /** Spread a bag of the cat's finest on it: it grows a quarter faster from here, and gives one more at harvest. */
 const fertilise = (uid) => tend(uid, 'farmpoo', 'Spread the poo', '💩', 3, (it) => {

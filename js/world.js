@@ -205,7 +205,7 @@ export const CATALOG = {
   mixtable: { name: 'Mixing table', icon: '⚗️', cat: 'farm', actions: [{ id: 'mix', label: 'Mix something', icon: '⚗️', menu: true }] },
   // Moonshine (see still.js): veg ferments in the tub, goes through the still, and ages in a cask. Menus in main.js.
   mashtub: { name: 'Mash tub (ferments veg for the still)', icon: '🪣', cat: 'farm', actions: [{ id: 'mash', label: 'Mash tub', icon: '🪣', menu: true }] },
-  still: { name: 'Copper still', icon: '🏺', cat: 'farm', actions: [{ id: 'still', label: 'The still', icon: '🏺', menu: true }] },
+  still: { name: 'Copper still', icon: '🫕', cat: 'farm', actions: [{ id: 'still', label: 'The still', icon: '🫕', menu: true }] },
   cask: { name: 'Oak cask (ages spirits over real days)', icon: '🛢️', cat: 'farm', actions: [{ id: 'cask', label: 'Oak cask', icon: '🛢️', menu: true }] },
   // Pub things (the ones with menus are handled in main.js; see pub.js)
   bar: { name: 'Bar', icon: '🍻', cat: 'hobby', row: true, use: [[0, 1], [1, 1], [-1, 1], [2, 1], [-2, 1]], actions: [{ id: 'pubdrink', label: 'See what they have', icon: '🍺' }] },
@@ -835,29 +835,89 @@ const BUILDERS = {
     cyl(g, 0.13, 0.1, 0.1, '#e8e2d6', 0.26, 0.86, 0.04, 14); box(g, 0.02, 0.2, 0.02, '#b07a4a', 0.3, 0.95, 0.04).rotation.z = -0.5;
   },
   mashtub(g) { // a wooden tub with hoops and a lid, a paddle leaning in it
-    cyl(g, 0.3, 0.26, 0.62, '#9a6b3e', 0, 0.31, 0);
-    for (const y of [0.1, 0.5]) cyl(g, 0.31, 0.3, 0.04, '#4a4d52', 0, y, 0);
-    cyl(g, 0.28, 0.28, 0.03, '#7a5230', 0, 0.63, 0);
-    box(g, 0.04, 0.7, 0.04, '#c49a62', 0.12, 0.85, 0.05).rotation.z = -0.35;
+    const oak = '#9c6b43', edge = '#74502f', iron = '#34383a', mash = '#c9b99a';
+    cyl(g, 0.36, 0.32, 0.52, oak, 0, 0.27, 0, 14);
+    // Narrow stave gaps follow the taper, so they read as planks from above.
+    for (let i = 0; i < 14; i++) {
+      const a = i * Math.PI * 2 / 14;
+      const stave = box(g, 0.008, 0.46, 0.009, edge, Math.sin(a) * 0.342, 0.28, Math.cos(a) * 0.342);
+      stave.rotation.y = a;
+    }
+    for (const y of [0.13, 0.43]) cyl(g, 0.365, 0.365, 0.035, iron, 0, y, 0, 14);
+    cyl(g, 0.365, 0.365, 0.035, edge, 0, 0.54, 0, 14);
+    cyl(g, 0.325, 0.325, 0.012, mash, 0, 0.555, 0, 14);
+    for (const [x, z, r] of [[-0.18, 0.12, 0.06], [0.03, 0.18, 0.045], [0.15, -0.1, 0.055]]) {
+      const foam = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 5), mat(mash));
+      foam.scale.y = 0.35; foam.position.set(x, 0.565, z); g.add(foam);
+    }
+    // A loose lid covers the back half; the handle makes its offset obvious.
+    const lid = cyl(g, 0.28, 0.28, 0.035, oak, -0.16, 0.6, -0.2, 14);
+    lid.rotation.z = -0.1;
+    box(g, 0.13, 0.035, 0.035, edge, -0.16, 0.64, -0.2);
+    const paddle = box(g, 0.045, 0.45, 0.04, oak, 0.2, 0.57, 0.12);
+    paddle.rotation.z = -0.3;
+    box(g, 0.11, 0.17, 0.035, oak, 0.13, 0.4, 0.12).rotation.z = -0.3;
+    for (const [x, z] of [[-0.11, 0.17], [0.09, 0.23]]) cyl(g, 0.008, 0.008, 0.012, iron, x, 0.585, z, 6);
   },
   still(g) { // a copper pot on a brick hearth, a domed head, the swan neck over to the coil in its tub, and a jug under the tap
-    const CU = '#c27a3e';
-    box(g, 0.62, 0.14, 0.56, '#8a4a3a', -0.12, 0.07, 0);
-    const pot = new THREE.Mesh(new THREE.SphereGeometry(0.31, 20, 14), mat(CU)); pot.scale.y = 0.95; pot.position.set(-0.12, 0.44, 0); pot.castShadow = true; g.add(pot);
-    cyl(g, 0.24, 0.24, 0.04, '#a5612e', -0.12, 0.44, 0, 20).scale.set(1.3, 1, 1.3); // (the seam round its middle)
-    cyl(g, 0.07, 0.2, 0.18, CU, -0.12, 0.8, 0, 20); cyl(g, 0.05, 0.05, 0.1, CU, -0.12, 0.93, 0, 10);
-    const neck = cyl(g, 0.035, 0.035, 0.5, CU, 0.12, 0.88, 0, 8); neck.rotation.z = -1.2;
-    cyl(g, 0.17, 0.17, 0.5, '#8a6a42', 0.32, 0.25, 0); cyl(g, 0.18, 0.18, 0.04, '#4a4d52', 0.32, 0.4, 0);
-    cyl(g, 0.035, 0.035, 0.2, CU, 0.32, 0.6, 0, 8);
-    cyl(g, 0.02, 0.02, 0.1, CU, 0.32, 0.12, 0.19, 6).rotation.x = Math.PI / 2;
-    cyl(g, 0.05, 0.06, 0.12, '#d9cfa8', 0.32, 0.06, 0.28, 10);
+    const copper = '#ba7545', dark = '#80543c', coal = '#302a27', glow = '#d97938', wood = '#80633f', jug = '#c9b99a';
+    box(g, 0.55, 0.23, 0.49, dark, -0.18, 0.115, -0.02);
+    for (const x of [-0.38, -0.13, 0.07]) box(g, 0.015, 0.09, 0.012, coal, x, 0.18, 0.231);
+    box(g, 0.27, 0.115, 0.012, coal, -0.18, 0.11, 0.233);
+    box(g, 0.2, 0.055, 0.014, glow, -0.18, 0.09, 0.241);
+    const pot = new THREE.Mesh(new THREE.SphereGeometry(0.275, 16, 10), mat(copper));
+    pot.scale.y = 0.78; pot.position.set(-0.18, 0.47, -0.02); pot.castShadow = true; g.add(pot);
+    cyl(g, 0.274, 0.274, 0.028, dark, -0.18, 0.47, -0.02, 16);
+    for (const a of [-0.8, -0.25, 0.3, 0.85]) {
+      const rivet = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 4), mat(coal));
+      rivet.position.set(-0.18 + Math.sin(a) * 0.276, 0.485, -0.02 + Math.cos(a) * 0.276); g.add(rivet);
+    }
+    cyl(g, 0.205, 0.25, 0.09, copper, -0.18, 0.72, -0.02, 16);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 8), mat(copper));
+    dome.scale.y = 0.55; dome.position.set(-0.18, 0.79, -0.02); dome.castShadow = true; g.add(dome);
+    cyl(g, 0.045, 0.055, 0.12, copper, -0.18, 0.91, -0.02, 8);
+    const pipe = (a, b, r = 0.027) => {
+      const v = new THREE.Vector3(...a), w = new THREE.Vector3(...b), d = w.clone().sub(v);
+      const m = cyl(g, r, r, d.length(), copper, (v.x + w.x) / 2, (v.y + w.y) / 2, (v.z + w.z) / 2, 8);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+    };
+    pipe([-0.18, 0.96, -0.02], [-0.08, 1.035, -0.02]);
+    pipe([-0.08, 1.035, -0.02], [0.1, 1.01, -0.02]);
+    pipe([0.1, 1.01, -0.02], [0.31, 0.81, -0.02]);
+    pipe([0.31, 0.81, -0.02], [0.31, 0.5, -0.02]);
+    cyl(g, 0.145, 0.155, 0.39, wood, 0.31, 0.245, -0.02, 12);
+    for (const y of [0.12, 0.39]) cyl(g, 0.158, 0.158, 0.025, coal, 0.31, y, -0.02, 12);
+    cyl(g, 0.132, 0.132, 0.012, coal, 0.31, 0.445, -0.02, 12);
+    for (let i = 0; i < 2; i++) {
+      const coil = new THREE.Mesh(new THREE.TorusGeometry(0.07 + i * 0.025, 0.012, 5, 12), mat(copper));
+      coil.rotation.x = Math.PI / 2; coil.position.set(0.31, 0.457 + i * 0.018, -0.02); g.add(coil);
+    }
+    cyl(g, 0.016, 0.016, 0.13, copper, 0.31, 0.17, 0.17, 6).rotation.x = Math.PI / 2;
+    box(g, 0.08, 0.018, 0.02, copper, 0.31, 0.19, 0.23);
+    cyl(g, 0.055, 0.065, 0.12, jug, 0.31, 0.06, 0.31, 10);
+    cyl(g, 0.045, 0.045, 0.01, coal, 0.31, 0.122, 0.31, 10);
   },
   cask(g) { // an oak barrel on its side on a cradle, with a tap
-    const b = cyl(g, 0.27, 0.27, 0.66, '#8a5a32', 0, 0.36, 0, 18); b.rotation.z = Math.PI / 2;
-    const mid = cyl(g, 0.3, 0.3, 0.3, '#9a6b3e', 0, 0.36, 0, 18); mid.rotation.z = Math.PI / 2;
-    for (const x of [-0.27, 0.27]) { const h = cyl(g, 0.285, 0.285, 0.04, '#4a4d52', x, 0.36, 0, 18); h.rotation.z = Math.PI / 2; }
-    for (const x of [-0.22, 0.22]) box(g, 0.08, 0.12, 0.5, '#6b4a2b', x, 0.06, 0);
-    cyl(g, 0.025, 0.025, 0.1, '#b8bcc0', 0, 0.3, 0.32, 6).rotation.x = Math.PI / 2;
+    const oak = '#9c6b43', end = '#74502f', iron = '#34383a', brass = '#c79b4d', chalk = '#c9b99a';
+    for (const x of [-0.25, 0.25]) box(g, 0.11, 0.1, 0.72, end, x, 0.05, 0);
+    for (const z of [-0.29, 0.29]) box(g, 0.62, 0.07, 0.075, oak, 0, 0.115, z);
+    // Three tapered sections make the barrel swell in the middle.
+    const back = cyl(g, 0.315, 0.265, 0.3, oak, 0, 0.4, -0.2, 16); back.rotation.x = Math.PI / 2;
+    const belly = cyl(g, 0.315, 0.315, 0.18, oak, 0, 0.4, 0, 16); belly.rotation.x = Math.PI / 2;
+    const front = cyl(g, 0.265, 0.315, 0.3, oak, 0, 0.4, 0.2, 16); front.rotation.x = Math.PI / 2;
+    for (const z of [-0.29, 0.29]) {
+      const hoop = cyl(g, 0.28, 0.28, 0.035, iron, 0, 0.4, z, 16);
+      hoop.rotation.x = Math.PI / 2;
+    }
+    const face = cyl(g, 0.24, 0.24, 0.015, end, 0, 0.4, 0.357, 16); face.rotation.x = Math.PI / 2;
+    for (const y of [0.3, 0.5]) box(g, 0.43, 0.008, 0.008, oak, 0, y, 0.369);
+    // Chalk inventory scrawl, brass spigot and the stain below it.
+    box(g, 0.09, 0.013, 0.009, chalk, -0.1, 0.54, 0.372).rotation.z = -0.13;
+    box(g, 0.055, 0.013, 0.009, chalk, -0.11, 0.515, 0.372).rotation.z = 0.15;
+    const tap = cyl(g, 0.025, 0.025, 0.105, brass, 0, 0.37, 0.414, 8); tap.rotation.x = Math.PI / 2;
+    box(g, 0.09, 0.018, 0.025, brass, 0, 0.4, 0.456);
+    cyl(g, 0.013, 0.013, 0.04, brass, 0, 0.337, 0.456, 6);
+    box(g, 0.055, 0.008, 0.09, end, 0, 0.012, 0.43);
   },
   tree(g) { // like the first concept (trees.js), a bit smaller than the ones around the neighbourhood
     const [a, b] = LEAVES[SEASON], R = rngTree();

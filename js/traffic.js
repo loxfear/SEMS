@@ -21,7 +21,7 @@ function makeCar(kind, paint, o = {}) {
   let flash = null;
   const L = kind === 'van' ? 4.4 : kind === 'small' ? 3.2 : 3.9, W = 1.7;
   if (kind === 'van') {
-    box(g, L, 1.5, W, paint, 0, 1.15, 0);
+    box(g, L, 1.5, W, o.customs ? '#f3f4f2' : paint, 0, 1.15, 0);
     box(g, 0.05, 0.6, W - 0.2, GLASS, L / 2, 1.45, 0);
     for (const s of [-1, 1]) box(g, 0.9, 0.5, 0.02, GLASS, L / 2 - 0.6, 1.5, s * W / 2);
     box(g, 1.8, 0.35, 0.02, o.sign || '#f3f4f2', -0.5, 1.2, W / 2 + 0.01); box(g, 1.8, 0.35, 0.02, o.sign || '#f3f4f2', -0.5, 1.2, -W / 2 - 0.01); // a sign on the side
@@ -29,6 +29,23 @@ function makeCar(kind, paint, o = {}) {
     if (o.ladder) { for (const s of [-0.35, 0.35]) box(g, 3.2, 0.05, 0.06, '#b8bcc0', -0.3, 1.98, s); for (let i = 0; i < 8; i++) box(g, 0.04, 0.04, 0.7, '#b8bcc0', -1.8 + i * 0.43, 1.98, 0); }
     if (o.hatch) { box(g, 1.0, 0.75, 0.05, '#2b2b2b', 0, 1.25, -W / 2 - 0.02); box(g, 1.2, 0.08, 0.3, o.stripe || '#d8392f', 0, 1.67, -W / 2 - 0.15); } // (a serving hatch, with an awning)
     if (o.dish) { const d = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat('#e8e8e8')); d.rotation.z = 1.2; d.position.set(-1.2, 2.1, 0); g.add(d); }
+    if (o.customs) {
+      const navy = '#2d3a56', gold = '#c9a04e';
+      for (const s of [-1, 1]) {
+        box(g, L - 0.08, 0.22, 0.025, navy, 0, 1.02, s * (W / 2 + 0.025));
+        // A plain shield silhouette, legible at street-camera distance.
+        const shape = new THREE.Shape();
+        shape.moveTo(-0.15, 0.12); shape.lineTo(0.15, 0.12); shape.lineTo(0.13, -0.04);
+        shape.lineTo(0, -0.18); shape.lineTo(-0.13, -0.04); shape.closePath();
+        const crest = new THREE.Mesh(new THREE.ShapeGeometry(shape), mat(gold));
+        crest.position.set(-0.55, 1.55, s * (W / 2 + 0.031));
+        crest.rotation.y = s < 0 ? Math.PI : 0;
+        g.add(crest);
+      }
+      box(g, 0.72, 0.045, 0.32, navy, 0.15, 1.925, 0);
+      box(g, 0.3, 0.105, 0.3, '#4b83ad', 0.15, 2.0, -0.18);
+      box(g, 0.3, 0.105, 0.3, '#4b83ad', 0.15, 2.0, 0.18);
+    }
   } else {
     box(g, L, 0.62, W, paint, 0, 0.72, 0);
     const cab = kind === 'small' ? 1.7 : 2.3;

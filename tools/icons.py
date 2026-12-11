@@ -532,6 +532,11 @@ ICONS = {  # id: (emoji, what to draw)
   'sunflower': ('🌻', 'a sunflower head'),
   'drop_of_blood': ('🩸', 'a blood drop with a plaster on it'),
   'hole': ('🕳', 'a dug hole in the grass with a bone'),
+  'still': ('🫕', 'a copper moonshine still on a little fire, pipe over to a coil tub'),
+  'cask': ('🛢', 'an oak cask on its side on a cradle, with a tap'),
+  'rotgut': ('🫗', 'a scruffy jug of murky home-made liquor'),
+  'boom': ('💥', 'a cartoon explosion'),
+  'hourglass': ('⏳', 'an hourglass, sand running'),
 }
 def main():
     src = os.path.join(ROOT, 'assets/icons/src'); out, have, png, fem = [], {}, [], []

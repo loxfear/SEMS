@@ -1817,7 +1817,7 @@ function fillOrder() {
 }
 
 // ----- moonshine (see still.js): mash tub → still → bottles, and an oak cask to make them worth something -----
-for (const [id, icon] of Object.entries({ stillmash: '🪣', stillrun: '🏺', stillbottle: '🍾', caskfill: '🛢️', casktap: '🛢️', swig: '🥃' })) ACTION_ICONS[id] = icon;
+for (const [id, icon] of Object.entries({ stillmash: '🪣', stillrun: '🫕', stillbottle: '🍾', caskfill: '🛢️', casktap: '🛢️', swig: '🥃' })) ACTION_ICONS[id] = icon;
 const cheat = () => Math.max(0, me.still.heat - (Date.now() - me.still.at) / 60000); // Customs' interest (they lose it a bit slower than Dunk)
 function setCheat(v) { me.still.heat = Math.max(0, Math.min(100, v)); me.still.at = Date.now(); }
 const bottleAdd = (k, n) => { const v = (me.still.bottles[k] || 0) + n; if (v > 0) me.still.bottles[k] = Math.min(BOTTLE_MAX, v); else delete me.still.bottles[k]; };
@@ -1836,7 +1836,7 @@ function openMash(item, x, y) {
     const sp = SPIRITS[t.c], left = t.t + FERMENT_MS - Date.now();
     openMenu(`🪣 ${SPIRITS[t.c].mash}`, [
       left > 0 ? { icon: '⏳', label: `Fermenting · about ${minsLeft(left)}`, run: closeMenu }
-        : { icon: '🏺', label: 'Ready: put it through the still', run: () => { const st = world.nearestOfType('still', item.center, Infinity); if (st) openStill(st, x, y); else { closeMenu(); toast('🏺 You need a copper still for this: build mode → farm.', 3500); } } },
+        : { icon: '🫕', label: 'Ready: put it through the still', run: () => { const st = world.nearestOfType('still', item.center, Infinity); if (st) openStill(st, x, y); else { closeMenu(); toast('🫕 You need a copper still for this: build mode → farm.', 3500); } } },
       { icon: '🗑️', label: 'Tip it out', run: () => { closeMenu(); delete me.still.tubs[item.uid]; saveProfile(); toast('🪣 Tipped out. The drain is having a lovely time.', 3000); } },
     ], x, y, `It'll be ${sp.name.toLowerCase()}. ${left > 0 ? 'Bubbling away. It smells like a student flat.' : "It's ready. The flies know."}`);
     return;
@@ -1865,7 +1865,7 @@ function openStill(item, x, y) {
   const r = me.still.run, now = Date.now(), about = "Mash goes in, rotgut comes out. Put that in an 🛢️ oak cask and leave it real days to get good.";
   if (r) {
     const left = r.t + STILL_MS - now, here = r.uid === item.uid;
-    openMenu(`🏺 ${SPIRITS[r.c].name} on the go`, [
+    openMenu(`🫕 ${SPIRITS[r.c].name} on the go`, [
       left > 0 ? { icon: '⏳', label: `Dripping · about ${minsLeft(left)}`, run: closeMenu }
         : { icon: '🍾', label: `Bottle it (${stillYield()} bottles)`, run: () => bottleIt(r.uid) },
     ], x, y, here ? (left > 0 ? "Don't wander off. Stills don't like being left." : `Done! Bottle it before it boils over (about ${minsLeft(r.t + STILL_MS + boilMs() - now)}).`) : 'Your other still is running. One at a time: you only have the one nose.');
@@ -1874,23 +1874,23 @@ function openStill(item, x, y) {
   const ready = Object.entries(me.still.tubs).filter(([u, t]) => now >= t.t + FERMENT_MS && world.items.get(u));
   if (!ready.length) {
     const brewing = Object.values(me.still.tubs).map(t => t.t + FERMENT_MS - now).sort((a, b) => a - b)[0];
-    openMenu('🏺 Copper still', [world.nearestOfType('mashtub', item.center, Infinity)
+    openMenu('🫕 Copper still', [world.nearestOfType('mashtub', item.center, Infinity)
       ? { icon: '🪣', label: brewing > 0 ? `Your mash is fermenting · ${minsLeft(brewing)}` : 'Nothing to distil: make a mash in the tub first', run: closeMenu }
       : { icon: '🪣', label: 'You need a 🪣 mash tub too: build mode → farm', run: closeMenu }], x, y, about);
     return;
   }
-  openMenu('🏺 Distil what?', ready.map(([u, t]) => ({ icon: CROPS[t.c].icon, label: `${SPIRITS[t.c].mash} → ${SPIRITS[t.c].name}`, note: `${stillYield()} bottles`, run: () => fireUp(item.uid, u) })), x, y,
+  openMenu('🫕 Distil what?', ready.map(([u, t]) => ({ icon: CROPS[t.c].icon, label: `${SPIRITS[t.c].mash} → ${SPIRITS[t.c].name}`, note: `${stillYield()} bottles`, run: () => fireUp(item.uid, u) })), x, y,
     `It runs for two game hours and the street will smell it. Bottle it when it's done, or it boils over. ${about}`);
 }
 function fireUp(stillUid, tubUid) {
   closeMenu();
-  enqueue('🏺', 'Fire up the still', () => {
+  enqueue('🫕', 'Fire up the still', () => {
     const it = world.items.get(stillUid); if (!it) return;
-    doObjectAction(it, { id: 'stillrun', label: 'Firing up the still', icon: '🏺', anim: 'use', dur: 6, gain: { fun: 1 }, skill: { handy: 0.05, logic: 0.03 }, done: () => {
+    doObjectAction(it, { id: 'stillrun', label: 'Firing up the still', icon: '🫕', anim: 'use', dur: 6, gain: { fun: 1 }, skill: { handy: 0.05, logic: 0.03 }, done: () => {
       const t = me.still.tubs[tubUid]; if (!t || me.still.run || Date.now() < t.t + FERMENT_MS) return;
       delete me.still.tubs[tubUid]; me.still.run = { uid: stillUid, c: t.c, t: Date.now() };
       setCheat(cheat() + 12); sound.play('ding');
-      toast(`🏺 The still's going: ${SPIRITS[t.c].name.toLowerCase()} in two game hours. Come back and bottle it, or it boils over.`, 5000); saveProfile();
+      toast(`🫕 The still's going: ${SPIRITS[t.c].name.toLowerCase()} in two game hours. Come back and bottle it, or it boils over.`, 5000); saveProfile();
     } });
   });
 }
@@ -1919,7 +1919,7 @@ function openCask(item, x, y) {
     return;
   }
   const rot = bottleList().filter(b => !b.g);
-  if (!rot.length) { openMenu('🛢️ Oak cask', [{ icon: '🏺', label: 'Empty. Make some rotgut on the still first', run: closeMenu }], x, y, `Rotgut gets better in here, in real days: ${gradeLine()}`); return; }
+  if (!rot.length) { openMenu('🛢️ Oak cask', [{ icon: '🫕', label: 'Empty. Make some rotgut on the still first', run: closeMenu }], x, y, `Rotgut gets better in here, in real days: ${gradeLine()}`); return; }
   openMenu('🛢️ Fill it with...', rot.map(b => ({ icon: b.crop.icon, label: `${Math.min(CASK_MAX, me.still.bottles[b.key])} × ${b.spirit.name}`, note: `🪙${b.price} now`, run: () => fillCask(item.uid, b.s) })), x, y,
     `Up to ${CASK_MAX} bottles. Real days in the cask: ${gradeLine()}. Tap it whenever you like.`);
 }
@@ -1998,7 +1998,7 @@ function stillTick() {
     if (it && room === homeLot()) dropMess('stain', it.x, it.z + 1, it.l || 0);
     sound.play('slap'); toast(`💥 ${pickOne(BOIL_LINES)} The whole batch is gone.`, 6000); saveProfile();
   }
-  if (s.run && now > s.run.t + STILL_MS && !stillTold.has('r' + s.run.t)) { stillTold.add('r' + s.run.t); toast("🏺 The still's done: go and bottle it before it boils over!", 5000, 'ding'); }
+  if (s.run && now > s.run.t + STILL_MS && !stillTold.has('r' + s.run.t)) { stillTold.add('r' + s.run.t); toast("🫕 The still's done: go and bottle it before it boils over!", 5000, 'ding'); }
   for (const [u, t] of Object.entries(s.tubs)) if (now > t.t + FERMENT_MS && !stillTold.has(u + t.t)) { stillTold.add(u + t.t); toast(`🪣 Your ${SPIRITS[t.c].mash.toLowerCase()} is ready for the still.`, 4000, 'ding'); }
   // a tub or cask that's been sold or lost (moving house): what was in it comes back to you, so nothing's ever lost to a glitch
   if (room !== homeLot() || build.active || world.items.size < 6) return;
@@ -2019,7 +2019,7 @@ function customsToDoor(then) {
     go();
   });
   const tr = scenery.traffic;
-  if (tr) { const c = tr.park('van', '#f3f4f2', frontEntry().x + 1.6, () => { const at = new THREE.Vector3(c.g.position.x - 0.7, 0, H / 2 + 1.0); exitAt.set('customs', { at, car: c }); walk(at); }, { sign: '#2d3a6a', stripe: '#2d3a6a' }); }
+  if (tr) { const c = tr.park('van', '#f3f4f2', frontEntry().x + 1.6, () => { const at = new THREE.Vector3(c.g.position.x - 0.7, 0, H / 2 + 1.0); exitAt.set('customs', { at, car: c }); walk(at); }, { customs: true }); }
   else walk(new THREE.Vector3((Math.random() < 0.5 ? -1 : 1) * (W / 2 + 6), 0, H / 2 + 0.3));
   setTimeout(go, 30000);
 }

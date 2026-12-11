@@ -31,3 +31,4 @@ Rude or crude items (middle finger, poo, aubergine, peach) are fine: it's an adu
 - Female faces: gen/fem_00-03.webp are her versions of every face of him (same cells as sheet_00-03; fem_00 cells 2-4 are
   cowboy hat, crossed-arms no, cheering figure; fem_03 cells 9-16 are the five mood heads, halo, thermometer, horns).
   Sliced as <id>_f; tools/icons.py lists them in FEM and js/icons.js shows them for female characters.
+- gen/sheet_32.webp is a 3x3 sheet (moonshine: still, cask, rotgut, boom, hourglass, then 4 empty cells): `--grid 3`.

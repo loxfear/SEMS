@@ -310,6 +310,7 @@ export function generateHouse(code, flips = 0, tier, plan) {
   layout.meta.tier = tier;
   if (tier === 'wreck' && plan) layout.meta.plan = plan;
   if (tier !== 'luxury') extraWear(rng(seed + ':wear'), THEMES[themeId], layout);
+  damageItems(layout);
   layout.meta.bought = houseValue(layout);
   return layout;
 }
@@ -319,6 +320,7 @@ export function generateWreck(code, flips = 0) {
   const R = rng(`${code}:${flips}`);
   const themeId = WRECKS[Math.floor(R() * WRECKS.length)];
   const layout = buildHouse(R, THEMES[themeId], STARTER, code, flips, themeId);
+  damageItems(layout);
   layout.meta.bought = houseValue(layout);
   return layout;
 }
@@ -356,10 +358,10 @@ function buildHouse(R, T, plan, code, flips, themeId) {
   for (let z = 0; z < H; z++) for (let l = 0; l <= W; l++) {
     if (vW(l, z) && vW(l, z - 1) && vW(l, z + 1) && !hW(l - 1, z) && !hW(l, z) && !hW(l - 1, z + 1) && !hW(l, z + 1) && !wallEdges.has(`v,${l},${z}`)) straight.push(['v', l, z]);
   }
-  for (let i = 0; i < (T.holes || 0) && straight.length; i++) {
-    const [o, a, b] = straight.splice(Math.floor(R() * straight.length), 1)[0];
-    if (o === 'h') walls.h[b * W + a] = 0; else walls.v[b * (W + 1) + a] = 0;
-  }
+  // (they used to be gaps in the wall, fixed by building the wall back in build mode, which nobody could work out:
+  // now the wall stays and a hole hangs on it, on the inside, to tap and patch. The same spots as ever: see migrateDamage)
+  const holes = [];
+  for (let i = 0; i < (T.holes || 0) && straight.length; i++) holes.push(straight.splice(Math.floor(R() * straight.length), 1)[0]);
 
   // Rotten floorboards
   if (T.rot) for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (FLOORS.has(tiles[z][x]) && R() < T.rot) tiles[z][x] = 'x';
@@ -435,7 +437,54 @@ function buildHouse(R, T, plan, code, flips, themeId) {
     if (o === 'h' ? walls.h[b * W + a] : walls.v[b * (W + 1) + a]) items.push({ uid: 'win' + i, type, x, z, face });
   });
 
-  return padLayout({ v: 2, rev: 0, tiles: tiles.map(r => r.join('')), walls: wallsToStrings(walls, W, H), items, meta: { theme: themeId, seed: code, flips, bought: 0 } });
+  for (const [o, a, b] of holes) {
+    const spot = wallSide(o, a, b, (x, z) => FLOORS.has(tiles[z]?.[x]) || tiles[z]?.[x] === 'x', items);
+    if (spot) items.push({ uid: `wh_${o}_${a}_${b}`, type: 'wallhole', ...spot });
+  }
+
+  return padLayout({ v: 2, rev: 0, tiles: tiles.map(r => r.join('')), walls: wallsToStrings(walls, W, H), items, meta: { theme: themeId, seed: code, flips, bought: 0, dmg: 1 } });
+}
+
+/** Where to hang something on wall edge (o, a, b): the side with a room (inside(x, z)) and nothing already hung or
+ *  set in that bit of wall. { x, z, face }, or null. */
+function wallSide(o, a, b, inside, items) {
+  const sides = o === 'h' ? [[a, b, 'S'], [a, b - 1, 'N']] : [[a, b, 'E'], [a - 1, b, 'W']];
+  for (const [x, z, face] of sides) {
+    if (!inside(x, z)) continue;
+    const e = openingEdge(x, z, face).join();
+    if (items.some(it => { const d = CATALOG[it.type]; return d && (d.hung || d.opening) && openingEdge(it.x, it.z, it.face).join() === e; })) continue;
+    return { x, z, face };
+  }
+  return null;
+}
+
+const INSIDE = new Set([...FLOORS, 'x']);
+/**
+ * Rotten floor tiles ('x') and damp walls (DAMP) as things to tap and fix: the floor goes back to what's round it
+ * with rotten boards on top, the wall to plaster with a damp patch on its inside. On a padded layout; changes it in
+ * place. Returns how many it turned. (New houses come out like this; older ones are turned when you get home.)
+ */
+export function damageItems(layout) {
+  const tiles = layout.tiles.map(r => [...r]), PH = tiles.length, PW = tiles[0]?.length || 0, items = layout.items;
+  const inside = (x, z) => z >= 0 && z < PH && x >= 0 && x < PW && INSIDE.has(tiles[z][x]);
+  let n = 0;
+  for (let z = 0; z < PH; z++) for (let x = 0; x < PW; x++) if (tiles[z][x] === 'x') {
+    const count = {};
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const c = tiles[z + dz]?.[x + dx]; if (FLOORS.has(c)) count[c] = (count[c] || 0) + 1; }
+    tiles[z][x] = Object.keys(count).sort((p, q) => count[q] - count[p])[0] || 'f';
+    if (!items.some(it => it.type === 'rotfloor' && it.x === x && it.z === z)) items.push({ uid: `rf_${x}_${z}`, type: 'rotfloor', x, z, face: 'S' });
+    n++;
+  }
+  const D = String(DAMP);
+  for (const o of ['h', 'v']) layout.walls[o] = layout.walls[o].map((row, b) => [...row].map((c, a) => {
+    if (c !== D) return c;
+    const spot = wallSide(o, a, b, inside, items);
+    if (spot) items.push({ uid: `dp_${o}_${a}_${b}`, type: 'damp', ...spot });
+    n++;
+    return '1';
+  }).join(''));
+  layout.tiles = tiles.map(r => r.join(''));
+  return n;
 }
 
 /** What newer houses have wrong with them on top: damp walls and boarded-up windows. (On the padded layout.) */
@@ -452,7 +501,8 @@ export function houseValue(layout) {
   let v = 3000;
   for (const it of layout.items) {
     const d = CATALOG[it.type]; if (!d) continue;
-    if (d.fixTo) v -= CATALOG[d.fixTo].price; // (buyers knock off more than it costs you to fix: that's the profit in flipping)
+    if (d.mend) v += d.worth || 0; // (the house's own damage: see furniture.js)
+    else if (d.fixTo) v -= CATALOG[d.fixTo].price; // (buyers knock off more than it costs you to fix: that's the profit in flipping)
     else if (d.junk) v -= 250;
     else v += d.price + (it.dx ? Math.round(d.price * 0.6) : 0); // (deluxe: worth more)
   }
@@ -470,11 +520,11 @@ export function houseValue(layout) {
 
 /** What's still left to do before anyone will buy it. */
 export function todo(layout) {
-  let junk = 0, broken = 0, rot = 0, damp = 0;
-  for (const it of layout.items) { const d = CATALOG[it.type]; if (d?.fixTo) broken++; else if (d?.junk) junk++; }
+  let junk = 0, broken = 0, rot = 0, damp = 0, holes = 0;
+  for (const it of layout.items) { const d = CATALOG[it.type]; if (d?.mend) { if (it.type === 'rotfloor') rot++; else if (it.type === 'damp') damp++; else holes++; } else if (d?.fixTo) broken++; else if (d?.junk) junk++; }
   for (const row of layout.tiles) for (const c of row) if (c === 'x') rot++;
   for (const fl of [layout, ...(layout.floors || [])]) for (const row of [...(fl.walls?.h || []), ...(fl.walls?.v || [])]) for (const c of row) if (c === String(DAMP)) damp++;
-  return { junk, broken, rot, damp, done: !junk && !broken && !rot && !damp };
+  return { junk, broken, rot, damp, holes, done: !junk && !broken && !rot && !damp && !holes };
 }
 
 /** The houses for sale when you move out of this one: one of each kind. */

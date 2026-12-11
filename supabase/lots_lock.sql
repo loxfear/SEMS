@@ -14,7 +14,7 @@ declare
   me jsonb; old jsonb; resident boolean;
   -- what a visitor may take away: junk, broken things (fixed into the real thing), and things left on the doorstep
   removable text[] := array['rottenfence','roofleak','trash','pizzaboxes','newspapers','bottles','stain','hole','cups',
-    'bogroll','poop','puke','raccoons','mattress','gnome','parcel','doornote','firebag'];
+    'bogroll','poop','puke','raccoons','mattress','gnome','parcel','doornote','firebag','rotfloor','damp','wallhole'];
 begin
   if p_code !~ '^[a-z0-9-]{1,24}$' then raise exception 'bad house code'; end if;
   if octet_length(p_layout::text) >= 200000 then raise exception 'too big'; end if;

@@ -531,6 +531,7 @@ export function sanitizeLayout(l) {
     flips: Math.max(0, m.flips | 0), bought: Math.max(0, Math.round(+m.bought || 0)),
     ...(['wreck', 'fixer', 'luxury'].includes(m.tier) ? { tier: m.tier } : {}),
     ...((m.plan | 0) > 0 && (m.plan | 0) < 10 ? { plan: m.plan | 0 } : {}), // (which starter house: see flip.js STARTERS)
+    ...(m.dmg ? { dmg: 1 } : {}), // (its damage is things to tap and fix: see flip.js damageItems)
     ...(m.tenant && typeof m.tenant === 'object' ? { tenant: { id: String(m.tenant.id || '').replace(/[^a-z]/g, '').slice(0, 12), rent: Math.max(0, Math.min(500, m.tenant.rent | 0)) } } : {}), // (a lodger: see places.js)
   } : null;
   const floors = sanitizeFloors(l.floors), roof = sanitizeRoof(l.roof);
@@ -1601,7 +1602,7 @@ export function buildModel(type, fin = 1, paint = '') {
   pieceColor = (WALL_FINISHES[fin] || WALL_FINISHES[1]).color;
   try { BUILDERS[type]?.(g, CATALOG[type]); } finally { pieceColor = WALL_CREAM; }
   if (paint && paintable(CATALOG[type])) repaint(g, paint);
-  if (CATALOG[type].hung) g.traverse(o => { if (o.isMesh) o.userData.upper = true; }); // comes and goes with the wall it's on
+  if (CATALOG[type].hung && !CATALOG[type].lowhung) g.traverse(o => { if (o.isMesh) o.userData.upper = true; }); // comes and goes with the wall it's on (lowhung: below the cut, so it stays)
   standOffWall(g, CATALOG[type]);
   if (CATALOG[type].row) g.traverse(o => { if (o.isMesh && !Array.isArray(o.material)) o.material = rowMat(o.material); });
   return g;
@@ -1662,7 +1663,7 @@ function repaint(g, hex) {
 /** Things go against the wall, not into it: whatever stands taller than a cut-down wall (or hangs on one) and reaches
  *  back past the wall's face is moved forward, just clear of it (never past the front of its own tiles). */
 function standOffWall(g, def) {
-  if (def.opening || def.ceiling || def.spin || def.stairs) return;
+  if (def.opening || def.ceiling || def.spin || def.stairs || def.lowhung) return; // (lowhung: drawn right on the wall, both faces)
   const face = -def.d / 2 + WALL_T / 2, bb = new THREE.Box3();
   let back = Infinity, front = -Infinity;
   g.updateMatrixWorld(true);

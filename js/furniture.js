@@ -161,6 +161,15 @@ export const FURNITURE = {
   roofleak: { name: 'Leaky roof', icon: '☔', cat: 'junk', junk: true, haul: 20, price: 0, block: false, leak: true, indoor: true, use: ROUND, actions: [
     { id: 'clean', label: 'Get up a ladder and patch the roof', icon: '🪜', anim: 'use', dur: 10, gain: { hygiene: -2, fun: -0.5 }, skill: { handy: 0.06 }, clean: true },
     act('leakdrink', 'Have a sip from the bucket', '🪣', 'use', 3, { hunger: 1, hygiene: -3, fun: -1 })] },
+  // What's wrong with the house itself, as things you can see and tap (they used to be rotten floor tiles, damp-coloured
+  // walls and gaps in walls, all fixed in build mode, which nobody could work out). mend: fixing it takes it away;
+  // worth: what it knocks off the house's value. The two on walls hang on them but sit low, so they show on cut-down walls.
+  rotfloor: { name: 'Rotten floorboards', icon: '🪵', cat: 'junk', junk: true, mend: true, worth: -40, haul: 30, price: 0, block: false, use: ROUND, actions: [
+    { id: 'repair', label: 'Rip up this rotten patch and lay new boards · 🪙20 for planks', icon: '🔨', anim: 'use', dur: 10, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost: 20, parts: 'planks', fixed: "New boards down. Your foot won't go through this one." }] },
+  damp: { name: 'Damp and mould', icon: '🦠', cat: 'junk', junk: true, mend: true, worth: -30, haul: 20, price: 0, hung: true, lowhung: true, block: false, use: [[0, 0], [0, 1], [-1, 0], [1, 0]], actions: [
+    { id: 'repair', label: 'Scrub the mould off this wall and repaint · 🪙10 for spray and paint', icon: '🖌️', anim: 'use', dur: 8, gain: { hygiene: -1, fun: -0.3 }, skill: { handy: 0.06 }, fix: true, cost: 10, parts: 'mould spray and paint', fixed: 'Fresh paint. The mould will be back, but not on your watch.' }] },
+  wallhole: { name: 'Hole in the wall', icon: '🕳️', cat: 'junk', junk: true, mend: true, worth: -60, haul: 30, price: 0, hung: true, lowhung: true, block: false, use: [[0, 0], [0, 1], [-1, 0], [1, 0]], actions: [
+    { id: 'repair', label: 'Patch it up · 🪙25 for plasterboard and filler', icon: '🔨', anim: 'use', dur: 12, gain: { fun: -0.3 }, skill: { handy: 0.1 }, fix: true, cost: 25, parts: 'plasterboard and filler', fixed: "Patched. You can't see next door any more. Shame, really." }] },
   petbowl: { art: 'pet_petbowl', name: 'Pet food bowl', icon: '🥣', cat: 'pets', price: 25, block: false, use: ROUND, actions: [
     act('fillbowl', 'Fill the bowl (🪙10)', '🥣', 'use', 4, { fun: 1 }, { fillbowl: true })] },
 };
@@ -579,6 +588,45 @@ export function furnitureModels({ box, cyl, blob, mat }) {
       cyl(g, 0.15, 0.15, 0.01, '#7fb4d6', 0.05, 0.24, 0.05, 14);
       const p = cyl(g, 0.36, 0.36, 0.006, '#8cc1e0', -0.1, 0.004, -0.08, 20); p.scale.z = 0.7; // and the bit it missed
       for (const [y, r] of [[0.9, 0.025], [1.45, 0.022], [1.95, 0.02]]) blob(g, r, '#7fb4d6', 0.05, y, 0.05, 1); // drips on the way down
+    },
+    rotfloor(g) { // grey, split boards over a dark hole: some gone, one snapped and sticking up, one sagging in
+      box(g, 0.86, 0.02, 0.62, '#1f1712', 0, 0.006, 0.02); // (the hole under them)
+      const PL = ['#7d6a55', '#6e5c48', '#857158', '#665443'];
+      [[-0.36, 0, 0], [-0.18, 0, 0], [0.18, -0.16, 0], [0.36, 0, 0]].forEach(([x, sag], i) => {
+        const b = box(g, 0.17, 0.035, i === 2 ? 0.6 : 0.92, PL[i], x, 0.028, i === 2 ? -0.16 : 0); b.rotation.x = sag;
+      });
+      const snap = box(g, 0.17, 0.035, 0.42, '#8a7660', 0.01, 0.1, 0.26); snap.rotation.x = -0.45; snap.rotation.z = 0.08; // (snapped, its end up)
+      box(g, 0.16, 0.03, 0.2, '#5c4a39', 0.02, 0.02, -0.36);
+      for (const [x, z, r] of [[-0.05, 0.05, 0.7], [0.1, -0.05, -0.4], [-0.02, 0.15, 1.6]]) { const s = box(g, 0.02, 0.015, 0.13, '#9a8670', x, 0.025, z); s.rotation.y = r; } // splinters
+      for (const [x, z, s] of [[-0.42, 0.38, 1], [-0.33, 0.41, 0.7]]) { cyl(g, 0.012 * s, 0.015 * s, 0.07 * s, '#efe2c6', x, 0.06 * s, z, 6); blob(g, 0.035 * s, '#b07a4a', x, 0.1 * s, z, 1).scale.y = 0.5; } // a couple of toadstools
+    },
+    damp(g) { // blotches of mould on the wall, a tide mark and a strip of wallpaper peeling off, all below knee height
+      const spot = (x, y, r, c, z) => { const m = cyl(g, r, r, 0.006, c, x, y, z, 14); m.rotation.x = Math.PI / 2; m.scale.x = 1 + ((x * 7) % 0.3); };
+      for (const [x, y, r] of [[-0.18, 0.4, 0.2], [0.12, 0.3, 0.24], [0.3, 0.52, 0.12], [-0.02, 0.52, 0.13], [-0.34, 0.28, 0.11], [0.27, 0.16, 0.1], [-0.08, 0.18, 0.12]]) spot(x, y, r, '#a6a273', -0.405); // (the stained halo: lumpy)
+      for (const [x, y, r] of [[-0.22, 0.34, 0.08], [-0.1, 0.47, 0.05], [0.08, 0.24, 0.11], [0.2, 0.4, 0.05], [0.31, 0.55, 0.05], [-0.04, 0.16, 0.04], [-0.33, 0.24, 0.04], [0.16, 0.12, 0.03], [-0.15, 0.27, 0.03]]) spot(x, y, r, '#3f4630', -0.398);
+      for (const [x, y, r] of [[-0.14, 0.33, 0.04], [0.14, 0.24, 0.05], [0.24, 0.4, 0.03]]) spot(x, y, r, '#26291d', -0.392);
+      const peel = box(g, 0.2, 0.26, 0.008, '#efe2c6', -0.36, 0.56, -0.37); peel.rotation.x = 0.5; peel.rotation.z = -0.25; // (curling off the wall)
+      box(g, 0.21, 0.27, 0.004, '#cbb994', -0.36, 0.6, -0.41); // (where it was)
+      box(g, 0.9, 0.03, 0.006, '#8f8a5e', 0, 0.1, -0.404); // tide mark
+      // (and coming through on the other side of the wall, so it shows whichever way you look: the wall's 0.16 thick)
+      for (const [x, y, r] of [[0.15, 0.36, 0.2], [-0.12, 0.3, 0.22]]) spot(x, y, r, '#a6a273', -0.595);
+      for (const [x, y, r] of [[0.16, 0.36, 0.1], [-0.1, 0.28, 0.12], [-0.2, 0.42, 0.06], [0.02, 0.2, 0.05]]) spot(x, y, r, '#3f4630', -0.602);
+      box(g, 0.9, 0.03, 0.006, '#8f8a5e', 0, 0.1, -0.596);
+    },
+    wallhole(g) { // a ragged hole punched through, broken plaster and brick round it, rubble on the floor under it
+      const spot = (x, y, r, c, z) => { const m = cyl(g, r, r, 0.006, c, x, y, z, 12); m.rotation.x = Math.PI / 2; return m; };
+      for (const [x, y, r] of [[-0.1, 0.42, 0.2], [0.1, 0.38, 0.22], [0.0, 0.52, 0.16], [0.17, 0.5, 0.12]]) spot(x, y, r, '#d8c7a4', -0.41); // (cracked plaster)
+      for (const [x, y] of [[-0.24, 0.36], [0.26, 0.42], [-0.05, 0.62], [0.12, 0.22]]) box(g, 0.13, 0.06, 0.006, '#b8664a', x, y, -0.405); // (brick showing)
+      for (const [x, y, r] of [[-0.08, 0.42, 0.14], [0.08, 0.38, 0.15], [0.02, 0.5, 0.11], [0.14, 0.46, 0.08], [-0.15, 0.36, 0.07]]) spot(x, y, r, '#15100c', -0.4); // the hole
+      // (right through: the same on the other face of the wall, the wall's 0.16 thick)
+      for (const [x, y, r] of [[0.1, 0.42, 0.2], [-0.1, 0.38, 0.22], [0.0, 0.52, 0.16], [-0.17, 0.5, 0.12]]) spot(x, y, r, '#d8c7a4', -0.59);
+      for (const [x, y] of [[0.24, 0.36], [-0.26, 0.42], [0.05, 0.62]]) box(g, 0.13, 0.06, 0.006, '#b8664a', x, y, -0.595);
+      for (const [x, y, r] of [[0.08, 0.42, 0.14], [-0.08, 0.38, 0.15], [-0.02, 0.5, 0.11], [-0.14, 0.46, 0.08], [0.15, 0.36, 0.07]]) spot(x, y, r, '#15100c', -0.6);
+      for (const [x, z, s, c] of [[0.1, -0.72, 0.06, '#d8c7a4'], [-0.08, -0.68, 0.045, '#b8664a']]) { const r = box(g, s, s * 0.6, s * 0.9, c, x, s * 0.3, z); r.rotation.y = x * 9; } // (a bit fell out that side too)
+      for (const [x, z, s, c] of [[-0.12, -0.28, 0.07, '#d8c7a4'], [0.06, -0.24, 0.05, '#b8664a'], [0.2, -0.3, 0.06, '#d8c7a4'], [-0.02, -0.16, 0.04, '#c9b48e'], [0.12, -0.14, 0.035, '#b8664a']]) {
+        const r = box(g, s, s * 0.6, s * 0.9, c, x, s * 0.3, z); r.rotation.y = x * 9; // rubble
+      }
+      const dust = cyl(g, 0.3, 0.3, 0.004, '#cfc4b0', 0, 0.003, -0.24, 16); dust.scale.z = 0.5;
     },
     petbowl(g) {
       box(g, 0.56, 0.015, 0.34, BLUSH, 0, 0.008, 0);

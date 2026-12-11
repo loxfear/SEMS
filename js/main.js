@@ -50,7 +50,7 @@ import { LEAVINGS, LEFT_MAX, SNITCH, SNITCH_LINES } from './doorstep.js';
 import { pushState, enablePush, disablePush, refreshPush, notifyAway } from './push.js';
 import { canInstall, openInstall, maybeNudge, onSaveKey } from './install.js';
 import { knownChars, rememberChar, forgetChar, openSaveKey, openLoadKey } from './keys.js';
-import { generateWreck, generateHouse, listings, houseValue, todo, THEMES, TIERS as HOUSE_TIERS } from './flip.js';
+import { generateWreck, generateHouse, listings, houseValue, todo, damageItems, THEMES, TIERS as HOUSE_TIERS } from './flip.js';
 import { Sound, ACT_LOOP, ACT_START, ACT_END } from './audio.js';
 import { startIcons, setMyForm } from './icons.js';
 
@@ -2521,7 +2521,7 @@ function guestBed(g) {
 function guestClean(g, n = 3) {
   const p = g.av.root.position, l = world.levelAt(p.y);
   if (party.get(g.def.id) !== g || g.state === 'leaving') return;
-  const todoList = [...world.items.values()].filter(it => it.def.junk && !it.def.fixTo && (it.l || 0) === l).sort((a, b) => a.center.distanceTo(p) - b.center.distanceTo(p)).slice(0, 12);
+  const todoList = [...world.items.values()].filter(it => it.def.junk && !it.def.fixTo && !it.def.mend && (it.l || 0) === l).sort((a, b) => a.center.distanceTo(p) - b.center.distanceTo(p)).slice(0, 12);
   for (const it of n > 0 ? todoList : []) {
     const t = it.useTiles.find(([x, z]) => world.onLevel(l, () => isFree(x, z) && world.canUseFrom(it, x, z)));
     const path = t && party.opts.route(p, tileCenter(...t).setY(l * LEVEL_H)); if (!path) continue;
@@ -2669,14 +2669,30 @@ function finishCleaning(item) {
   for (const [p, fn] of LOOT) { if ((r -= p) < 0) { fn?.(); break; } }
   checkFlipDone();
 }
+/** The whole patch a bit of damage is part of: rotten boards that join up (in the same room), damp along the same wall. */
+function mendGroup(item) {
+  const l = item.l || 0, same = [...world.items.values()].filter(i => i.type === item.type && (i.l || 0) === l && (item.type !== 'damp' || i.face === item.face));
+  const at = new Map(same.map(i => [`${i.x},${i.z}`, i])), got = new Set([item]), todo = [item];
+  while (todo.length) {
+    const it = todo.pop();
+    const next = item.type === 'damp' ? (it.face === 'N' || it.face === 'S' ? [[1, 0], [-1, 0]] : [[0, 1], [0, -1]]) : [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (const [dx, dz] of next) {
+      const n = at.get(`${it.x + dx},${it.z + dz}`);
+      if (!n || got.has(n) || (item.type === 'rotfloor' && world.onLevel(l, () => world.wallBetween(it.x, it.z, n.x, n.z)))) continue;
+      got.add(n); todo.push(n);
+    }
+  }
+  return [...got];
+}
 function finishRepair(item, d) {
   const def = item.def;
-  if (!world.items.has(item.uid) || !def.fixTo) return;
+  if (!world.items.has(item.uid) || !(def.fixTo || def.mend)) return;
   if (!pay(d.cost, d.parts ? d.parts[0].toUpperCase() + d.parts.slice(1) : 'The parts')) return;
-  commitBuild({ op: 'put', item: { uid: item.uid, type: def.fixTo, x: item.x, z: item.z, face: item.face, ...(item.h ? { h: item.h } : {}) } });
+  if (def.mend) for (const it of mendGroup(item)) commitBuild({ op: 'del', uid: it.uid, l: it.l || 0 }); // (the house's own damage: fixed, it's gone)
+  else commitBuild({ op: 'put', item: { uid: item.uid, type: def.fixTo, x: item.x, z: item.z, face: item.face, ...(item.h ? { h: item.h } : {}) } });
   goalEvent('repaired');
   sound.play('jingle');
-  toast(`🔧 Fixed! ${d.fixed || `The ${def.name.toLowerCase()} is now a working ${CATALOG[def.fixTo].name.toLowerCase()}.`}`, 4500);
+  toast(`🔧 Fixed! ${d.fixed || `The ${def.name.toLowerCase()} is now a working ${CATALOG[def.fixTo]?.name.toLowerCase()}.`}`, 4500);
   checkFlipDone();
 }
 let announcedDone = false;
@@ -2703,14 +2719,13 @@ function openFlipMenu() {
   const mine = ownsHere();
   const left = todoText(t);
   const items = [{ icon: '📋', label: left ? `Still to fix: ${left}` : 'Spotless. Buyers are drooling.', run: closeMenu }];
-  if (t.damp) items.push({ icon: '🖌️', label: 'Damp walls: repaint them in build mode (🧱 Walls → Repaint)', run: closeMenu });
   if (!mine) items.push({ icon: '🚫', label: "Not your house — only the owner can sell", run: closeMenu });
   else if (!t.done) items.push({ icon: '🙅', label: 'No buyer wants it until everything is fixed', run: closeMenu }, { icon: '🏘️', label: "Have a nosy at what's for sale", run: openListings });
   else items.push({ icon: '💰', label: `Sell it (🪙${value.toLocaleString()}) and pick your next place`, run: openListings });
   const gain = value - bought;
   openMenu(`${theme?.icon || '🏠'} Worth 🪙${value.toLocaleString()} · you paid 🪙${bought.toLocaleString()} (${gain >= 0 ? '+' : '−'}🪙${Math.abs(gain).toLocaleString()})`, items, innerWidth / 2, innerHeight * 0.55);
 }
-const todoText = (t) => [t.junk && `${t.junk} junk`, t.broken && `${t.broken} broken`, t.rot && `${t.rot} rotten floor tiles`, t.damp && `${t.damp} m of damp wall`].filter(Boolean).join(', ');
+const todoText = (t) => [t.junk && `${t.junk} junk`, t.broken && `${t.broken} broken`, t.rot && `${t.rot} rotten floorboards`, t.damp && `${t.damp} damp`, t.holes && `${t.holes} ${t.holes > 1 ? 'holes' : 'hole'} in the walls`].filter(Boolean).join(', ');
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 // What each kind of house has in it (the plans are fixed per kind: see flip.js)
 const TIER_FACTS = { wreck: '1 bedroom · 1 bathroom · front garden', fixer: '2 bedrooms · 1 bathroom · garden with a BBQ', luxury: '2 bedrooms · ensuite · games room · pool · hot tub' };
@@ -3582,7 +3597,31 @@ async function loadHouse() {
   allPets().forEach(p => world.onLevel(0, () => p.placeSomewhere()));
   checkLodger();
   refundStacked();
+  migrateDamage();
   welcomeHome();
+}
+/** Older houses had their damage as rotten floor tiles, damp-coloured walls and gaps knocked in walls, all fixed in build
+ *  mode (nobody could work it out): turn them into things to tap and fix (see flip.js damageItems), once, when someone
+ *  who lives here comes home. The holes are wherever the same house, made fresh, has one and this one still has a gap. */
+function migrateDamage() {
+  if (!livesHere() || fixedLot() || !world.meta || world.meta.dmg) return;
+  const l = world.getLayout(), before = JSON.stringify(l);
+  let n = damageItems(l);
+  try {
+    const fresh = generateHouse(l.meta.seed || room, l.meta.flips || 0, l.meta.tier, l.meta.plan || 0);
+    for (const h of fresh.items) {
+      if (h.type !== 'wallhole' || l.items.some(i => i.uid === h.uid)) continue;
+      const [o, a, b] = openingEdge(h.x, h.z, h.face), row = l.walls[o][b];
+      if (!row || row[a] !== '0' || l.items.some(i => CATALOG[i.type] && (CATALOG[i.type].hung || CATALOG[i.type].opening) && (i.l || 0) === 0 && openingEdge(i.x, i.z, i.face).join() === [o, a, b].join())) continue;
+      l.walls[o][b] = row.slice(0, a) + '1' + row.slice(a + 1);
+      l.items.push({ uid: h.uid, type: 'wallhole', x: h.x, z: h.z, face: h.face }); n++;
+    }
+  } catch (e) { console.warn('Could not find the old holes:', e); }
+  l.meta = { ...l.meta, dmg: 1 };
+  if (JSON.stringify(l) === before) return;
+  world.setLayout(l); afterLayoutChange();
+  world.rev = Date.now(); scheduleSave();
+  if (n) toast(`🔨 The rotten floorboards, damp and holes in the walls are things you can tap and fix now (${n} of them).`, 6000);
 }
 /** Pictures used to stack up on one bit of wall (each tap bought another, and you couldn't see them in build mode):
  *  take the extras down and give the money back, once, when someone who lives here comes home. */
@@ -4452,9 +4491,9 @@ function renderHouse() {
   if (!world.meta) { hint(mine ? 'A normal house.' : "A shared hangout — it can't be sold."); }
   else {
     const { t, value, theme, bought } = houseReport();
-    const left = [t.junk && `${t.junk} junk`, t.broken && `${t.broken} broken`, t.rot && `${t.rot} rotten floor`].filter(Boolean).join(' · ');
+    const left = [t.junk && `${t.junk} junk`, t.broken && `${t.broken} broken`, t.rot && `${t.rot} rotten floor`, t.damp && `${t.damp} damp`, t.holes && `${t.holes} ${t.holes > 1 ? 'holes' : 'hole'}`].filter(Boolean).join(' · ');
     hint(`${theme?.icon || '🏠'} ${theme ? theme.name[0].toUpperCase() + theme.name.slice(1) : 'House'} · worth 🪙${value.toLocaleString()} (was 🪙${bought.toLocaleString()})`);
-    hint(left ? `To do: ${left}. Tap junk to clean it, broken stuff to fix it (🔧), paint over rotten floors and wall up the holes in 🔨 build mode.` : (mine ? 'All fixed up! Sell it at the 📫 mailbox for a new wreck to flip.' : 'All fixed up!'));
+    hint(left ? `To do: ${left}. Tap junk to clean it, and broken stuff, rotten floorboards, damp and holes to fix them (🔧).` : (mine ? 'All fixed up! Sell it at the 📫 mailbox for a new wreck to flip.' : 'All fixed up!'));
   }
   if (me.shared) {
     hint(`🏡 You live with ${me.shared.n}, ${me.shared.lot === ownLot() ? 'at yours' : 'at theirs'}. You each pay half the bills.`);

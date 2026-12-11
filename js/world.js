@@ -1597,10 +1597,16 @@ function goldTrim(g) {
     }
   }
 }
-export function buildModel(type, fin = 1, paint = '') {
+export function buildModel(type, fin = 1, paint = '', under = '') {
   const g = new THREE.Group();
   pieceColor = (WALL_FINISHES[fin] || WALL_FINISHES[1]).color;
   try { BUILDERS[type]?.(g, CATALOG[type]); } finally { pieceColor = WALL_CREAM; }
+  const tintBy = CATALOG[type].tintBy;
+  if (tintBy) { // parts in the colour of what it's in (userData.tint: how much lighter or darker): the wall (fin), or the floor under it
+    const base = new THREE.Color(tintBy === 'wall' ? (WALL_FINISHES[fin] || WALL_FINISHES[1]).color : (FLOOR_COLORS[under] || FLOOR_COLORS.f)[0]);
+    if (tintBy === 'floor') base.lerp(new THREE.Color('#6e6253'), 0.3); // (gone grey and dull with rot)
+    g.traverse(o => { if (!o.isMesh || !o.userData.tint) return; o.material = mat('#' + base.clone().multiplyScalar(o.userData.tint).getHexString()); delete o.userData.tint; });
+  }
   if (paint && paintable(CATALOG[type])) repaint(g, paint);
   if (CATALOG[type].hung && !CATALOG[type].lowhung) g.traverse(o => { if (o.isMesh) o.userData.upper = true; }); // comes and goes with the wall it's on (lowhung: below the cut, so it stays)
   standOffWall(g, CATALOG[type]);
@@ -2409,7 +2415,8 @@ export class World {
       climb: [toWorld(0, def.d / 2 + 0.5), toWorld(0, def.d / 2 - 0.1), toWorld(0, -def.d / 2 + 0.1, LEVEL_H), toWorld(0, -def.d / 2 - 0.5, LEVEL_H)],
     } : null;
 
-    const model = buildModel(p.type, def.opening ? this.onLevel(p.l || 0, () => this.wallFinish(...openingEdge(p.x, p.z, p.face))) || 1 : 1, p.k);
+    const model = buildModel(p.type, def.opening || def.tintBy === 'wall' ? this.onLevel(p.l || 0, () => this.wallFinish(...openingEdge(p.x, p.z, p.face))) || 1 : 1, p.k,
+      def.tintBy === 'floor' ? this.levels[p.l || 0]?.tiles[p.z]?.[p.x] || '' : ''); // (in the colours of the wall it's in, or the floor it's on)
     if (p.dx) goldTrim(model);
     const g = mergeStatic(model);
     const bb = def.opening ? null : new THREE.Box3().setFromObject(g); // (its own size, before it's turned and put in place)

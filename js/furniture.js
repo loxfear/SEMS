@@ -164,11 +164,11 @@ export const FURNITURE = {
   // What's wrong with the house itself, as things you can see and tap (they used to be rotten floor tiles, damp-coloured
   // walls and gaps in walls, all fixed in build mode, which nobody could work out). mend: fixing it takes it away;
   // worth: what it knocks off the house's value. The two on walls hang on them but sit low, so they show on cut-down walls.
-  rotfloor: { name: 'Rotten floorboards', icon: '🪵', cat: 'junk', junk: true, mend: true, worth: -40, haul: 30, price: 0, block: false, use: ROUND, actions: [
+  rotfloor: { name: 'Rotten floorboards', icon: '🪵', cat: 'junk', junk: true, mend: true, tintBy: 'floor', worth: -40, haul: 30, price: 0, block: false, use: ROUND, actions: [
     { id: 'repair', label: 'Rip up this rotten patch and lay new boards · 🪙20 for planks', icon: '🔨', anim: 'use', dur: 10, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost: 20, parts: 'planks', fixed: "New boards down. Your foot won't go through this one." }] },
   damp: { name: 'Damp and mould', icon: '🦠', cat: 'junk', junk: true, mend: true, worth: -30, haul: 20, price: 0, hung: true, lowhung: true, block: false, use: [[0, 0], [0, 1], [-1, 0], [1, 0]], actions: [
     { id: 'repair', label: 'Scrub the mould off this wall and repaint · 🪙10 for spray and paint', icon: '🖌️', anim: 'use', dur: 8, gain: { hygiene: -1, fun: -0.3 }, skill: { handy: 0.06 }, fix: true, cost: 10, parts: 'mould spray and paint', fixed: 'Fresh paint. The mould will be back, but not on your watch.' }] },
-  wallhole: { name: 'Hole in the wall', icon: '🕳️', cat: 'junk', junk: true, mend: true, worth: -60, haul: 30, price: 0, hung: true, lowhung: true, block: false, use: [[0, 0], [0, 1], [-1, 0], [1, 0]], actions: [
+  wallhole: { name: 'Hole in the wall', icon: '🕳️', cat: 'junk', junk: true, mend: true, tintBy: 'wall', worth: -60, haul: 30, price: 0, hung: true, lowhung: true, block: false, use: [[0, 0], [0, 1], [-1, 0], [1, 0]], actions: [
     { id: 'repair', label: 'Patch it up · 🪙25 for plasterboard and filler', icon: '🔨', anim: 'use', dur: 12, gain: { fun: -0.3 }, skill: { handy: 0.1 }, fix: true, cost: 25, parts: 'plasterboard and filler', fixed: "Patched. You can't see next door any more. Shame, really." }] },
   petbowl: { art: 'pet_petbowl', name: 'Pet food bowl', icon: '🥣', cat: 'pets', price: 25, block: false, use: ROUND, actions: [
     act('fillbowl', 'Fill the bowl (🪙10)', '🥣', 'use', 4, { fun: 1 }, { fillbowl: true })] },
@@ -589,15 +589,16 @@ export function furnitureModels({ box, cyl, blob, mat }) {
       const p = cyl(g, 0.36, 0.36, 0.006, '#8cc1e0', -0.1, 0.004, -0.08, 20); p.scale.z = 0.7; // and the bit it missed
       for (const [y, r] of [[0.9, 0.025], [1.45, 0.022], [1.95, 0.02]]) blob(g, r, '#7fb4d6', 0.05, y, 0.05, 1); // drips on the way down
     },
-    rotfloor(g) { // grey, split boards over a dark hole: some gone, one snapped and sticking up, one sagging in
+    rotfloor(g) { // split, sagging boards over a dark hole: some gone, one snapped and sticking up, one sagging in. The boards
+      // are tinted to the floor they're in (tint: how light, see buildModel), gone grey and dull with rot
+      const tint = (m, k) => { m.userData.tint = k; return m; };
       box(g, 0.86, 0.02, 0.62, '#1f1712', 0, 0.006, 0.02); // (the hole under them)
-      const PL = ['#7d6a55', '#6e5c48', '#857158', '#665443'];
-      [[-0.36, 0, 0], [-0.18, 0, 0], [0.18, -0.16, 0], [0.36, 0, 0]].forEach(([x, sag], i) => {
-        const b = box(g, 0.17, 0.035, i === 2 ? 0.6 : 0.92, PL[i], x, 0.028, i === 2 ? -0.16 : 0); b.rotation.x = sag;
+      [[-0.36, 0, 1], [-0.18, 0, 0.82], [0.18, -0.16, 0.9], [0.36, 0, 0.75]].forEach(([x, sag, k], i) => {
+        const b = tint(box(g, 0.17, 0.035, i === 2 ? 0.6 : 0.92, '#888', x, 0.028, i === 2 ? -0.16 : 0), k); b.rotation.x = sag;
       });
-      const snap = box(g, 0.17, 0.035, 0.42, '#8a7660', 0.01, 0.1, 0.26); snap.rotation.x = -0.45; snap.rotation.z = 0.08; // (snapped, its end up)
-      box(g, 0.16, 0.03, 0.2, '#5c4a39', 0.02, 0.02, -0.36);
-      for (const [x, z, r] of [[-0.05, 0.05, 0.7], [0.1, -0.05, -0.4], [-0.02, 0.15, 1.6]]) { const s = box(g, 0.02, 0.015, 0.13, '#9a8670', x, 0.025, z); s.rotation.y = r; } // splinters
+      const snap = tint(box(g, 0.17, 0.035, 0.42, '#888', 0.01, 0.1, 0.26), 1.08); snap.rotation.x = -0.45; snap.rotation.z = 0.08; // (snapped, its end up)
+      tint(box(g, 0.16, 0.03, 0.2, '#888', 0.02, 0.02, -0.36), 0.65);
+      for (const [x, z, r] of [[-0.05, 0.05, 0.7], [0.1, -0.05, -0.4], [-0.02, 0.15, 1.6]]) { const sp = tint(box(g, 0.02, 0.015, 0.13, '#888', x, 0.025, z), 1.15); sp.rotation.y = r; } // splinters
       for (const [x, z, s] of [[-0.42, 0.38, 1], [-0.33, 0.41, 0.7]]) { cyl(g, 0.012 * s, 0.015 * s, 0.07 * s, '#efe2c6', x, 0.06 * s, z, 6); blob(g, 0.035 * s, '#b07a4a', x, 0.1 * s, z, 1).scale.y = 0.5; } // a couple of toadstools
     },
     damp(g) { // blotches of mould on the wall, a tide mark and a strip of wallpaper peeling off, all below knee height
@@ -613,19 +614,23 @@ export function furnitureModels({ box, cyl, blob, mat }) {
       for (const [x, y, r] of [[0.16, 0.36, 0.1], [-0.1, 0.28, 0.12], [-0.2, 0.42, 0.06], [0.02, 0.2, 0.05]]) spot(x, y, r, '#3f4630', -0.602);
       box(g, 0.9, 0.03, 0.006, '#8f8a5e', 0, 0.1, -0.596);
     },
-    wallhole(g) { // a ragged hole punched through, broken plaster and brick round it, rubble on the floor under it
-      const spot = (x, y, r, c, z) => { const m = cyl(g, r, r, 0.006, c, x, y, z, 12); m.rotation.x = Math.PI / 2; return m; };
-      for (const [x, y, r] of [[-0.1, 0.42, 0.2], [0.1, 0.38, 0.22], [0.0, 0.52, 0.16], [0.17, 0.5, 0.12]]) spot(x, y, r, '#d8c7a4', -0.41); // (cracked plaster)
-      for (const [x, y] of [[-0.24, 0.36], [0.26, 0.42], [-0.05, 0.62], [0.12, 0.22]]) box(g, 0.13, 0.06, 0.006, '#b8664a', x, y, -0.405); // (brick showing)
-      for (const [x, y, r] of [[-0.08, 0.42, 0.14], [0.08, 0.38, 0.15], [0.02, 0.5, 0.11], [0.14, 0.46, 0.08], [-0.15, 0.36, 0.07]]) spot(x, y, r, '#15100c', -0.4); // the hole
-      // (right through: the same on the other face of the wall, the wall's 0.16 thick)
-      for (const [x, y, r] of [[0.1, 0.42, 0.2], [-0.1, 0.38, 0.22], [0.0, 0.52, 0.16], [-0.17, 0.5, 0.12]]) spot(x, y, r, '#d8c7a4', -0.59);
-      for (const [x, y] of [[0.24, 0.36], [-0.26, 0.42], [0.05, 0.62]]) box(g, 0.13, 0.06, 0.006, '#b8664a', x, y, -0.595);
-      for (const [x, y, r] of [[0.08, 0.42, 0.14], [-0.08, 0.38, 0.15], [-0.02, 0.5, 0.11], [-0.14, 0.46, 0.08], [0.15, 0.36, 0.07]]) spot(x, y, r, '#15100c', -0.6);
-      for (const [x, z, s, c] of [[0.1, -0.72, 0.06, '#d8c7a4'], [-0.08, -0.68, 0.045, '#b8664a']]) { const r = box(g, s, s * 0.6, s * 0.9, c, x, s * 0.3, z); r.rotation.y = x * 9; } // (a bit fell out that side too)
-      for (const [x, z, s, c] of [[-0.12, -0.28, 0.07, '#d8c7a4'], [0.06, -0.24, 0.05, '#b8664a'], [0.2, -0.3, 0.06, '#d8c7a4'], [-0.02, -0.16, 0.04, '#c9b48e'], [0.12, -0.14, 0.035, '#b8664a']]) {
-        const r = box(g, s, s * 0.6, s * 0.9, c, x, s * 0.3, z); r.rotation.y = x * 9; // rubble
+    wallhole(g) { // the wall's boards smashed through: a dark hole, snapped-off board ends above and below it (in the wall's own
+      // colour: tint, see buildModel), one hanging off across it, bits of board on the floor. Both faces: it goes right through
+      const tint = (m, k) => { m.userData.tint = k; return m; };
+      for (const side of [1, -1]) {
+        const zf = (dz) => (side > 0 ? -0.4 : -0.6) + side * dz, X = (x) => x * side; // (forward off that face; mirrored round the back)
+        for (const [x, y, w, h] of [[0, 0.45, 0.4, 0.26], [-0.04, 0.36, 0.3, 0.16], [0.06, 0.55, 0.28, 0.14]]) box(g, w, h, 0.006, '#15100c', X(x), y, zf(0.002), { sharp: true });
+        [[-0.22, 0.6, 0.27], [-0.11, 0.66, 0.31], [0, 0.6, 0.25], [0.11, 0.68, 0.33], [0.22, 0.62, 0.28]].forEach(([x, top, bot], i) => {
+          const a = tint(box(g, 0.1, 0.78 - top, 0.018, '#888', X(x), (0.78 + top) / 2, zf(0.011)), [0.92, 1.05, 0.97, 1.08, 0.9][i]); // (from the cut line down to where it snapped)
+          a.rotation.z = (i % 2 ? 0.05 : -0.04) * side;
+          const b = tint(box(g, 0.1, bot - 0.1, 0.018, '#888', X(x), (bot + 0.1) / 2, zf(0.011)), [0.95, 0.88, 1.04, 0.93, 1.0][i]); // (and up from the skirting)
+          b.rotation.z = (i % 2 ? -0.04 : 0.05) * side;
+          for (const [y, d] of [[top, -1], [bot, 1]]) { const sp = tint(box(g, 0.035, 0.07, 0.014, '#888', X(x + (i % 2 ? 0.025 : -0.025)), y + d * 0.03, zf(0.012)), 0.8); sp.rotation.z = (i % 2 ? 0.5 : -0.5); } // splintered ends
+        }
+        );
+        if (side > 0) { const hang = tint(box(g, 0.1, 0.42, 0.02, '#888', 0.05, 0.45, zf(0.03)), 0.85); hang.rotation.z = 0.95; } // one hanging off by a nail
       }
+      for (const [x, z, r, k] of [[-0.12, -0.26, 0.4, 0.9], [0.1, -0.2, -0.7, 1.05], [0.02, -0.3, 1.4, 0.8]]) { const p = tint(box(g, 0.08, 0.02, 0.22, '#888', x, 0.012, z), k); p.rotation.y = r; } // bits on the floor
       const dust = cyl(g, 0.3, 0.3, 0.004, '#cfc4b0', 0, 0.003, -0.24, 16); dust.scale.z = 0.5;
     },
     petbowl(g) {

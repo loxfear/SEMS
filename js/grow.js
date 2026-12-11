@@ -49,8 +49,8 @@ export function sameRoomHas(world, it, type, map = world.houseMap()) {
 /** Officer Dunk has a look round. He starts outside (anything growing out there he finds straight away), and goes
  *  room by room, the cheapest way in first: every room costs him 1 of his patience, every lock what it says in
  *  LOCKS (a steel door stops him, unless your heat is sky-high). The hotter you are, the longer he keeps going.
- *  Returns { found: items he found, rooms: how many he searched, stopped: the lock that stopped him, if one did }. */
-export function search(world, heat) {
+ *  `hot`: what he's after (plants, unless it's Customs: see still.js). Returns { found: items he found, rooms: how many he searched, stopped: the lock that stopped him, if one did }. */
+export function search(world, heat, hot = smelly) {
   const map = world.houseMap(), patience = 1 + heat / 15, n = map.rooms.length; // (heat 45: 4 · 75: 6 · 100: 7.7)
   const lockCost = (lk) => { const c = LOCKS[lk]?.cost || 0; return c === Infinity ? (heat >= 95 ? 5 : Infinity) : c; };
   const dist = new Array(n).fill(Infinity), done = new Array(n).fill(false);
@@ -79,6 +79,6 @@ export function search(world, heat) {
     const from = k.b < 0 ? 0 : inA ? dist[k.a] : dist[k.b];
     if (from < cheapest) { cheapest = from; stopped = LOCKS[k.lk]; }
   }
-  const found = [...world.items.values()].filter(it => { if (!smelly(it)) return false; const r = roomOfItem(map, it); return r < 0 || done[r]; });
+  const found = [...world.items.values()].filter(it => { if (!hot(it)) return false; const r = roomOfItem(map, it); return r < 0 || done[r]; });
   return { found, rooms: done.filter(Boolean).length, stopped, order, map };
 }

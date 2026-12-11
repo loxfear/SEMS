@@ -508,7 +508,7 @@ export const STORY_LINES = {
 export function pickVisit(c, recent = [], rnd = Math.random) {
   const ok = VISITS.filter(v => !recent.includes(v.id) && (!v.when || v.when(c)));
   // the ones about you in particular (they remember, or it's the season for it) come round first
-  const special = ok.filter(v => ['karen2', 'kyle', 'dave2', 'gossip', 'trick', 'carols', 'bbq', 'spring', 'cake', 'jacket', 'cop'].includes(v.id));
+  const special = ok.filter(v => ['karen2', 'kyle', 'dave2', 'gossip', 'trick', 'carols', 'bbq', 'spring', 'cake', 'jacket', 'cop', 'bottle'].includes(v.id));
   const from = special.length && rnd() < 0.5 ? special : ok;
   return from.length ? from[Math.floor(rnd() * from.length)] : null;
 }

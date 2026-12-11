@@ -43,6 +43,8 @@ import { STEPS, sanitizeStep } from './steps.js';
 import { Pointer } from './pointer.js';
 import { CROPS, MIXERS, ADDS, EFFECTS, MAX_ADDS, MIX_MAX, POO_MAX, DEAL_MAX, product, fxIcons, nameIdeas, useNames, sanitizeFarm, grown, thirsty, watered, RAID, DEAL_LINES, newOrder, ORDER_LINES, DAVE_AFTER, DAVE_MAX, DAVE_MS, DAVE_CUT } from './farm.js';
 import { smellReport, sameRoomHas, search as dunkLooks } from './grow.js';
+import { SPIRITS, GRADES, FERMENT_MS, STILL_MS, BOIL_MS, CASK_MAX, SHEILA_DAY, BOTTLE_MAX, gradeAt, nextGradeIn, bottle, bottleKey, untilText, sanitizeStill,
+  CUSTOMS, CUSTOMS_VISIT, BOIL_LINES, SHEILA_SAYS, BOTTLE_ASKS, BOTTLE_VISIT } from './still.js';
 import { plantGame, harvestGame, waterGame, mixGame, seriesGame, runFarmGame } from './farmgames.js';
 import { LEAVINGS, LEFT_MAX, SNITCH, SNITCH_LINES } from './doorstep.js';
 import { pushState, enablePush, disablePush, refreshPush, notifyAway } from './push.js';
@@ -318,6 +320,7 @@ const me = {
   tut: sanitizeTut(saved?.tut),               // how the first day went: [what, how, unix seconds] (see tutLog)
   trophies: sanitizeTrophies(saved?.trophies),
   life: sanitizeLife(saved?.life), // your life goal (see life.js)
+  still: sanitizeStill(saved?.still),        // moonshine: mash, the still, casks, bottles, and how interested Customs are (see still.js)
   farm: sanitizeFarm(saved?.farm),          // what you've grown and mixed, and how interested the cops are
   partyDay: saved?.partyDay | 0,            // the last game day you threw a party
   welcomed: String(saved?.welcomed || '').slice(0, 80), // the house you've had the welcome speech for
@@ -368,7 +371,7 @@ me.code = /^[A-Z0-9]{12}$/.test(saved?.code || '') ? saved.code : newCode();
 function clampNeed(v) { return Math.max(0, Math.min(100, Number(v) || 0)); }
 function profileData() {
   return { code: me.code, pid: me.pid, name: me.name, look: me.look, needs: me.needs, money: me.money, skills: me.skills, job: me.job, ranks: me.ranks,
-    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, welcomed: me.welcomed, trophies: me.trophies, life: me.life, shared: me.shared, rented: me.rented, step: me.step, tut: me.tut, perks: me.perks, farm: me.farm, vis: me.vis, traits: me.traits, freeTraits: me.freeTraits };
+    rels: me.rels, autonomy: me.autonomy, goals: me.goals, owned: me.owned, friends: me.friends, bills: me.bills, moods: me.moods, partyDay: me.partyDay, welcomed: me.welcomed, trophies: me.trophies, life: me.life, shared: me.shared, rented: me.rented, step: me.step, tut: me.tut, perks: me.perks, still: me.still, farm: me.farm, vis: me.vis, traits: me.traits, freeTraits: me.freeTraits };
 }
 // Only the newest tab plays (and saves) the character. A forgotten one would keep saving its old copy over everything since.
 const TAB_KEY = 'll.tab';
@@ -722,13 +725,15 @@ function bodyTick(grace = 60000) {
 // out with them there.
 let event = null, nextEvent = performance.now() + 150000 + Math.random() * 90000; // event: { def, until, visit? }
 const recentEvents = [];
+VISITS.push(BOTTLE_VISIT); // (a neighbour after a bottle: see still.js)
 function eventTick() {
   const now = performance.now();
   boarderTick();
   if (event) {
     if (event.visit) { visitTick(now); return; }
     if (now > event.until && !(event.open && !$('menu').hidden)) {
-      const raid = event.def === RAID; endEvent();
+      const raid = event.def === RAID, customs = event.def === CUSTOMS_VISIT; endEvent();
+      if (customs) customsLooksRound({}, (text) => openMenu(`${CUSTOMS_VISIT.icon} ${CUSTOMS_VISIT.title}`, [{ icon: '👍', label: 'OK', run: closeMenu }], innerWidth / 2, innerHeight / 2, 'Nobody answered, so Mr Pratt let himself in. He has a form for that. ' + text));
       if (raid) dunkLooksRound('Nobody answered, so Officer Dunk let himself in. ', (text) => openMenu(`${RAID.icon} ${RAID.title}`, [{ icon: '👍', label: 'OK', run: closeMenu }], innerWidth / 2, innerHeight / 2, text)); // pretending you're out doesn't work
     }
     return;
@@ -736,6 +741,7 @@ function eventTick() {
   if (now < nextEvent) return;
   if (party.on || room !== homeLot() || creatorOpen || build.active || me.work || document.hidden || now - lastInput > 90000) { nextEvent = now + 15000; return; } // (only while you're really here)
   if (heat() > 45 && Math.random() < heat() / 100) { dunkToDoor(() => startEvent(RAID)); nextEvent = now + 90000; return; }
+  if (cheat() > 40 && Math.random() < cheat() / 120) { customsToDoor(() => startEvent(CUSTOMS_VISIT)); nextEvent = now + 90000; return; }
   if (Math.random() < 0.6 && startVisit()) return;
   startEvent(pickEvent({ hour: clock.hour, night: clock.hour >= 21 || clock.hour < 5, money: me.money, job: !!me.job, season: weather.state.season.id, weather: weather.state.id }, recentEvents));
 }
@@ -1013,11 +1019,11 @@ function endEvent() {
   nextEvent = performance.now() + 240000 + Math.random() * 240000;
 }
 /** "{name}" and "{gossip}" in what a visit says. */
-const visitText = (s, who) => String(s || '').replace(/\{name\}/g, who?.name.replace(/ \(.*/, '') || 'Someone').replace(/\{gossip\}/g, me.vis.gossip?.t || 'did something');
+const visitText = (s, who) => String(s || '').replace(/\{ask\}/g, event?.visit?.ask || '').replace(/\{name\}/g, who?.name.replace(/ \(.*/, '') || 'Someone').replace(/\{gossip\}/g, me.vis.gossip?.t || 'did something');
 $('event').addEventListener('click', () => {
   if (!event || event.waiting) return;
   if (stage) { const p = stage.focusAt(); if (p) { grab.ease = 3.5; grab.glide.set((p.x - controls.target.x) * grab.ease, 0, (p.z - controls.target.z) * grab.ease); } } // (look at what's going on)
-  const { def } = event, r = $('event').getBoundingClientRect(), c = event.visit ? visitContext() : null;
+  const { def } = event, r = $('event').getBoundingClientRect(), c = event.visit || def === CUSTOMS_VISIT ? visitContext() : null;
   event.open = true;
   openMenu(`${def.icon} ${def.title}`, def.choices.filter(ch => !ch.need || (c && ch.need(c))).map(ch => {
     const smooth = def === RAID && ch.skill === 'charisma' && tongueReady(); // (a master of charisma: once a week it can't fail)
@@ -1032,6 +1038,9 @@ function applyResult(r, at = myTile()) {
   for (const [k, v] of Object.entries(r.needs || {})) me.needs[k] = clampNeed(me.needs[k] + v);
   for (const [k, v] of Object.entries(r.skill || {})) addSkill(me.skills, k, v);
   if (r.heat) setHeat(heat() + r.heat);
+  if (r.customs) setCheat(cheat() + r.customs);
+  if (r.empty) emptyStill(true);
+  if (r.gift) { const b = bottleList()[0]; if (b) bottleAdd(b.key, -1); }
   if (r.flush) for (const k of Object.keys(me.farm.stash)) if (!product(k).legal) delete me.farm.stash[k];
   if (r.mood) feel(r.mood);
   if (r.junk) dropMess(r.junk, ...at, 0);
@@ -1049,8 +1058,15 @@ function chooseEvent(def, c, odds) {
     dunkLooksRound('', (text) => openMenu(`${def.icon} ${def.title}`, [{ icon: '👍', label: 'OK', run: closeMenu }], innerWidth / 2, innerHeight / 2, `${c.icon} ${c.label}\n\n${text}`));
     return;
   }
+  if (r.csearch) { // Customs have a look round (having heard whatever you said first)
+    const said = r.text ? visitText(r.text) + '\n\n' : '';
+    customsLooksRound(r, (text) => openMenu(`${def.icon} ${def.title}`, [{ icon: '👍', label: 'OK', run: closeMenu }], innerWidth / 2, innerHeight / 2, `${c.icon} ${c.label}\n\n${said}${text}`));
+    return;
+  }
+  if (def === CUSTOMS_VISIT) customsOff(won ? pickOne(['Good day.', "I'll see myself out.", '*writes "nothing" on the form*']) : pickOne(["I'll be back. With a bigger torch.", 'Noted.', 'Duty must be paid.']));
   if (def === RAID) dunkOff(won ? pickOne(["Right. I'll be off.", "Don't let me catch you.", '*writes something down*']) : pickOne(["I'll be back.", 'Noted.', "I've got my eye on you."]));
   let text = visitText(r.text, who);
+  if (r.sell) text += sellBottle(r.sell, r.mult);
   if (r.present) { // (a parcel: one of the doorstep presents, from nobody in particular)
     const d = pickOne(Object.values(LEAVINGS).filter(x => x.got));
     text = `${d.icon} Inside: ${d.label.replace(/^"?A present"?: /, '')}. ${d.got.text}`; unwrap(d.got);
@@ -1070,13 +1086,15 @@ function visitContext() {
   return { hour: clock.hour, night: clock.hour >= 21 || clock.hour < 5, day: clock.day, money: me.money, heat: heat(),
     stash: Object.keys(me.farm.stash).some(k => !product(k).legal), season: weather.state.season.id,
     has: (...t) => t.some(x => types.has(x)), rel: (id) => relOf(me.rels, npcPid(id)),
-    partied: !!me.partyDay && clock.day - me.partyDay <= 1 && !party.on, pet: true, gossip: me.vis.gossip?.t || '' };
+    partied: !!me.partyDay && clock.day - me.partyDay <= 1 && !party.on, pet: true, gossip: me.vis.gossip?.t || '',
+    bottles: bottleCount(), rotgut: bottleList().some(b => !b.g), good: bottleList().some(b => b.g >= 2) };
 }
 /** Somebody comes round. False if nobody can right now. */
 function startVisit(force) {
   if (!leading() || [...party.guests.values()].some(g => g.def.id !== me.vis.boarder?.id)) return false;
   const c = visitContext(), v = force ? VISITS.find(x => x.id === force) : pickVisit(c, recentEvents); if (!v) return false;
-  const ids = v.who === 'friend' ? [pickOne(LOCALS.filter(d => c.rel(d.id).f >= 25).map(d => d.id))].filter(Boolean) : v.who;
+  const ids = v.who === 'friend' ? [pickOne(LOCALS.filter(d => c.rel(d.id).f >= 25).map(d => d.id))].filter(Boolean)
+    : v.who === 'buyer' ? [pickOne(LOCALS.filter(d => d.id !== 'karen' && c.rel(d.id).f > -20 && !party.has(d.id)).map(d => d.id))].filter(Boolean) : v.who; // (buyer: whoever fancies a bottle)
   const defs = ids.map(id => NPC_DEFS.get(id));
   if (!defs.length || defs.some(d => !d || party.has(d.id))) return false;
   for (const d of defs) { const w = neighbors.get(d.id); if (w) { w.onDone = null; neighbors.remove(w); } } // (they were walking past: now they're coming here)
@@ -1089,7 +1107,7 @@ function startVisit(force) {
     const t = near.sort((a, b) => a[2] - b[2])[0]; if (!t) return false;
     to = tileCenter(t[0], t[1]); from.copy(to);
   } else to = v.at === 'path' ? party.opts.door() : tileCenter(...doorstep());
-  event = { def: v, until: performance.now() + 60000, visit: { gs: [] }, waiting: true };
+  event = { def: v, until: performance.now() + 60000, visit: { gs: [], ask: pickOne(BOTTLE_ASKS) }, waiting: true };
   recentEvents.push(v.id); if (recentEvents.length > 10) recentEvents.shift();
   defs.forEach((d, i) => {
     const at = to.clone().add(new THREE.Vector3([0, 0.75, -0.75][i] || 0, 0, i ? 0.35 : 0)); // (side by side on the step)
@@ -1595,10 +1613,18 @@ function openStash(x, y) {
   else if (d) lines.push({ icon: '🥴', text: d.at > Date.now() ? `Dave's out selling · back in ${Math.max(1, Math.ceil((d.at - Date.now()) / 60000))} min` : "Dave's done: he'll bring the money when you're home" });
   else if (me.farm.sold >= DAVE_AFTER && good.length) lines.push({ icon: '🥴', text: 'Send Drunk Dave out to sell', note: '›', run: () => openDave(x, y) });
   const tile = (p) => ({ icon: p.icon, label: p.name, badge: `×${me.farm.stash[p.key]}`, note: `${p.legal ? '' : fxIcons(p.fx) + ' '}🪙${p.price}`, run: () => enqueue(p.icon, p.name, () => takeIt(p.key)) });
+  const st = me.still, casks = Object.values(st.casks), bottles = bottleList(), ch = Math.round(cheat());
+  if (st.made || casks.length || Object.keys(st.tubs).length || st.run) lines.push({ icon: '🕵️', text: ch > 40 ? 'Customs are sniffing about. Go easy on the still.' : 'Customs interest', note: `${ch}/100` });
+  if (casks.length) {
+    const next = casks.map(c => nextGradeIn(c.t)).filter(Boolean).sort((a, b) => a - b)[0];
+    lines.push({ icon: '🛢️', text: `${casks.reduce((n, c) => n + c.n, 0)} bottles ageing in ${casks.length === 1 ? 'a cask' : `${casks.length} casks`}${next ? ` · next better in ${untilText(next)}` : ''}` });
+  }
+  const btile = (b) => ({ icon: b.icon, label: b.name, badge: `×${st.bottles[b.key]}`, note: `🪙${b.price}`, run: () => { closeMenu(); enqueue('🥃', 'A swig', () => swig(b.key)); } });
   openTiles({ title: '🎒 Your stash', lines, sections: [
+    ...(bottles.length ? [{ title: '🍾 Bottles · tap for a swig · sell them to Sheila at the pub', items: bottles.map(btile) }] : []),
     { title: '🍃 The good stuff · tap to take', items: good.map(tile) },
     { title: '🥕 Veg · tap to eat', btn: worth && room === homeLot() ? { icon: '🧺', label: 'Sell all', note: `🪙${worth}`, run: () => { closeMenu(); for (const p of veg) delete me.farm.stash[p.key]; addMoney(worth, `🧺 Sold your veg for 🪙${worth}. Honest work. Disgusting.`); } } : null, items: veg.map(tile) },
-  ], text: good.length && h <= 45 ? 'Tap a neighbour to sell. They each have a favourite effect.' : list.length ? '' : 'Nothing in it. Grow something.' });
+  ], text: good.length && h <= 45 ? 'Tap a neighbour to sell. They each have a favourite effect.' : list.length || bottles.length ? '' : 'Nothing in it. Grow something.' });
 }
 function takeIt(key) {
   const p = product(key); if (!me.farm.stash[key]) return;
@@ -1694,19 +1720,24 @@ function dunkOff(line) {
 /** He comes in and goes room by room, the way grow.js says he would (the rooms he gets to, in order; he stops at the
  *  lock that's too much bother). Once he's done: what he found, as `then(text)`, and off he goes. */
 function dunkLooksRound(intro, then) {
-  const res = dunkLooks(world, heat()), g = party.get('cop');
-  let over = false;
-  const finish = () => {
-    if (over) return; over = true;
+  const res = dunkLooks(world, heat());
+  walkSearch('cop', res, ["What's that in the garden, then?", "Right. Let's have a look."], ['AHA.', 'Well, well, well.', "That's not oregano."], () => {
     const text = dunkSearch(intro, res); saveProfile(); then(text);
     dunkOff(res.found.length ? pickOne(['Evidence bag. Lovely.', "You're coming down the station. Just kidding. Pay the fine."]) : pickOne(['Smells like... oregano.', "I'll be back.", '*takes a biscuit*']));
-  };
+  });
+}
+/** Whoever it is (`id`: Dunk, or Customs) walks the rooms the search got to, in order, saying `aha` where there's
+ *  something to find (`start`: [what he says if it's in the garden, what he says otherwise]); then `done()`. */
+function walkSearch(id, res, start, aha, done) {
+  const g = party.get(id);
+  let over = false;
+  const finish = () => { if (over) return; over = true; done(); };
   if (!g || room !== homeLot()) { finish(); return; }
   const hot = new Set(res.found.map(it => res.map.roomAt(it.l || 0, it.x, it.z)));
   const spots = res.order.map(i => [i, roomSpot(res.map.rooms[i])]).filter(([, p]) => p);
   const step = (k) => {
     if (over) return;
-    if (party.get('cop') !== g) { finish(); return; }
+    if (party.get(id) !== g) { finish(); return; }
     if (k >= spots.length) {
       if (res.stopped) g.av.showBubble(`A ${res.stopped.name.toLowerCase()}. Not worth the paperwork.`, 3000, true);
       setTimeout(finish, res.stopped ? 2600 : 700); return;
@@ -1715,11 +1746,11 @@ function dunkLooksRound(intro, then) {
     if (!path) { step(k + 1); return; }
     g.av.speed = 1.9;
     g.av.setPath(path, () => {
-      g.av.showBubble(hot.has(i) ? pickOne(['AHA.', 'Well, well, well.', "That's not oregano."]) : pickOne(['*sniff*', 'Hmm.', '*opens a cupboard*', '*sniff sniff*', 'Interesting.']), 1800, true);
+      g.av.showBubble(hot.has(i) ? pickOne(aha) : pickOne(['*sniff*', 'Hmm.', '*opens a cupboard*', '*sniff sniff*', 'Interesting.']), 1800, true);
       setTimeout(() => step(k + 1), 1900);
     });
   };
-  g.av.showBubble(hot.has(-1) ? "What's that in the garden, then?" : "Right. Let's have a look.", 2200, true);
+  g.av.showBubble(hot.has(-1) ? start[0] : start[1], 2200, true);
   setTimeout(() => step(0), 1500);
   setTimeout(finish, 70000); // (lost in there: it's decided anyway)
 }
@@ -1747,7 +1778,7 @@ function farmTick() {
   const now = performance.now(), f = me.farm;
   if (now < farmAt || creatorOpen) return;
   farmAt = now + 4000;
-  weatherTick();
+  weatherTick(); stillTick();
   if (room === homeLot() && !build.active) {
     const map = world.houseMap(); // (drip lines water every pot in their room)
     const dry = [...world.items.values()].find(i => i.g && thirsty(i.g) && (world.nearestOfType('sprinkler', i.center, 2.9) || sameRoomHas(world, i, 'dripline', map)));
@@ -1783,6 +1814,243 @@ function fillOrder() {
   countSold(o.n); goalEvent('order'); setHeat(heat() + o.n);
   addMoney(o.pay, `🌳 Left in the hedge. ${o.who} paid 🪙${o.pay} and took some of the hedge.`);
   saveProfile();
+}
+
+// ----- moonshine (see still.js): mash tub → still → bottles, and an oak cask to make them worth something -----
+for (const [id, icon] of Object.entries({ stillmash: '🪣', stillrun: '🏺', stillbottle: '🍾', caskfill: '🛢️', casktap: '🛢️', swig: '🥃' })) ACTION_ICONS[id] = icon;
+const cheat = () => Math.max(0, me.still.heat - (Date.now() - me.still.at) / 60000); // Customs' interest (they lose it a bit slower than Dunk)
+function setCheat(v) { me.still.heat = Math.max(0, Math.min(100, v)); me.still.at = Date.now(); }
+const bottleAdd = (k, n) => { const v = (me.still.bottles[k] || 0) + n; if (v > 0) me.still.bottles[k] = Math.min(BOTTLE_MAX, v); else delete me.still.bottles[k]; };
+const bottleList = () => Object.keys(me.still.bottles).map(bottle).filter(Boolean).sort((a, b) => b.price - a.price);
+const bottleCount = () => Object.values(me.still.bottles).reduce((a, b) => a + b, 0);
+const stillYield = () => { const c = skillLevel(me.skills, 'cooking'); return 4 + (c >= 4 ? 1 : 0) + (c >= 8 ? 1 : 0); };
+const boilMs = () => BOIL_MS * (1 + skillLevel(me.skills, 'handy') / 10); // (handy: you know how long you can leave it)
+/** What Customs are after: the still itself, and a tub or cask with something in it. */
+const contraband = (it) => it.type === 'still' || (it.type === 'mashtub' && !!me.still.tubs[it.uid]) || (it.type === 'cask' && !!me.still.casks[it.uid]);
+const notYours = (item, x, y) => openMenu(item.name, [{ icon: '🤷', label: "Not yours. Hands off", run: closeMenu }], x, y);
+const minsLeft = (ms) => `${Math.max(1, Math.ceil(ms / 60000))} min`;
+function openMash(item, x, y) {
+  if (room !== homeLot()) return notYours(item, x, y);
+  const t = me.still.tubs[item.uid];
+  if (t) {
+    const sp = SPIRITS[t.c], left = t.t + FERMENT_MS - Date.now();
+    openMenu(`🪣 ${SPIRITS[t.c].mash}`, [
+      left > 0 ? { icon: '⏳', label: `Fermenting · about ${minsLeft(left)}`, run: closeMenu }
+        : { icon: '🏺', label: 'Ready: put it through the still', run: () => { const st = world.nearestOfType('still', item.center, Infinity); if (st) openStill(st, x, y); else { closeMenu(); toast('🏺 You need a copper still for this: build mode → farm.', 3500); } } },
+      { icon: '🗑️', label: 'Tip it out', run: () => { closeMenu(); delete me.still.tubs[item.uid]; saveProfile(); toast('🪣 Tipped out. The drain is having a lovely time.', 3000); } },
+    ], x, y, `It'll be ${sp.name.toLowerCase()}. ${left > 0 ? 'Bubbling away. It smells like a student flat.' : "It's ready. The flies know."}`);
+    return;
+  }
+  openMenu('🪣 Mash what?', Object.entries(SPIRITS).map(([k, sp]) => {
+    const have = me.farm.stash[k] || 0, c = CROPS[k];
+    return have >= sp.need ? { icon: c.icon, label: `${sp.need} × ${c.name.toLowerCase()} → ${sp.name}`, note: `you have ${have}`, run: () => mash(item.uid, k) }
+      : { icon: '🔒', label: `${sp.name}: ${sp.need} × ${c.name.toLowerCase()}`, note: `you have ${have}`, run: closeMenu };
+  }), x, y, 'Veg from the garden, sugar and hope. It ferments for a game day, then it goes through the still.');
+}
+function mash(uid, k) {
+  closeMenu();
+  enqueue('🪣', 'Make a mash', () => {
+    const it = world.items.get(uid); if (!it) return;
+    doObjectAction(it, { id: 'stillmash', label: `Mashing ${CROPS[k].name.toLowerCase()}`, icon: '🪣', anim: 'use', dur: 6, gain: { fun: 1, hygiene: -1 }, skill: { cooking: 0.05 }, done: () => {
+      const sp = SPIRITS[k];
+      if (me.still.tubs[uid] || (me.farm.stash[k] || 0) < sp.need) return;
+      stashAdd(k, -sp.need); me.still.tubs[uid] = { c: k, t: Date.now() };
+      setCheat(cheat() + 5); sound.play('slap', 0.5);
+      toast(`🪣 ${CROPS[k].icon} Mashed. It'll be ready for the still in a game day.`, 3500); saveProfile();
+    } });
+  });
+}
+function openStill(item, x, y) {
+  if (room !== homeLot()) return notYours(item, x, y);
+  const r = me.still.run, now = Date.now(), about = "Mash goes in, rotgut comes out. Put that in an 🛢️ oak cask and leave it real days to get good.";
+  if (r) {
+    const left = r.t + STILL_MS - now, here = r.uid === item.uid;
+    openMenu(`🏺 ${SPIRITS[r.c].name} on the go`, [
+      left > 0 ? { icon: '⏳', label: `Dripping · about ${minsLeft(left)}`, run: closeMenu }
+        : { icon: '🍾', label: `Bottle it (${stillYield()} bottles)`, run: () => bottleIt(r.uid) },
+    ], x, y, here ? (left > 0 ? "Don't wander off. Stills don't like being left." : `Done! Bottle it before it boils over (about ${minsLeft(r.t + STILL_MS + boilMs() - now)}).`) : 'Your other still is running. One at a time: you only have the one nose.');
+    return;
+  }
+  const ready = Object.entries(me.still.tubs).filter(([u, t]) => now >= t.t + FERMENT_MS && world.items.get(u));
+  if (!ready.length) {
+    const brewing = Object.values(me.still.tubs).map(t => t.t + FERMENT_MS - now).sort((a, b) => a - b)[0];
+    openMenu('🏺 Copper still', [world.nearestOfType('mashtub', item.center, Infinity)
+      ? { icon: '🪣', label: brewing > 0 ? `Your mash is fermenting · ${minsLeft(brewing)}` : 'Nothing to distil: make a mash in the tub first', run: closeMenu }
+      : { icon: '🪣', label: 'You need a 🪣 mash tub too: build mode → farm', run: closeMenu }], x, y, about);
+    return;
+  }
+  openMenu('🏺 Distil what?', ready.map(([u, t]) => ({ icon: CROPS[t.c].icon, label: `${SPIRITS[t.c].mash} → ${SPIRITS[t.c].name}`, note: `${stillYield()} bottles`, run: () => fireUp(item.uid, u) })), x, y,
+    `It runs for two game hours and the street will smell it. Bottle it when it's done, or it boils over. ${about}`);
+}
+function fireUp(stillUid, tubUid) {
+  closeMenu();
+  enqueue('🏺', 'Fire up the still', () => {
+    const it = world.items.get(stillUid); if (!it) return;
+    doObjectAction(it, { id: 'stillrun', label: 'Firing up the still', icon: '🏺', anim: 'use', dur: 6, gain: { fun: 1 }, skill: { handy: 0.05, logic: 0.03 }, done: () => {
+      const t = me.still.tubs[tubUid]; if (!t || me.still.run || Date.now() < t.t + FERMENT_MS) return;
+      delete me.still.tubs[tubUid]; me.still.run = { uid: stillUid, c: t.c, t: Date.now() };
+      setCheat(cheat() + 12); sound.play('ding');
+      toast(`🏺 The still's going: ${SPIRITS[t.c].name.toLowerCase()} in two game hours. Come back and bottle it, or it boils over.`, 5000); saveProfile();
+    } });
+  });
+}
+function bottleIt(uid) {
+  closeMenu();
+  enqueue('🍾', 'Bottle it', () => {
+    const it = world.items.get(uid); if (!it) return;
+    doObjectAction(it, { id: 'stillbottle', label: 'Bottling', icon: '🍾', anim: 'use', dur: 5, gain: { fun: 2 }, skill: { cooking: 0.05 }, done: () => {
+      const r = me.still.run; if (!r || r.uid !== uid || Date.now() < r.t + STILL_MS) return;
+      const n = stillYield(); me.still.run = null; bottleAdd(bottleKey(r.c, 0), n); me.still.made += n;
+      sound.play('jingle'); feel('proud');
+      toast(`🍾 ${n} bottles of ${SPIRITS[r.c].name.toLowerCase()}. Rotgut: sell it now, or put it in an 🛢️ oak cask and leave it a few real days.`, 5500); saveProfile();
+    } });
+  });
+}
+const gradeLine = () => GRADES.slice(1).map(g => `${g.icon} ${g.days} day${g.days > 1 ? 's' : ''}: ×${g.mult}`).join(' · ');
+function openCask(item, x, y) {
+  if (room !== homeLot()) return notYours(item, x, y);
+  const c = me.still.casks[item.uid], now = Date.now();
+  if (c) {
+    const g = gradeAt(c.t, now), next = nextGradeIn(c.t, now), b = bottle(bottleKey(c.s, g)), up = next && bottle(bottleKey(c.s, g + 1));
+    openMenu(`🛢️ ${SPIRITS[c.s].name} × ${c.n}`, [
+      { icon: b.icon, label: `Tap it: ${c.n} × ${b.grade.name.toLowerCase()}`, note: `🪙${b.price} each`, run: () => tapCask(item.uid) },
+      { icon: '👍', label: 'Leave it be', run: closeMenu },
+    ], x, y, `${b.grade.name} so far.${up ? ` ${up.grade.icon} ${up.grade.name} in ${untilText(next)} (real time): 🪙${up.price} a bottle.` : " As good as it'll ever get."}`);
+    return;
+  }
+  const rot = bottleList().filter(b => !b.g);
+  if (!rot.length) { openMenu('🛢️ Oak cask', [{ icon: '🏺', label: 'Empty. Make some rotgut on the still first', run: closeMenu }], x, y, `Rotgut gets better in here, in real days: ${gradeLine()}`); return; }
+  openMenu('🛢️ Fill it with...', rot.map(b => ({ icon: b.crop.icon, label: `${Math.min(CASK_MAX, me.still.bottles[b.key])} × ${b.spirit.name}`, note: `🪙${b.price} now`, run: () => fillCask(item.uid, b.s) })), x, y,
+    `Up to ${CASK_MAX} bottles. Real days in the cask: ${gradeLine()}. Tap it whenever you like.`);
+}
+function fillCask(uid, s) {
+  closeMenu();
+  enqueue('🛢️', 'Fill the cask', () => {
+    const it = world.items.get(uid); if (!it) return;
+    doObjectAction(it, { id: 'caskfill', label: 'Filling the cask', icon: '🛢️', anim: 'use', dur: 4, gain: { fun: 1 }, done: () => {
+      const k = bottleKey(s, 0), n = Math.min(CASK_MAX, me.still.bottles[k] || 0);
+      if (!n || me.still.casks[uid]) return;
+      bottleAdd(k, -n); me.still.casks[uid] = { s, n, t: Date.now() }; sound.play('slap', 0.4);
+      toast(`🛢️ ${n} × ${SPIRITS[s].name.toLowerCase()} in the cask. ${GRADES[1].icon} Decent tomorrow, ${GRADES[3].icon} top shelf in a week. Real days: go and live your life.`, 5500); saveProfile();
+    } });
+  });
+}
+function tapCask(uid) {
+  closeMenu();
+  enqueue('🛢️', 'Tap the cask', () => {
+    const it = world.items.get(uid); if (!it) return;
+    doObjectAction(it, { id: 'casktap', label: 'Tapping the cask', icon: '🛢️', anim: 'use', dur: 4, gain: { fun: 2 }, done: () => {
+      const c = me.still.casks[uid]; if (!c) return;
+      const b = bottle(bottleKey(c.s, gradeAt(c.t)));
+      delete me.still.casks[uid]; bottleAdd(b.key, c.n); sound.play(b.g ? 'jingle' : 'pop');
+      toast(`${b.icon} ${c.n} × ${b.name.toLowerCase()}, 🪙${b.price} a bottle. ${b.g >= 3 ? 'Liquid gold. Smells like a rich uncle.' : b.g ? 'Smooth. Ish.' : 'Still rotgut. Patience.'}`, 5000); saveProfile();
+    } });
+  });
+}
+/** A swig from the bottle. */
+function swig(key) {
+  const b = bottle(key); if (!b || !me.still.bottles[key]) return;
+  bottleAdd(key, -1); saveProfile();
+  doSelf({ id: 'swig', label: `A swig of ${b.name.toLowerCase()}`, icon: '🥃', anim: 'use', dur: 6, gain: { fun: 3 + b.g * 1.5 } });
+  drinkUp(b.g ? 26 : 34);
+  think(b.g >= 2 ? pickOne(['Oh, that is smooth. That is VERY smooth.', 'I made this. I am a genius. A wobbly genius.']) : pickOne(['My eyebrows have left.', 'I can see through time.', 'That has taken the enamel off my teeth.']));
+}
+/** A neighbour bought a bottle (a visit): the best one, or the worst one passed off as the best. Returns the line for the card. */
+function sellBottle(which, mult = 1) {
+  const list = bottleList(), b = which === 'rotgut' ? list.filter(x => !x.g)[0] : list[0];
+  if (!b) return '';
+  const cash = Math.round(b.price * mult);
+  bottleAdd(b.key, -1); me.still.sold++; setCheat(cheat() + 3); addMoney(cash);
+  return ` ${b.icon} One ${b.name.toLowerCase()}: +🪙${cash}.`;
+}
+/** Sheila takes a few bottles a day under the counter. */
+function sheilaBottles() {
+  if (!bottleCount()) return [];
+  if (me.still.day !== clock.day) { me.still.day = clock.day; me.still.sheila = 0; }
+  const left = SHEILA_DAY - me.still.sheila;
+  return [left > 0 ? { icon: '🍾', label: 'Sell Sheila a bottle under the counter', note: `${left} more today`, run: openSheilaBottles }
+    : { icon: '🍾', label: "Sheila's had enough bottles today", run: () => { closeMenu(); sheila(["I've got six under there already. The floor's bowing.", 'Tomorrow. Customs were in yesterday.']); } }];
+}
+function openSheilaBottles() {
+  const list = bottleList(), left = SHEILA_DAY - me.still.sheila;
+  if (!list.length || left <= 0) { closeMenu(); return; }
+  openMenu('🍾 Which bottle?', list.map(b => ({ icon: b.icon, label: `${b.name} × ${me.still.bottles[b.key]}`, note: `🪙${b.price}`, run: () => sellSheila(b.key) })), innerWidth / 2, innerHeight / 2,
+    `She'll take ${left} more today. Customs keep an eye on the pubs.`);
+}
+function sellSheila(key) {
+  const b = bottle(key);
+  if (!b || !me.still.bottles[key] || me.still.sheila >= SHEILA_DAY) { closeMenu(); return; }
+  bottleAdd(key, -1); me.still.sheila++; me.still.sold++; setCheat(cheat() + 3);
+  addMoney(b.price, `🍾 Under the counter: +🪙${b.price}.`); sound.play('cash'); sheila(SHEILA_SAYS); saveProfile();
+  if (bottleCount() && me.still.sheila < SHEILA_DAY) openSheilaBottles(); else closeMenu();
+}
+/** Pour the lot away (Customs). `bottles`: the ones in your stash too. */
+function emptyStill(bottles) {
+  me.still.tubs = {}; me.still.casks = {}; me.still.run = null;
+  if (bottles) me.still.bottles = {};
+}
+/** Every few seconds: the still boils over if it's left, things being ready, and tubs and casks that aren't there any more. */
+const stillTold = new Set();
+function stillTick() {
+  const s = me.still, now = Date.now();
+  if (s.run && now > s.run.t + STILL_MS + boilMs()) {
+    const it = world.items.get(s.run.uid); s.run = null; setCheat(cheat() + 12);
+    if (it && room === homeLot()) dropMess('stain', it.x, it.z + 1, it.l || 0);
+    sound.play('slap'); toast(`💥 ${pickOne(BOIL_LINES)} The whole batch is gone.`, 6000); saveProfile();
+  }
+  if (s.run && now > s.run.t + STILL_MS && !stillTold.has('r' + s.run.t)) { stillTold.add('r' + s.run.t); toast("🏺 The still's done: go and bottle it before it boils over!", 5000, 'ding'); }
+  for (const [u, t] of Object.entries(s.tubs)) if (now > t.t + FERMENT_MS && !stillTold.has(u + t.t)) { stillTold.add(u + t.t); toast(`🪣 Your ${SPIRITS[t.c].mash.toLowerCase()} is ready for the still.`, 4000, 'ding'); }
+  // a tub or cask that's been sold or lost (moving house): what was in it comes back to you, so nothing's ever lost to a glitch
+  if (room !== homeLot() || build.active || world.items.size < 6) return;
+  let back = false;
+  for (const [u, t] of Object.entries(s.tubs)) if (!world.items.get(u)) { delete s.tubs[u]; stashAdd(t.c, SPIRITS[t.c].need); back = true; }
+  for (const [u, c] of Object.entries(s.casks)) if (!world.items.get(u)) { delete s.casks[u]; bottleAdd(bottleKey(c.s, gradeAt(c.t)), c.n); back = true; }
+  if (s.run && !world.items.get(s.run.uid)) { stashAdd(s.run.c, SPIRITS[s.run.c].need); s.run = null; back = true; }
+  if (back) { toast('🍾 What was in your tubs, casks and still is back in your 🎒 stash.', 4000); saveProfile(); }
+}
+// Customs: Mr Pratt drives up in a white van, knocks, and if he gets in he goes through the house like Dunk does
+function customsToDoor(then) {
+  const def = NPC_DEFS.get('customs');
+  if (!def || party.has('customs') || room !== homeLot()) { then(); return; }
+  let done = false; const go = () => { if (!done) { done = true; then(); } };
+  const walk = (from) => party.call(def, from, tileCenter(...doorstep()), (g) => {
+    const d = frontDoor(); if (d) g.av.faceTowards(d.center);
+    sound.play('knock', 0.9); g.av.showBubble(pickOne(['*knock knock* HM Customs.', '*tap tap tap* Customs. Open up, please.', "*knock* I'm from the government. The fun bit."]), 3500, true);
+    go();
+  });
+  const tr = scenery.traffic;
+  if (tr) { const c = tr.park('van', '#f3f4f2', frontEntry().x + 1.6, () => { const at = new THREE.Vector3(c.g.position.x - 0.7, 0, H / 2 + 1.0); exitAt.set('customs', { at, car: c }); walk(at); }, { sign: '#2d3a6a', stripe: '#2d3a6a' }); }
+  else walk(new THREE.Vector3((Math.random() < 0.5 ? -1 : 1) * (W / 2 + 6), 0, H / 2 + 0.3));
+  setTimeout(go, 30000);
+}
+function customsOff(line) {
+  const g = party.get('customs'); if (!g) return;
+  if (line) g.av.showBubble(line, 3000, true);
+  setTimeout(() => party.get('customs') === g && party.leave(g), 2200);
+}
+/** He has a look round (r.clean: the barrels went over the fence first; r.all: he trips over the lot). */
+function customsLooksRound(r, then) {
+  const res = dunkLooks(world, cheat(), contraband);
+  if (r.clean) res.found = res.found.filter(it => it.type === 'still');
+  if (r.all) res.found = [...world.items.values()].filter(contraband);
+  walkSearch('customs', res, ['Is that a barrel on the lawn?', 'Right. Barrels first.'], ['AHA. Copper.', 'Is that a coil?', 'I can smell the fruit from here.', 'Duty has NOT been paid on this.'], () => {
+    const text = customsFind(res); saveProfile(); then(text);
+    customsOff(res.found.length ? pickOne(['Paperwork. Lovely paperwork.', 'You will be hearing from us. By post.']) : pickOne(["Smells like a brewery. Can't prove it.", "I'll be back. With a bigger torch."]));
+  });
+}
+function customsFind({ found, rooms }) {
+  const c = cheat(), outside = found.some(it => !world.isIndoor(it.x, it.z, it.l || 0)), where = outside || !rooms ? 'in the garden' : `after searching ${rooms === 1 ? 'one room' : `${rooms} rooms`}`;
+  if (!found.length) { setCheat(c - 60); return `He went through ${rooms === 1 ? 'one room' : `${rooms} rooms`} with his torch and found nothing he could put on a form. "Smells like a brewery," he said, and left.`; }
+  let gone = 0;
+  for (const it of found) {
+    if (me.still.tubs[it.uid]) { delete me.still.tubs[it.uid]; gone++; }
+    if (me.still.casks[it.uid]) { gone += me.still.casks[it.uid].n; delete me.still.casks[it.uid]; }
+    if (me.still.run?.uid === it.uid) { me.still.run = null; gone++; }
+  }
+  const stills = found.filter(it => it.type === 'still').length, fine = Math.min(me.money, 100 + 60 * found.length);
+  if (fine) addMoney(-fine);
+  setCheat(c - 70);
+  return `He found ${stills ? `your still${found.length > stills ? ' and' : ''}` : ''}${found.length > stills ? ` ${found.length - stills === 1 ? 'a barrel' : `${found.length - stills} barrels`}` : ''} ${where}. ${gone ? 'Everything in them went down the drain. ' : 'They were empty, which he found "suspicious". '}${fine ? `🪙${fine} fine. ` : ''}${stills ? 'The still stays: it was too heavy to lift, and he has a bad back.' : ''}`;
 }
 /** Drunk Dave walks round to your front door and waits; you go out to him (it goes in your queue as `label`),
  *  then does(g) and he wanders off again. False if he can't come right now. */
@@ -1998,6 +2266,7 @@ function openBar(item, x, y) {
     ...Object.entries(PUB_MENU).map(([k, m]) => ({ icon: m.icon, label: m.name, note: m.cost ? `🪙${m.cost}` : 'free', run: () => order(item, k) })),
     ...(heads ? [{ icon: '🍻', label: 'A round for everybody', note: `🪙${cost}`, run: () => order(item, 'round') }] : []),
     ...(landlady ? pubPerks(item) : []),
+    ...(landlady ? sheilaBottles() : []),
     ...(landlady ? [{ icon: '💬', label: 'Have a word with Sheila', run: () => enqueue('💬', 'A word with Sheila', () => doObjectAction(item, { ...NPC_ACTS.chat, open: () => setTimeout(() => landlady && converse(LANDLADY, landlady), 1000) })) }] : []),
   ], x, y);
 }
@@ -3677,6 +3946,9 @@ function openObjectMenu(item, x, y) {
   if (here && staff && (item.type === here.staff.till || (item.type === 'bar' && here.staff.till === 'bartaps'))) return openShop(here, item, x, y);
   if (item.def.grow) return openPlantMenu(item, x, y);
   if (item.type === 'mixtable') return openMixMenu(x, y);
+  if (item.type === 'mashtub') return openMash(item, x, y);
+  if (item.type === 'still') return openStill(item, x, y);
+  if (item.type === 'cask') return openCask(item, x, y);
   if (item.type === 'bar' || item.type === 'bartaps') return openBar(item, x, y);
   if (item.type === 'karaoke') return openSongs(item, x, y);
   if (item.type === 'fruit') return void enqueue('🎰', 'Fruit machine', () => doObjectAction(item, { id: 'pubfruit', label: 'Feeding the machine', icon: '🎰', anim: 'use', gain: {}, open: playFruit }));
@@ -4672,7 +4944,7 @@ async function loadCharacter(code, fetched = null) {
   me.friends = sanitizeFriends(data.friends);
   me.shared = sanitizeShared(data.shared); me.rented = sanitizeRented(data.rented);
   me.bills = sanitizeBills(data.bills); me.moods = sanitizeMoods(data.moods); me.partyDay = data.partyDay | 0; me.welcomed = String(data.welcomed || '').slice(0, 80);
-  me.step = sanitizeStep(data.step, false); me.tut = sanitizeTut(data.tut); me.perks = sanitizePerks(data.perks); masteryChecked = false; me.farm = sanitizeFarm(data.farm); me.vis = sanitizeVis(data.vis);
+  me.step = sanitizeStep(data.step, false); me.tut = sanitizeTut(data.tut); me.perks = sanitizePerks(data.perks); masteryChecked = false; me.farm = sanitizeFarm(data.farm); me.still = sanitizeStill(data.still); me.vis = sanitizeVis(data.vis);
   me.trophies = sanitizeTrophies(data.trophies); me.avatar.setTitle(trophyTitle(me.trophies.title));
   me.traits = sanitizeTraits(data.traits); me.freeTraits = data.freeTraits | 0; ccTraits = [...me.traits]; askedTraits = true;
   buildShop();
@@ -5293,7 +5565,7 @@ setInterval(() => {
 const SIM_MS = 500, SIM_KEEP = 2500, QUIET_MS = 4000; // (realtime messages are counted: 2 a second at most, and none when nothing moves)
 let simSent = '', simSentAt = 0;
 const PET_STATES = new Set(['idle', 'walk', 'stare', 'purr', 'groom', 'knock', 'beg', 'litter', 'eat', 'dig', 'rummage', 'hump', 'nap', 'perch', 'talk']);
-const NPC_DEFS = new Map([...LOCALS, POSTIE, ...CRASHERS, COP, { ...LANDLADY, lines: LANDLADY.hi }, ...VISITORS, ...EXTRAS].map(d => [d.id, d])); // (Sheila comes round from the pub, too)
+const NPC_DEFS = new Map([...LOCALS, POSTIE, ...CRASHERS, COP, CUSTOMS, { ...LANDLADY, lines: LANDLADY.hi }, ...VISITORS, ...EXTRAS].map(d => [d.id, d])); // (Sheila comes round from the pub, too)
 let simLeader = myId, simSince = 0, simNext = 0, wasLeading = true, lastSimTick = 0;
 const leading = () => simLeader === myId;
 const LATE = 9e15; // (an old version that doesn't say when it came in: never picked)

@@ -203,6 +203,10 @@ export const CATALOG = {
   dripline: { name: 'Drip line (waters every pot in the room)', icon: '💧', cat: 'farm', ceiling: true, block: false },
   extractor: { name: 'Extractor fan (hides the smell of 4 plants)', icon: '🌀', cat: 'farm', ceiling: true, block: false },
   mixtable: { name: 'Mixing table', icon: '⚗️', cat: 'farm', actions: [{ id: 'mix', label: 'Mix something', icon: '⚗️', menu: true }] },
+  // Moonshine (see still.js): veg ferments in the tub, goes through the still, and ages in a cask. Menus in main.js.
+  mashtub: { name: 'Mash tub (ferments veg for the still)', icon: '🪣', cat: 'farm', actions: [{ id: 'mash', label: 'Mash tub', icon: '🪣', menu: true }] },
+  still: { name: 'Copper still', icon: '🏺', cat: 'farm', actions: [{ id: 'still', label: 'The still', icon: '🏺', menu: true }] },
+  cask: { name: 'Oak cask (ages spirits over real days)', icon: '🛢️', cat: 'farm', actions: [{ id: 'cask', label: 'Oak cask', icon: '🛢️', menu: true }] },
   // Pub things (the ones with menus are handled in main.js; see pub.js)
   bar: { name: 'Bar', icon: '🍻', cat: 'hobby', row: true, use: [[0, 1], [1, 1], [-1, 1], [2, 1], [-2, 1]], actions: [{ id: 'pubdrink', label: 'See what they have', icon: '🍺' }] },
   bartaps: { name: 'Beer taps', icon: '🍺', cat: 'hobby', row: true, light: 2.1, use: [[0, 1], [1, 1], [-1, 1], [2, 1], [-2, 1]], actions: [{ id: 'pubdrink', label: 'See what they have', icon: '🍺' }] },
@@ -346,7 +350,7 @@ for (const [base, [name, fixLabel, parts, done, extra]] of Object.entries(BROKEN
     actions: [{ id: 'repair', label: `${fixLabel} · 🪙${cost} for ${parts}`, icon: '🔧', anim: 'use', dur: 14, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost, parts, fixed: done }, ...(extra ? [extra] : [])],
   };
 }
-const PRICES = {rollgate: 700, workbench: 280, toolchest: 220, garageshelf: 150, projectcar: 1500, tyres: 40, chestfreezer: 260, punchbag: 160, oilstain: 5, ceilgrow: 260, dripline: 180, extractor: 220, ceilinglight: 40, doubledoor: 210, gnome: 45, parcel: 0, doornote: 0, firebag: 0, pot: 60, patch: 45, growlamp: 140, sprinkler: 120, bar: 180, bartaps: 350, barshelf: 160, barstool: 60, fruit: 900, dartboard: 90, karaoke: 600, pooltable: 700, pubsign: 120, mixtable: 300, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, frontdoor: 320, fencegate: 60, frenchdoors: 520, glassdoor: 600, tallwindow: 180, roundwindow: 150, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
+const PRICES = {rollgate: 700, workbench: 280, toolchest: 220, garageshelf: 150, projectcar: 1500, tyres: 40, chestfreezer: 260, punchbag: 160, oilstain: 5, ceilgrow: 260, dripline: 180, extractor: 220, ceilinglight: 40, doubledoor: 210, gnome: 45, parcel: 0, doornote: 0, firebag: 0, pot: 60, patch: 45, growlamp: 140, sprinkler: 120, bar: 180, bartaps: 350, barshelf: 160, barstool: 60, fruit: 900, dartboard: 90, karaoke: 600, pooltable: 700, pubsign: 120, mixtable: 300, mashtub: 120, still: 1500, cask: 90, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, frontdoor: 320, fencegate: 60, frenchdoors: 520, glassdoor: 600, tallwindow: 180, roundwindow: 150, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
 for (const [type, def] of Object.entries(CATALOG)) {
   def.price = PRICES[type] ?? def.price;
   def.price ??= 50;
@@ -829,6 +833,31 @@ const BUILDERS = {
     cyl(g, 0.04, 0.12, 0.2, '#7fd6a0', -0.25, 0.91, 0.02, 12); cyl(g, 0.035, 0.035, 0.1, '#cfe8dc', -0.25, 1.05, 0.02, 10);
     cyl(g, 0.07, 0.07, 0.16, '#c77dff', 0, 0.89, -0.08, 12);
     cyl(g, 0.13, 0.1, 0.1, '#e8e2d6', 0.26, 0.86, 0.04, 14); box(g, 0.02, 0.2, 0.02, '#b07a4a', 0.3, 0.95, 0.04).rotation.z = -0.5;
+  },
+  mashtub(g) { // a wooden tub with hoops and a lid, a paddle leaning in it
+    cyl(g, 0.3, 0.26, 0.62, '#9a6b3e', 0, 0.31, 0);
+    for (const y of [0.1, 0.5]) cyl(g, 0.31, 0.3, 0.04, '#4a4d52', 0, y, 0);
+    cyl(g, 0.28, 0.28, 0.03, '#7a5230', 0, 0.63, 0);
+    box(g, 0.04, 0.7, 0.04, '#c49a62', 0.12, 0.85, 0.05).rotation.z = -0.35;
+  },
+  still(g) { // a copper pot on a brick hearth, a domed head, the swan neck over to the coil in its tub, and a jug under the tap
+    const CU = '#c27a3e';
+    box(g, 0.62, 0.14, 0.56, '#8a4a3a', -0.12, 0.07, 0);
+    const pot = new THREE.Mesh(new THREE.SphereGeometry(0.31, 20, 14), mat(CU)); pot.scale.y = 0.95; pot.position.set(-0.12, 0.44, 0); pot.castShadow = true; g.add(pot);
+    cyl(g, 0.24, 0.24, 0.04, '#a5612e', -0.12, 0.44, 0, 20).scale.set(1.3, 1, 1.3); // (the seam round its middle)
+    cyl(g, 0.07, 0.2, 0.18, CU, -0.12, 0.8, 0, 20); cyl(g, 0.05, 0.05, 0.1, CU, -0.12, 0.93, 0, 10);
+    const neck = cyl(g, 0.035, 0.035, 0.5, CU, 0.12, 0.88, 0, 8); neck.rotation.z = -1.2;
+    cyl(g, 0.17, 0.17, 0.5, '#8a6a42', 0.32, 0.25, 0); cyl(g, 0.18, 0.18, 0.04, '#4a4d52', 0.32, 0.4, 0);
+    cyl(g, 0.035, 0.035, 0.2, CU, 0.32, 0.6, 0, 8);
+    cyl(g, 0.02, 0.02, 0.1, CU, 0.32, 0.12, 0.19, 6).rotation.x = Math.PI / 2;
+    cyl(g, 0.05, 0.06, 0.12, '#d9cfa8', 0.32, 0.06, 0.28, 10);
+  },
+  cask(g) { // an oak barrel on its side on a cradle, with a tap
+    const b = cyl(g, 0.27, 0.27, 0.66, '#8a5a32', 0, 0.36, 0, 18); b.rotation.z = Math.PI / 2;
+    const mid = cyl(g, 0.3, 0.3, 0.3, '#9a6b3e', 0, 0.36, 0, 18); mid.rotation.z = Math.PI / 2;
+    for (const x of [-0.27, 0.27]) { const h = cyl(g, 0.285, 0.285, 0.04, '#4a4d52', x, 0.36, 0, 18); h.rotation.z = Math.PI / 2; }
+    for (const x of [-0.22, 0.22]) box(g, 0.08, 0.12, 0.5, '#6b4a2b', x, 0.06, 0);
+    cyl(g, 0.025, 0.025, 0.1, '#b8bcc0', 0, 0.3, 0.32, 6).rotation.x = Math.PI / 2;
   },
   tree(g) { // like the first concept (trees.js), a bit smaller than the ones around the neighbourhood
     const [a, b] = LEAVES[SEASON], R = rngTree();

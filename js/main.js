@@ -5076,7 +5076,9 @@ function renderDevicePanel() {
   const load = document.createElement('button'); load.type = 'button'; load.className = 'secondary wide'; load.textContent = '🔑 Load another character';
   load.addEventListener('click', () => openLoadKey(switchTo));
   el.appendChild(load);
-  const over = document.createElement('button'); over.type = 'button'; over.className = 'secondary wide'; over.textContent = `🔄 Start ${me.name} over`;
+  const lab3 = document.createElement('div'); lab3.className = 'me-label'; lab3.textContent = 'Full reset'; el.appendChild(lab3);
+  hint(`Start ${me.name} over from day one: same name, look and traits, but no money, skills, job, friends or trophies, and a brand-new wreck.`);
+  const over = document.createElement('button'); over.type = 'button'; over.className = 'secondary wide reset'; over.textContent = '🔄 Full reset';
   over.addEventListener('click', startOver);
   el.appendChild(over);
 }
@@ -5085,8 +5087,14 @@ function renderDevicePanel() {
 async function startOver() {
   if (me.shared) { toast(`You live with ${me.shared.n}: move out first (☰ → your house), then start over.`, 4500); return; }
   if (room !== homeLot()) { toast('Go home first, then start over from there.', 3500); return; }
-  if (!confirm(`Start ${me.name} over? Same name, look and traits, but your money, skills, job, friends, trophies and everything in your house go, and you get a brand-new wreck. This can't be undone.`)) return;
-  closeMenu(); stopAction(); queue.length = 0;
+  $('setPanel').hidden = true; // (the are-you-sure goes on top of the game, not behind the settings)
+  openMenu('🔄 Full reset: are you sure?', [
+    { icon: '🔄', label: `Yes, start ${me.name} over`, run: () => { closeMenu(); resetNow(); } },
+    { icon: '✋', label: 'No, keep playing', run: closeMenu },
+  ], innerWidth / 2, innerHeight / 2, `${me.name} keeps their name, look and traits. Everything else goes: 🪙${me.money.toLocaleString()}, skills, job, friends, trophies and everything in your house. You get a brand-new wreck. This can't be undone.`);
+}
+async function resetNow() {
+  stopAction(); queue.length = 0;
   const fresh = { name: me.name, look: me.look, traits: me.traits, freeTraits: me.freeTraits, pid: me.pid };
   world.setLayout(generateHouse(homeLot(), 0, 'wreck')); afterLayoutChange(); // (a brand-new wreck: the house this lot started as)
   world.rev = Date.now(); cacheLayout();

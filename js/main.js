@@ -5076,6 +5076,24 @@ function renderDevicePanel() {
   const load = document.createElement('button'); load.type = 'button'; load.className = 'secondary wide'; load.textContent = '🔑 Load another character';
   load.addEventListener('click', () => openLoadKey(switchTo));
   el.appendChild(load);
+  const over = document.createElement('button'); over.type = 'button'; over.className = 'secondary wide'; over.textContent = `🔄 Start ${me.name} over`;
+  over.addEventListener('click', startOver);
+  el.appendChild(over);
+}
+/** Start this character over: same name, look, traits and key, but back to day one (🪙 and the rest as a new character
+ *  gets) in a fresh wreck. Done at home, and not while living with someone (moving out sorts out whose house is whose). */
+async function startOver() {
+  if (me.shared) { toast(`You live with ${me.shared.n}: move out first (☰ → your house), then start over.`, 4500); return; }
+  if (room !== homeLot()) { toast('Go home first, then start over from there.', 3500); return; }
+  if (!confirm(`Start ${me.name} over? Same name, look and traits, but your money, skills, job, friends, trophies and everything in your house go, and you get a brand-new wreck. This can't be undone.`)) return;
+  closeMenu(); stopAction(); queue.length = 0;
+  const fresh = { name: me.name, look: me.look, traits: me.traits, freeTraits: me.freeTraits, pid: me.pid };
+  world.setLayout(generateHouse(homeLot(), 0, 'wreck')); afterLayoutChange(); // (a brand-new wreck: the house this lot started as)
+  world.rev = Date.now(); cacheLayout();
+  await net.saveLot(room, world.getLayout(), me.code);
+  await loadCharacter(me.code, fresh); // (everything else as a new character has it)
+  await cloudSave();
+  location.reload();
 }
 /** ☰ Me: 🔔 notifications while you're away. */
 async function renderPushRow(el) {

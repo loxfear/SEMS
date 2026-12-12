@@ -756,3 +756,7 @@ button.code { width: 100%; border: 0; color: inherit; cursor: pointer; user-sele
 #bottom { transition-delay: .15s; }
 body.intro #topbar, body.intro #floors, body.intro #bottom, body.intro #actionChip { opacity: 0; visibility: hidden; transition: none; }
 body.intro #topbar { translate: 0 -24px; } body.intro #floors { translate: 24px 0; } body.intro #bottom { translate: 0 40px; }
+/* no selecting text by accident (long-presses on a phone, double taps): it's a game, not a page. Typing still works in
+   text boxes, and the character key can still be selected to copy (.code) */
+html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }

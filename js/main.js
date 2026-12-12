@@ -664,7 +664,7 @@ function renderMoods() {
     b.type = 'button'; b.className = d.v > 0 ? 'up' : 'down'; b.textContent = d.icon; b.title = d.label;
     b.addEventListener('click', () => {
       const left = Math.max(1, Math.round((m.until - Date.now()) / 60000)), pct = Math.round((learnRate() - 1) * 100);
-      toast(`${d.icon} ${d.label} · ${left} min left. ${pct ? `All in all you're learning ${Math.abs(pct)}% ${pct > 0 ? 'faster' : 'slower'}.` : ''}`, 4000);
+      tipAt(b, `${d.icon} ${d.label}`, `${left} min left. ${pct ? `All in all you're learning ${Math.abs(pct)}% ${pct > 0 ? 'faster' : 'slower'}.` : ''}`);
     });
     box.append(b);
   }
@@ -4352,10 +4352,22 @@ for (const n of NEEDS) {
   const fill = document.createElement('div'); fill.className = 'fill'; bar.appendChild(fill);
   const lbl = document.createElement('span'); lbl.className = 'need-label'; lbl.textContent = n.label;
   row.append(ic, lbl, bar); needsEl.appendChild(row);
-  row.addEventListener('click', () => { if (me.needs[n.key] < 30) toast(n.icon + ' ' + n.low, 3500); }); // (tap a low one: what to do about it)
+  row.addEventListener('click', () => { const v = Math.round(me.needs[n.key]); tipAt(row, `${n.icon} ${n.label}`, `${v}%${v < 30 ? '. ' + n.low : v > 60 ? '. All good.' : ''}`); }); // (tap one: how it's doing, and what to do if it's low)
   needBars[n.key] = fill;
 }
-{ const row = document.createElement('div'); row.id = 'moods'; row.hidden = true; needsEl.appendChild(row); }
+{ const row = document.createElement('div'); row.id = 'moods'; row.hidden = true; needsEl.before(row); } // (a row of little badges sitting on top of the needs bar)
+/** A little bubble pointing at what you tapped (a need, a mood): title + a line. Goes on the next tap anywhere, or after a few seconds. */
+let tipTimer = 0, tipFor = null;
+function tipAt(el, title, text) {
+  const tip = $('tip');
+  if (tipFor === el && !tip.hidden) { tip.hidden = true; tipFor = null; return; } // (tap it again: gone)
+  tip.replaceChildren(); const b = document.createElement('b'); b.textContent = title; tip.append(b); if (text) { const s = document.createElement('span'); s.textContent = text; tip.append(s); }
+  tip.hidden = false; tipFor = el; sound.play('pop', 0.3);
+  const r = el.getBoundingClientRect(), w = tip.offsetWidth, x = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8);
+  tip.style.left = x + 'px'; tip.style.top = (r.top - tip.offsetHeight - 10) + 'px'; tip.style.setProperty('--ax', (r.left + r.width / 2 - x) + 'px');
+  clearTimeout(tipTimer); tipTimer = setTimeout(() => { tip.hidden = true; tipFor = null; }, 5000);
+}
+addEventListener('pointerdown', (e) => { if (!$('tip').hidden && !tipFor?.contains(e.target)) { $('tip').hidden = true; tipFor = null; } }, { capture: true });
 function renderNeeds() {
   for (const n of NEEDS) {
     const v = me.needs[n.key];

@@ -3465,14 +3465,30 @@ function runQueue() {
   itself(next.run);
 }
 function clearQueue() { if (queue.length) { queue.length = 0; renderQueue(); } }
+/** A few words for the queue: "Rip up this rotten patch and lay new boards · 🪙20" → "Fix the floor", "Sing along out of the window" → "Sing along". */
+const QSHORT = [[/^Rip up this rotten/, 'Fix the floor'], [/^Get up a ladder/, 'Patch the roof'], [/^Scrub the mould off/, 'Clean the mould'], [/^Patch it up/, 'Patch the wall'], [/^Nail it back up/, 'Nail it up']];
+function shortLabel(label) {
+  for (const [re, t] of QSHORT) if (re.test(label)) return t;
+  let t = label.replace(/ · .*$/, '').replace(/\s*\(.*?\)/g, '').replace(/["“”]/g, '').trim();
+  const cut = t.split(/[,:;.!?]\s| and | then | till | until | to | with | out of | under | for | at | in the | in your | on the | off the | from /)[0].trim();
+  if (cut.split(' ').length >= 2 && !/^go$/i.test(cut)) t = cut; // (the first bit, if it's a whole thing on its own)
+  t = t.replace(/^go and (\w)/i, (_, c) => c.toUpperCase()); // ("Go and check the fuse box" → "Check the fuse box")
+  let w = t.split(/\s+/);
+  if (w.length <= 4 && t.length <= 26) return t;
+  const thin = w.filter(x => !/^(this|that|the|a|an|some|your|yours)$/i.test(x));
+  if (thin.length >= 2) w = thin;
+  if (w.length <= 4 && w.join(" ").length <= 22) return w.join(" ");
+  if (w.length > 3) w = [w[0], w.at(-1)]; // ("Build an anatomically correct snowman" → "Build snowman")
+  return w.join(' ');
+}
 function renderQueue() {
   const box = $('queue'); box.textContent = '';
   box.hidden = !queue.length;
   queue.forEach((q, i) => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'pill';
-    b.title = 'Tap to take it off the list';
+    b.title = q.label.replace(/ · 🪙.*$/, '') + ' (tap to take it off the list)';
     b.innerHTML = `<span class="qn">${i + 1}</span>`;
-    b.append(`${q.icon} ${q.label.replace(/ · 🪙.*$/, '')}`);
+    const sh = shortLabel(q.label); b.append(`${q.icon} ${sh[0].toUpperCase() + sh.slice(1)}`);
     const x = document.createElement('span'); x.className = 'qx'; x.textContent = '✕'; b.append(x);
     b.addEventListener('click', () => { const k = queue.findIndex(o => o.id === q.id); if (k >= 0) queue.splice(k, 1); renderQueue(); });
     box.append(b);

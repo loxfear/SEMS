@@ -771,5 +771,8 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
   .need-ic, .need-ic .ico { height: 32px; width: 32px; }
   .need-label { font-size: 14px; }
   #tabs { position: fixed; right: calc(10px + var(--safe-r)); bottom: var(--bar-b); width: auto; max-width: none; grid-template-columns: repeat(4, 96px); }
+  /* the chat box sits on top of the bar, as wide as it */
+  #chatBar { position: fixed; right: calc(10px + var(--safe-r)); bottom: calc(var(--bar-b) + 80px); width: 420px; max-width: none; }
+  #chatBar[hidden] { display: none; }
   #tabs .tab::after { content: attr(data-key); position: absolute; top: 4px; right: 6px; font: 700 10px/1 system-ui, sans-serif; color: var(--hud-muted); opacity: .75; }
 }

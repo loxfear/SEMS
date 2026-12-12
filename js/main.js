@@ -344,7 +344,7 @@ function tutLog(what, how) {
 }
 function sanitizeBills(b) {
   const n = (v, max) => Math.max(0, Math.min(max, Math.round(+v) || 0));
-  return b && typeof b === 'object' ? { day: n(b.day, 1e6), next: n(b.next, 1e6), due: n(b.due, 1e5), late: n(b.late, 99), from: n(b.from, 1e6) } : { day: 0, next: 0, due: 0, late: 0, from: 0 };
+  return b && typeof b === 'object' ? { day: n(b.day, 1e6), next: n(b.next, 1e6), due: n(b.due, 1e5), late: n(b.late, 99), from: n(b.from, 1e6), seen: n(b.seen, 1e6) } : { day: 0, next: 0, due: 0, late: 0, from: 0, seen: 0 };
 }
 function sanitizeFriends(f) {
   const out = {};
@@ -2646,7 +2646,16 @@ const POWERED = new Set(['hack', 'tv_watch', 'games', 'freelance', 'docs', 'brow
 const powerOut = () => room === homeLot() && me.bills.late >= CUTOFF_DAYS;
 function dailyBill() { const b = Math.min(250, 30 + Math.round(houseValue(world.getLayout()) * 0.004)); return me.shared ? Math.round(b / 2) : b; } // (living together: you each pay half)
 function billsTick(day) {
-  if (room !== homeLot() || creatorOpen) return; // the bills find you when you get home
+  if (creatorOpen) return;
+  // Bills count days you play, not days you're away: the world clock keeps going while you're offline (or the game's minimised),
+  // so a gap since you were last here moves the whole schedule on by it, and nothing comes due or goes late because you were gone
+  const last = me.bills.seen || me.bills.day;
+  if (last && day - last > 1 && me.bills.day) {
+    const skip = day - last;
+    me.bills.day += skip; if (me.bills.next) me.bills.next += skip; if (me.bills.from) me.bills.from += skip;
+  }
+  if (me.bills.seen !== day) { me.bills.seen = day; saveProfile(); }
+  if (room !== homeLot()) return; // the bills find you when you get home
   if (!me.bills.day) { me.bills.day = day; me.bills.next = day + BILL_DAYS; return; }
   if (me.bills.due > BILL_DAYS * 250) { // more than one bill can be now (🪙250 a day at the most): stacked up under the old rules. Written off down to one bill
     me.bills.due = BILL_DAYS * dailyBill(); me.bills.late = 0;

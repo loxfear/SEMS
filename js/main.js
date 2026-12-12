@@ -789,6 +789,12 @@ function makeStage() {
     return at - now;
   };
   const idle = () => performance.now() >= stageFree;
+  // Whoever the scene's waiting for (someone walking up, a van pulling in): the event's button comes up once they're
+  // all here, so the postie's at the door with the envelope before you're asked about it (see startEvent).
+  let pending = 0, armed = false;
+  const ready = () => { if (armed && pending <= 0) { armed = false; s.onReady?.(); } };
+  s.arm = () => { armed = true; ready(); };
+  const coming = () => { pending++; let done = false; return () => { if (done) return; done = true; pending--; ready(); }; };
   let over = false, ended = false, focus = null, side = Math.random() < 0.5 ? -1 : 1, wall = null, ceil = null;
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const pave = (x) => V(x, 0, H / 2 + 0.3);
@@ -869,15 +875,17 @@ function makeStage() {
     const def = NPC_DEFS.get(id); if (!def) { o.then?.(null); return; }
     if (party.has(id)) { s.say(id, line); o.then?.(party.get(id)); return; }
     const walker = neighbors.get(id); if (walker) { walker.onDone = null; neighbors.remove(walker); } // (they were passing: now they're coming here)
-    const to = where(w);
+    const to = where(w), here = coming();
     const go = (from) => {
       const g0 = party.call(def, from, to, (g) => {
+        here();
         if (over) return;
         g.av.faceTowards(w === 'door' || w === 'step' ? (frontDoor()?.center || me.avatar.root.position) : me.avatar.root.position);
         if (line) turn(line, () => g.av.showBubble(line, 3500, true));
         o.then?.(g);
       });
       if (g0) g0.stage = s; // (the scene's: they go when it's over)
+      else here(); // (couldn't get here: don't wait for them)
     };
     if (o.van) { s.van(o.van.kind, o.van.paint, o.van.o, 'gate', (c) => { const at = V(c.g.position.x - 0.7, 0, H / 2 + 1.0); exitAt.set(id, { at, car: c }); go(at); }); return; }
     if (o.from === 'van' && cars[0]) { const at = V(cars[0].g.position.x - 0.7, 0, H / 2 + 1.0); exitAt.set(id, { at, car: cars[0] }); go(at); return; }
@@ -904,9 +912,10 @@ function makeStage() {
   // cars and vans
   s.van = (kind, paint, o = {}, w = 'gate', then, x = {}) => {
     const tr = scenery.traffic; if (!tr) return;
-    const gx = frontEntry().x, lawn = w === 'lawn' ? lawnBay() : null;
+    const gx = frontEntry().x, lawn = w === 'lawn' ? lawnBay() : null, here = coming();
     const at = w === 'path' ? gx : w === 'lawn' ? (lawn ? lawn.x : gx + 4.5) : gx + 2.6 + cars.length * 5;
     const c = tr.park(kind, paint, at, () => {
+      here();
       if (over) return;
       if (x.alarm) c.alarm = true;
       if (w === 'lawn') { // up the kerb and onto the grass (or, if there's nowhere free, half up on the pavement)
@@ -1007,10 +1016,18 @@ function startEvent(def) {
   if (!def) return;
   event = { def, until: performance.now() + 75000 };
   recentEvents.push(def.id); if (recentEvents.length > 10) recentEvents.shift();
-  const b = $('event'); b.textContent = `${def.icon} ${def.title}`; b.hidden = false;
-  sound.play('ding');
+  const ev = event, b = $('event');
+  const show = () => { // (the button, once there's something to see: see makeStage's onReady)
+    if (event !== ev || ev.shown) return; ev.shown = true; ev.until = performance.now() + 75000;
+    b.textContent = `${def.icon} ${def.title}`; b.hidden = false; sound.play('ding');
+  };
+  b.hidden = true;
   if (stage) { stage.end(0); stage = null; }
-  if (ACTS[def.id] && room === homeLot()) { stage = makeStage(); stage.heard(def.title); stage.heard(def.text); try { ACTS[def.id].start(stage); } catch (e) { report(e); } }
+  if (ACTS[def.id] && room === homeLot()) {
+    stage = makeStage(); stage.heard(def.title); stage.heard(def.text); stage.onReady = show;
+    try { ACTS[def.id].start(stage); } catch (e) { report(e); }
+    stage.arm(); setTimeout(show, 60000); // (somebody got lost on the way: on with it anyway)
+  } else show();
 }
 function endEvent() {
   if (stage) { stage.end(1500); stage = null; } // (nobody answered: they give up and go)

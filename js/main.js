@@ -1071,6 +1071,7 @@ function chooseEvent(def, c, odds) {
     text = `${d.icon} Inside: ${d.label.replace(/^"?A present"?: /, '')}. ${d.got.text}`; unwrap(d.got);
   }
   const got = applyResult(r, gs ? doorstep() : myTile());
+  if (r.pet) { const t = givePet(r.pet, st ? 3600 : 0); if (t) text += '\n\n' + t; }
   if (odds < 1 && won) sound.play('jingle');
   if (gs) { me.vis.n++; goalEvent('visit'); visitThen(def, r, gs); }
   // how it went stays up until you've read it (after a bit, if it's being acted out: so you see it happen first)
@@ -1270,6 +1271,16 @@ function dropMess(type, x, z, l = 0) {
   if (!spot) return false;
   commitBuild({ op: 'put', item: { uid: 'm' + Math.random().toString(36).slice(2, 9), type, x: spot[0], z: spot[1], face: pickOne(['N', 'E', 'S', 'W']), ...(l ? { l } : {}) } });
   return true;
+}
+/** An animal of your own, out of an event (the stray cat): it comes with its furniture (see PET_HOMES), put down
+ *  near you, after `ms` (so the acted-out one has gone first). Returns what to add to the card, or ''. */
+function givePet(species, ms = 0) {
+  const type = Object.keys(PET_HOMES).find(t => PET_HOMES[t] === species);
+  if (!type || room !== homeLot()) return '';
+  const spot = spotNear(type, ...myTile()) || (insideSpot() && spotNear(type, ...insideSpot()));
+  if (!spot) return `(There was nowhere to put its ${CATALOG[type].name.split(' (')[0].toLowerCase()}. It left. Tidy up.)`;
+  setTimeout(() => { if (room === homeLot()) commitBuild({ op: 'put', item: { uid: 'pet' + Math.random().toString(36).slice(2, 9), type, x: spot[0], z: spot[1], face: 'S' } }); }, ms);
+  return `${CATALOG[type].icon} It's yours now. It lives by its ${CATALOG[type].name.split(' (')[0].toLowerCase()} (in 🔨 Build, 🐾 Pets, if you want to move it).`;
 }
 /** A free tile close by, on the same side of the front door. */
 function spotNear(type, x, z, l = 0) {

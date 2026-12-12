@@ -235,7 +235,7 @@ export const ACTS = {
   cat: {
     start: (s) => { s.focus('kitchen'); s.critter('cat', 'kitchen', '*stares*'); },
     then: (s, i, won) => s.walk(s.near('cat'), () => {
-      if (i === 0) { s.say('cat', '🐟 *nom*'); s.later(3000, () => s.runOff('cat', '*leaves, slowly*', true)); return; }
+      if (i === 0) { s.say('cat', '🐟 *nom*'); s.later(3000, () => s.runOff('cat', '*moves in*', true)); return; } // (and it's yours: the real one turns up by its cat tree)
       if (i === 2) { s.me('wave', 1.5, 'Shoo!'); s.later(1500, () => s.runOff('cat', '😒', true)); return; }
       s.phone('📸 "Whose cat?"');
       if (won) s.later(3000, () => s.npc('catlady', 'gate', 'MITTENS!! 😭', { then: () => s.later(2500, () => { s.runOff('cat'); s.leave('catlady', 'Thank you thank you'); }) }));

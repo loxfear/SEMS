@@ -122,7 +122,7 @@ export const EVENTS = [
     { icon: '📞', label: 'Ring the council', win: { text: 'They said it was "within reason". It went round a fifth time.', needs: { fun: -5 } } },
   ] },
   { id: 'cat', icon: '🐈', title: 'A cat has moved in', text: 'A cat you\'ve never seen is sitting in your kitchen like it pays the rent.', choices: [
-    { icon: '🐟', label: 'Feed it', win: { text: 'It ate, stretched and left. It\'ll be back. You belong to it now.', needs: { social: 10 } } },
+    { icon: '🐟', label: 'Feed it', win: { text: 'It ate, stretched, and moved in. It\'s your cat now. It came with a scratched-up cat tree and no intention of leaving.', pet: 'cat', needs: { social: 10 } } },
     { icon: '📸', label: 'Post it on the street group', odds: 0.5, win: { text: 'Its owner came for it, gave you 🪙30 and a very long hug.', money: 30, needs: { social: 10 } }, lose: { text: 'Three people said it was theirs. There was a fight on your lawn. You lost a plant.', mood: 'haunted' } },
     { icon: '👋', label: 'Shoo it', win: { text: 'It looked at you like you were the one who\'d wandered in.', mood: 'insulted' } },
   ] },

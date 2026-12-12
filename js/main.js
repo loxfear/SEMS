@@ -2810,6 +2810,15 @@ function buyHouse(L) {
 const FIRST_STEPS = false;
 /** Hide the HUD for the first-day drop-off (no fade out: it's gone before anyone sees it), and bring it back in. */
 function introHud(on) { document.body.classList.toggle('intro', on); }
+/** Do `then` once `cond()` is true (checked every so often), or after `max` ms whatever happens (somebody got stuck). For
+ *  scenes that go by what's happened (they're there, they've said it) rather than by a stopwatch. */
+function when(cond, then, max = 60000) {
+  const t0 = performance.now();
+  const check = () => { if (cond() || performance.now() - t0 > max) then(); else setTimeout(check, 150); };
+  check();
+}
+/** They've finished saying it: their speech bubble's been up long enough to read, and nothing else is queued. */
+const saidIt = (av) => performance.now() > av.readUntil && !av.bubbleQueue.length;
 /** Dunk's card on your first day: the house, and your sentence. */
 function dunkCard(th, then) {
   notice('🚓 Number 13', `${th.name[0].toUpperCase() + th.name.slice(1)}. ${th.intro.replace(/ Clean it up, fix it up, flip it for profit\.$/, '')}\n\n"Your sentence, in the judge's words: live in it and fix it up till it's fit for human habitation. The whole street signed the petition. They'll be watching. So will I."`, '😩 Fine', then);
@@ -2836,15 +2845,24 @@ function dropOff(th) {
     dunkCard(th, () => { // read it: the two of you stand there a moment, he has the last word and goes, then it's over to you
       tutLog('intro', 'read');
       const g = party.get('cop'); if (!g) { done(); return; }
-      setTimeout(() => {
-        if (party.get('cop') !== g) { done(); return; }
+      const here = () => party.get('cop') === g;
+      setTimeout(() => { // (a beat, the two of you looking at each other)
+        if (!here()) { done(); return; }
         g.av.faceTowards(me.avatar.root.position); me.avatar.targetYaw = Math.atan2(g.av.root.position.x - me.avatar.root.position.x, g.av.root.position.z - me.avatar.root.position.z);
         g.av.showBubble("I'll be checking.", 2600, true);
-        setTimeout(() => { party.get('cop') === g && party.leave(g); setTimeout(done, 1800); }, 2200);
-      }, 1600);
+        when(() => !here() || saidIt(g.av), () => { // said it: off he goes
+          if (here()) party.leave(g);
+          const gate = frontEntry(); // (and once he's out the gate, it's over to you)
+          when(() => !here() || g.av.root.position.z > gate.z + 0.5, done);
+        }, 15000);
+      }, 1200);
     });
   };
-  const both = () => { if (meIn && dunkIn) setTimeout(show, 2600); }; // (a moment after his line before the card, so you can read it)
+  const both = () => { // you're both in, and he's said his bit (and a moment to take it in): then the card
+    if (!meIn || !dunkIn) return;
+    const g = party.get('cop');
+    when(() => !g || party.get('cop') !== g || saidIt(g.av), () => setTimeout(show, 700), 15000);
+  };
   party.call(def, new THREE.Vector3(gate.x, 0, H / 2 + 0.3), tileCenter(...doorstep()), (g) => {
     g.av.faceTowards(me.avatar.root.position);
     g.av.showBubble(pickOne(['Number 13. Home sweet home.', 'In you go. Mind the smell.', 'Your stuff. Catch.']), 3000, true);

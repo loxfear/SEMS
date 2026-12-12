@@ -722,7 +722,7 @@ function bodyTick(grace = 60000) {
 // ----- life events: now and then something happens at home and you choose what to do (see events.js) -----
 // Half the time it's somebody at the door instead (see visits.js): they walk up the path and knock, and it plays
 // out with them there.
-let event = null, nextEvent = performance.now() + 150000 + Math.random() * 90000; // event: { def, until, visit? }
+let event = null, nextEvent = performance.now() + 300000 + Math.random() * 180000; // event: { def, until, visit? }
 const recentEvents = [];
 VISITS.push(BOTTLE_VISIT); // (a neighbour after a bottle: see still.js)
 function eventTick() {
@@ -1032,7 +1032,7 @@ function startEvent(def) {
 function endEvent() {
   if (stage) { stage.end(1500); stage = null; } // (nobody answered: they give up and go)
   event = null; $('event').hidden = true;
-  nextEvent = performance.now() + 240000 + Math.random() * 240000;
+  nextEvent = performance.now() + 480000 + Math.random() * 480000; // (8 to 16 minutes: they were coming too thick and fast)
 }
 /** "{name}" and "{gossip}" in what a visit says. */
 const visitText = (s, who) => String(s || '').replace(/\{ask\}/g, event?.visit?.ask || '').replace(/\{name\}/g, who?.name.replace(/ \(.*/, '') || 'Someone').replace(/\{gossip\}/g, me.vis.gossip?.t || 'did something');
@@ -3529,7 +3529,8 @@ function freeWill() {
   }
   // Nothing urgent: occasionally do something for fun
   if (Math.random() < 0.15) {
-    if (Math.random() < 0.25) { const d = pickOne([...SELF_ACTIONS.slice(0, 6), ...TRAIT_ACTS.filter(a => me.traits.includes(a.trait)).flatMap(a => [a, a])]); doSelf(d); return; }
+    if (Math.random() < 0.1) { const d = pickOne([...SELF_ACTIONS.slice(0, 6), // (an outburst: a fart, a scream, a dance... now and then, not every minute)
+      ...TRAIT_ACTS.filter(a => me.traits.includes(a.trait)).flatMap(a => [a, a])]); doSelf(d); return; }
     const c = bestObjectFor('fun'); if (c) doObjectAction(c.item, c.def);
   }
 }

@@ -2674,11 +2674,11 @@ function payBills() {
 const LOOT = [
   [0.35, null],
   [0.2, () => { const n = 5 + Math.floor(Math.random() * 36); addMoney(n, `Found 🪙${n} in the junk. Finders keepers!`); }],
-  [0.1, () => { me.needs.hunger = clampNeed(me.needs.hunger + 10); me.needs.hygiene = clampNeed(me.needs.hygiene - 8); toast('Found a half-eaten sandwich. You ate it. Why did you eat it? 🥪', 3500); }],
-  [0.1, () => toast("Found a used… nope. Not touching that. 🙅", 3000)],
-  [0.08, () => { me.needs.hygiene = clampNeed(me.needs.hygiene - 10); toast('Found a raccoon. It found you first. 🦝', 3000); }],
-  [0.08, () => toast("Found grandma's dentures. Creepy. 🦷", 3000)],
-  [0.07, () => { me.needs.fun = clampNeed(me.needs.fun + 15); toast('Found an old porn mag from 1994. Educational. 📖', 3000); }],
+  [0.1, () => { me.needs.hunger = clampNeed(me.needs.hunger + 10); me.needs.hygiene = clampNeed(me.needs.hygiene - 8); minorToast('Found a half-eaten sandwich. You ate it. Why did you eat it? 🥪', 3500); }],
+  [0.1, () => minorToast("Found a used… nope. Not touching that. 🙅", 3000)],
+  [0.08, () => { me.needs.hygiene = clampNeed(me.needs.hygiene - 10); minorToast('Found a raccoon. It found you first. 🦝', 3000); }],
+  [0.08, () => minorToast("Found grandma's dentures. Creepy. 🦷", 3000)],
+  [0.07, () => { me.needs.fun = clampNeed(me.needs.fun + 15); minorToast('Found an old porn mag from 1994. Educational. 📖', 3000); }],
   [0.02, () => addMoney(250, 'Found a winning scratch card! 🪙250 🎉')],
 ];
 /** Keep what you scooped up: it's fertiliser, or (see ADDS.poo) an ingredient. */
@@ -2719,7 +2719,7 @@ function finishRepair(item, d) {
   else commitBuild({ op: 'put', item: { uid: item.uid, type: def.fixTo, x: item.x, z: item.z, face: item.face, ...(item.h ? { h: item.h } : {}) } });
   goalEvent('repaired');
   sound.play('jingle');
-  toast(Array.isArray(d.fixed) ? `${d.icon || '🔧'} ${pickOne(d.fixed)}` // (several: mostly short, now and then a joke)
+  minorToast(Array.isArray(d.fixed) ? `${d.icon || '🔧'} ${pickOne(d.fixed)}` // (several: mostly short, now and then a joke)
     : `🔧 Fixed! ${d.fixed || `The ${def.name.toLowerCase()} is now a working ${CATALOG[def.fixTo]?.name.toLowerCase()}.`}`, 3500);
   checkFlipDone();
 }
@@ -4404,16 +4404,22 @@ const TOAST_GAP = 1400, toastQ = [];
 let toastOn = null, toastTimer = 0, toastGapUntil = 0;
 const screenBusy = () => !$('menu').hidden || !$('farmOverlay').hidden || !$('noticePanel').hidden || !$('mePanel').hidden || !$('setPanel').hidden || creatorOpen;
 const TRAITS_HINT = 'One more thing: what are you like? Pick up to three, or move in with no personality at all.';
+/** A toast that doesn't matter much: shows if the coast is clear, otherwise it's skipped (see toast). */
+const minorToast = (msg, ms) => toast(msg, ms, 'pop', true);
 /** Take a toast back (showing or waiting), if it no longer makes sense. */
 function dropToast(msg) {
   for (let i = toastQ.length - 1; i >= 0; i--) if (toastQ[i].msg === msg) toastQ.splice(i, 1);
   if (toastOn?.msg === msg) { clearTimeout(toastTimer); endToast(); }
 }
-function toast(msg, ms = 2200, snd = 'pop') {
+function toast(msg, ms = 2200, snd = 'pop', minor = false) {
   const tap = /^(click|pointerup|pointerdown|keydown|submit|change|touchend)$/.test(window.event?.type || '');
   if (toastOn?.msg === msg || toastQ.some(t => t.msg === msg)) return;
-  ms = Math.min(15000, Math.max(ms, 4000 + String(msg).split(/\s+/).length * 400)); // (a bit longer, and time to read each word)
-  const t = { msg, ms, snd, tap };
+  // a minor one ("Done.", a joke about what you found): now or never. Not worth waiting in line for, so it's dropped if
+  // anything else is up or waiting, and anything that matters cuts it short
+  if (minor && (toastOn || toastQ.length || screenBusy() || performance.now() < toastGapUntil)) return;
+  if (!minor && toastOn?.minor) { clearTimeout(toastTimer); $('toast').classList.remove('show'); toastOn = null; toastGapUntil = performance.now() + 250; }
+  ms = Math.min(15000, Math.max(ms, (minor ? 2500 : 4000) + String(msg).split(/\s+/).length * 400)); // (a bit longer, and time to read each word)
+  const t = { msg, ms, snd, tap, minor };
   if (tap) toastQ.unshift(t); else toastQ.push(t);
   while (toastQ.length > 6) toastQ.splice(toastQ.findIndex(x => !x.tap), 1); // (old news drops off)
   pumpToast();

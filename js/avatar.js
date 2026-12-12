@@ -759,10 +759,17 @@ export class Avatar {
   /**
    * A speech/thought bubble. Text stays up long enough to read (about 2s plus 70ms a letter), and a new
    * line waits its turn instead of wiping one that's still being read.
+   * `beat`: ms to wait first (a reaction: give the thing that set it off a moment to land). Nothing else talks over it meanwhile.
    */
-  showBubble(text, ms = 4000, isText = false) {
-    this.onSay?.(text, ms, isText); // (a non-player whose words other players should see too)
+  showBubble(text, ms = 4000, isText = false, beat = 0) {
     const now = performance.now();
+    if (beat > 0 && isText && now >= this.readUntil && !floorBusy(this, now) && !this.bubbleQueue.length) {
+      this.readUntil = now + beat; // (holds the line: the queue below shows it when the beat's up)
+      this.bubbleQueue.push({ text, ms, isText, said: true });
+      this.onSay?.(text, ms, isText);
+      return;
+    }
+    this.onSay?.(text, ms, isText); // (a non-player whose words other players should see too)
     if (isText) ms = Math.min(18000, Math.max(ms * 1.5, 3000 + String(text).length * 100)); // (time to read it on a phone)
     if (isText && (now < this.readUntil || floorBusy(this, now))) {
       if (text !== this.bubbleText && !this.bubbleQueue.some(b => b.text === text)) {

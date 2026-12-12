@@ -3511,7 +3511,7 @@ function doSelf(def) {
 
 // ----- inner monologue -----
 function think(text, ms = 4500) {
-  me.avatar.showBubble(text, ms, true);
+  me.avatar.showBubble(text, ms, true, 900); // (a beat first: what set it off lands, then the comment)
   net.send('think', { text });
 }
 let nextQuip = performance.now() + 120000;

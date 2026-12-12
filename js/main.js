@@ -722,12 +722,25 @@ function bodyTick(grace = 60000) {
 // ----- life events: now and then something happens at home and you choose what to do (see events.js) -----
 // Half the time it's somebody at the door instead (see visits.js): they walk up the path and knock, and it plays
 // out with them there.
-let event = null, nextEvent = performance.now() + 300000 + Math.random() * 180000; // event: { def, until, visit? }
+// Events count down in play time, not clock time: only while you're actually here playing (at home, the game open,
+// you've touched it lately), so a break doesn't leave one waiting the moment you're back. And there's a grace period
+// when you start and when you come back from a break, so nobody's greeted by a knock at the door.
+const EVENT_GRACE = 180000, AWAY = 180000; // (3 minutes' peace; a break is 3 minutes or more)
+let event = null, eventWait = 300000 + Math.random() * 180000; // event: { def, until, visit? }; eventWait: ms of play till the next one
+let lastEventTick = 0, awaySince = 0;
 const recentEvents = [];
 VISITS.push(BOTTLE_VISIT); // (a neighbour after a bottle: see still.js)
 function eventTick() {
   const now = performance.now();
   boarderTick();
+  const here = !(party.on || room !== homeLot() || creatorOpen || build.active || me.work || document.hidden || now - lastInput > 90000);
+  const gap = lastEventTick ? now - lastEventTick : 0; lastEventTick = now; // (a big gap: the game was minimised, nothing ran)
+  if (!here) awaySince ||= now - gap;
+  else {
+    if (awaySince && now - awaySince > AWAY || gap > AWAY) eventWait = Math.max(eventWait, EVENT_GRACE); // (back from a break)
+    awaySince = 0;
+    if (!event) eventWait -= Math.min(gap, 1000);
+  }
   if (event) {
     if (event.visit) { visitTick(now); return; }
     if (now > event.until && !(event.open && !$('menu').hidden)) {
@@ -737,10 +750,9 @@ function eventTick() {
     }
     return;
   }
-  if (now < nextEvent) return;
-  if (party.on || room !== homeLot() || creatorOpen || build.active || me.work || document.hidden || now - lastInput > 90000) { nextEvent = now + 15000; return; } // (only while you're really here)
-  if (heat() > 45 && Math.random() < heat() / 100) { dunkToDoor(() => startEvent(RAID)); nextEvent = now + 90000; return; }
-  if (cheat() > 40 && Math.random() < cheat() / 120) { customsToDoor(() => startEvent(CUSTOMS_VISIT)); nextEvent = now + 90000; return; }
+  if (!here || eventWait > 0) return;
+  if (heat() > 45 && Math.random() < heat() / 100) { dunkToDoor(() => startEvent(RAID)); eventWait = 90000; return; }
+  if (cheat() > 40 && Math.random() < cheat() / 120) { customsToDoor(() => startEvent(CUSTOMS_VISIT)); eventWait = 90000; return; }
   if (Math.random() < 0.6 && startVisit()) return;
   startEvent(pickEvent({ hour: clock.hour, night: clock.hour >= 21 || clock.hour < 5, money: me.money, job: !!me.job, season: weather.state.season.id, weather: weather.state.id }, recentEvents));
 }
@@ -1032,7 +1044,7 @@ function startEvent(def) {
 function endEvent() {
   if (stage) { stage.end(1500); stage = null; } // (nobody answered: they give up and go)
   event = null; $('event').hidden = true;
-  nextEvent = performance.now() + 480000 + Math.random() * 480000; // (8 to 16 minutes: they were coming too thick and fast)
+  eventWait = 480000 + Math.random() * 480000; // (8 to 16 minutes: they were coming too thick and fast)
 }
 /** "{name}" and "{gossip}" in what a visit says. */
 const visitText = (s, who) => String(s || '').replace(/\{ask\}/g, event?.visit?.ask || '').replace(/\{name\}/g, who?.name.replace(/ \(.*/, '') || 'Someone').replace(/\{gossip\}/g, me.vis.gossip?.t || 'did something');
@@ -1152,8 +1164,8 @@ function knock(v, g) {
 }
 function visitTick(now) {
   const v = event.def, gs = event.visit.gs.filter(g => party.get(g.def.id) === g);
-  if (!gs.length || room !== homeLot()) { $('event').hidden = true; event = null; nextEvent = now + 60000; return; } // (they've gone, or you have)
-  if (event.waiting) { if (now > event.until) { for (const g of gs) party.leave(g); $('event').hidden = true; event = null; nextEvent = now + 60000; } return; } // (couldn't get to the door)
+  if (!gs.length || room !== homeLot()) { $('event').hidden = true; event = null; eventWait = 60000; return; } // (they've gone, or you have)
+  if (event.waiting) { if (now > event.until) { for (const g of gs) party.leave(g); $('event').hidden = true; event = null; eventWait = 60000; } return; } // (couldn't get to the door)
   if (event.open && !$('menu').hidden) return;
   if (now > event.reknock) { event.reknock = Infinity; knock(v, gs[0]); }
   if (now < event.until) return;
@@ -2165,7 +2177,7 @@ function dealTo(av, def, key) {
   say(love ? 'love' : 'yes');
   av.setFx(p.fx, 45);
   setTimeout(() => { if (!av.path.length) av.anim = p.anim; }, 1500); // straight to their head
-  if (heat() > 70) nextEvent = Math.min(nextEvent, performance.now() + 12000);
+  if (heat() > 70) eventWait = Math.min(eventWait, 12000);
   saveProfile();
 }
 
@@ -6263,5 +6275,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else splashDone();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { get leader() { return simLeader; }, raidNow: () => dunkToDoor(() => startEvent(RAID)), toast, skillUp, livesHere, goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, startVisit, visitContext, openRound, goRound, get event() { return event; }, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, pets, openPetMenu, petsState, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick, moveIn, moveOut, rentTick, checkLodger, evict, get lodger() { return lodger; } }; // handy for debugging in the console
+window.__game = { get leader() { return simLeader; }, raidNow: () => dunkToDoor(() => startEvent(RAID)), toast, skillUp, livesHere, goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, get eventWait() { return eventWait; }, set eventWait(v) { eventWait = v; }, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, startVisit, visitContext, openRound, goRound, get event() { return event; }, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, pets, openPetMenu, petsState, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick, moveIn, moveOut, rentTick, checkLodger, evict, get lodger() { return lodger; } }; // handy for debugging in the console
 frame();

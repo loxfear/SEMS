@@ -4125,7 +4125,8 @@ function smokeIt(key) {
   stashAdd(key, -1); saveProfile();
   me.avatar.hold('joint', 40); me.avatar.setFx(p.fx, 60);
   sendPose(); feel('high');
-  think(pickOne(['This sofa gets me.', "I've been here for an hour. Or a minute. Both.", 'What if the cat is the landlord?', 'Somebody should invent a sandwich you can sit on.', 'I am at one with the cushions.']));
+  setTimeout(() => { if (me.action?.def.id === 'smoke') think(line); }, 4500); // (sat down, a couple of puffs, then the deep thought)
+  const line = pickOne(['This sofa gets me.', "I've been here for an hour. Or a minute. Both.", 'What if the cat is the landlord?', 'Somebody should invent a sandwich you can sit on.', 'I am at one with the cushions.']);
 }
 function openSocialMenu(r, x, y) {
   const rel = relWith(r);

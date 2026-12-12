@@ -776,3 +776,15 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
   #chatBar[hidden] { display: none; }
   #tabs .tab::after { content: attr(data-key); position: absolute; top: 4px; right: 6px; font: 700 10px/1 system-ui, sans-serif; color: var(--hud-muted); opacity: .75; }
 }
+/* ----- on a phone (touch): the needs bar and the Live / Build / Map / Chat bar a bit smaller, more of the house shows ----- */
+@media (pointer: coarse) {
+  #bottom { gap: 6px; }
+  #needs { padding: 7px 3px 8px; border-radius: 16px; }
+  .need { gap: 2px; }
+  .need-ic { font-size: 18px; height: 22px; } .need-ic .ico { width: 22px; height: 22px; }
+  .need-label { font-size: 11px; }
+  .need .bar { height: 5px; margin-top: 2px; }
+  #tabs { padding: 4px; gap: 6px; border-radius: 16px; }
+  #tabs .tab { padding: 3px 2px 3px; border-radius: 12px; font-size: 13px; gap: 0; }
+  #tabs .tab-ic { height: 21px; font-size: 18px; } #tabs .tab-ic .ico { width: 21px; height: 21px; }
+}

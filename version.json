@@ -1,6 +1,6 @@
 {
   "index.html": "cf533a0702",
-  "style.css": "e384301302",
+  "style.css": "21a77f49dc",
   "manifest.webmanifest": "1436dd6694",
   "sw.js": "2c2a274ebc",
   "icon.svg": "0f2bf91eb8",
@@ -31,7 +31,7 @@
   "js/life.js": "f887e70c2a",
   "js/lightmap.js": "6f02019ab4",
   "js/lines.js": "0dfd7ddc31",
-  "js/main.js": "88b7b0cc2c",
+  "js/main.js": "9d2e92215f",
   "js/mastery.js": "2724a40f6b",
   "js/moods.js": "27bc5a8c32",
   "js/neighbors.js": "c077c3e650",

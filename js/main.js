@@ -2778,6 +2778,10 @@ function buyHouse(L) {
   saveProfile();
   welcomeHome();
 }
+/** The 👉 first steps for new players (steps.js). Off for now: people said the start was too much at once. */
+const FIRST_STEPS = false;
+/** Hide the HUD for the first-day drop-off (no fade out: it's gone before anyone sees it), and bring it back in. */
+function introHud(on) { document.body.classList.toggle('intro', on); }
 /** Dunk's card on your first day: the house, and your sentence. */
 function dunkCard(th, then) {
   notice('🚓 Number 13', `${th.name[0].toUpperCase() + th.name.slice(1)}. ${th.intro.replace(/ Clean it up, fix it up, flip it for profit\.$/, '')}\n\n"Your sentence, in the judge's words: live in it and fix it up till it's fit for human habitation. The whole street signed the petition. They'll be watching. So will I."`, '😩 Fine', then);
@@ -2794,11 +2798,23 @@ function dropOff(th) {
   controls.target.set(gate.x, 0.5, (d ? d.center.z : gate.z - 4) * 0.35 + tr.roadZ * 0.65); camera.position.copy(controls.target).add(off); syncCam();
   zoomTo(vw() < vh() ? 24 : 17);
   cutscene = true; me.avatar.path = []; me.avatar.onArrive = null; me.avatar.anim = 'away'; // (in the car)
-  let meIn = false, dunkIn = false, shown = false;
+  introHud(true); // (just the street, the car and the house: the buttons come in once Dunk's gone)
+  let meIn = false, dunkIn = false, shown = false, over = false;
+  const done = () => { if (over) return; over = true; cutscene = false; introHud(false); };
+  setTimeout(done, 120000); // (whatever happens, you get your buttons back)
   const show = (late) => {
-    if (shown) return; shown = true; cutscene = false; tutLog('intro', late ? 'late' : 'in'); if (me.avatar.anim === 'away') me.avatar.anim = 'idle';
+    if (shown) return; shown = true; tutLog('intro', late ? 'late' : 'in'); if (me.avatar.anim === 'away') me.avatar.anim = 'idle';
     zoomTo(vw() < vh() ? 17 : 11);
-    dunkCard(th, () => { tutLog('intro', 'read'); const g = party.get('cop'); if (!g) return; g.av.showBubble("I'll be checking.", 2500, true); setTimeout(() => party.get('cop') === g && party.leave(g), 1500); });
+    dunkCard(th, () => { // read it: the two of you stand there a moment, he has the last word and goes, then it's over to you
+      tutLog('intro', 'read');
+      const g = party.get('cop'); if (!g) { done(); return; }
+      setTimeout(() => {
+        if (party.get('cop') !== g) { done(); return; }
+        g.av.faceTowards(me.avatar.root.position); me.avatar.targetYaw = Math.atan2(g.av.root.position.x - me.avatar.root.position.x, g.av.root.position.z - me.avatar.root.position.z);
+        g.av.showBubble("I'll be checking.", 2600, true);
+        setTimeout(() => { party.get('cop') === g && party.leave(g); setTimeout(done, 1800); }, 2200);
+      }, 1600);
+    });
   };
   const both = () => { if (meIn && dunkIn) setTimeout(show, 900); };
   party.call(def, new THREE.Vector3(gate.x, 0, H / 2 + 0.3), tileCenter(...doorstep()), (g) => {
@@ -2869,6 +2885,7 @@ function welcomeHome() {
   const id = `${world.meta.theme}:${world.meta.seed}:${world.meta.flips || 0}`; // each house gets the speech once, the first time you walk in
   if (me.welcomed === id) return;
   const firstEver = !me.welcomed && me.step === 0; // (your very first house: how you ended up here)
+  if (firstEver && !FIRST_STEPS) me.step = STEPS.length; // (the 👉 first steps are off for now: new players found it all a bit much)
   me.welcomed = id; saveProfile();
   if (firstEver) { dropOff(th); return; }
   const first = me.step === 0 ? "\n\nYou've got a few quid, a hangover and no plan. Here's one: do the 👉 at the bottom, one thing at a time, and follow the bouncing arrow. Each one pays." : '';

@@ -370,7 +370,8 @@ export class Pet {
       if (n) { p.copy(tileCenter(...n)); this.setState('idle', 0.5); } else this.placeSomewhere();
     }
     // the dog has opinions about people walking past
-    if (this.species === 'dog' && this.state !== 'nap' && ctx.strangers?.some(s => s.distanceTo(p) < 7) && !(this.barkedAt > t - 25)) { this.barkedAt = t; this.onEvent?.('bark', this); }
+    if (this.species === 'dog' && this.state !== 'nap' && ctx.strangers?.some(s => s.distanceTo(p) < 7) && !(this.barkedAt > t - 120)) { // (once every couple of minutes at most)
+      this.barkedAt = t; this.onEvent?.('bark', this); }
 
     if (this.state === 'walk') {
       const tgt = this.path[0];
@@ -428,7 +429,7 @@ export class Pet {
       this.wings.forEach((w, i) => { w.rotation.z = (i ? -1 : 1) * (talk ? 0.3 + Math.abs(Math.sin(t * 20)) * 0.9 : 0.05); });
       this.timer -= dt;
       if (this.timer <= 0) {
-        if (talk) this.setState('perch', rnd(25, 55));
+        if (talk) this.setState('perch', rnd(90, 180)); // (a squawk every couple of minutes, not every half minute)
         else if ((ctx.people?.length ? ctx.people : player ? [player] : []).some(a => a.root.position.distanceTo(this.root.position) < 9)) { this.setState('talk', 2); this.onEvent?.('squawk', this, this.squawk()); }
         else this.setState('perch', 8);
       }

@@ -122,8 +122,8 @@ const HIP = 0.6, HEAD = 0.82, LABEL_Y = 1.72, SEAT_DROP = 0.42 - HIP;
 // (yours never wait). Weak refs: people who leave are forgotten.
 const TALKERS = new Set();
 let ME = null;
-function floorBusy(av, now) {
-  if (av === ME) return false;
+function floorBusy(av, now, polite = false) {
+  if (av === ME && !polite) return false; // (yours never wait: except a comment of your own, which lets whoever's talking finish)
   for (const r of TALKERS) {
     const o = r.deref(); if (!o) { TALKERS.delete(r); continue; }
     if (o !== av && o.readUntil > now && o.root.parent && o.root.position.distanceTo(av.root.position) < 9) return true;
@@ -763,9 +763,12 @@ export class Avatar {
    */
   showBubble(text, ms = 4000, isText = false, beat = 0) {
     const now = performance.now();
-    if (beat > 0 && isText && now >= this.readUntil && !floorBusy(this, now) && !this.bubbleQueue.length) {
-      this.readUntil = now + beat; // (holds the line: the queue below shows it when the beat's up)
-      this.bubbleQueue.push({ text, ms, isText, said: true });
+    if (beat > 0 && isText) {
+      if (now >= this.readUntil && !floorBusy(this, now, true) && !this.bubbleQueue.length) this.readUntil = now + beat; // (holds the line: the queue below shows it when the beat's up)
+      if (text !== this.bubbleText && !this.bubbleQueue.some(b => b.text === text)) {
+        this.bubbleQueue.push({ text, ms, isText, polite: true, born: now }); // (after whoever's talking nearby, if anyone: a few seconds at most)
+        if (this.bubbleQueue.length > 2) this.bubbleQueue.shift();
+      }
       this.onSay?.(text, ms, isText);
       return;
     }
@@ -808,7 +811,7 @@ export class Avatar {
 
     // Bubble: timed message first, otherwise the current activity icon
     const now = performance.now();
-    if (this.bubbleQueue.length && now >= this.readUntil && !floorBusy(this, now)) { const b = this.bubbleQueue.shift(); this.readUntil = 0; const say = this.onSay; this.onSay = null; this.showBubble(b.text, b.ms, b.isText); this.onSay = say; }
+    if (this.bubbleQueue.length && now >= this.readUntil && !floorBusy(this, now, this.bubbleQueue[0].polite && now - this.bubbleQueue[0].born < 8000)) { const b = this.bubbleQueue.shift(); this.readUntil = 0; const say = this.onSay; this.onSay = null; this.showBubble(b.text, b.ms, b.isText); this.onSay = say; }
     if (now < this.bubbleUntil) { /* keep */ }
     else if (this.activity) { if (this.bubbleText !== this.activity || this.bubbleEl.className !== 'bubble activity') { this.bubbleEl.textContent = this.bubbleText = this.activity; this.bubbleEl.className = 'bubble activity'; } }
     else if (!this.bubbleEl.classList.contains('hidden')) this.bubbleEl.classList.add('hidden'); // (keeps its size while it fades)

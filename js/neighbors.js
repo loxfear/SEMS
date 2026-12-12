@@ -110,7 +110,7 @@ export class Neighbors {
   /** Someone new along the pavement, now and then (fewer at night). */
   maybeSpawn(h) {
     if (performance.now() < this.next || this.opts.busy?.()) return;
-    this.next = performance.now() + 18000 + Math.random() * 30000;
+    this.next = performance.now() + 40000 + Math.random() * 50000; // (every 40-90 s: a quiet street, not a parade)
     if ([...this.walkers.values()].filter(w => w.def !== POSTIE).length >= 2) return;
     const who = LOCALS.filter(d => !this.opts.busy?.(d.id) && this.out(d, h) && !this.walkers.has(d.id));
     if (!who.length) return;
@@ -178,7 +178,7 @@ export class Neighbors {
       if (w.state === 'walk' && w.stopAt != null && Math.abs(p.x - w.stopAt) < 0.3) {
         w.stopAt = null; av.path = []; av.anim = 'idle';
         av.faceTowards(new THREE.Vector3(p.x, 0, 0));
-        if (this.opts.mayBark?.(15000) ?? true) av.showBubble(verdict(this.opts.house?.()) || pick(w.def.lines), 4500, true);
+        if (this.opts.mayBark?.(50000) ?? true) av.showBubble(verdict(this.opts.house?.()) || pick(w.def.lines), 4500, true);
         w.state = 'pause'; w.until = now + 5000;
       }
       if (w.postie && w.state === 'done' && !w.postie.done) {
@@ -189,7 +189,7 @@ export class Neighbors {
       // two of them crossing paths: they stop and have a word (the runner never does)
       if (w.state === 'walk' && !w.met && !w.postie && w.def.gait !== 'run') {
         const o = [...this.walkers.values()].find(o => o !== w && o.state === 'walk' && !o.met && !o.postie && o.def.gait !== 'run' && o.av.root.position.distanceTo(p) < 1.8 && Math.abs(p.x) < W / 2 + 4);
-        if (o && (this.opts.mayBark?.(8000) ?? true)) {
+        if (o && (this.opts.mayBark?.(30000) ?? true)) {
           const ms = exchange(av, o.av, nextChat(w.def.id, o.def.id, w.def.name + o.def.name), () => w.state === 'pause' && o.state === 'pause' && this.walkers.has(w.def.id) && this.walkers.has(o.def.id));
           for (const [a, b] of [[w, o], [o, w]]) { a.met = true; a.av.path = []; a.av.anim = 'chat'; a.av.faceTowards(b.av.root.position); a.state = 'pause'; a.until = now + ms; }
         }

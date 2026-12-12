@@ -41,7 +41,7 @@ import { TIERS, jobGame } from './jobtiers.js';
 import { TROPHIES, trophyTitle, sanitizeTrophies, countTrophies } from './trophies.js';
 import { STEPS, sanitizeStep } from './steps.js';
 import { Pointer } from './pointer.js';
-import { CROPS, MIXERS, ADDS, EFFECTS, MAX_ADDS, MIX_MAX, POO_MAX, DEAL_MAX, product, fxIcons, nameIdeas, useNames, sanitizeFarm, grown, thirsty, watered, RAID, DEAL_LINES, newOrder, ORDER_LINES, DAVE_AFTER, DAVE_MAX, DAVE_MS, DAVE_CUT } from './farm.js';
+import { CROPS, MIXERS, ADDS, EFFECTS, MAX_ADDS, MIX_MAX, POO_MAX, DEAL_MAX, product, fxIcons, nameIdeas, useNames, sanitizeFarm, grown, thirsty, watered, RAID, DEAL_LINES, newOrder, ORDER_LINES, ORDER_MS, DAVE_AFTER, DAVE_MAX, DAVE_MS, DAVE_CUT } from './farm.js';
 import { smellReport, sameRoomHas, search as dunkLooks } from './grow.js';
 import { SPIRITS, GRADES, FERMENT_MS, STILL_MS, BOIL_MS, CASK_MAX, SHEILA_DAY, BOTTLE_MAX, gradeAt, nextGradeIn, bottle, bottleKey, untilText, sanitizeStill,
   CUSTOMS, CUSTOMS_VISIT, BOIL_LINES, SHEILA_SAYS, BOTTLE_ASKS, BOTTLE_VISIT } from './still.js';
@@ -55,6 +55,7 @@ import { Sound, ACT_LOOP, ACT_START, ACT_END } from './audio.js';
 import { startIcons, setMyForm } from './icons.js';
 
 const sound = new Sound();
+let lastSfx = 0; { const play = sound.play.bind(sound); sound.play = (n, ...a) => { lastSfx = performance.now(); return play(n, ...a); }; } // (when something last made a noise: see pumpToast)
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => sound.unlock(), { capture: true });
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
@@ -172,8 +173,9 @@ function petEvent(kind, pet, it, remote = false) {
     litter: () => petsState.litter > 3 ? `💩 ${name} used the litter box. It's getting full. You can smell it from here.` : null,
   }[kind]?.();
   if (!say) return;
-  if (kind === 'bark') sound.play('grumble', 0.5); else if (kind === 'squawk') sound.play('chatter', 0.6); else sound.play('tick');
-  toast(say, 3500);
+  // (what they get up to is flavour: shown if the screen's clear, never queued; being hungry or a full litter box matters)
+  const snd = kind === 'bark' ? 'grumble' : kind === 'squawk' ? 'chatter' : 'tick';
+  if (kind === 'hungry' || kind === 'litter') toast(say, 3500, snd); else toast(say, 3500, snd, true);
 }
 /** The pets that came with furniture, by the furniture's uid. */
 const pets = new Map();
@@ -741,6 +743,8 @@ function eventTick() {
     awaySince = 0;
     if (!event) eventWait -= Math.min(gap, 1000);
   }
+  // someone at the door (or an event up) waits for you too: time you're not playing (minimised, building, away) doesn't count
+  if (event) { const lost = here ? Math.max(0, gap - 1000) : gap; if (lost) { event.until += lost; if (Number.isFinite(event.reknock)) event.reknock += lost; } }
   if (event) {
     if (event.visit) { visitTick(now); return; }
     if (now > event.until && !(event.open && !$('menu').hidden)) {
@@ -793,10 +797,11 @@ function makeStage() {
   // event's card already says (the card's on screen: the same words in a bubble too is just doubled).
   let card = '';
   s.heard = (t) => { card += ' ' + plain(t) + ' '; };
-  const turn = (text, show) => {
+  let mainFree = 0; // (when the last line that matters has been read: noises and critters muttering don't count)
+  const turn = (text, show, bg) => {
     if (!text) return 0;
     const p = plain(text); if (p.length >= 8 && card.includes(p)) return 0;
-    const now = performance.now(), at = Math.max(now, stageFree); stageFree = at + readMs(text);
+    const now = performance.now(), at = Math.max(now, stageFree); stageFree = at + readMs(text); if (!bg) mainFree = stageFree;
     if (at - now < 30) show(); else timers.push(setTimeout(() => !over && show(), at - now));
     return at - now;
   };
@@ -851,7 +856,8 @@ function makeStage() {
   };
   const critOf = (kind) => crits.find(c => c.kind === kind && !c.gone);
   const thing = (n) => n === 'me' ? me.avatar.root.position : n === 'car' ? cars[0]?.g.position : critOf(n)?.g.position || party.get(n)?.av.root.position || props.find(p => p.type === n)?.g.position;
-  const later = (ms, fn) => { timers.push(setTimeout(() => { if (!over && room === homeLot()) try { fn(); } catch (e) { report(e); } }, ms)); };
+  let live = 0; // (things still to happen: s.later timers not yet run)
+  const later = (ms, fn) => { live++; timers.push(setTimeout(() => { live--; if (!over && room === homeLot()) try { fn(); } catch (e) { report(e); } }, ms)); };
   s.later = later;
   s.focus = (w) => { focus = w; };
   s.focusAt = () => (focus ? (focus === 'me' ? me.avatar.root.position.clone() : where(focus)) : null);
@@ -977,14 +983,15 @@ function makeStage() {
     const at = w === 'car' ? null : where(w), host = w === 'car' && cars[0] ? cars[0].g : scene;
     const y = w === 'ceiling' ? 2.3 : w === 'wall' ? 1.5 : w === 'car' ? 2.2 : w === 'far' ? 1.9 : 1.2;
     const f = floater(host, y); if (at) f.o.position.set(at.x, y, at.z);
-    const n = { f, host, next: performance.now() + 400, every, lines };
+    const n = { f, host, next: performance.now() + 400, every: every >= 99999 ? every : Math.max(9000, every * 2.5), lines }; // (now and then, not nonstop)
     noises.push(n);
   };
   s.quiet = () => { for (const n of noises.splice(0)) n.host.remove(n.f.o); };
   s.tick = (dt) => {
     const now = performance.now();
     if (!ended && room !== homeLot()) s.end(0, true);
-    for (const n of noises) { n.f.tick(); if (now > n.next && idle()) { n.next = now + n.every; const l = pickOne(n.lines); turn(l, () => n.f.say(l, readMs(l) + 900)); } }
+    const asking = !$('menu').hidden; // (quiet while you're choosing)
+    for (const n of noises) { n.f.tick(); if (now > n.next && idle() && !asking) { n.next = now + n.every; const l = pickOne(n.lines); turn(l, () => n.f.say(l, readMs(l) + 900), true); } }
     for (const p of props) if (p.shake) p.g.rotation.z = Math.sin(now / 40) * 0.06 * (Math.sin(now / 700) > 0.3 ? 1 : 0);
     for (const c of held) if (c.drive && c.drive.t < 1) {
       const d = c.drive; d.t = Math.min(1, d.t + dt / 2.6); const k = d.t * d.t * (3 - 2 * d.t);
@@ -994,7 +1001,7 @@ function makeStage() {
     for (const c of crits) {
       if (c.gone) continue;
       c.bub.tick(); c.t += dt;
-      if (c.line && !ended && !c.leaving && performance.now() > c.nextSay && idle()) { c.nextSay = performance.now() + 6000 + Math.random() * 3000; turn(c.line, () => c.bub.say(c.line, readMs(c.line) + 900)); } // (till you do something about it)
+      if (c.line && !ended && !c.leaving && performance.now() > c.nextSay && idle() && !asking) { c.nextSay = performance.now() + 15000 + Math.random() * 5000; turn(c.line, () => c.bub.say(c.line, readMs(c.line) + 900), true); } // (till you do something about it)
       const p = c.g.position, to = c.path[0];
       if (to) {
         const v = to.clone().sub(p), dist = v.length(), step = c.speed * dt;
@@ -1004,6 +1011,17 @@ function makeStage() {
         if (c.fly && c.m.wings) for (const [i, w] of c.m.wings.entries()) w.rotation.z = (i ? 1 : -1) * (0.3 + Math.sin(c.t * 30) * 0.9);
       } else if (c.m.head) { c.m.head.rotation.y = Math.sin(c.t * 0.9) * 0.5; if (c.m.tailSegs) c.m.tailSegs[0].rotation.x = 0.6 + Math.sin(c.t * 3) * 0.3; }
     }
+  };
+  /** Nothing left to see: nobody on their way, nobody walking, every line read, nothing still to happen. */
+  s.settled = () => pending <= 0 && live <= 0 && performance.now() >= mainFree && !me.avatar.moving
+    && !crits.some(c => !c.gone && !c.leaving && c.path.length) && ![...party.guests.values()].some(g => g.stage === s && g.av.moving);
+  /** Call `fn` once the scene has played out (settled for a moment, and at least `min` ms on), or after `cap` regardless. */
+  s.whenDone = (fn, min = 1500, cap = 45000) => {
+    const t0 = performance.now(); let calm = 0;
+    const iv = setInterval(() => {
+      const t = performance.now() - t0; calm = s.settled() ? calm + 250 : 0;
+      if ((t >= min && calm >= 1000) || t >= cap) { clearInterval(iv); fn(); }
+    }, 250);
   };
   /** Tidy up in `ms`: whoever's left goes home, the animals run off, the vans drive away. */
   s.end = (ms = 0, now = false) => {
@@ -1031,7 +1049,7 @@ function startEvent(def) {
   const ev = event, b = $('event');
   const show = () => { // (the button, once there's something to see: see makeStage's onReady)
     if (event !== ev || ev.shown) return; ev.shown = true; ev.until = performance.now() + 75000;
-    b.textContent = `${def.icon} ${def.title}`; b.hidden = false; sound.play('ding');
+    b.textContent = `${def.icon} ${def.title}`; b.hidden = false; if (performance.now() - lastSfx > 1500) sound.play('ding'); // (not on top of a knock)
   };
   b.hidden = true;
   if (stage) { stage.end(0); stage = null; }
@@ -1081,7 +1099,7 @@ function chooseEvent(def, c, odds) {
   const gs = event.visit?.gs || null, who = gs?.[0]?.def, st = stage; stage = null;
   closeMenu(); endEvent(); goalEvent('event');
   const won = Math.random() < odds, r = won ? c.win : c.lose;
-  if (st) { st.heard(r?.text); let ms; try { ms = ACTS[def.id].then?.(st, def.choices.indexOf(c), won); } catch (e) { report(e); } st.end(typeof ms === 'number' ? ms : 11000); } // (what you picked, acted out)
+  if (st) { st.heard(r?.text); let ms; try { ms = ACTS[def.id].then?.(st, def.choices.indexOf(c), won); } catch (e) { report(e); } st.whenDone(() => st.end(1500), typeof ms === 'number' ? Math.min(ms, 20000) : 3000); } // (what you picked, acted out: it ends once it's played out, not on a timer)
   if (r.search) { // he has a look round, and you see how it went once he's done
     dunkLooksRound('', (text) => openMenu(`${def.icon} ${def.title}`, [{ icon: '👍', label: 'OK', run: closeMenu }], innerWidth / 2, innerHeight / 2, `${c.icon} ${c.label}\n\n${text}`));
     return;
@@ -1105,7 +1123,7 @@ function chooseEvent(def, c, odds) {
   if (gs) { me.vis.n++; goalEvent('visit'); visitThen(def, r, gs); }
   // how it went stays up until you've read it (after a bit, if it's being acted out: so you see it happen first)
   const card = () => openMenu(`${def.icon} ${def.title}`, [{ icon: '👍', label: 'OK', run: closeMenu }], innerWidth / 2, innerHeight / 2, `${c.icon} ${c.label}\n\n${text}${got ? '\n\n' + got : ''}`);
-  if (st) setTimeout(() => { if ($('menu').hidden) card(); else toast(`${c.icon} ${text}`, 6000); }, 4500); else card();
+  if (st) st.whenDone(() => { if ($('menu').hidden) card(); else toast(`${c.icon} ${text}`, 6000); }, 1500, 30000); else card(); // (once you've seen it happen)
   saveProfile();
 }
 
@@ -1156,7 +1174,7 @@ function visitArrived(v, g) {
   event.waiting = false; event.until = performance.now() + 75000; event.reknock = performance.now() + 35000;
   knock(v, g);
   const b = $('event'); b.textContent = `${v.icon} ${v.title}`; b.hidden = false;
-  toast(`${v.at === 'door' ? '🚪' : v.icon} ${visitText(v.knock, g.def)}`, 5000);
+  minorToast(`${v.at === 'door' ? '🚪' : v.icon} ${visitText(v.knock, g.def)}`, 5000); // (the knock and the button already say someone's here: this is just who, if the screen's clear)
 }
 function knock(v, g) {
   if (v.at === 'door') { sound.play('knock', 0.9); g.av.showBubble(pickOne(['*knock knock*', '*KNOCK KNOCK KNOCK*', 'Coo-ee!', 'Hello? I can see you.', 'I know you\'re in!']), 3000, true); }
@@ -1649,7 +1667,7 @@ function openStash(x, y) {
   const lines = [{ icon: '🚓', text: h > 45 ? 'The police are very interested in you. Lie low.' : 'Police interest', note: `${h}/100` }];
   if (o) lines.push(have >= o.n
     ? { icon: '🌳', text: `Leave ${o.who}'s order in the hedge`, note: `🪙${o.pay}`, run: fillOrder }
-    : { icon: '📱', text: `${o.who} · ${o.n}× ${want.icon} · you have ${have} · ${Math.max(1, Math.ceil((o.until - Date.now()) / 60000))} min`, note: `🪙${o.pay}` });
+    : { icon: '📱', text: `${o.who} · ${o.n}× ${want.icon} · you have ${have} · ${Math.max(1, Math.ceil((o.left ?? (o.until - Date.now())) / 60000))} min`, note: `🪙${o.pay}` });
   if (daveWalk) lines.push({ icon: '🥴', text: "Dave's on his way round" });
   else if (d) lines.push({ icon: '🥴', text: d.at > Date.now() ? `Dave's out selling · back in ${Math.max(1, Math.ceil((d.at - Date.now()) / 60000))} min` : "Dave's done: he'll bring the money when you're home" });
   else if (me.farm.sold >= DAVE_AFTER && good.length) lines.push({ icon: '🥴', text: 'Send Drunk Dave out to sell', note: '›', run: () => openDave(x, y) });
@@ -1691,7 +1709,7 @@ function countSold(n) {
   const news = opened ? `${opened.icon} Word gets around. You can now grow ${opened.name}.` : before < DAVE_AFTER && f.sold >= DAVE_AFTER ? "🥴 Drunk Dave wants a job. He'll sell for you, even while you're away: see your 🎒 stash." : '';
   if (news) setTimeout(() => toast(news, 5500, 'jingle'), 3500);
 }
-let farmAt = 0, nextOrder = performance.now() + 90000;
+let farmAt = 0, orderWait = 300000, orderTick = 0; // orderWait: ms of play till the next order (the first a good while in, not in the rush when you log in)
 /** Every few seconds: sprinklers, texts from customers, and Dave coming back. */
 // ----- weather (see weather.js) -----
 let outFor = 0, feltSpell = -1;
@@ -1745,12 +1763,12 @@ function dunkToDoor(then) {
   const def = NPC_DEFS.get('cop');
   if (!def || party.has('cop') || room !== homeLot()) { then(); return; }
   let done = false; const go = () => { if (!done) { done = true; then(); } };
-  party.call(def, new THREE.Vector3((Math.random() < 0.5 ? -1 : 1) * (W / 2 + 6), 0, H / 2 + 0.3), tileCenter(...doorstep()), (g) => {
+  const g0 = party.call(def, new THREE.Vector3((Math.random() < 0.5 ? -1 : 1) * (W / 2 + 6), 0, H / 2 + 0.3), tileCenter(...doorstep()), (g) => {
     const d = frontDoor(); if (d) g.av.faceTowards(d.center);
     sound.play('knock', 0.9); g.av.showBubble(pickOne(['*KNOCK KNOCK* Police.', "Open up. It's Dunk.", "*knock knock* I can smell you."]), 3500, true);
     go();
   });
-  setTimeout(go, 25000);
+  if (!g0) go(); else setTimeout(go, 60000); // (on once he's knocked: the minute's only if he gets lost on the way)
 }
 /** He says his bit and goes back to the car. */
 function dunkOff(line) {
@@ -1838,10 +1856,14 @@ function farmTick() {
     if (!daveRound((g) => { const cash = pay(); g.av.showBubble(pickOne([`🪙${cash}. Don't count it.`, `Here. 🪙${cash}. I only spent a bit.`, `🪙${cash}! I'm a businessman now.`, `Your money. It's a bit damp. 🪙${cash}`]), 4000, true); }, 'Get your money off Dave')
       && (room !== homeLot() ? false : Date.now() > f.dave.at + 120000)) pay(); // (he couldn't get to you: it comes through the letterbox)
   }
-  if (f.order && Date.now() > f.order.until) { toast(`📱 ${f.order.who}: "Forget it, I bought oregano."`, 4000); f.order = null; saveProfile(); }
-  if (!f.order && f.sold >= 3 && now > nextOrder && !me.work && !document.hidden) {
+  // orders count play time, like events: not while you're offline, minimised or at work
+  const played = orderTick && !document.hidden && !me.work ? Math.min(now - orderTick, 5000) : 0; orderTick = now;
+  if (f.order) f.order.left = (f.order.left ?? (f.order.until - Date.now())) - played;
+  orderWait -= played;
+  if (f.order && f.order.left <= 0) { toast(`📱 ${f.order.who}: "Forget it, I bought oregano."`, 4000); f.order = null; saveProfile(); }
+  if (!f.order && f.sold >= 3 && orderWait <= 0 && !me.work && !document.hidden && !screenBusy() && !cutscene && !event) {
     const o = f.order = newOrder(f.sold, LOCALS.filter(l => l.id !== 'karen').map(l => l.name), f.best), e = EFFECTS[o.fx];
-    nextOrder = now + 240000 + Math.random() * 180000;
+    o.left = ORDER_MS; orderWait = 240000 + Math.random() * 180000;
     sound.play('ding'); toast(`📱 ${o.who}: "${o.n} × anything ${e.name.toLowerCase()} ${e.icon}? ${pickOne(ORDER_LINES)}" 🪙${o.pay}`, 7000);
     saveProfile();
   }
@@ -1851,7 +1873,7 @@ function fillOrder() {
   const from = o ? doing(o.fx) : [];
   if (!o || from.reduce((n, p) => n + me.farm.stash[p.key], 0) < o.n) return;
   let left = o.n; for (const p of from) { const k = Math.min(left, me.farm.stash[p.key]); stashAdd(p.key, -k); if (!(left -= k)) break; } // (the cheapest first)
-  me.farm.order = null; nextOrder = Math.max(nextOrder, performance.now() + 120000);
+  me.farm.order = null; orderWait = Math.max(orderWait, 120000);
   countSold(o.n); goalEvent('order'); setHeat(heat() + o.n);
   addMoney(o.pay, `🌳 Left in the hedge. ${o.who} paid 🪙${o.pay} and took some of the hedge.`);
   saveProfile();
@@ -2336,7 +2358,9 @@ function openSongs(item, x, y) {
     doObjectAction(item, { id: 'pubsing', label: s.name, icon: '🎤', anim: 'chat', dur: 17, gain: { fun: 3, social: 2 }, skill: { charisma: 0.08 },
       open: (loc, def) => {
         me.avatar.targetYaw = 0; sendPose(); // face the room
-        s.lines.forEach((l, n) => setTimeout(() => { if (me.action?.def === def) think(l, 3800); }, 600 + n * 4100));
+        // lyrics keep time with the song: each one straight on, up till the next (not queued up behind the last, still going after you've stopped)
+        const sing = (l) => { const av = me.avatar, now = performance.now(); av.bubbleQueue.length = 0; av.readUntil = 0; av.showBubble(l, 3800, true); av.bubbleUntil = av.readUntil = now + 3900; net.send('think', { text: l }); };
+        s.lines.forEach((l, n) => setTimeout(() => { if (me.action?.def === def) sing(l); }, 600 + n * 4100));
         setTimeout(() => { if (me.action?.def === def) for (const g of party.guests.values()) if (g.state === 'act') { g.until = performance.now() + 9000; g.av.faceTowards(me.avatar.root.position); g.av.anim = pickOne(['dance', 'idle', 'cry', 'dance']); } }, 6000);
       },
       done: () => {
@@ -2417,7 +2441,7 @@ function playDarts(loc, def) {
       gameOff(false);
       if (left) { live = true; return; }
       const theirs = [0, 0, 0].reduce(n => n + dart(Math.random() * 0.6), 0), won = mine > theirs, draw = mine === theirs;
-      if (won) addMoney(DART_BET * 2, null, true); else if (draw) addMoney(DART_BET, null, true);
+      if (won) addMoney(DART_BET * 2, null, true); else if (draw) addMoney(DART_BET, null, true); if (won || draw) sound.play('coin');
       sound.play(won ? 'jingle' : 'grumble');
       $('gameMsg').textContent = `You: ${mine}. ${name}: ${theirs}. ${won ? `You win 🪙${DART_BET}!` : draw ? 'A draw. Awkward.' : 'They did a little dance.'}`;
       if (rival && party.get(rival.def.id) === rival && rival.state === 'act') { rival.av.anim = won ? 'cry' : 'dance'; bumpNpc(rival.def, { f: 1 }); }
@@ -2616,7 +2640,7 @@ function guestAction(id, kind, key = '') {
 function addMoney(n, msg, fromGoal = false) {
   me.money = Math.max(0, Math.round(me.money + n));
   if (n > 0 && !fromGoal) goalEvent('earn', n);
-  if (n) sound.play(n > 0 ? 'coin' : 'cash');
+  if (n && !fromGoal) sound.play(n > 0 ? 'coin' : 'cash'); // (a trophy or goal paying out: its own toast has the sound)
   renderMoney(n);
   if (msg) toast(msg, 2800);
 }
@@ -2738,8 +2762,7 @@ function finishRepair(item, d) {
   if (!pay(d.cost, d.parts ? d.parts[0].toUpperCase() + d.parts.slice(1) : 'The parts')) return;
   if (def.mend) for (const it of mendGroup(item)) commitBuild({ op: 'del', uid: it.uid, l: it.l || 0 }); // (the house's own damage: fixed, it's gone)
   else commitBuild({ op: 'put', item: { uid: item.uid, type: def.fixTo, x: item.x, z: item.z, face: item.face, ...(item.h ? { h: item.h } : {}) } });
-  goalEvent('repaired');
-  sound.play('jingle');
+  goalEvent('repaired'); // (no jingle on top: paying for the parts already went 'cash')
   minorToast(Array.isArray(d.fixed) ? `${d.icon || '🔧'} ${pickOne(d.fixed)}` // (several: mostly short, now and then a joke)
     : `🔧 Fixed! ${d.fixed || `The ${def.name.toLowerCase()} is now a working ${CATALOG[def.fixTo]?.name.toLowerCase()}.`}`, 3500);
   checkFlipDone();
@@ -2830,7 +2853,7 @@ function buyHouse(L) {
 /** The 👉 first steps for new players (steps.js). Off for now: people said the start was too much at once. */
 const FIRST_STEPS = false;
 /** Hide the HUD for the first-day drop-off (no fade out: it's gone before anyone sees it), and bring it back in. */
-function introHud(on) { document.body.classList.toggle('intro', on); }
+function introHud(on) { document.body.classList.toggle('intro', on); if (!on) nextQuip = Math.max(nextQuip, performance.now() + 180000); } // (the first idle thought a good while after the intro)
 /** Do `then` once `cond()` is true (checked every so often), or after `max` ms whatever happens (somebody got stuck). For
  *  scenes that go by what's happened (they're there, they've said it) rather than by a stopwatch. */
 function when(cond, then, max = 60000) {
@@ -2940,7 +2963,9 @@ function bagBeside(x, z) {
 }
 /** A tile you come in through (open to outside on some side). */
 const inTheWay = (x, z) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([ax, az]) => !world.wallBetween(x, z, x + ax, z + az) && !world.isIndoor(x + ax, z + az, 0));
+let homeOnce = 0; // (the first time home after launching: no "Home sweet home" on every launch)
 function welcomeHome() {
+  const firstHome = !homeOnce++;
   if (!me.traits.length) { // (a few minutes in, once you're playing: not on top of the first day)
     const nag = () => { if (me.traits.length) return; if (cutscene || !$('noticePanel').hidden || document.body.classList.contains('intro')) { setTimeout(nag, 30000); return; } toast('🧠 You have no personality. Pick one under ☰, the first three traits are free.', 6000); };
     setTimeout(nag, 180000);
@@ -2951,7 +2976,7 @@ function welcomeHome() {
   const th = THEMES[world.meta?.theme];
   if (!th || room !== homeLot()) return;
   const t = todo(world.getLayout());
-  if (t.done) { toast(`🏡 Home sweet home. It's fixed up and worth 🪙${houseValue(world.getLayout()).toLocaleString()}.`, 4000); return; }
+  if (t.done) { if (firstHome) return; toast(`🏡 Home sweet home. It's fixed up and worth 🪙${houseValue(world.getLayout()).toLocaleString()}.`, 4000); return; }
   const id = `${world.meta.theme}:${world.meta.seed}:${world.meta.flips || 0}`; // each house gets the speech once, the first time you walk in
   if (me.welcomed === id) return;
   const firstEver = !me.welcomed && me.step === 0; // (your very first house: how you ended up here)
@@ -3530,6 +3555,7 @@ function idleThought() {
 }
 function maybeQuip() {
   if (performance.now() < nextQuip || creatorOpen || me.work) return;
+  if (cutscene || event || stage || build.active || screenBusy() || !$('mapPanel').hidden || document.body.classList.contains('intro')) { nextQuip = performance.now() + 30000; return; } // (not over something else: in a bit)
   nextQuip = performance.now() + 120000 + Math.random() * 140000; // (every 2 to 4 minutes: they were a bit much)
   if (!me.avatar.moving && performance.now() > me.avatar.bubbleUntil && mayBark()) think(idleThought());
 }
@@ -3537,7 +3563,7 @@ function maybeQuip() {
 // ----- free will: when you leave them alone, they look after themselves -----
 let lastInput = performance.now();
 for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, () => { lastInput = performance.now(); }, { passive: true, capture: true });
-const IDLE_BEFORE_FREE_WILL = 15000;
+const IDLE_BEFORE_FREE_WILL = 35000; // (left alone a while: not the moment you stop to read something)
 function bestObjectFor(key) {
   const p = me.avatar.root.position, all = [];
   for (const item of world.items.values()) for (const def of item.actions) {
@@ -3552,7 +3578,7 @@ function bestObjectFor(key) {
 }
 function freeWill() {
   if (!me.autonomy || creatorOpen || cutscene || build.active || me.work || me.action || me.avatar.moving || queue.length) return;
-  if (!$('menu').hidden || !$('mePanel').hidden || !$('setPanel').hidden) return;
+  if (screenBusy() || !$('mapPanel').hidden || event?.open) return; // (reading something: they wait for you)
   if (performance.now() - lastInput < IDLE_BEFORE_FREE_WILL) return;
   const order = NEEDS.map(n => [n.key, me.needs[n.key]]).sort((a, b) => a[1] - b[1]);
   for (const [key, v] of order) {
@@ -4157,6 +4183,8 @@ const PET_ACTS = {
   watch: { id: 'hamsterwatch', label: 'Watch it go nowhere', icon: '🐹', anim: 'idle', dur: 8, gain: { fun: 3 } },
 };
 const RUDE_WORDS = ['BUM', 'KNICKERS', 'Your nan!', 'Wet fart!', 'Sod off, Karen!', 'Where are my trousers?', 'Pants on fire!', 'Show us your bits!'];
+/** A comment while you're doing something with a pet: partway through (before it's over, short ones too), and only if you still are. */
+function petLine(def, line, ms) { setTimeout(() => { if (me.action?.def === def) think(line()); }, Math.min(ms, (def.dur || 10) * 400)); }
 function openPetMenu(p, x, y) {
   const napping = p.state === 'nap', hungry = p.hunger > 60 ? ' (hungry)' : '';
   const go = (icon, label, kind) => ({ icon, label, run: () => enqueue(icon, label, () => petAction(p, kind)) });
@@ -4209,19 +4237,19 @@ function petAction(p, kind) {
       else if (p.species === 'dog') think(pickOne(['He IS a good boy. The best boy.', 'Unconditional love. Never had it before.', "He'd die for me. He'd also eat a sock.", 'Better than people.']));
     } else if (kind === 'stare') {
       startAction(PET_ACTS.stare, null, at);
-      setTimeout(() => think(pickOne(['It blinked first. I win.', 'We understand each other.', "It's plotting something.", "It knows about {thing}."])), 6000);
+      petLine(PET_ACTS.stare, () => pickOne(['It blinked first. I win.', 'We understand each other.', "It's plotting something.", "It knows about {thing}."]), 6000);
     } else if (kind === 'fetch') {
       startAction(PET_ACTS.fetch, null, at);
-      setTimeout(() => think(pickOne(["He brought back a different ball. Whose ball is this?", 'Again! AGAIN!', 'He came back with a pigeon.', "He didn't bring it back. He's just looking at me."])), 4000);
+      petLine(PET_ACTS.fetch, () => pickOne(["He brought back a different ball. Whose ball is this?", 'Again! AGAIN!', 'He came back with a pigeon.', "He didn't bring it back. He's just looking at me."]), 4000);
     } else if (kind === 'lick') {
       startAction(PET_ACTS.lick, null, at);
-      setTimeout(() => think(pickOne(["I know where that tongue's been.", 'Bit of slobber in my ear.', 'Like a wet hug.'])), 3000);
+      petLine(PET_ACTS.lick, () => pickOne(["I know where that tongue's been.", 'Bit of slobber in my ear.', 'Like a wet hug.']), 3000);
     } else if (kind === 'feed') {
       startAction(PET_ACTS.feed, null, at);
-      setTimeout(() => think(pickOne(['It took the whole chicken carcass. And my hand, nearly.', 'We are the same, this raccoon and me.', 'It ate a nappy. Fair enough.'])), 3000);
+      petLine(PET_ACTS.feed, () => pickOne(['It took the whole chicken carcass. And my hand, nearly.', 'We are the same, this raccoon and me.', 'It ate a nappy. Fair enough.']), 3000);
     } else if (kind === 'shoo') {
       startAction(PET_ACTS.shoo, null, at);
-      setTimeout(() => think(pickOne(["It's back. It's always back.", 'It looked offended. It lives in a bin.', "It'll remember this."])), 3000);
+      petLine(PET_ACTS.shoo, () => pickOne(["It's back. It's always back.", 'It looked offended. It lives in a bin.', "It'll remember this."]), 3000);
     } else if (kind === 'teach') {
       const w = word;
       startAction(PET_ACTS.teach, null, at); me.avatar.showBubble(`Say "${w}"!`, 3000, true);
@@ -4394,13 +4422,15 @@ function tipAt(el, title, text) {
   clearTimeout(tipTimer); tipTimer = setTimeout(() => { tip.hidden = true; tipFor = null; }, 5000);
 }
 addEventListener('pointerdown', (e) => { if (!$('tip').hidden && !tipFor?.contains(e.target)) { $('tip').hidden = true; tipFor = null; } }, { capture: true });
+let lastNeedWarn = 0;
 function renderNeeds() {
   for (const n of NEEDS) {
     const v = me.needs[n.key];
     const f = needBars[n.key];
     f.style.width = v + '%';
     f.style.background = v > 60 ? '#5cc46a' : v > 30 ? '#f3b33d' : '#e5533d';
-    if (v < 15 && !me.warned[n.key]) { me.warned[n.key] = true; toast(n.icon + ' ' + n.low, 4000); if (!creatorOpen) think(pickOne(NEED_THOUGHTS[n.key])); }
+    // getting desperate: they say so (the bar pulses, and tapping it says what to do). One at a time, and not mid-build
+    if (v < 15 && !me.warned[n.key] && !build.active && !creatorOpen && !cutscene && performance.now() - lastNeedWarn > 60000) { me.warned[n.key] = true; lastNeedWarn = performance.now(); think(pickOne(NEED_THOUGHTS[n.key])); }
     if (v > 30) me.warned[n.key] = false;
   }
   const avg = moodScore();
@@ -4468,9 +4498,9 @@ function toast(msg, ms = 2200, snd = 'pop', minor = false) {
   // a minor one ("Done.", a joke about what you found): now or never. Not worth waiting in line for, so it's dropped if
   // anything else is up or waiting, and anything that matters cuts it short
   if (minor && (toastOn || toastQ.length || screenBusy() || performance.now() < toastGapUntil)) return;
-  if (!minor && toastOn?.minor) { clearTimeout(toastTimer); $('toast').classList.remove('show'); toastOn = null; toastGapUntil = performance.now() + 250; }
-  ms = Math.min(15000, Math.max(ms, (minor ? 2500 : 4000) + String(msg).split(/\s+/).length * 400)); // (a bit longer, and time to read each word)
-  const t = { msg, ms, snd, tap, minor };
+  if (!minor && toastOn?.minor) toastOn.ms = Math.min(toastOn.ms, Math.max(1500, performance.now() - toastOn.at)); // (it gets cut short, but not before you've seen it)
+  ms = Math.min(minor ? 6000 : 8000, Math.max(ms, (minor ? 2000 : 2500) + String(msg).split(/\s+/).length * 250)); // (time to read each word, not much more)
+  const t = { msg, ms, snd, tap, minor, born: performance.now() };
   if (tap) toastQ.unshift(t); else toastQ.push(t);
   while (toastQ.length > 6) toastQ.splice(toastQ.findIndex(x => !x.tap), 1); // (old news drops off)
   pumpToast();
@@ -4479,16 +4509,20 @@ function pumpToast() {
   clearTimeout(toastTimer);
   if (toastOn) { toastTimer = setTimeout(endToast, Math.max(0, toastOn.at + toastOn.ms - performance.now())); return; }
   if (!toastQ.length) return;
-  const now = performance.now(), i = toastQ.findIndex(t => t.tap || !screenBusy());
+  const now = performance.now();
+  if (document.hidden || document.body.classList.contains('intro')) { toastTimer = setTimeout(pumpToast, 500); return; } // (nobody's looking, or the intro's on: they wait)
+  for (let k = toastQ.length - 1; k >= 0; k--) if (!toastQ[k].tap && now - toastQ[k].born > 20000 && !/^(🏆|🎯|🧾|🔌|⚠️)/u.test(toastQ[k].msg)) toastQ.splice(k, 1); // (old news: gone. Trophies, goals, bills and warnings wait)
+  if (!toastQ.length) return;
+  const i = toastQ.findIndex(t => t.tap || !screenBusy());
   if (now < toastGapUntil || i < 0) { toastTimer = setTimeout(pumpToast, i < 0 ? 400 : toastGapUntil - now + 10); return; }
   const t = toastOn = toastQ.splice(i, 1)[0]; t.at = now;
-  sound.play(t.snd, t.snd === 'pop' ? 0.6 : 1);
+  if (t.snd !== 'pop' || performance.now() - lastSfx > 500) sound.play(t.snd, t.snd === 'pop' ? 0.6 : 1); // (one sound a moment: no pop on top of a coin, a knock, a ding)
   const el = $('toast'); el.textContent = t.msg; el.classList.add('show');
   toastTimer = setTimeout(endToast, t.ms);
 }
 function endToast() {
-  $('toast').classList.remove('show'); toastOn = null;
-  toastGapUntil = performance.now() + TOAST_GAP;
+  $('toast').classList.remove('show'); const was = toastOn; toastOn = null;
+  toastGapUntil = performance.now() + (was?.minor && toastQ.length ? 300 : TOAST_GAP); // (a minor one cut short: straight on to what matters)
   pumpToast();
 }
 
@@ -5483,8 +5517,9 @@ $('creatorForm').addEventListener('submit', (e) => {
     startNetwork();
     Promise.resolve(loadHouse()).finally(() => requestAnimationFrame(splashDone)); // (gone once the house is there)
     cloudSave();
-    toast(`Welcome to the neighborhood, ${name}!`, 3000);
-    setTimeout(maybeNudge, 120000); // (once they've had a look round: put it on your Home Screen?)
+    // (no "Welcome to the neighborhood" every launch: new players get Officer Dunk, everyone else knows where they are)
+    const nudge = () => { if (cutscene || screenBusy() || event || build.active || document.body.classList.contains('intro')) { setTimeout(nudge, 30000); return; } maybeNudge(); };
+    setTimeout(nudge, 600000); // (once they've played a while, and when nothing else is up: put it on your Home Screen?)
   } else {
     net.retrack();
     if (me.action?.def.outfit) stopAction();
@@ -6205,7 +6240,7 @@ function frame(now = performance.now()) {
   pointer.update(t);
   avatarSounds(me.avatar, 'me', dt);
   simTick();
-  petCtx.hour = clock.hour; petCtx.strangers = [...neighbors.roots, ...party.roots].map(r => r.position);
+  petCtx.hour = clock.hour; petCtx.strangers = neighbors.roots.map(r => r.position); // (people passing: not your own guests)
   const people = [me.avatar, ...[...remotes.values()].map(r => r.avatar)].filter(a => a.root.visible && a.anim !== 'away');
   petCtx.people = people.filter(a => a.root.position.y < 1); // (pets don't do stairs)
   world.onLevel(0, () => { for (const p of allPets()) if (p.walker) p.update(dt, me.avatar.root.visible && myLevel() === 0 ? me.avatar : null, petCtx); });
@@ -6314,5 +6349,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else splashDone();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { get leader() { return simLeader; }, raidNow: () => dunkToDoor(() => startEvent(RAID)), toast, skillUp, livesHere, goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, get eventWait() { return eventWait; }, set eventWait(v) { eventWait = v; }, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, startVisit, visitContext, openRound, goRound, get event() { return event; }, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, pets, openPetMenu, petsState, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick, moveIn, moveOut, rentTick, checkLodger, evict, get lodger() { return lodger; } }; // handy for debugging in the console
+window.__game = { get leader() { return simLeader; }, raidNow: () => dunkToDoor(() => startEvent(RAID)), toast, skillUp, livesHere, goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { orderWait = 0; farmAt = 0; }, eventTick, get eventWait() { return eventWait; }, set eventWait(v) { eventWait = v; }, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, startVisit, visitContext, openRound, goRound, get event() { return event; }, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, pets, openPetMenu, petsState, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick, moveIn, moveOut, rentTick, checkLodger, evict, get lodger() { return lodger; } }; // handy for debugging in the console
 frame();

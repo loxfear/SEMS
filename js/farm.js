@@ -146,7 +146,7 @@ export function sanitizeFarm(f) {
   out.poo = Math.floor(num(f.poo, POO_MAX));
   out.heat = num(f.heat, 100); out.at = num(f.at, Date.now()) || Date.now(); out.sold = Math.floor(num(f.sold, 1e6)); out.day = Math.floor(num(f.day, 1e6));
   const o = f.order, d = f.dave;
-  if (o && typeof o.fx === 'string' && Object.hasOwn(EFFECTS, o.fx) && typeof o.who === 'string' && o.until > Date.now()) out.order = { who: o.who.slice(0, 24), fx: o.fx, n: Math.floor(num(o.n, 4)) || 1, pay: Math.floor(num(o.pay, 3000)), until: Math.min(+o.until, Date.now() + ORDER_MS) };
+  if (o && typeof o.fx === 'string' && Object.hasOwn(EFFECTS, o.fx) && typeof o.who === 'string' && (o.left > 0 || o.until > Date.now())) out.order = { who: o.who.slice(0, 24), fx: o.fx, n: Math.floor(num(o.n, 4)) || 1, pay: Math.floor(num(o.pay, 3000)), until: Math.min(+o.until || 0, Date.now() + ORDER_MS), left: o.left > 0 ? Math.min(+o.left, ORDER_MS) : Math.min(+o.until - Date.now(), ORDER_MS) }; // (left: ms of play the customer still waits)
   if (d && product(d.key) && d.n > 0) out.dave = { key: d.key, n: Math.floor(num(d.n, DAVE_MAX)) || 1, at: Math.min(num(d.at, 1e15), Date.now() + DAVE_MS) };
   if (Array.isArray(f.best)) out.best = [...new Set(f.best)].filter(k => typeof k === 'string' && Object.hasOwn(EFFECTS, k));
   if (Array.isArray(f.book)) out.book = [...new Set(f.book)].filter(k => product(k)?.mixed).slice(-60);

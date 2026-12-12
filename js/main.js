@@ -580,7 +580,7 @@ function startAction(def, loc, faceTarget) {
   const standPos = a.root.position.clone();
   // now and then a comment on what you're doing, partway through (long or open-ended actions: after 3-9 s)
   const span = def.dur ? def.dur : 12;
-  me.action = { def, loc, t: 0, standPos, quipAt: ACTION_THOUGHTS[def.id] && Math.random() < 0.7 ? Math.min(span * (0.25 + Math.random() * 0.35), 3 + Math.random() * 6) : Infinity };
+  me.action = { def, loc, t: 0, standPos, quipAt: ACTION_THOUGHTS[def.id] && Math.random() < 0.35 ? Math.min(span * (0.25 + Math.random() * 0.35), 3 + Math.random() * 6) : Infinity };
   if (def.seat && loc?.seat) {
     const seat = loc.seats ? seatFor(loc, a) : loc.seat;
     a.setPose(seat.pos, seat.yaw, def.anim === 'sit' && seat.lounge ? 'lounge' : def.anim, def.id, def.icon);
@@ -624,7 +624,7 @@ function updateAction(dt) {
   if (d.earn) act.earned = (act.earned || 0) + (d.earn.base + d.earn.per * skillLevel(me.skills, d.earn.skill)) * dt;
   if (act.t >= act.quipAt) {
     act.quipAt = Infinity;
-    if (performance.now() > me.avatar.bubbleUntil && mayBark(12000)) think(pickOne(ACTION_THOUGHTS[d.id]));
+    if (performance.now() > me.avatar.bubbleUntil && mayBark(24000)) think(pickOne(ACTION_THOUGHTS[d.id]));
   }
   if (d.outfit || d.jobs || d.game) return; // these end when their panel (or game) closes
   if (d.dur) setActionProgress(act.t / d.dur);
@@ -3430,11 +3430,11 @@ function think(text, ms = 4500) {
   me.avatar.showBubble(text, ms, true);
   net.send('think', { text });
 }
-let nextQuip = performance.now() + 60000;
+let nextQuip = performance.now() + 120000;
 // Unprompted chatter (idle thoughts, free will muttering, passers-by) shares one cooldown, so the street
 // isn't a wall of bubbles. Replies to something you did don't count and always show.
 let lastBark = -Infinity;
-function mayBark(gap = 30000) {
+function mayBark(gap = 60000) {
   if (performance.now() - lastBark < gap) return false;
   lastBark = performance.now(); return true;
 }
@@ -3446,7 +3446,7 @@ function idleThought() {
 }
 function maybeQuip() {
   if (performance.now() < nextQuip || creatorOpen || me.work) return;
-  nextQuip = performance.now() + 60000 + Math.random() * 70000;
+  nextQuip = performance.now() + 120000 + Math.random() * 140000; // (every 2 to 4 minutes: they were a bit much)
   if (!me.avatar.moving && performance.now() > me.avatar.bubbleUntil && mayBark()) think(idleThought());
 }
 

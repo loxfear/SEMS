@@ -69,6 +69,7 @@ export const TURNS = {
 };
 export const MAX_ADDS = 4;  // mix-ins per product (so up to five effects)
 export const MIX_MAX = 6;   // doses per batch
+export const BIG_MAX = 60;  // doses per run of the industrial mixer (a mix-in goes a batch of MIX_MAX doses: so 10 of each)
 export const ORDER_MS = 24 * 60000;  // how long a customer waits for an order: one game day
 export const DAVE_AFTER = 15, DAVE_MAX = 10, DAVE_MS = 10 * 60000, DAVE_CUT = 0.3; // Drunk Dave sells for you, even while you're not playing
 

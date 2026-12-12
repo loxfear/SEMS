@@ -41,11 +41,11 @@ import { TIERS, jobGame } from './jobtiers.js';
 import { TROPHIES, trophyTitle, sanitizeTrophies, countTrophies } from './trophies.js';
 import { STEPS, sanitizeStep } from './steps.js';
 import { Pointer } from './pointer.js';
-import { CROPS, MIXERS, ADDS, EFFECTS, MAX_ADDS, MIX_MAX, POO_MAX, DEAL_MAX, product, fxIcons, nameIdeas, useNames, sanitizeFarm, grown, thirsty, watered, RAID, DEAL_LINES, newOrder, ORDER_LINES, ORDER_MS, DAVE_AFTER, DAVE_MAX, DAVE_MS, DAVE_CUT } from './farm.js';
+import { CROPS, MIXERS, ADDS, EFFECTS, MAX_ADDS, MIX_MAX, BIG_MAX, POO_MAX, DEAL_MAX, product, fxIcons, nameIdeas, useNames, sanitizeFarm, grown, thirsty, watered, RAID, DEAL_LINES, newOrder, ORDER_LINES, ORDER_MS, DAVE_AFTER, DAVE_MAX, DAVE_MS, DAVE_CUT } from './farm.js';
 import { smellReport, sameRoomHas, search as dunkLooks } from './grow.js';
 import { SPIRITS, GRADES, FERMENT_MS, STILL_MS, BOIL_MS, CASK_MAX, SHEILA_DAY, BOTTLE_MAX, gradeAt, nextGradeIn, bottle, bottleKey, untilText, sanitizeStill,
   CUSTOMS, CUSTOMS_VISIT, BOIL_LINES, SHEILA_SAYS, BOTTLE_ASKS, BOTTLE_VISIT } from './still.js';
-import { plantGame, harvestGame, waterGame, mixGame, seriesGame, runFarmGame } from './farmgames.js';
+import { plantGame, harvestGame, waterGame, mixGame, bigMixGame, seriesGame, runFarmGame } from './farmgames.js';
 import { LEAVINGS, LEFT_MAX, SNITCH, SNITCH_LINES } from './doorstep.js';
 import { pushState, enablePush, disablePush, refreshPush, notifyAway } from './push.js';
 import { canInstall, openInstall, maybeNudge, onSaveKey } from './install.js';
@@ -1471,7 +1471,7 @@ function unwrap(g) {
 }
 
 // ----- growing, mixing and selling (see farm.js) -----
-for (const [id, icon] of Object.entries({ farmplant: '🌱', farmwater: '💧', farmpick: '🧺', farmpull: '🗑️', farmmix: '⚗️', farmtake: '🌈', npcdeal: '🤝' })) ACTION_ICONS[id] = icon;
+for (const [id, icon] of Object.entries({ farmplant: '🌱', farmwater: '💧', farmpick: '🧺', farmpull: '🗑️', farmmix: '⚗️', farmbig: '🏭', farmtake: '🌈', npcdeal: '🤝' })) ACTION_ICONS[id] = icon;
 const heat = () => Math.max(0, me.farm.heat - (Date.now() - me.farm.at) / 60000 * 1.2); // they lose interest in the end
 function setHeat(v) { me.farm.heat = Math.max(0, Math.min(100, v)); me.farm.at = Date.now(); }
 const setPlant = (it, g) => commitBuild({ op: 'put', item: { uid: it.uid, type: it.type, x: it.x, z: it.z, face: it.face, l: it.l || 0, g, ...(it.h ? { h: it.h } : {}) } });
@@ -1658,6 +1658,73 @@ function mix(key, add, quick, then) {
   });
 }
 const mixColor = (x, y) => { const p = (c) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); const A = p(x), B = p(y); return '#' + A.map((v, i) => Math.round((v + B[i]) / 2).toString(16).padStart(2, '0')).join(''); };
+// ----- the industrial mixer: up to BIG_MAX doses at once, and a whole recipe in one go -----
+/** How much of `key` it can take with `adds` stirred in, and what that costs: each mix-in does a batch of MIX_MAX doses. */
+function bigBatch(key, adds) {
+  let n = Math.min(BIG_MAX, me.farm.stash[key] || 0);
+  const need = {}; for (const k of adds) if (ADDS[k].grown) need[k] = (need[k] || 0) + 1;
+  let short = null;
+  for (const [k, c] of Object.entries(need)) { const can = Math.floor(haveAdd(k) / c) * MIX_MAX; if (can < n) { n = can; if (!n) short = k; } }
+  const units = Math.ceil(n / MIX_MAX), cost = adds.reduce((s, k) => s + (ADDS[k].grown ? 0 : ADDS[k].cost * units), 0);
+  return { n, units, cost, need, short };
+}
+function openBigMixer(x, y) {
+  const book = me.farm.book.map(product).filter(p => p && me.farm.stash[p.key.split('+')[0]]).sort((a, b) => b.price - a.price);
+  const list = mixable();
+  const recipes = book.map(p => { const b = bigBatch(p.cropKey, p.adds); return {
+    icon: p.icon, label: b.n ? `${p.name} · ${b.n} doses${b.cost ? ` · 🪙${b.cost}` : ''}` : `${p.name}: out of ${ADDS[b.short]?.name.toLowerCase() || 'something'}`,
+    note: `${fxIcons(p.fx)} 🪙${p.price}`, run: () => b.n ? bigMenu(p.cropKey, p.adds, x, y) : closeMenu() }; });
+  const stir = list.length ? [{ icon: '⚗️', label: 'Stir one thing in', note: '›', run: () => openMenu('Into the mixer', list.map(p => ({ icon: p.icon, label: `${p.name} × ${me.farm.stash[p.key]}`, note: fxIcons(p.fx), run: () => {
+    const can = Object.entries(ADDS).filter(([k, a]) => !a.grown || haveAdd(k)), known = new Set(me.farm.book);
+    openMenu(`${Math.min(BIG_MAX, me.farm.stash[p.key])} × ${p.name} and...`, can.map(([k, a]) => { const out = product(`${p.key}+${k}`), b = bigBatch(p.key, [k]);
+      return { icon: a.icon, label: `${a.name}${a.grown ? ` (you have ${haveAdd(k)}, ${MIX_MAX} doses each)` : ` · 🪙${b.cost}`}`, note: known.has(out.key) ? `→ ${fxIcons(out.fx)} 🪙${out.price}` : `${EFFECTS[a.fx].icon} + ?`, run: () => bigRun(p.key, [k]) }; }), x, y, `In it now: ${fxLine(p)}`);
+  } })), x, y) }] : [];
+  if (!recipes.length && !stir.length) { openMenu('Industrial mixer', [{ icon: '🌱', label: 'Nothing to mix. Grow something interesting first', run: closeMenu }], x, y); return; }
+  openMenu('🏭 Industrial mixer', [...recipes, ...stir], x, y, `Runs a whole recipe at once, up to ${BIG_MAX} doses. Bought bits cost the same per ${MIX_MAX} doses as at the table; grown ones go one per ${MIX_MAX}.`);
+}
+function bigMenu(key, adds, x, y) {
+  const out = product([key, ...adds].join('+')), b = bigBatch(key, adds);
+  openMenu(out.name, [
+    { icon: '🏭', label: `Run it: ${b.n} doses`, note: 'by hand', run: () => bigRun(key, adds) },
+    { icon: '⏩', label: 'Run it, and go make a cup of tea', run: () => bigRun(key, adds, true) },
+  ], x, y, `${recipe(out)}\n${fxLine(out)} · 🪙${out.price} a dose${b.cost ? `\nBits: 🪙${b.cost}` : ''}`);
+}
+/** Put up to BIG_MAX of `key` through the mixer with every one of `adds` in it. `quick`: no doing it by hand (and no bonus). */
+function bigRun(key, adds, quick) {
+  closeMenu();
+  const out = product([key, ...adds].join('+')); if (!out) return;
+  const b0 = bigBatch(key, adds);
+  if (!b0.n) { toast(b0.short ? `${ADDS[b0.short].icon} You're out of ${ADDS[b0.short].name.toLowerCase()}. ${ADDS[b0.short].poo ? 'Feed the cat and wait.' : 'Grow some more.'}` : 'Nothing to put in it.', 3000); return; }
+  if (me.money < b0.cost) { toast(`The bits for that cost 🪙${b0.cost}. You have 🪙${me.money}.`, 3000); return; }
+  enqueue('🏭', 'Run the mixer', () => {
+    const mixer = world.nearestOfType('bigmixer', me.avatar.root.position, Infinity); if (!mixer) return;
+    const from = product(key), b = bigBatch(key, adds); if (!b.n) return;
+    const def = { id: 'farmbig', label: 'Running the industrial mixer', icon: '🏭', anim: 'use', dur: quick ? 10 : 6, gain: { fun: 1 }, skill: { logic: 0.08, handy: 0.05 }, game: !quick };
+    const finish = (clean) => {
+      if (!quick && me.action?.def === def) stopAction();
+      const now = bigBatch(key, adds); if (!now.n) return;
+      if (now.cost && !pay(now.cost, 'That')) return;
+      for (const [k, c] of Object.entries(now.need)) for (let i = 0; i < c * now.units; i++) useAdd(k);
+      const made = now.n + (clean ? Math.ceil(now.n / 10) : 0), first = !me.farm.book.includes(out.key);
+      stashAdd(key, -now.n); stashAdd(out.key, made);
+      const fx = new Set(); for (let i = 1; i <= adds.length; i++) product([key, ...adds.slice(0, i)].join('+')).fx.forEach(e => fx.add(e));
+      const found = [...fx].filter(e => !me.farm.best.includes(e));
+      for (const e of found) { me.farm.best.push(e); goalEvent('bestmix'); }
+      if (first) me.farm.book.push(out.key);
+      sound.play(found.length ? 'jingle' : 'ding');
+      toast(`${out.icon} ${made} × ${out.name}${clean ? ` (+${made - now.n} for a smooth run)` : ''}. ${fxIcons(out.fx)} 🪙${out.price} each.${found.length ? ` New: ${found.map(e => EFFECTS[e].icon + ' ' + EFFECTS[e].name).join(', ')}!` : ''}`, 5000);
+      saveProfile();
+      if (first) setTimeout(() => nameIt(out.key, innerWidth / 2, innerHeight * 0.55), 900);
+    };
+    if (quick) def.done = () => finish(null);
+    else {
+      const steps = [{ name: from.mixed ? from.name : from.crop.name, icon: from.icon, color: from.crop.fruit }, ...adds.map(k => ({ name: ADDS[k].name, icon: ADDS[k].icon, color: ADDS[k].color }))];
+      const blend = adds.reduce((col, k) => mixColor(col, ADDS[k].color), from.crop.fruit);
+      def.open = () => playFarmGame(`🏭 ${b.n} × ${out.name}`, bigMixGame, { n: b.n, packs: Math.min(6, Math.ceil(b.n / 10)), steps, from: from.crop.fruit, blend }, finish);
+    }
+    doObjectAction(mixer, def);
+  });
+}
 /** Everything in the stash that does `fx` (an order wants something that does that). */
 const doing = (fx) => Object.keys(me.farm.stash).map(product).filter(p => !p.legal && p.fx.includes(fx)).sort((a, b) => a.price - b.price);
 function openStash(x, y) {
@@ -4121,6 +4188,7 @@ function openObjectMenu(item, x, y) {
   if (here && staff && (item.type === here.staff.till || (item.type === 'bar' && here.staff.till === 'bartaps'))) return openShop(here, item, x, y);
   if (item.def.grow) return openPlantMenu(item, x, y);
   if (item.type === 'mixtable') return openMixMenu(x, y);
+  if (item.type === 'bigmixer') return openBigMixer(x, y);
   if (item.type === 'mashtub') return openMash(item, x, y);
   if (item.type === 'still') return openStill(item, x, y);
   if (item.type === 'cask') return openCask(item, x, y);
@@ -6349,5 +6417,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else splashDone();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { get leader() { return simLeader; }, raidNow: () => dunkToDoor(() => startEvent(RAID)), toast, skillUp, livesHere, goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { orderWait = 0; farmAt = 0; }, eventTick, get eventWait() { return eventWait; }, set eventWait(v) { eventWait = v; }, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, startVisit, visitContext, openRound, goRound, get event() { return event; }, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, pets, openPetMenu, petsState, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick, moveIn, moveOut, rentTick, checkLodger, evict, get lodger() { return lodger; } }; // handy for debugging in the console
+window.__game = { get leader() { return simLeader; }, raidNow: () => dunkToDoor(() => startEvent(RAID)), toast, skillUp, livesHere, goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { orderWait = 0; farmAt = 0; }, eventTick, get eventWait() { return eventWait; }, set eventWait(v) { eventWait = v; }, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openBigMixer, bigRun, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, startVisit, visitContext, openRound, goRound, get event() { return event; }, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, pets, openPetMenu, petsState, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick, moveIn, moveOut, rentTick, checkLodger, evict, get lodger() { return lodger; } }; // handy for debugging in the console
 frame();

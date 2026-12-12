@@ -203,6 +203,7 @@ export const CATALOG = {
   dripline: { name: 'Drip line (waters every pot in the room)', icon: '💧', cat: 'farm', ceiling: true, block: false },
   extractor: { name: 'Extractor fan (hides the smell of 4 plants)', icon: '🌀', cat: 'farm', ceiling: true, block: false },
   mixtable: { name: 'Mixing table', icon: '⚗️', cat: 'farm', actions: [{ id: 'mix', label: 'Mix something', icon: '⚗️', menu: true }] },
+  bigmixer: { name: 'Industrial mixer (60 doses at once, whole recipes in one go)', icon: '🏭', cat: 'farm', actions: [{ id: 'bigmix', label: 'Run the mixer', icon: '🏭', menu: true }] },
   // Moonshine (see still.js): veg ferments in the tub, goes through the still, and ages in a cask. Menus in main.js.
   mashtub: { name: 'Mash tub (ferments veg for the still)', icon: '🪣', cat: 'farm', actions: [{ id: 'mash', label: 'Mash tub', icon: '🪣', menu: true }] },
   still: { name: 'Copper still', icon: '🫕', cat: 'farm', actions: [{ id: 'still', label: 'The still', icon: '🫕', menu: true }] },
@@ -350,7 +351,7 @@ for (const [base, [name, fixLabel, parts, done, extra]] of Object.entries(BROKEN
     actions: [{ id: 'repair', label: `${fixLabel} · 🪙${cost} for ${parts}`, icon: '🔧', anim: 'use', dur: 14, gain: { fun: -0.3 }, skill: { handy: 0.08 }, fix: true, cost, parts, fixed: done }, ...(extra ? [extra] : [])],
   };
 }
-const PRICES = {rollgate: 700, workbench: 280, toolchest: 220, garageshelf: 150, projectcar: 1500, tyres: 40, chestfreezer: 260, punchbag: 160, oilstain: 5, ceilgrow: 260, dripline: 180, extractor: 220, ceilinglight: 40, doubledoor: 210, gnome: 45, parcel: 0, doornote: 0, firebag: 0, pot: 60, patch: 45, growlamp: 140, sprinkler: 120, bar: 180, bartaps: 350, barshelf: 160, barstool: 60, fruit: 900, dartboard: 90, karaoke: 600, pooltable: 700, pubsign: 120, mixtable: 300, mashtub: 120, still: 1500, cask: 90, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, frontdoor: 320, fencegate: 60, frenchdoors: 520, glassdoor: 600, tallwindow: 180, roundwindow: 150, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
+const PRICES = {rollgate: 700, workbench: 280, toolchest: 220, garageshelf: 150, projectcar: 1500, tyres: 40, chestfreezer: 260, punchbag: 160, oilstain: 5, ceilgrow: 260, dripline: 180, extractor: 220, ceilinglight: 40, doubledoor: 210, gnome: 45, parcel: 0, doornote: 0, firebag: 0, pot: 60, patch: 45, growlamp: 140, sprinkler: 120, bar: 180, bartaps: 350, barshelf: 160, barstool: 60, fruit: 900, dartboard: 90, karaoke: 600, pooltable: 700, pubsign: 120, mixtable: 300, bigmixer: 2400, mashtub: 120, still: 1500, cask: 90, fridge: 300, stove: 250, counter: 80, coffeemaker: 90, ksink: 120, table: 150, chair: 40, shower: 300, toilet: 200, bsink: 120, sofa: 350, tv: 400, coffeetable: 60, bookshelf: 150, stereo: 200, floorlamp: 50, bed: 400, nightstand: 50, desk: 450, wardrobe: 180, plant: 30, rug: 80, rug_blue: 40, rug_lilac: 60, tree: 60, bush: 20, bench: 100, mailbox: 40, easel: 150, treadmill: 350, door: 120, archway: 60, window: 90, bigwindow: 140, frontdoor: 320, fencegate: 60, frenchdoors: 520, glassdoor: 600, tallwindow: 180, roundwindow: 150, stairs: 450, hottub: 900, lounger: 120, telescope: 250, bbq: 180};
 for (const [type, def] of Object.entries(CATALOG)) {
   def.price = PRICES[type] ?? def.price;
   def.price ??= 50;
@@ -834,6 +835,22 @@ const BUILDERS = {
     cyl(g, 0.04, 0.12, 0.2, '#7fd6a0', -0.25, 0.91, 0.02, 12); cyl(g, 0.035, 0.035, 0.1, '#cfe8dc', -0.25, 1.05, 0.02, 10);
     cyl(g, 0.07, 0.07, 0.16, '#c77dff', 0, 0.89, -0.08, 12);
     cyl(g, 0.13, 0.1, 0.1, '#e8e2d6', 0.26, 0.86, 0.04, 14); box(g, 0.02, 0.2, 0.02, '#b07a4a', 0.3, 0.95, 0.04).rotation.z = -0.5;
+  },
+  bigmixer(g) { // a steel frame with a yellow drum on its side, a hopper on top, a chute out the front and a control box
+    const steel = '#8d949a', dark = '#4a5056', yellow = '#e2b23a', red = '#c8402f';
+    for (const x of [-0.38, 0.38]) for (const z of [-0.3, 0.3]) box(g, 0.06, 0.62, 0.06, dark, x, 0.31, z);
+    for (const z of [-0.3, 0.3]) box(g, 0.82, 0.06, 0.06, dark, 0, 0.6, z);
+    for (const x of [-0.38, 0.38]) box(g, 0.06, 0.06, 0.66, dark, x, 0.12, 0);
+    const drum = cyl(g, 0.32, 0.32, 0.7, yellow, 0, 0.92, 0, 20); drum.rotation.z = Math.PI / 2;
+    for (const x of [-0.36, 0.36]) { const r = cyl(g, 0.34, 0.34, 0.04, steel, x, 0.92, 0, 20); r.rotation.z = Math.PI / 2; }
+    for (const x of [-0.12, 0.12]) { const b = cyl(g, 0.325, 0.325, 0.025, '#c79a2c', x, 0.92, 0, 20); b.rotation.z = Math.PI / 2; }
+    const hop = cyl(g, 0.24, 0.1, 0.24, steel, 0, 1.36, 0, 4); hop.rotation.y = Math.PI / 4;
+    box(g, 0.1, 0.08, 0.1, steel, 0, 1.22, 0);
+    const chute = box(g, 0.18, 0.05, 0.3, steel, -0.1, 0.62, 0.3); chute.rotation.x = 0.45;
+    box(g, 0.22, 0.24, 0.08, '#d9dcd8', 0.3, 0.42, 0.36);
+    cyl(g, 0.04, 0.04, 0.04, red, 0.3, 0.47, 0.41, 12).rotation.x = Math.PI / 2;
+    cyl(g, 0.022, 0.022, 0.03, '#3fae5a', 0.25, 0.37, 0.41, 10).rotation.x = Math.PI / 2;
+    cyl(g, 0.022, 0.022, 0.03, '#f0d040', 0.35, 0.37, 0.41, 10).rotation.x = Math.PI / 2;
   },
   mashtub(g) { // a wooden tub with hoops and a lid, a paddle leaning in it
     const oak = '#9c6b43', edge = '#74502f', iron = '#34383a', mash = '#c9b99a';

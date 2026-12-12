@@ -1162,6 +1162,135 @@ export function mixGame(o, c) {
   };
 }
 
+// ----- the industrial mixer: load the hopper in recipe order, keep the motor in the green, then bring the press down
+// on each pack as the belt carries it past. c = { n, packs, steps: [{ name, icon, color }] (the crop, then each mix-in), from, blend }
+export function bigMixGame(o, c) {
+  const drum = { x: 180, y: 212, r: 80 }, n = c.steps.length, beltY = 372, BELT = 105, PX = 284; // (PX: where the press comes down)
+  const slot = (i) => [180 + (i - (n - 1) / 2) * Math.min(74, 320 / n), 392];
+  const overHopper = (x, y) => Math.abs(x - 180) < 75 && y < 150;
+  let stage = 'load', next = 0, held = false, px = 0, py = 0, fill = 0, color = c.from, wait = 0, falls = [];
+  let speed = 0, hold = false, prog = 0, red = 0, jams = 0, spin = 0;
+  const packs = [], sizes = Array.from({ length: c.packs }, (_, i) => Math.floor(c.n / c.packs) + (i < c.n % c.packs ? 1 : 0));
+  let queue = [...sizes], sealed = 0, misses = 0, thunks = 0, spawnT = 0, pressT = 0;
+  const go = (s, hint) => { stage = s; o.hint(hint); o.sound('ding', 0.5); };
+  o.hint(`Load the hopper: drag the ${c.steps[0].name.toLowerCase()} in first`);
+  const band = () => 0.55 + 0.17 * Math.sin(o.t * 0.8); // (the sweet spot drifts as the load shifts about)
+  return {
+    down(x, y) {
+      px = x; py = y;
+      if (stage === 'load') {
+        const i = c.steps.findIndex((_, k) => k >= next && Math.hypot(x - slot(k)[0], y - slot(k)[1]) < 36);
+        if (i === next) held = true;
+        else if (i > next) o.pop(`${c.steps[next].name} goes in first`, x, y - 30, BAD);
+      }
+      if (stage === 'run' && Math.hypot(x - 180, y - 388) < 64) hold = true;
+      if (stage === 'bag' && pressT <= 0) {
+        pressT = 0.3; o.sound('pop', 0.5);
+        const p = packs.find(p => !p.done && Math.abs(p.x - PX) < 26);
+        if (p) { p.done = true; sealed++; o.sound('blip', 0.6); o.pop(sealed >= c.packs ? 'All sealed!' : `×${p.k} sealed`, 220, 250, GOOD); }
+        else { thunks++; o.pop('Thunk. Nothing there', 220, 250, BAD); } // (banging away at it regardless isn't a smooth run)
+      }
+    },
+    move(x, y) { px = x; py = y; },
+    up(x, y) {
+      if (held) {
+        held = false;
+        if (overHopper(x, y)) {
+          const s = c.steps[next];
+          for (let k = 0; k < 14; k++) falls.push({ x: x + (Math.random() - 0.5) * 30, y: y + Math.random() * 10, v: Math.random() * 60, vx: (180 - x) * 1.2, color: s.color });
+          next++; fill = next / n; o.sound('pop', 0.6);
+          if (next >= n) { stage = 'loaded'; wait = 0.7; o.hint('Loaded. Starting up…'); }
+          else o.hint(`Now the ${c.steps[next].name.toLowerCase()}`);
+        }
+      }
+      hold = false;
+    },
+    step(dt) {
+      for (const f of falls) { f.v += dt * 900; f.y += f.v * dt; f.x += (180 - f.x) * Math.min(1, dt * 4); if (f.y > 128) f.gone = true; }
+      falls = falls.filter(f => !f.gone);
+      if (stage === 'loaded' && (wait -= dt) <= 0) go('run', 'Hold the button to run the motor. Keep the needle in the green');
+      if (stage === 'run') {
+        speed = clamp(speed + (hold ? 0.8 : -0.65) * dt + Math.sin(o.t * 5.3) * 0.05 * dt, 0, 1);
+        spin += speed * dt * 14;
+        if (Math.abs(speed - band()) < 0.11) { prog = Math.min(1, prog + dt / 6); color = mixColor(c.from, c.blend, prog); }
+        if (speed > 0.9) {
+          if ((red += dt) > 0.6) { jams++; red = 0; speed = 0.15; prog = Math.max(0, prog - 0.12); o.pop('CLUNK! It jammed', 180, 150, BAD); o.sound('grumble', 0.6); }
+        } else red = Math.max(0, red - dt);
+        if (prog >= 1) { hold = false; go('bag', `Tap to bring the press down on each pack as it passes (${c.packs})`); }
+      }
+      if (stage === 'bag' || stage === 'end') {
+        spin += dt * 2; pressT = Math.max(0, pressT - dt);
+        if (queue.length && (spawnT -= dt) <= 0) { packs.push({ x: -30, k: queue.shift(), done: false }); spawnT = 1.2; }
+        for (const p of packs) p.x += BELT * dt;
+        for (const p of packs) if (p.x > 395) {
+          p.gone = true;
+          if (!p.done) { misses++; queue.push(p.k); o.pop('Missed one: round it goes again', 250, 330, BAD); }
+        }
+        for (let i = packs.length - 1; i >= 0; i--) if (packs[i].gone) packs.splice(i, 1);
+        if (stage === 'bag' && sealed >= c.packs) { stage = 'end'; wait = 1.2; o.hint(jams || misses > 1 || thunks > 2 ? 'Done. Bit of a racket, but done.' : 'Done. Ran like clockwork.'); }
+        if (stage === 'end' && (wait -= dt) <= 0) { stage = 'over'; o.finish(!jams && misses <= 1 && thunks <= 2); }
+      }
+    },
+    draw(g) {
+      box(g, 0, 0, W, H, '#d6d1c7', 0); box(g, 0, 318, W, H - 318, '#8f8a80', 0);
+      for (let x = -20; x < W; x += 40) { g.fillStyle = '#e8c440'; g.beginPath(); g.moveTo(x, 318); g.lineTo(x + 20, 318); g.lineTo(x + 32, 330); g.lineTo(x + 12, 330); g.fill(); }
+      box(g, 0, 318, W, 2, '#5c5850', 0);
+      // the hopper on top, filling up as things go in
+      g.fillStyle = '#9aa1a7'; g.strokeStyle = '#4a5056'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(112, 60); g.lineTo(248, 60); g.lineTo(200, 132); g.lineTo(160, 132); g.closePath(); g.fill(); g.stroke();
+      if (fill && stage === 'load') { const top = 128 - fill * 60, w = (y) => 20 + (128 - y) * 0.94; g.fillStyle = color; g.beginPath(); g.moveTo(180 - w(top), top); g.lineTo(180 + w(top), top); g.lineTo(180 + 20, 128); g.lineTo(180 - 20, 128); g.fill(); }
+      for (const f of falls) ell(g, f.x, f.y, 4, 3, f.color);
+      // the drum, with a window: what's in it, and the paddles going round
+      ell(g, drum.x, drum.y + drum.r + 8, drum.r * 0.9, 10, '#0003');
+      ell(g, drum.x, drum.y, drum.r, drum.r, '#e2b23a'); g.strokeStyle = '#4a5056'; g.lineWidth = 4; g.beginPath(); g.arc(drum.x, drum.y, drum.r, 0, 7); g.stroke();
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; ell(g, drum.x + Math.cos(a) * (drum.r - 10), drum.y + Math.sin(a) * (drum.r - 10), 3.5, 3.5, '#6b6f73'); }
+      ell(g, drum.x, drum.y, 54, 54, '#2b3035');
+      const lvl = stage === 'load' || stage === 'loaded' ? fill * 0.7 : stage === 'run' ? 0.7 : Math.max(0.12, 0.7 * (1 - sealed / c.packs));
+      if (lvl > 0) { g.save(); g.beginPath(); g.arc(drum.x, drum.y, 52, 0, 7); g.clip(); const tilt = stage === 'run' ? speed * 0.5 : 0; g.translate(drum.x, drum.y); g.rotate(tilt); box(g, -60, 52 - lvl * 104, 120, 120, color, 0); g.restore(); }
+      g.save(); g.translate(drum.x, drum.y); g.rotate(spin); g.strokeStyle = '#cfd4d8'; g.lineWidth = 5; for (let i = 0; i < 3; i++) { g.rotate(Math.PI * 2 / 3); g.beginPath(); g.moveTo(0, 0); g.lineTo(46, 0); g.stroke(); } g.restore();
+      ell(g, drum.x, drum.y, 7, 7, '#cfd4d8'); g.strokeStyle = '#9aa1a7'; g.lineWidth = 4; g.beginPath(); g.arc(drum.x, drum.y, 54, 0, 7); g.stroke();
+      g.globalAlpha = 0.25; ell(g, drum.x - 20, drum.y - 22, 14, 8, '#fff', -0.6); g.globalAlpha = 1;
+      if (stage === 'load' || stage === 'loaded') {
+        for (let i = 0; i < n; i++) {
+          if (i < next || (i === next && held)) continue;
+          const [x, y] = slot(i), s = c.steps[i];
+          if (i === next) { g.globalAlpha = 0.45 + Math.sin(o.t * 6) * 0.3; ell(g, x, y, 34, 34, '#fff'); g.globalAlpha = 1; }
+          box(g, x - 25, y - 28, 50, 54, '#d8c7a0', 10); box(g, x - 25, y + 6, 50, 9, s.color, 0); emoji(g, s.icon, x, y - 4, 26);
+          text(g, String(i + 1), x + 19, y - 22, 13, INK, 'center', 30, 3);
+        }
+        if (held) { const s = c.steps[next]; box(g, px - 25, py - 38, 50, 54, '#d8c7a0', 10); box(g, px - 25, py - 4, 50, 9, s.color, 0); emoji(g, s.icon, px, py - 14, 26, overHopper(px, py) ? 0.5 : 0); }
+      }
+      if (stage === 'run') {
+        // the gauge: the green band drifts; past the red line too long and it jams
+        const gx = 312, gy = 120, gh = 180, at = (v) => gy + gh * (1 - v);
+        box(g, gx, gy, 28, gh, '#f3f1ea', 6); box(g, gx, at(1), 28, gh * 0.1, '#e07060', 0);
+        box(g, gx + 2, at(band() + 0.11), 24, gh * 0.22, '#5fbf72', 3);
+        box(g, gx - 6, at(speed) - 2, 40, 4, red > 0 ? BAD : INK, 2);
+        // how mixed it is
+        box(g, 60, 300, 240, 12, '#0003', 6); box(g, 60, 300, 240 * prog, 12, GOOD, 6);
+        ell(g, 180, 392, 44, 14, '#0003'); ell(g, 180, hold ? 390 : 384, 40, 40, hold ? '#9c2f22' : '#c8402f');
+        text(g, 'HOLD', 180, (hold ? 390 : 384) + 6, 18, '#fff', 'center', 80, 0);
+      }
+      if (stage === 'bag' || stage === 'end' || stage === 'over') {
+        g.fillStyle = '#9aa1a7'; g.beginPath(); g.moveTo(120, 280); g.lineTo(150, 280); g.lineTo(40, 356); g.lineTo(10, 356); g.fill(); // (the chute down to the belt)
+        box(g, 0, beltY - 10, W, 24, '#3a3e42', 4);
+        for (let x = (o.t * BELT) % 30 - 30; x < W; x += 30) box(g, x, beltY - 6, 14, 3, '#55595e', 1);
+        for (const p of packs) {
+          const y = beltY - 22;
+          if (p.done) { if (!put(g, tinted('sealed', color), p.x, y, 44)) { box(g, p.x - 18, y - 22, 36, 44, '#f7f3ea', 6); ell(g, p.x, y + 4, 10, 9, color); } text(g, `×${p.k}`, p.x, y - 26, 12, INK, 'center', 50, 3); }
+          else { lump(g, { x: p.x, y: y + 6, s: 0.8, color }); if (!put(g, pic('baggie'), p.x, y, 44)) { g.globalAlpha = 0.45; box(g, p.x - 18, y - 22, 36, 44, '#fff', 6); g.globalAlpha = 1; } }
+        }
+        // the press
+        const drop = pressT > 0 ? Math.sin((1 - pressT / 0.3) * Math.PI) * 34 : 0;
+        box(g, PX - 18, 198, 352 - PX + 18, 14, '#4a5056', 4); box(g, 336, 210, 10, 108, '#4a5056', 2); // (its arm, off a post at the side)
+        box(g, PX - 8, 210, 16, 82 + drop, '#6b6f73', 2); box(g, PX - 30, 292 + drop, 60, 18, '#4a5056', 4); box(g, PX - 30, 306 + drop, 60, 4, '#e8c440', 0);
+        g.globalAlpha = 0.3; box(g, PX - 26, beltY - 12, 52, 4, GOOD, 2); g.globalAlpha = 1;
+        text(g, `Sealed ${sealed}/${c.packs}`, 60, 160, 14, INK, 'center', 110, 4);
+      }
+    },
+  };
+}
+
 /** Run one: opts { hint(text), sound(name, vol), done(clean) }. Returns stop(). */
 // ----- one after another: the same game for several pots without walking between them. Each plant slides out and
 // the next one slides in; c = { list: [about...], each(i, clean) }. Games that draw a plant shift it by o.dx.

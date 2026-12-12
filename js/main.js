@@ -146,7 +146,7 @@ scenery.setSeason(SEASON_TINT[weather.state.season.id]);
 loadPainted(() => { world.rebuildTiles(); scenery.refreshPainted(); }); // painted textures, if any
 world.setLayout(defaultLayout());
 let tvScreens = world.tvScreens;
-// Pets: the house cat everyone has, and the ones that come with pet furniture (see pets.js). One player's game in the
+// Pets: they come with pet furniture (the cat with a cat tree) (see pets.js). One player's game in the
 // house runs them and the others follow it (see "shared houses"): what they get up to is told to everyone (`remote`).
 function petEvent(kind, pet, it, remote = false) {
   if (!remote && netState === 'online' && remotes.size) net.send('pev', { p: petKey(pet), k: kind, it: kind === 'squawk' ? String(it).slice(0, 80) : it?.uid || '' });
@@ -175,12 +175,11 @@ function petEvent(kind, pet, it, remote = false) {
   if (kind === 'bark') sound.play('grumble', 0.5); else if (kind === 'squawk') sound.play('chatter', 0.6); else sound.play('tick');
   toast(say, 3500);
 }
-const cat = new Pet(scene, world, { species: 'cat', onEvent: petEvent });
 /** The pets that came with furniture, by the furniture's uid. */
 const pets = new Map();
-const allPets = () => [cat, ...pets.values()];
-const petKey = (p) => p.home || 'cat';
-const petByKey = (k) => (k === 'cat' ? cat : pets.get(k));
+const allPets = () => [...pets.values()];
+const petKey = (p) => p.home;
+const petByKey = (k) => pets.get(k);
 // the bowl and the litter box, per house (on this device)
 const petsState = { food: 0, litter: 0, room: '' };
 function loadPetsState() {
@@ -3723,7 +3722,7 @@ function handleTap(x, y, mouse = false) {
     castFrom(px, py);
     for (const h of raycaster.intersectObjects(targets, true)) {
       const petKey = findTag(h.object, 'pet');
-      if (petKey) { const p = petKey === 'cat' ? cat : pets.get(petKey); if (p) return () => openPetMenu(p, x, y); }
+      if (petKey) { const p = pets.get(petKey); if (p) return () => openPetMenu(p, x, y); }
       const npc = findTag(h.object, 'npc');
       if (npc) return () => openNeighborMenu(npc, x, y);
       const guest = findTag(h.object, 'guest');
@@ -6210,5 +6209,5 @@ net.ensureClient(SUPABASE_URL, SUPABASE_KEY);
   else splashDone();
 }
 $('workHome').addEventListener('click', () => finishWork(true));
-window.__game = { get leader() { return simLeader; }, raidNow: () => dunkToDoor(() => startEvent(RAID)), toast, skillUp, livesHere, goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, startVisit, visitContext, openRound, goRound, get event() { return event; }, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, cat, pets, openPetMenu, petsState, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick, moveIn, moveOut, rentTick, checkLodger, evict, get lodger() { return lodger; } }; // handy for debugging in the console
+window.__game = { get leader() { return simLeader; }, raidNow: () => dunkToDoor(() => startEvent(RAID)), toast, skillUp, livesHere, goToWork, finishWork, workIntro, openLeave, leave, openLeft, leftHere, doorstep, welcomeHome, openBar, order, openSongs, openObjectMenu, openMap, get landlady() { return landlady; }, farmTick, fillOrder, openDave, orderNow: () => { nextOrder = 0; farmAt = 0; }, eventTick, chooseEvent, RAID, expireEvent: () => { if (event) event.until = 0; }, plant, harvest, water, mix, openPlantMenu, openStash, dealTo, takeIt, heat, setHeat, commitBuild, neighborAction, guestClean, drinkUp, slur, goalEvent, openMe, party, throwParty, guestAction, openGuestMenu, onMessage, startEvent, EVENTS, dropMess, startVisit, visitContext, openRound, goRound, get event() { return event; }, feel, bodyTick, enqueue, queue, sky, scenery, walkTo, myLevel, pets, openPetMenu, petsState, openListings, buyHouse, billsTick, get bills() { return me.bills; }, neighbors, openNeighborMenu, payBills, billsTick, gfx, sound, houseReport, openFlipMenu, generateWreck, me, remotes, handleTap, camera, world, build, goToWork, finishWork, openJobPicker, doObjectAction, doSocial, doSelf, openSocialMenu, freeWill, converse, idleThought, onPresence, renderRels, dumpByText, onFriendMsg, myId, weather, weatherChanged, weatherTick, moveIn, moveOut, rentTick, checkLodger, evict, get lodger() { return lodger; } }; // handy for debugging in the console
 frame();

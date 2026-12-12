@@ -25,7 +25,7 @@ export const SPECIES = {
   hamster: { name: 'Gerald the hamster', icon: '🐹', caged: { y: 0.06 } },
 };
 /** Which bits of pet furniture bring which pet. */
-export const PET_HOMES = { dogbed: 'dog', raccoonbin: 'raccoon', perch: 'parrot', hamstercage: 'hamster' };
+export const PET_HOMES = { cattree: 'cat', dogbed: 'dog', raccoonbin: 'raccoon', perch: 'parrot', hamstercage: 'hamster' };
 const KNOCKABLE = ['counter', 'table', 'coffeetable', 'nightstand', 'desk', 'ksink', 'island', 'bistro', 'sidetable'];
 const HUMPABLE = ['sofa', 'chair', 'table', 'armchair', 'loveseat', 'chesterfield', 'beanbag', 'bench', 'futon', 'statue', 'grandclock'];
 const BINS = ['fridge', 'pedalbin', 'minifridge', 'pantry', 'winefridge', 'trash', 'pizzaboxes', 'bbq'];

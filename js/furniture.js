@@ -138,7 +138,7 @@ export const FURNITURE = {
   hamstercage: { art: 'pet_hamstercage', name: 'Hamster cage (Gerald included)', icon: '🐹', cat: 'pets', price: 110, use: ROUND, actions: [
     act('hamsterwatch', 'Watch Gerald go nowhere', '🐹', 'idle', 8, { fun: 3 }),
     act('hamstersnack', 'Give Gerald a sunflower seed', '🌻', 'use', 3, { fun: 2, social: 1 }, { wakeHamster: true })] },
-  cattree: { art: 'pet_cattree', name: 'Cat tree', icon: '🐈', cat: 'pets', price: 160, use: ROUND },
+  cattree: { art: 'pet_cattree', name: 'Cat tree (comes with a cat)', icon: '🐈', cat: 'pets', price: 160, use: ROUND },
   litterbox: { art: 'pet_litterbox', name: 'Litter box', icon: '💩', cat: 'pets', price: 40, block: false, use: ROUND, actions: [
     act('scoop', 'Scoop the poop', '💩', 'use', 5, { hygiene: -3, fun: -1 }, { scoop: true })] },
   // ----- the street (what the start screen's painting has: see assets/splash/street.webp) -----

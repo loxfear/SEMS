@@ -6043,7 +6043,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => panKeys.delete(e.code));
 // More PC shortcuts, like the Sims: Page Up/Down floors, Home back to you, Tab follow/free camera, Z/X zoom,
-// F1/F2/F3 Live/Build/Map, M moves the picked piece in build mode
+// F1/F2/F3/F4 Live/Build/Map/Chat, M moves the picked piece in build mode
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || typing() || creatorOpen || e.repeat && !/^Key[ZX]$/.test(e.code)) return;
   const k = e.code, go = () => e.preventDefault();
@@ -6067,6 +6067,7 @@ addEventListener('keydown', (e) => {
   } else if (k === 'F1') { go(); if (build.active) build.exit(); $('mapPanel').hidden = true; }
   else if (k === 'F2') { go(); $('mapPanel').hidden = true; if (!build.active) $('buildBtn').click(); }
   else if (k === 'F3') { go(); if (build.active) build.exit(); openMap(); }
+  else if (k === 'F4') { go(); if (build.active) build.exit(); $('mapPanel').hidden = true; $('chatBtn').click(); }
   else if (k === 'KeyM' && build.active && build.selected) build.startMoving();
 });
 addEventListener('blur', () => panKeys.clear());

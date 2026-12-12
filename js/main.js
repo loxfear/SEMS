@@ -2816,7 +2816,7 @@ function dropOff(th) {
       }, 1600);
     });
   };
-  const both = () => { if (meIn && dunkIn) setTimeout(show, 900); };
+  const both = () => { if (meIn && dunkIn) setTimeout(show, 2600); }; // (a moment after his line before the card, so you can read it)
   party.call(def, new THREE.Vector3(gate.x, 0, H / 2 + 0.3), tileCenter(...doorstep()), (g) => {
     g.av.faceTowards(me.avatar.root.position);
     g.av.showBubble(pickOne(['Number 13. Home sweet home.', 'In you go. Mind the smell.', 'Your stuff. Catch.']), 3000, true);
@@ -2874,7 +2874,10 @@ function bagBeside(x, z) {
 /** A tile you come in through (open to outside on some side). */
 const inTheWay = (x, z) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([ax, az]) => !world.wallBetween(x, z, x + ax, z + az) && !world.isIndoor(x + ax, z + az, 0));
 function welcomeHome() {
-  if (!me.traits.length) setTimeout(() => { if (!me.traits.length) toast('🧠 You have no personality. Pick one under ☰, the first three traits are free.', 6000); }, 12000);
+  if (!me.traits.length) { // (a few minutes in, once you're playing: not on top of the first day)
+    const nag = () => { if (me.traits.length) return; if (cutscene || !$('noticePanel').hidden || document.body.classList.contains('intro')) { setTimeout(nag, 30000); return; } toast('🧠 You have no personality. Pick one under ☰, the first three traits are free.', 6000); };
+    setTimeout(nag, 180000);
+  }
   if (visiting()) { toast("📫 Tap the mailbox to leave them a present. Or a \"present\".", 4500); return; }
   const n = room === homeLot() ? leftHere().filter(it => !it.actions.length).length : 0;
   if (n) { sound.play('ding'); toast(`🎁 ${n === 1 ? 'Something was' : n + ' things were'} left on your doorstep while you were out. Go and look.`, 7000); return; }

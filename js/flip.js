@@ -364,7 +364,7 @@ function buildHouse(R, T, plan, code, flips, themeId) {
   for (let i = 0; i < (T.holes || 0) && straight.length; i++) holes.push(straight.splice(Math.floor(R() * straight.length), 1)[0]);
 
   // Rotten floorboards
-  if (T.rot) for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (FLOORS.has(tiles[z][x]) && R() < T.rot) tiles[z][x] = 'x';
+  if (T.rot) for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (FLOORS.has(tiles[z][x]) && R() < T.rot / 2) tiles[z][x] = 'x';
 
   // Junk, placed so every room stays reachable
   const occ = () => {

@@ -5095,7 +5095,8 @@ async function startOver() {
 }
 async function resetNow() {
   stopAction(); queue.length = 0;
-  const fresh = { name: me.name, look: me.look, traits: me.traits, freeTraits: me.freeTraits, pid: me.pid };
+  const fresh = { name: me.name, look: me.look, traits: me.traits, freeTraits: me.freeTraits, pid: me.pid, step: 0 }; // (step 0 and no welcome yet: Dunk drops you off and the first steps start, as for a new player)
+  try { localStorage.removeItem('ll.stepSeen.' + me.pid); } catch { /* private mode */ }
   world.setLayout(generateHouse(homeLot(), 0, 'wreck')); afterLayoutChange(); // (a brand-new wreck: the house this lot started as)
   world.rev = Date.now(); cacheLayout();
   await net.saveLot(room, world.getLayout(), me.code);

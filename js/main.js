@@ -2702,7 +2702,8 @@ function finishRepair(item, d) {
   else commitBuild({ op: 'put', item: { uid: item.uid, type: def.fixTo, x: item.x, z: item.z, face: item.face, ...(item.h ? { h: item.h } : {}) } });
   goalEvent('repaired');
   sound.play('jingle');
-  toast(`🔧 Fixed! ${d.fixed || `The ${def.name.toLowerCase()} is now a working ${CATALOG[def.fixTo]?.name.toLowerCase()}.`}`, 4500);
+  toast(Array.isArray(d.fixed) ? `${d.icon || '🔧'} ${pickOne(d.fixed)}` // (several: mostly short, now and then a joke)
+    : `🔧 Fixed! ${d.fixed || `The ${def.name.toLowerCase()} is now a working ${CATALOG[def.fixTo]?.name.toLowerCase()}.`}`, 3500);
   checkFlipDone();
 }
 let announcedDone = false;

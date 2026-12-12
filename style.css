@@ -372,6 +372,7 @@ button { cursor: pointer; }
   max-width: calc(100vw - 32px); text-align: center; transition: opacity .25s, transform .25s; pointer-events: none; z-index: 30; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 /* (with Me open it hangs from the top: messages go to the bottom instead of over its tabs) */
+body:has(#actionChip:not([hidden])) #toast { top: calc(134px + var(--safe-t)); } /* (under the progress chip, which can be two lines) */
 body:has(#mePanel:not([hidden])) #toast { top: auto; bottom: calc(24px + var(--safe-b)); }
 
 /* Character creator — bottom sheet on phones, side panel on wide screens */
